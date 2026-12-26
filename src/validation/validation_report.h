@@ -62,6 +62,16 @@ struct ValidationReportOptions {
     bool verify_saved_hash = false;
     /** Validation policy controlling semantic findings. */
     ValidationMode validation_mode = ValidationMode::lenient;
+    /**
+     * Suppress unresolved external soft-dependency warnings in strict mode.
+     *
+     * Layered reports leave this false: missing external packages are reported
+     * as warnings in strict mode because no external resolution is performed.
+     * The simple strict validation entry point sets this true so unresolved
+     * external targets do not fail validation; other strict findings remain
+     * actionable.
+     */
+    bool suppress_unresolved_external_soft_dependencies = false;
 };
 
 /** Complete layered report data detached from the C ABI representation. */
@@ -73,14 +83,21 @@ struct ValidationReport {
 };
 
 /**
- * Builds a read-only layered validation report for a parsed package.
+ * Builds a read-only layered validation report for an in-memory package.
  *
- * Rechecks loaded-package structural invariants, merges recorded package and
- * supplied value diagnostics, runs semantic consistency and soft-dependency
- * checks, verifies SavedHash when requested, and classifies compatibility
- * constraints. The package is not modified and no external package is loaded.
+ * Rechecks loaded-package structural invariants and, for programmatic or
+ * modified loaded packages, validates effective in-memory state using
+ * authoritative object-graph, programmatic, payload/script and property
+ * constraint checks without serializing. Original source extents stay
+ * distinguished from replacement/append overlays so pending writer extent
+ * relocation is not misreported. Recorded and supplied value diagnostics,
+ * semantic consistency, soft-dependency checks, compatibility constraints and
+ * optional SavedHash verification are merged into the layered report.
+ * SavedHash is recomputed only from unmodified source bytes; when requested on
+ * a modified/programmatic package with a stored digest, its state is
+ * unsupported. The package is not modified and no external package is loaded.
  *
- * @param package Parsed package to validate.
+ * @param package Package to validate.
  * @param value_diagnostics Optional additional diagnostics from a decoded
  * property value snapshot.
  * @param options Report options controlling policy and SavedHash verification.

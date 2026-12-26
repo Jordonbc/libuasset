@@ -26,19 +26,19 @@ namespace {
 
 constexpr std::int32_t GEditorInvariantKeyStability =
     custom_version::kEditorCultureInvariantTextSerializationKeyStability;
-constexpr std::int8_t GHistoryBase = LU_FTEXT_ENCODE_HISTORY_BASE;
-constexpr std::int8_t GHistoryNamedFormat = LU_FTEXT_ENCODE_HISTORY_NAMED_FORMAT;
-constexpr std::int8_t GHistoryOrderedFormat = LU_FTEXT_ENCODE_HISTORY_ORDERED_FORMAT;
-constexpr std::int8_t GHistoryArgumentFormat = LU_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT;
-constexpr std::int8_t GHistoryAsNumber = LU_FTEXT_ENCODE_HISTORY_AS_NUMBER;
-constexpr std::int8_t GHistoryAsPercent = LU_FTEXT_ENCODE_HISTORY_AS_PERCENT;
-constexpr std::int8_t GHistoryAsCurrency = LU_FTEXT_ENCODE_HISTORY_AS_CURRENCY;
-constexpr std::int8_t GHistoryAsDate = LU_FTEXT_ENCODE_HISTORY_AS_DATE;
-constexpr std::int8_t GHistoryAsTime = LU_FTEXT_ENCODE_HISTORY_AS_TIME;
-constexpr std::int8_t GHistoryAsDateTime = LU_FTEXT_ENCODE_HISTORY_AS_DATE_TIME;
-constexpr std::int8_t GHistoryTransform = LU_FTEXT_ENCODE_HISTORY_TRANSFORM;
-constexpr std::int8_t GHistoryStringTableEntry = LU_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY;
-constexpr std::int8_t GHistoryTextGenerator = LU_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR;
+constexpr std::int8_t GHistoryBase = UASSET_FTEXT_ENCODE_HISTORY_BASE;
+constexpr std::int8_t GHistoryNamedFormat = UASSET_FTEXT_ENCODE_HISTORY_NAMED_FORMAT;
+constexpr std::int8_t GHistoryOrderedFormat = UASSET_FTEXT_ENCODE_HISTORY_ORDERED_FORMAT;
+constexpr std::int8_t GHistoryArgumentFormat = UASSET_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT;
+constexpr std::int8_t GHistoryAsNumber = UASSET_FTEXT_ENCODE_HISTORY_AS_NUMBER;
+constexpr std::int8_t GHistoryAsPercent = UASSET_FTEXT_ENCODE_HISTORY_AS_PERCENT;
+constexpr std::int8_t GHistoryAsCurrency = UASSET_FTEXT_ENCODE_HISTORY_AS_CURRENCY;
+constexpr std::int8_t GHistoryAsDate = UASSET_FTEXT_ENCODE_HISTORY_AS_DATE;
+constexpr std::int8_t GHistoryAsTime = UASSET_FTEXT_ENCODE_HISTORY_AS_TIME;
+constexpr std::int8_t GHistoryAsDateTime = UASSET_FTEXT_ENCODE_HISTORY_AS_DATE_TIME;
+constexpr std::int8_t GHistoryTransform = UASSET_FTEXT_ENCODE_HISTORY_TRANSFORM;
+constexpr std::int8_t GHistoryStringTableEntry = UASSET_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY;
+constexpr std::int8_t GHistoryTextGenerator = UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR;
 constexpr std::uint8_t GDateStyleCustom = 5U;
 constexpr std::size_t GInt32MaxValue = 0x7FFFFFFFU;
 
@@ -90,14 +90,14 @@ Status validate_named_key(const Gate& gates, std::span<const std::uint8_t> key) 
         return fail(ErrorCategory::schema_unresolved,
                     "NamedFormat argument key encoding is unresolved (U-001); supply a hook");
     }
-    lu_string key_text{};
-    lu_error hook_error{};
+    uasset_string key_text{};
+    uasset_error hook_error{};
     size_t consumed = 0U;
-    const lu_status status =
+    const uasset_status status =
         gates.named_format_hook->decode(gates.named_format_hook->user_data, key.data(), key.size(),
                                         &consumed, &key_text, &hook_error);
-    lu_string_release(&key_text);
-    if (status != LU_OK) {
+    uasset_string_release(&key_text);
+    if (status != UASSET_OK) {
         return std::unexpected(hook_error_from_status(status, hook_error, GSection, 0U));
     }
     if (consumed != key.size()) {
@@ -437,22 +437,22 @@ Status write_text_record(const Package& package, const EncodeDesc& desc, const G
 }
 
 /** Copies a writer's final bytes into malloc-owned public storage. */
-lu_status publish_bytes(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
-                        lu_error* error) {
+uasset_status publish_bytes(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
+                        uasset_error* error) {
     const std::vector<std::uint8_t> bytes = writer.take_bytes();
-    return publish_lu_bytes(bytes, out_data, out_size, "FText output allocation failed", GSection,
+    return publish_uasset_bytes(bytes, out_data, out_size, "FText output allocation failed", GSection,
                             error);
 }
 
 } // namespace
 
-lu_status lu_ftext_encode_number_formatting_options(const lu_package* package,
-                                                    const lu_number_formatting_options* options,
+uasset_status uasset_ftext_encode_number_formatting_options(const uasset_package* package,
+                                                    const uasset_number_formatting_options* options,
                                                     std::uint8_t* out_data, size_t size,
-                                                    lu_error* error) {
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || options == nullptr || out_data == nullptr) {
                 return set_error(error, encode_error(ErrorCategory::invalid_argument,
                                                      "Package, options and output are required"));
@@ -473,32 +473,32 @@ lu_status lu_ftext_encode_number_formatting_options(const lu_package* package,
                                               "FNumberFormattingOptions output size mismatch"));
             }
             std::memcpy(out_data, writer.bytes().data(), size);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected FNumberFormattingOptions encode error");
 }
 
-lu_status lu_ftext_encode_record(const lu_package* package, const std::uint8_t* data, size_t size,
-                                 const lu_ftext_decode_gates* gates, std::uint8_t** out_data,
-                                 size_t* out_size, size_t* consumed, lu_error* error) {
+uasset_status uasset_ftext_encode_record(const uasset_package* package, const std::uint8_t* data, size_t size,
+                                 const uasset_ftext_decode_gates* gates, std::uint8_t** out_data,
+                                 size_t* out_size, size_t* consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || data == nullptr || out_data == nullptr ||
                 out_size == nullptr || consumed == nullptr) {
                 return set_error(error, encode_error(ErrorCategory::invalid_argument,
                                                      "Package, input and outputs are required"));
             }
-            lu_property_value* snapshot = nullptr;
+            uasset_property_value* snapshot = nullptr;
             size_t used = 0U;
-            const lu_status status = ftext_detail::decode_ftext_buffer_for_blueprint(
+            const uasset_status status = ftext_detail::decode_ftext_buffer_for_blueprint(
                 package->package, package->package.byte_swapped, data, size, gates, nullptr,
                 &snapshot, &used, error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
-            std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)> owner(
-                snapshot, lu_property_value_release);
+            std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)> owner(
+                snapshot, uasset_property_value_release);
             std::uint8_t* bytes = static_cast<std::uint8_t*>(std::malloc(used == 0U ? 1U : used));
             if (bytes == nullptr) {
                 return set_error(error, encode_error(ErrorCategory::internal_error,
@@ -510,17 +510,17 @@ lu_status lu_ftext_encode_record(const lu_package* package, const std::uint8_t* 
             *out_data = bytes;
             *out_size = used;
             *consumed = used;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected FText record encode error");
 }
 
-lu_status lu_package_encode_ftext(const lu_package* package, const lu_ftext_encode_desc* desc,
-                                  const lu_ftext_decode_gates* gates_in, std::uint8_t** out_data,
-                                  size_t* out_size, lu_error* error) {
+uasset_status uasset_package_encode_ftext(const uasset_package* package, const uasset_ftext_encode_desc* desc,
+                                  const uasset_ftext_decode_gates* gates_in, std::uint8_t** out_data,
+                                  size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
                 return set_error(error,

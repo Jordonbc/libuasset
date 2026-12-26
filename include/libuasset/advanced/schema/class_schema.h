@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_SCHEMA_CLASS_SCHEMA_H
 
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -17,64 +18,64 @@ extern "C" {
  * read-only: layouts describe how many native bytes are understood and any
  * allowed unknown prefix/tail bytes remain preserved and reported.
  */
-typedef struct lu_class_schema_registry lu_class_schema_registry;
+typedef struct uasset_class_schema_registry uasset_class_schema_registry;
 
 /** Owned decoded custom class payload result. */
-typedef struct lu_class_object_decode lu_class_object_decode;
+typedef struct uasset_class_object_decode uasset_class_object_decode;
 
 /** Kind of one declarative native field. */
-typedef enum lu_class_field_kind {
+typedef enum uasset_class_field_kind {
     /** Unset/invalid kind. */
-    LU_CLASS_FIELD_UNKNOWN = 0,
+    UASSET_CLASS_FIELD_UNKNOWN = 0,
     /** 1-byte unsigned integer. */
-    LU_CLASS_FIELD_UINT8 = 1,
+    UASSET_CLASS_FIELD_UINT8 = 1,
     /** 1-byte signed integer. */
-    LU_CLASS_FIELD_INT8 = 2,
+    UASSET_CLASS_FIELD_INT8 = 2,
     /** 2-byte unsigned integer in package byte order. */
-    LU_CLASS_FIELD_UINT16 = 3,
+    UASSET_CLASS_FIELD_UINT16 = 3,
     /** 2-byte signed integer in package byte order. */
-    LU_CLASS_FIELD_INT16 = 4,
+    UASSET_CLASS_FIELD_INT16 = 4,
     /** 4-byte unsigned integer in package byte order. */
-    LU_CLASS_FIELD_UINT32 = 5,
+    UASSET_CLASS_FIELD_UINT32 = 5,
     /** 4-byte signed integer in package byte order. */
-    LU_CLASS_FIELD_INT32 = 6,
+    UASSET_CLASS_FIELD_INT32 = 6,
     /** 8-byte unsigned integer in package byte order. */
-    LU_CLASS_FIELD_UINT64 = 7,
+    UASSET_CLASS_FIELD_UINT64 = 7,
     /** 8-byte signed integer in package byte order. */
-    LU_CLASS_FIELD_INT64 = 8,
+    UASSET_CLASS_FIELD_INT64 = 8,
     /** IEEE binary32 value in package byte order. */
-    LU_CLASS_FIELD_FLOAT32 = 9,
+    UASSET_CLASS_FIELD_FLOAT32 = 9,
     /** IEEE binary64 value in package byte order. */
-    LU_CLASS_FIELD_FLOAT64 = 10,
+    UASSET_CLASS_FIELD_FLOAT64 = 10,
     /** strict 32-bit archive boolean (0/1 only). */
-    LU_CLASS_FIELD_BOOL32 = 11,
+    UASSET_CLASS_FIELD_BOOL32 = 11,
     /** validated 8-byte FName reference. */
-    LU_CLASS_FIELD_FNAME = 12,
+    UASSET_CLASS_FIELD_FNAME = 12,
     /** length-prefixed FString (decoded text exposed separately). */
-    LU_CLASS_FIELD_FSTRING = 13,
+    UASSET_CLASS_FIELD_FSTRING = 13,
     /** validated 4-byte signed package index. */
-    LU_CLASS_FIELD_PACKAGE_REF = 14,
+    UASSET_CLASS_FIELD_PACKAGE_REF = 14,
     /** script/marker boundary marker: skips to the frame native tail. */
-    LU_CLASS_FIELD_TAGGED_STREAM_BOUNDARY = 15,
+    UASSET_CLASS_FIELD_TAGGED_STREAM_BOUNDARY = 15,
     /** recursive named layout. */
-    LU_CLASS_FIELD_NESTED_LAYOUT = 16
-} lu_class_field_kind;
+    UASSET_CLASS_FIELD_NESTED_LAYOUT = 16
+} uasset_class_field_kind;
 
 /** Declarative native field descriptor. */
-typedef struct lu_class_layout_field {
+typedef struct uasset_class_layout_field {
     /** UTF-8 field name; required except for TAGGED_STREAM_BOUNDARY. */
     const char* name;
-    /** lu_class_field_kind. */
+    /** uasset_class_field_kind. */
     uint32_t kind;
     /** Number of consecutive elements (>=1); fixed array repetition. */
     uint32_t repeat_count;
     /** Named nested layout for NESTED_LAYOUT; NULL otherwise. */
     const char* nested_layout_name;
-} lu_class_layout_field;
+} uasset_class_layout_field;
 
 /** Class-to-layout dispatch registration with FileVersionUE5 range. */
-typedef struct lu_class_layout_registration {
-    /** Must be sizeof(lu_class_layout_registration). */
+typedef struct uasset_class_layout_registration {
+    /** Must be sizeof(uasset_class_layout_registration). */
     uint32_t struct_size;
     /** Exact resolved class path text, e.g. "/Script/Module.Class". */
     const char* class_path;
@@ -90,10 +91,10 @@ typedef struct lu_class_layout_registration {
     uint8_t allow_opaque_tail;
     /** Reserved, zero. */
     uint8_t reserved[2];
-} lu_class_layout_registration;
+} uasset_class_layout_registration;
 
 /** Summary of a decoded custom class payload. */
-typedef struct lu_class_object_decode_info {
+typedef struct uasset_class_object_decode_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Export table index. */
@@ -102,7 +103,7 @@ typedef struct lu_class_object_decode_info {
     int32_t class_ref;
     /** Raw stored export object flags. */
     uint32_t object_flags;
-    /** lu_object_payload_family from generic framing. */
+    /** uasset_object_payload_family from generic framing. */
     uint32_t family;
     /** Number of decoded field nodes (including nested nodes). */
     uint32_t field_count;
@@ -146,13 +147,13 @@ typedef struct lu_class_object_decode_info {
     uint8_t allow_opaque_prefix;
     /** Reserved, zero. */
     uint8_t reserved[2];
-} lu_class_object_decode_info;
+} uasset_class_object_decode_info;
 
 /** One decoded native field occurrence. */
-typedef struct lu_class_decoded_field_info {
+typedef struct uasset_class_decoded_field_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_class_field_kind. */
+    /** uasset_class_field_kind. */
     uint32_t kind;
     /** Field descriptor ordinal within its containing layout. */
     uint32_t field_index;
@@ -175,7 +176,7 @@ typedef struct lu_class_decoded_field_info {
     /** Floating-point value for FLOAT32/FLOAT64. */
     double floating_value;
     /** FName value for FNAME. */
-    lu_name_ref name_ref;
+    uasset_name_ref name_ref;
     /** Boolean value for BOOL32. */
     uint8_t bool_value;
     /** Nonzero when name_ref is populated. */
@@ -186,85 +187,85 @@ typedef struct lu_class_decoded_field_info {
     uint8_t has_string;
     /** Reserved, zero. */
     uint8_t reserved[4];
-} lu_class_decoded_field_info;
+} uasset_class_decoded_field_info;
 
-/** Creates an empty class layout registry. Release with lu_class_schema_registry_release. */
-LU_API lu_class_schema_registry* lu_class_schema_registry_create(lu_error* error);
+/** Creates an empty class layout registry. Release with uasset_class_schema_registry_release. */
+UASSET_API uasset_class_schema_registry* uasset_class_schema_registry_create(uasset_error* error);
 
 /**
  * Registers one named declarative layout.
  *
  * field_count must be bounded (128 max) and names must be unique within the
  * layout; boundary markers are only valid in top-level use. Errors return
- * LU_ERROR_INVALID_ARGUMENT without modifying existing registrations.
+ * UASSET_ERROR_INVALID_ARGUMENT without modifying existing registrations.
  */
-LU_API lu_status lu_class_schema_registry_register_layout(lu_class_schema_registry* registry,
+UASSET_API uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_registry* registry,
                                                           const char* layout_name,
-                                                          const lu_class_layout_field* fields,
-                                                          uint32_t field_count, lu_error* error);
+                                                          const uasset_class_layout_field* fields,
+                                                          uint32_t field_count, uasset_error* error);
 
 /**
  * Registers a class-path/version range dispatch entry using a registered layout.
  *
  * Overlapping version ranges for the same exact class path are rejected.
  */
-LU_API lu_status lu_class_schema_registry_register_class(
-    lu_class_schema_registry* registry, const lu_class_layout_registration* registration,
-    lu_error* error);
+UASSET_API uasset_status uasset_class_schema_registry_register_class(
+    uasset_class_schema_registry* registry, const uasset_class_layout_registration* registration,
+    uasset_error* error);
 
 /** Releases a class schema registry. NULL is accepted. */
-LU_API void lu_class_schema_registry_release(lu_class_schema_registry* registry);
+UASSET_API void uasset_class_schema_registry_release(uasset_class_schema_registry* registry);
 
 /**
  * Dispatches by resolved class path and FileVersionUE5, validates the generic
  * payload frame, and decodes the matching declarative native layout.
  *
- * Unknown/unmatched class or version returns LU_ERROR_UNSUPPORTED_OPERATION.
+ * Unknown/unmatched class or version returns UASSET_ERROR_UNSUPPORTED_OPERATION.
  * Field overrun, invalid values or unexplained bytes without the matching
- * opaque allowance return LU_ERROR_MALFORMED_PROPERTY. Opaque allowed regions
+ * opaque allowance return UASSET_ERROR_MALFORMED_PROPERTY. Opaque allowed regions
  * are reported by offset/size and never modified. On failure *out_decode is
- * unchanged. Release success with lu_class_object_decode_release.
+ * unchanged. Release success with uasset_class_object_decode_release.
  */
-LU_API lu_status lu_package_decode_class_layout(const lu_package* package,
-                                                const lu_class_schema_registry* registry,
+UASSET_API uasset_status uasset_package_decode_class_layout(const uasset_package* package,
+                                                const uasset_class_schema_registry* registry,
                                                 uint32_t export_index,
-                                                lu_class_object_decode** out_decode,
-                                                lu_error* error);
+                                                uasset_class_object_decode** out_decode,
+                                                uasset_error* error);
 
 /** Copies the decode summary. */
-LU_API lu_status lu_class_object_decode_get_info(const lu_class_object_decode* decode,
-                                                 lu_class_object_decode_info* out_info,
-                                                 lu_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_info(const uasset_class_object_decode* decode,
+                                                 uasset_class_object_decode_info* out_info,
+                                                 uasset_error* error);
 
 /** Copies the resolved class path text. */
-LU_API lu_status lu_class_object_decode_get_class_path(const lu_class_object_decode* decode,
-                                                       lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_class_path(const uasset_class_object_decode* decode,
+                                                       uasset_string* out, uasset_error* error);
 
 /** Copies the matched layout name. */
-LU_API lu_status lu_class_object_decode_get_layout_name(const lu_class_object_decode* decode,
-                                                        lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_layout_name(const uasset_class_object_decode* decode,
+                                                        uasset_string* out, uasset_error* error);
 
 /** Returns the number of decoded field nodes. */
-LU_API uint32_t lu_class_object_decode_field_count(const lu_class_object_decode* decode);
+UASSET_API uint32_t uasset_class_object_decode_field_count(const uasset_class_object_decode* decode);
 
 /** Copies one decoded field node record. */
-LU_API lu_status lu_class_object_decode_get_field(const lu_class_object_decode* decode,
+UASSET_API uasset_status uasset_class_object_decode_get_field(const uasset_class_object_decode* decode,
                                                   uint32_t field_ordinal,
-                                                  lu_class_decoded_field_info* out,
-                                                  lu_error* error);
+                                                  uasset_class_decoded_field_info* out,
+                                                  uasset_error* error);
 
 /** Copies the UTF-8 descriptor name of one decoded field node. */
-LU_API lu_status lu_class_object_decode_get_field_name(const lu_class_object_decode* decode,
-                                                       uint32_t field_ordinal, lu_string* out,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_field_name(const uasset_class_object_decode* decode,
+                                                       uint32_t field_ordinal, uasset_string* out,
+                                                       uasset_error* error);
 
 /** Copies the decoded UTF-8 FString value of a FSTRING field node. */
-LU_API lu_status lu_class_object_decode_get_field_string(const lu_class_object_decode* decode,
-                                                         uint32_t field_ordinal, lu_string* out,
-                                                         lu_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_field_string(const uasset_class_object_decode* decode,
+                                                         uint32_t field_ordinal, uasset_string* out,
+                                                         uasset_error* error);
 
 /** Releases a decoded class layout result. NULL is accepted. */
-LU_API void lu_class_object_decode_release(lu_class_object_decode* decode);
+UASSET_API void uasset_class_object_decode_release(uasset_class_object_decode* decode);
 
 #ifdef __cplusplus
 }

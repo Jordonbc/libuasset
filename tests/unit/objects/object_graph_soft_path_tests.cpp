@@ -1,4 +1,6 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
 
 #include <cstdint>
@@ -9,7 +11,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -41,7 +43,7 @@ void tag(std::vector<std::uint8_t>& out, std::uint32_t prop, std::uint32_t type,
 }
 
 void test_table_indexed_soft_edges() {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (!p)
         return;
@@ -63,7 +65,7 @@ void test_table_indexed_soft_edges() {
                            "LegacyPath"};
     std::uint32_t index = 0U;
     for (const char* text : names) {
-        CHECK(lu_package_add_name(p.get(), text, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(p.get(), text, &index, nullptr) == UASSET_OK);
     }
     constexpr std::uint32_t N_OBJ_PROP = 6U;
     constexpr std::uint32_t N_CLASS_PROP = 7U;
@@ -73,15 +75,15 @@ void test_table_indexed_soft_edges() {
     constexpr std::uint32_t N_TABLE_ASSET = 11U;
     constexpr std::uint32_t N_LEGACY_PATH = 12U;
 
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &import, &index, nullptr) == UASSET_OK);
 
     libuasset::SoftObjectPath modern;
     modern.variant = libuasset::SoftObjectPath::Variant::modern_direct;
@@ -102,44 +104,44 @@ void test_table_indexed_soft_edges() {
     name(payload, 0U);
     const std::size_t script_end = payload.size();
     word(payload, 0U); /* lazy marker absent */
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
+              UASSET_OK &&
           index == 0U);
 
-    lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(p.get(), &graph, nullptr) == LU_OK && graph != nullptr);
+    uasset_object_graph* graph = nullptr;
+    CHECK(uasset_package_build_object_graph(p.get(), &graph, nullptr) == UASSET_OK && graph != nullptr);
     if (!graph)
         return;
-    CHECK(lu_object_graph_edge_count(graph) == 2U);
-    lu_object_graph_edge_info edge{};
-    CHECK(lu_object_graph_get_edge(graph, 0U, &edge, nullptr) == LU_OK &&
-          edge.kind == LU_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
+    CHECK(uasset_object_graph_edge_count(graph) == 2U);
+    uasset_object_graph_edge_info edge{};
+    CHECK(uasset_object_graph_get_edge(graph, 0U, &edge, nullptr) == UASSET_OK &&
+          edge.kind == UASSET_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
           edge.target_is_valid == 1U && edge.soft_path_table_index == 0 &&
           edge.has_soft_path_table_index == 1U && edge.has_soft_path_names == 1U &&
           edge.soft_package_name.index == static_cast<std::int32_t>(N_TABLE_PKG) &&
           edge.soft_asset_name.index == static_cast<std::int32_t>(N_TABLE_ASSET));
-    lu_string text{};
-    CHECK(lu_object_graph_get_edge_reference_path(graph, 0U, &text, nullptr) == LU_OK &&
+    uasset_string text{};
+    CHECK(uasset_object_graph_get_edge_reference_path(graph, 0U, &text, nullptr) == UASSET_OK &&
           text.length == std::strlen("/Game/TablePkg.TableAsset:Sub") &&
           std::memcmp(text.data, "/Game/TablePkg.TableAsset:Sub", text.length) == 0);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     edge = {};
-    CHECK(lu_object_graph_get_export_edge(graph, 0U, 1U, &edge, nullptr) == LU_OK &&
-          edge.kind == LU_OBJECT_GRAPH_REF_SOFT_CLASS && edge.target_package_index == 0 &&
+    CHECK(uasset_object_graph_get_export_edge(graph, 0U, 1U, &edge, nullptr) == UASSET_OK &&
+          edge.kind == UASSET_OBJECT_GRAPH_REF_SOFT_CLASS && edge.target_package_index == 0 &&
           edge.target_is_valid == 1U && edge.soft_path_table_index == 1 &&
           edge.has_soft_path_table_index == 1U && edge.has_soft_path_names == 0U);
     text = {};
-    CHECK(lu_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, nullptr) == LU_OK &&
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, nullptr) == UASSET_OK &&
           text.length == std::strlen("LegacyPath:LegacySub") &&
           std::memcmp(text.data, "LegacyPath:LegacySub", text.length) == 0);
-    lu_string_release(&text);
-    lu_object_graph_release(graph);
+    uasset_string_release(&text);
+    uasset_object_graph_release(graph);
 }
 } // namespace
 

@@ -24,6 +24,8 @@ option(LIBUASSET_ENABLE_EXTENDED_TESTS "Register extended tests with CTest" OFF)
 option(LIBUASSET_BUILD_CLI "Build the development libuasset-cli executable" ON)
 option(LIBUASSET_BUILD_PRODUCTS
     "Build final static/shared libraries and CLI in repository-root bin/<config>" OFF)
+set(LIBUASSET_PRODUCT_OUTPUT_DIR "" CACHE STRING
+    "Directory for final product outputs when LIBUASSET_BUILD_PRODUCTS is enabled (defaults to bin/<config> under the source root)")
 
 # Final products are emitted only for an explicitly enabled, top-level,
 # single-configuration Debug or Release build. Embedded consumers retain their
@@ -48,6 +50,12 @@ if(LIBUASSET_BUILD_PRODUCTS)
         string(TOLOWER "${CMAKE_BUILD_TYPE}" _libuasset_product_configuration)
         set(_libuasset_distributable_dir
             "${CMAKE_CURRENT_SOURCE_DIR}/bin/${_libuasset_product_configuration}")
+        if(NOT "${LIBUASSET_PRODUCT_OUTPUT_DIR}" STREQUAL "")
+            if(NOT IS_ABSOLUTE "${LIBUASSET_PRODUCT_OUTPUT_DIR}")
+                message(FATAL_ERROR "LIBUASSET_PRODUCT_OUTPUT_DIR must be an absolute path")
+            endif()
+            set(_libuasset_distributable_dir "${LIBUASSET_PRODUCT_OUTPUT_DIR}")
+        endif()
         file(MAKE_DIRECTORY "${_libuasset_distributable_dir}")
     else()
         message(WARNING

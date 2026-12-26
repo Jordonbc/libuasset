@@ -21,10 +21,10 @@ namespace libuasset::c_api_detail {
  * @param limits Package parsing limits applied to the FString.
  * @param out Receives the newly allocated owned value on success.
  * @param error Optional public error output.
- * @return LU_OK or the decoding/allocation failure status.
+ * @return UASSET_OK or the decoding/allocation failure status.
  */
-lu_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
+uasset_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
                                            std::size_t size, const ParseLimits& limits,
-                                           lu_fstring_value** out, lu_error* error);
+                                           uasset_fstring_value** out, uasset_error* error);
 
 } // namespace libuasset::c_api_detail

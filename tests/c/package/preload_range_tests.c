@@ -1,4 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/libuasset.h>
 
@@ -49,14 +52,14 @@ static void put_le64(uint8_t* dst, uint64_t value) {
     put_le32(dst + 4, (uint32_t)(value >> 32));
 }
 
-static int get_section(lu_package* package, const char* wanted, lu_section_info* out) {
-    for (uint32_t i = 0; i < lu_package_section_count(package); ++i) {
-        lu_string name = {0};
-        if (lu_package_get_section(package, i, &name, out, NULL) != LU_OK) {
+static int get_section(uasset_package* package, const char* wanted, uasset_section_info* out) {
+    for (uint32_t i = 0; i < uasset_package_section_count(package); ++i) {
+        uasset_string name = {0};
+        if (uasset_package_get_section(package, i, &name, out, NULL) != UASSET_OK) {
             return 0;
         }
         int match = name.data != NULL && strcmp(name.data, wanted) == 0;
-        lu_string_release(&name);
+        uasset_string_release(&name);
         if (match) {
             return out->present != 0;
         }
@@ -66,9 +69,9 @@ static int get_section(lu_package* package, const char* wanted, lu_section_info*
 
 static int make_fixture(struct fixture* out) {
     static const char* const names[EXPORTS] = {"Alpha", "Beta", "Gamma"};
-    lu_error error = {0};
-    lu_package* package = lu_package_create(&error);
-    lu_package* seed = NULL;
+    uasset_error error = {0};
+    uasset_package* package = uasset_package_create(&error);
+    uasset_package* seed = NULL;
     uint8_t* original = NULL;
     size_t original_size = 0;
     int ok = 0;
@@ -76,30 +79,30 @@ static int make_fixture(struct fixture* out) {
         goto done;
     }
     int32_t class_index = 0;
-    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+    if (uasset_test_add_object_class_import(package, &class_index, &error) != UASSET_OK) {
         goto done;
     }
     for (uint32_t i = 0; i < EXPORTS; ++i) {
-        lu_export_info entry = {0};
+        uasset_export_info entry = {0};
         uint32_t name = 0;
         uint32_t unused_index = 0;
         entry.class_index = class_index;
         entry.first_export_dependency = -1;
-        if (lu_package_add_name(package, names[i], &name, &error) != LU_OK) {
+        if (uasset_package_add_name(package, names[i], &name, &error) != UASSET_OK) {
             goto done;
         }
         entry.object_name.index = (int32_t)name;
-        if (lu_package_add_export(package, &entry, NULL, 0, &unused_index, &error) != LU_OK) {
+        if (uasset_package_add_export(package, &entry, NULL, 0, &unused_index, &error) != UASSET_OK) {
             goto done;
         }
     }
-    if (lu_package_write_memory(package, NULL, &original, &original_size, &error) != LU_OK) {
+    if (uasset_package_write_memory(package, NULL, &original, &original_size, &error) != UASSET_OK) {
         goto done;
     }
-    seed = lu_package_open_memory(original, original_size, NULL, &error);
-    lu_package_info info = {0};
-    lu_section_info summary = {0}, exports = {0};
-    if (seed == NULL || lu_package_get_info(seed, &info, &error) != LU_OK ||
+    seed = uasset_package_open_memory(original, original_size, NULL, &error);
+    uasset_package_info info = {0};
+    uasset_section_info summary = {0}, exports = {0};
+    if (seed == NULL || uasset_package_get_info(seed, &info, &error) != UASSET_OK ||
         info.file_version_ue4 != 522 || info.file_version_ue5 != 1018 || info.byte_swapped ||
         info.has_trailer || info.total_header_size <= HEADER_SIZE_FIELD ||
         !get_section(seed, "summary", &summary) || !get_section(seed, "export table", &exports) ||
@@ -142,25 +145,25 @@ done:
     if (!ok) {
         fprintf(stderr, "Could not author preload fixture: %s\n", error.message);
     }
-    lu_package_release(seed);
-    lu_package_release(package);
-    lu_buffer_release(original);
+    uasset_package_release(seed);
+    uasset_package_release(package);
+    uasset_buffer_release(original);
     return ok;
 }
 
-static int check_contents(lu_package* package, const struct dependency_range expected[EXPORTS]) {
-    if (lu_package_preload_dependency_count(package) != DEPENDENCIES) {
+static int check_contents(uasset_package* package, const struct dependency_range expected[EXPORTS]) {
+    if (uasset_package_preload_dependency_count(package) != DEPENDENCIES) {
         return 0;
     }
     for (uint32_t i = 0; i < DEPENDENCIES; ++i) {
         int32_t value = 0;
-        if (lu_package_get_preload_dependency(package, i, &value, NULL) != LU_OK || value != 1) {
+        if (uasset_package_get_preload_dependency(package, i, &value, NULL) != UASSET_OK || value != 1) {
             return 0;
         }
     }
     for (uint32_t i = 0; i < EXPORTS; ++i) {
-        lu_export_info entry = {0};
-        if (lu_package_get_export(package, i, &entry, NULL) != LU_OK ||
+        uasset_export_info entry = {0};
+        if (uasset_package_get_export(package, i, &entry, NULL) != UASSET_OK ||
             entry.first_export_dependency != expected[i].first ||
             entry.serialization_before_serialization_dependencies != expected[i].counts[0] ||
             entry.create_before_serialization_dependencies != expected[i].counts[1] ||
@@ -172,23 +175,23 @@ static int check_contents(lu_package* package, const struct dependency_range exp
     return 1;
 }
 
-static int verify_round_trip(lu_package* package, const struct dependency_range expected[EXPORTS],
-                             lu_error* error) {
+static int verify_round_trip(uasset_package* package, const struct dependency_range expected[EXPORTS],
+                             uasset_error* error) {
     uint8_t *serialized = NULL, *second = NULL;
     size_t size = 0, second_size = 0;
-    lu_package* reopened = NULL;
-    lu_open_options verify;
-    lu_open_options_init(&verify);
+    uasset_package* reopened = NULL;
+    uasset_open_options verify;
+    uasset_open_options_init(&verify);
     verify.verify_saved_hash = 1;
     int ok = check_contents(package, expected) &&
-             lu_package_write_memory(package, NULL, &serialized, &size, error) == LU_OK &&
-             (reopened = lu_package_open_memory(serialized, size, &verify, error)) != NULL &&
+             uasset_package_write_memory(package, NULL, &serialized, &size, error) == UASSET_OK &&
+             (reopened = uasset_package_open_memory(serialized, size, &verify, error)) != NULL &&
              check_contents(reopened, expected) &&
-             lu_package_write_memory(reopened, NULL, &second, &second_size, error) == LU_OK &&
+             uasset_package_write_memory(reopened, NULL, &second, &second_size, error) == UASSET_OK &&
              size == second_size && memcmp(serialized, second, size) == 0;
-    lu_package_release(reopened);
-    lu_buffer_release(serialized);
-    lu_buffer_release(second);
+    uasset_package_release(reopened);
+    uasset_buffer_release(serialized);
+    uasset_buffer_release(second);
     return ok;
 }
 
@@ -202,12 +205,12 @@ static void set_preload_values(struct fixture* f, int32_t value) {
 /** Verifies whether a flat preload package index is accepted or rejected. */
 static int run_preload_value_case(struct fixture* f, int32_t value, int accepted) {
     set_preload_values(f, value);
-    lu_error error = {0};
-    lu_open_options options;
-    lu_open_options_init(&options);
-    lu_package* package = lu_package_open_memory(f->bytes, f->size, &options, &error);
+    uasset_error error = {0};
+    uasset_open_options options;
+    uasset_open_options_init(&options);
+    uasset_package* package = uasset_package_open_memory(f->bytes, f->size, &options, &error);
     int ok = accepted ? package != NULL
-                      : package == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+                      : package == NULL && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
                             strcmp(error.section, "preload dependency") == 0 &&
                             strstr(error.message, "out of range") != NULL;
     if (!ok) {
@@ -215,7 +218,7 @@ static int run_preload_value_case(struct fixture* f, int32_t value, int accepted
                 package == NULL ? "rejected" : "accepted", (int)error.code, error.section,
                 error.message);
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     set_preload_values(f, 1);
     return ok;
 }
@@ -231,13 +234,13 @@ static int run_case(struct fixture* f, const char* name,
     }
     /* The seed's digest predates the edits. Verify structure here and require
      * a verified new digest once a valid fixture is reserialized. */
-    lu_open_options unchecked_seed;
-    lu_open_options_init(&unchecked_seed);
+    uasset_open_options unchecked_seed;
+    uasset_open_options_init(&unchecked_seed);
     unchecked_seed.verify_saved_hash = 0;
-    lu_error error = {0};
-    lu_package* read = lu_package_open_memory(f->bytes, f->size, &unchecked_seed, &error);
+    uasset_error error = {0};
+    uasset_package* read = uasset_package_open_memory(f->bytes, f->size, &unchecked_seed, &error);
     int ok = expected_error == NULL ? read != NULL && verify_round_trip(read, ranges, &error)
-                                    : read == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+                                    : read == NULL && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
                                           strcmp(error.section, "export-table") == 0 &&
                                           strstr(error.message, expected_error) != NULL;
     if (!ok) {
@@ -245,7 +248,7 @@ static int run_case(struct fixture* f, const char* name,
                 read == NULL ? "rejected" : "accepted", (int)error.code, error.section,
                 error.message);
     }
-    lu_package_release(read);
+    uasset_package_release(read);
     return ok;
 }
 

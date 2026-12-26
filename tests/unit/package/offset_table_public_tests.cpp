@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <algorithm>
@@ -44,8 +46,8 @@ constexpr std::size_t kRowOffsetLowField = 8U;
 constexpr std::uint8_t kReplacementByte = 0xA6U;
 constexpr std::uint32_t kFirstExport = 0U;
 
-using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using CPackage = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using CBuffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 
 /** A checked, immutable SPOT fixture must have no flags/reserved data. */
 std::vector<std::uint8_t> build_header_only_spot_package(bool with_payload_row = false) {
@@ -60,18 +62,18 @@ std::vector<std::uint8_t> build_header_only_spot_package(bool with_payload_row =
 }
 
 /** Opens from actual serialized bytes with SavedHash verification on. */
-CPackage open_checked_c_package(std::span<const std::uint8_t> bytes, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_checked_c_package(std::span<const std::uint8_t> bytes, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    return CPackage(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    return CPackage(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
 }
 
 /** Verified header rows stay intact; an exact payload row follows the export size. */
 void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row = false) {
     const std::vector<std::uint8_t> input = build_header_only_spot_package(with_payload_row);
-    lu_error error;
+    uasset_error error;
     CPackage package = open_checked_c_package(input, error);
     CHECK(package != nullptr);
     if (package == nullptr) {
@@ -79,27 +81,28 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     }
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    CHECK(lu_package_write_memory(package.get(), nullptr, &data, &size, &error) == LU_OK);
-    const CBuffer unchanged(data, lu_buffer_release);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &data, &size, &error) == UASSET_OK);
+    const CBuffer unchanged(data, uasset_buffer_release);
     CHECK(data != nullptr && std::ranges::equal(std::span(data, size), input));
-    CHECK(lu_package_offset_table_range_count(package.get()) == 1U);
-    lu_offset_table_range_info table_range{};
+    CHECK(uasset_package_offset_table_range_count(package.get()) == 1U);
+    uasset_offset_table_range_info table_range{};
     std::memset(&table_range, 0xA5, sizeof(table_range));
-    CHECK(lu_package_get_offset_table_range(package.get(), 0U, &table_range, &error) == LU_OK);
+    CHECK(uasset_package_get_offset_table_range(package.get(), 0U, &table_range, &error) == UASSET_OK);
     CHECK(table_range.struct_size == static_cast<std::uint32_t>(sizeof(table_range)));
     CHECK(table_range.reserved0 == 0U);
     CHECK(table_range.offset == test_fixtures::kF1SummarySize);
     CHECK(table_range.end == test_fixtures::kF1NameTableOffset + kOffsetTableShift);
 
     const std::vector<std::uint8_t> replacement(replacement_size, kReplacementByte);
-    CHECK(lu_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0, 0, &error) == LU_OK);
+    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
+                                        replacement.size(), 0, 0, &error) == UASSET_OK);
+    CHECK(uasset_package_validate(package.get(), 0U, &error) == UASSET_OK);
     data = nullptr;
     size = 0;
-    const lu_status result = lu_package_write_memory(package.get(), nullptr, &data, &size, &error);
-    const CBuffer resized(data, lu_buffer_release);
-    CHECK(result == LU_OK);
-    if (result != LU_OK || data == nullptr) {
+    const uasset_status result = uasset_package_write_memory(package.get(), nullptr, &data, &size, &error);
+    const CBuffer resized(data, uasset_buffer_release);
+    CHECK(result == UASSET_OK);
+    if (result != UASSET_OK || data == nullptr) {
         std::cerr << error.message << '\n';
         return;
     }
@@ -111,8 +114,8 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     }
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0;
-    CHECK(lu_package_get_export_payload(reopened.get(), kFirstExport, &payload, &payload_size,
-                                        &error) == LU_OK);
+    CHECK(uasset_package_get_export_payload(reopened.get(), kFirstExport, &payload, &payload_size,
+                                        &error) == UASSET_OK);
     CHECK(payload != nullptr && std::ranges::equal(std::span(payload, payload_size), replacement));
     CHECK(size + test_fixtures::kF1PayloadSize == input.size() + replacement_size);
     const std::size_t spot_start = test_fixtures::kF1SummarySize;
@@ -121,11 +124,11 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     std::vector<std::uint8_t> expected(input.begin() + static_cast<std::ptrdiff_t>(spot_start),
                                        input.begin() + static_cast<std::ptrdiff_t>(header_end));
     if (with_payload_row) {
-        lu_offset_table_row_info row{};
-        CHECK(lu_package_get_offset_table_row(reopened.get(), kPayloadRowIndex, &row, &error) ==
-              LU_OK);
-        lu_export_info exported{};
-        CHECK(lu_package_get_export(reopened.get(), kFirstExport, &exported, &error) == LU_OK);
+        uasset_offset_table_row_info row{};
+        CHECK(uasset_package_get_offset_table_row(reopened.get(), kPayloadRowIndex, &row, &error) ==
+              UASSET_OK);
+        uasset_export_info exported{};
+        CHECK(uasset_package_get_export(reopened.get(), kFirstExport, &exported, &error) == UASSET_OK);
         CHECK(row.offset == kOriginalPayload &&
               row.offset == static_cast<std::uint64_t>(exported.serial_offset) &&
               row.size == replacement_size &&
@@ -139,38 +142,38 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
 /** Valid, non-whitelisted SPOT rows remain readable, but cannot authorize a resize. */
 void check_public_spot_resize_refusal(std::vector<std::uint8_t> bytes) {
     update_saved_hash(bytes);
-    lu_error error;
+    uasset_error error;
     CPackage package = open_checked_c_package(bytes, error);
     if (package == nullptr) {
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
               std::string(error.section) == "offset-table" && error.has_offset != 0U &&
               error.path[0] != '\0' && error.limit[0] != '\0');
         return;
     }
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    CHECK(lu_package_write_memory(package.get(), nullptr, &data, &size, &error) == LU_OK);
-    const CBuffer unchanged(data, lu_buffer_release);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &data, &size, &error) == UASSET_OK);
+    const CBuffer unchanged(data, uasset_buffer_release);
     CHECK(data != nullptr && std::ranges::equal(std::span(data, size), bytes));
 
     const std::vector<std::uint8_t> replacement(test_fixtures::kF1PayloadSize + 1U,
                                                 kReplacementByte);
-    CHECK(lu_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0, 0, &error) == LU_OK);
-    lu_write_options options;
-    lu_write_options_init(&options);
+    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
+                                        replacement.size(), 0, 0, &error) == UASSET_OK);
+    uasset_write_options options;
+    uasset_write_options_init(&options);
     options.verify_after_write = 0;
     data = nullptr;
     size = 0;
-    const lu_status write_status =
-        lu_package_write_memory(package.get(), &options, &data, &size, &error);
-    if (write_status != LU_ERROR_PRESERVATION) {
+    const uasset_status write_status =
+        uasset_package_write_memory(package.get(), &options, &data, &size, &error);
+    if (write_status != UASSET_ERROR_PRESERVATION) {
         std::cerr << "unexpected write status " << write_status << " section=" << error.section
                   << " message=" << error.message << "\n";
     }
-    CHECK(write_status == LU_ERROR_PRESERVATION);
+    CHECK(write_status == UASSET_ERROR_PRESERVATION);
     CHECK(std::string(error.section) == "offset-table");
-    const CBuffer refused(data, lu_buffer_release);
+    const CBuffer refused(data, uasset_buffer_release);
     CHECK(data == nullptr && size == 0);
 }
 

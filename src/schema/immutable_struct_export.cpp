@@ -220,7 +220,7 @@ Status encode_leaf_value(BinaryWriter& writer, const Package& package, const Fie
 
 namespace immutable_struct {
 
-Status parse_field_descriptors(const Package& package, const lu_struct_field_desc* fields,
+Status parse_field_descriptors(const Package& package, const uasset_struct_field_desc* fields,
                                std::uint32_t field_count, std::vector<FieldSchema>& out) {
     const ParseLimits& limits = package.limits;
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
@@ -237,7 +237,7 @@ Status parse_field_descriptors(const Package& package, const lu_struct_field_des
     const std::size_t max_array_dim =
         bounded_limit(effective_max_entries(limits), GMaxFieldArrayDim);
     std::uint64_t root_values = 0U;
-    const auto parse = [&](auto&& self, const lu_struct_field_desc* list, std::uint32_t count,
+    const auto parse = [&](auto&& self, const uasset_struct_field_desc* list, std::uint32_t count,
                            std::size_t depth, std::vector<FieldSchema>& dest,
                            std::uint64_t& list_values) -> Status {
         list_values = 0U;
@@ -256,10 +256,10 @@ Status parse_field_descriptors(const Package& package, const lu_struct_field_des
         }
         dest.resize(count);
         for (std::uint32_t index = 0U; index < count; ++index) {
-            const lu_struct_field_desc& descriptor = list[index];
+            const uasset_struct_field_desc& descriptor = list[index];
             if (descriptor.struct_size != 0U &&
-                descriptor.struct_size < sizeof(lu_struct_field_desc)) {
-                return std::unexpected(invalid("lu_struct_field_desc.struct_size is too small"));
+                descriptor.struct_size < sizeof(uasset_struct_field_desc)) {
+                return std::unexpected(invalid("uasset_struct_field_desc.struct_size is too small"));
             }
             if (descriptor.array_dim == 0U || descriptor.array_dim > max_array_dim) {
                 return std::unexpected(
@@ -332,7 +332,7 @@ Status parse_field_descriptors(const Package& package, const lu_struct_field_des
 }
 
 Status encode_immutable_fields(const Package& package, const std::vector<FieldSchema>& fields,
-                               const lu_struct_field_value* values, std::uint32_t value_count,
+                               const uasset_struct_field_value* values, std::uint32_t value_count,
                                std::vector<std::uint8_t>& out) {
     if (value_count != 0U && values == nullptr) {
         return std::unexpected(invalid("Immutable struct field values are NULL"));
@@ -348,9 +348,9 @@ Status encode_immutable_fields(const Package& package, const std::vector<FieldSc
     std::vector<std::span<const std::uint8_t>> spans;
     spans.reserve(values == nullptr ? 0U : value_count);
     for (std::uint32_t index = 0U; index < value_count; ++index) {
-        const lu_struct_field_value& value = values[index];
-        if (value.struct_size != 0U && value.struct_size < sizeof(lu_struct_field_value)) {
-            return std::unexpected(invalid("lu_struct_field_value.struct_size is too small"));
+        const uasset_struct_field_value& value = values[index];
+        if (value.struct_size != 0U && value.struct_size < sizeof(uasset_struct_field_value)) {
+            return std::unexpected(invalid("uasset_struct_field_value.struct_size is too small"));
         }
         if (value.data == nullptr && value.size != 0U) {
             return std::unexpected(invalid("Immutable struct field value data is NULL"));

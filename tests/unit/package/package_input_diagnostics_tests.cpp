@@ -136,9 +136,9 @@ void test_c_api_diagnostic_fields() {
     std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     patch_u32_le(bytes, kPackageFlagsOffset,
                  libuasset::package_flags::kCooked | libuasset::package_flags::kFilterEditorOnly);
-    lu_error error{};
-    CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_COOKED);
+    uasset_error error{};
+    CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COOKED);
     CHECK(std::string(error.category) == "unsupported-cooked");
     CHECK(std::string(error.section) == "summary");
     CHECK(error.has_offset == 1U && error.offset == kPackageFlagsOffset);
@@ -153,9 +153,9 @@ void test_c_api_diagnostic_fields() {
 
 void test_file_classification_diagnostics(const std::filesystem::path& output_path) {
     const std::filesystem::path text_path = output_path.string() + ".utxt";
-    lu_error error{};
-    CHECK(lu_package_open_file(text_path.string().c_str(), nullptr, &error) == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_TEXT_FORMAT);
+    uasset_error error{};
+    CHECK(uasset_package_open_file(text_path.string().c_str(), nullptr, &error) == nullptr);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT);
     CHECK(std::string(error.category) == "unsupported-text-format");
     CHECK(std::string(error.section) == "path-classification");
     CHECK(error.no_output == 1U);
@@ -177,8 +177,8 @@ void test_file_classification_diagnostics(const std::filesystem::path& output_pa
         sibling_stream.put('x');
         CHECK(static_cast<bool>(sibling_stream));
     }
-    CHECK(lu_package_open_file(package_path.string().c_str(), nullptr, &error) == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_SEGMENT);
+    CHECK(uasset_package_open_file(package_path.string().c_str(), nullptr, &error) == nullptr);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_SEGMENT);
     CHECK(std::string(error.category) == "unsupported-segment");
     CHECK(std::string(error.section) == "split-segments");
     CHECK(error.no_output == 1U);
@@ -192,11 +192,11 @@ void test_file_classification_diagnostics(const std::filesystem::path& output_pa
 }
 
 /** Checks one path-classification rejection through the public file API. */
-void check_path_rejection(const std::filesystem::path& path, lu_status expected_code,
+void check_path_rejection(const std::filesystem::path& path, uasset_status expected_code,
                           const char* expected_category, const char* expected_limit,
                           const char* expected_trigger) {
-    lu_error error{};
-    CHECK(lu_package_open_file(path.string().c_str(), nullptr, &error) == nullptr);
+    uasset_error error{};
+    CHECK(uasset_package_open_file(path.string().c_str(), nullptr, &error) == nullptr);
     CHECK(error.code == expected_code);
     CHECK(std::string(error.category) == expected_category);
     CHECK(std::string(error.section) == "path-classification");
@@ -213,31 +213,31 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
     const std::filesystem::path base = output_path.string() + ".taxonomy";
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
 
-    check_path_rejection(base.string() + ".utxt", LU_ERROR_UNSUPPORTED_TEXT_FORMAT,
+    check_path_rejection(base.string() + ".utxt", UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT,
                          "unsupported-text-format", ".utxt", "text structured-archive");
-    check_path_rejection(base.string() + ".UTXTMAP", LU_ERROR_UNSUPPORTED_TEXT_FORMAT,
+    check_path_rejection(base.string() + ".UTXTMAP", UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT,
                          "unsupported-text-format", ".utxtmap", "grammar is unresolved");
-    check_path_rejection(base.string() + ".pak", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".pak", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", ".pak", "unsupported packaged-game container");
-    check_path_rejection(base.string() + ".utoc", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".utoc", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", ".utoc", "unsupported packaged-game container");
-    check_path_rejection(base.string() + ".ucas", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".ucas", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", ".ucas", "unsupported packaged-game container");
-    check_path_rejection(base.string() + ".UPAYLOAD", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".UPAYLOAD", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", "requires-package-companion", ".upayload");
-    check_path_rejection(base.string() + ".bin", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".bin", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", "sidecar-not-package",
                          "asset-registry state sidecar");
-    check_path_rejection(base.string() + ".BIN", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".BIN", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", "sidecar-not-package",
                          "asset-registry state sidecar");
-    check_path_rejection(base.string() + ".Bin", LU_ERROR_UNSUPPORTED_CONTAINER,
+    check_path_rejection(base.string() + ".Bin", UASSET_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", "sidecar-not-package",
                          "asset-registry state sidecar");
 
     const char* segment_suffixes[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk"};
     for (const char* suffix : segment_suffixes) {
-        check_path_rejection(base.string() + suffix, LU_ERROR_UNSUPPORTED_SEGMENT,
+        check_path_rejection(base.string() + suffix, UASSET_ERROR_UNSUPPORTED_SEGMENT,
                              "unsupported-segment", suffix, "cooked split");
     }
 
@@ -266,9 +266,9 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
                               static_cast<std::streamsize>(golden.size()));
         CHECK(static_cast<bool>(registry_stream));
     }
-    lu_error bin_error{};
-    CHECK(lu_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) == nullptr);
-    CHECK(bin_error.code == LU_ERROR_UNSUPPORTED_CONTAINER);
+    uasset_error bin_error{};
+    CHECK(uasset_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) == nullptr);
+    CHECK(bin_error.code == UASSET_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(bin_error.category) == "unsupported-container");
     CHECK(std::string(bin_error.section) == "path-classification");
     CHECK(std::string(bin_error.path) == registry_bin_path.string());
@@ -279,16 +279,16 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
     CHECK(contains(bin_error.message, "no output or partial modification was produced"));
     std::error_code registry_remove_error;
     std::filesystem::remove(registry_bin_path, registry_remove_error);
-    lu_error error{};
-    lu_package* companion = lu_package_open_file(package_path.string().c_str(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* companion = uasset_package_open_file(package_path.string().c_str(), nullptr, &error);
     CHECK(companion != nullptr);
     if (companion != nullptr) {
-        lu_package_release(companion);
+        uasset_package_release(companion);
     }
-    companion = lu_package_open_file_mapped(package_path.string().c_str(), nullptr, &error);
+    companion = uasset_package_open_file_mapped(package_path.string().c_str(), nullptr, &error);
     CHECK(companion != nullptr);
     if (companion != nullptr) {
-        lu_package_release(companion);
+        uasset_package_release(companion);
     }
     std::filesystem::remove(upayload_path, remove_error);
 
@@ -301,9 +301,9 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
             sibling_stream.put('x');
             CHECK(static_cast<bool>(sibling_stream));
         }
-        error = lu_error{};
-        CHECK(lu_package_open_file(package_path.string().c_str(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_SEGMENT);
+        error = uasset_error{};
+        CHECK(uasset_package_open_file(package_path.string().c_str(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_SEGMENT);
         CHECK(std::string(error.category) == "unsupported-segment");
         CHECK(std::string(error.section) == "split-segments");
         CHECK(std::string(error.path) == sibling.string());
@@ -325,9 +325,9 @@ void test_c_api_unversioned_and_flag_taxonomy() {
         patch_u32_le(bytes, kUe4VersionOffset, 0U);
         patch_u32_le(bytes, kUe5VersionOffset, 0U);
         patch_u32_le(bytes, kLicenseeVersionOffset, 0U);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_UNVERSIONED);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_UNVERSIONED);
         CHECK(std::string(error.category) == "unsupported-unversioned");
         CHECK(std::string(error.section) == "summary");
         CHECK(std::string(error.path) == "summary.global_versions");
@@ -342,30 +342,30 @@ void test_c_api_unversioned_and_flag_taxonomy() {
     }
     struct FlagCase {
         std::uint32_t mask;
-        lu_status code;
+        uasset_status code;
         const char* category;
         const char* name;
     };
     const FlagCase flag_cases[] = {
-        {libuasset::package_flags::kCooked, LU_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
+        {libuasset::package_flags::kCooked, UASSET_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
          "PKG_Cooked"},
-        {libuasset::package_flags::kUnversionedProperties, LU_ERROR_UNSUPPORTED_UNVERSIONED,
+        {libuasset::package_flags::kUnversionedProperties, UASSET_ERROR_UNSUPPORTED_UNVERSIONED,
          "unsupported-unversioned", "PKG_UnversionedProperties"},
-        {libuasset::package_flags::kLoadUncooked, LU_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
+        {libuasset::package_flags::kLoadUncooked, UASSET_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
          "PKG_LoadUncooked"},
-        {libuasset::package_flags::kCookGenerated, LU_ERROR_UNSUPPORTED_COOKED,
+        {libuasset::package_flags::kCookGenerated, UASSET_ERROR_UNSUPPORTED_COOKED,
          "unsupported-cooked", "PKG_CookGenerated"},
-        {libuasset::package_flags::kFilterEditorOnly, LU_ERROR_UNSUPPORTED_COOKED,
+        {libuasset::package_flags::kFilterEditorOnly, UASSET_ERROR_UNSUPPORTED_COOKED,
          "unsupported-cooked", "PKG_FilterEditorOnly"},
         {libuasset::package_flags::kCooked | libuasset::package_flags::kLoadUncooked |
              libuasset::package_flags::kCookGenerated | libuasset::package_flags::kFilterEditorOnly,
-         LU_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked", "PKG_Cooked"},
+         UASSET_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked", "PKG_Cooked"},
     };
     for (const FlagCase& flag_case : flag_cases) {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kPackageFlagsOffset, flag_case.mask);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
         CHECK(error.code == flag_case.code);
         CHECK(std::string(error.category) == flag_case.category);
         CHECK(std::string(error.section) == "summary");
@@ -396,9 +396,9 @@ void test_corrupt_vs_unsupported_taxonomy() {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kPackageFlagsOffset, libuasset::package_flags::kCooked);
         patch_u32_le(bytes, kNameOffsetFieldOffset, kOutOfBoundsFieldValue);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(std::string(error.category) != "unsupported-cooked");
         CHECK(error.section[0] != '\0' && error.message[0] != '\0');
@@ -408,9 +408,9 @@ void test_corrupt_vs_unsupported_taxonomy() {
     {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kNameOffsetFieldOffset, kOutOfBoundsFieldValue);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(std::string(error.category) != "unsupported-cooked");
         CHECK(error.section[0] != '\0' && error.message[0] != '\0');
@@ -420,9 +420,9 @@ void test_corrupt_vs_unsupported_taxonomy() {
     {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kCompressedChunksCountOffset, kNegativeCompressedChunks);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(error.section[0] != '\0' && error.message[0] != '\0');
         CHECK(error.no_output == 1U);
@@ -430,9 +430,9 @@ void test_corrupt_vs_unsupported_taxonomy() {
     {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kCompressionFlagsOffset, kInvalidCompressionFlags);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_COMPRESSION);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
         CHECK(std::string(error.category) == "unsupported-compression");
         CHECK(std::string(error.path) == "summary.CompressionFlags");
         CHECK(error.no_output == 1U);
@@ -440,9 +440,9 @@ void test_corrupt_vs_unsupported_taxonomy() {
     {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kDataResourceOffset, kInvalidDataResourceSentinel);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(error.section[0] != '\0' && error.message[0] != '\0');
         CHECK(error.no_output == 1U);

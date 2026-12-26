@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -62,29 +64,29 @@ static void build_duplicate_map_stream(wire* out, uint32_t map_property, uint32_
     put_name(out, 0U);
 }
 
-static int has_duplicate_map_diagnostic(lu_package* package) {
+static int has_duplicate_map_diagnostic(uasset_package* package) {
     uint32_t index = 0U;
-    for (index = 0U; index < lu_package_diagnostic_count(package); ++index) {
-        lu_diagnostic_info info;
-        lu_string category;
-        lu_string section;
-        lu_string message;
+    for (index = 0U; index < uasset_package_diagnostic_count(package); ++index) {
+        uasset_diagnostic_info info;
+        uasset_string category;
+        uasset_string section;
+        uasset_string message;
         memset(&info, 0, sizeof(info));
         memset(&category, 0, sizeof(category));
         memset(&section, 0, sizeof(section));
         memset(&message, 0, sizeof(message));
-        if (lu_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
-                                             NULL) == LU_OK &&
+        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
+                                             NULL) == UASSET_OK &&
             message.data != NULL && message.length > 0U &&
             strstr(message.data, "Duplicate map key") != NULL) {
-            lu_string_release(&category);
-            lu_string_release(&section);
-            lu_string_release(&message);
+            uasset_string_release(&category);
+            uasset_string_release(&section);
+            uasset_string_release(&message);
             return 1;
         }
-        lu_string_release(&category);
-        lu_string_release(&section);
-        lu_string_release(&message);
+        uasset_string_release(&category);
+        uasset_string_release(&section);
+        uasset_string_release(&message);
     }
     return 0;
 }
@@ -95,26 +97,26 @@ static int build_duplicate_map_package(uint8_t** out_bytes, size_t* out_size) {
     uint32_t index = 0U;
     uint32_t i = 0U;
     int32_t class_index = 0;
-    lu_export_info export_info;
+    uasset_export_info export_info;
     wire stream;
-    lu_error error;
+    uasset_error error;
     uint8_t* written = NULL;
     size_t written_size = 0U;
-    lu_package* package = NULL;
+    uasset_package* package = NULL;
     memset(&error, 0, sizeof(error));
     memset(name_indices, 0, sizeof(name_indices));
-    package = lu_package_create(&error);
+    package = uasset_package_create(&error);
     if (package == NULL) {
         return 0;
     }
     for (i = 0U; i < 3U; ++i) {
-        if (lu_package_add_name(package, names[i], &name_indices[i], &error) != LU_OK) {
-            lu_package_release(package);
+        if (uasset_package_add_name(package, names[i], &name_indices[i], &error) != UASSET_OK) {
+            uasset_package_release(package);
             return 0;
         }
     }
-    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
-        lu_package_release(package);
+    if (uasset_test_add_object_class_import(package, &class_index, &error) != UASSET_OK) {
+        uasset_package_release(package);
         return 0;
     }
     build_duplicate_map_stream(&stream, name_indices[0], name_indices[1], name_indices[2]);
@@ -124,17 +126,17 @@ static int build_duplicate_map_package(uint8_t** out_bytes, size_t* out_size) {
     export_info.first_export_dependency = -1;
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = (int64_t)stream.pos;
-    if (lu_package_add_export(package, &export_info, stream.bytes, stream.pos, &index, &error) !=
-        LU_OK) {
-        lu_package_release(package);
+    if (uasset_package_add_export(package, &export_info, stream.bytes, stream.pos, &index, &error) !=
+        UASSET_OK) {
+        uasset_package_release(package);
         return 0;
     }
-    if (lu_package_write_memory(package, NULL, &written, &written_size, &error) != LU_OK ||
+    if (uasset_package_write_memory(package, NULL, &written, &written_size, &error) != UASSET_OK ||
         written == NULL) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return 0;
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     *out_bytes = written;
     *out_size = written_size;
     return 1;
@@ -143,28 +145,28 @@ static int build_duplicate_map_package(uint8_t** out_bytes, size_t* out_size) {
 static void test_open_validation_modes(void) {
     uint8_t* bytes = NULL;
     size_t size = 0U;
-    lu_error error;
+    uasset_error error;
     memset(&error, 0, sizeof(error));
     CHECK(build_duplicate_map_package(&bytes, &size));
     if (bytes == NULL) {
         return;
     }
     {
-        lu_package* package = lu_package_open_memory(bytes, size, NULL, &error);
+        uasset_package* package = uasset_package_open_memory(bytes, size, NULL, &error);
         CHECK(package != NULL);
         if (package != NULL) {
             CHECK(has_duplicate_map_diagnostic(package));
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
     {
-        lu_open_options options;
-        lu_package* package = NULL;
-        lu_open_options_init(&options);
-        options.validation_mode = (uint8_t)LU_VALIDATION_MODE_STRICT;
-        package = lu_package_open_memory(bytes, size, &options, &error);
+        uasset_open_options options;
+        uasset_package* package = NULL;
+        uasset_open_options_init(&options);
+        options.validation_mode = (uint8_t)UASSET_VALIDATION_MODE_STRICT;
+        package = uasset_package_open_memory(bytes, size, &options, &error);
         CHECK(package == NULL);
-        CHECK(error.code == LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         CHECK(strcmp(error.section, "property-values") == 0);
         CHECK(strcmp(error.path, "export[0].Map") == 0);
@@ -174,39 +176,39 @@ static void test_open_validation_modes(void) {
         CHECK(strstr(error.message, "Duplicate map key") != NULL);
     }
     {
-        lu_open_options options;
-        lu_package* package = NULL;
-        lu_open_options_init(&options);
-        options.validation_mode = (uint8_t)LU_VALIDATION_MODE_SUPPRESS_WARNINGS;
-        package = lu_package_open_memory(bytes, size, &options, &error);
+        uasset_open_options options;
+        uasset_package* package = NULL;
+        uasset_open_options_init(&options);
+        options.validation_mode = (uint8_t)UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS;
+        package = uasset_package_open_memory(bytes, size, &options, &error);
         CHECK(package != NULL);
         if (package != NULL) {
             CHECK(!has_duplicate_map_diagnostic(package));
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
     {
-        lu_open_options options;
-        lu_package* package = NULL;
-        lu_open_options_init(&options);
+        uasset_open_options options;
+        uasset_package* package = NULL;
+        uasset_open_options_init(&options);
         options.validation_mode = 99U;
-        package = lu_package_open_memory(bytes, size, &options, &error);
+        package = uasset_package_open_memory(bytes, size, &options, &error);
         CHECK(package == NULL);
-        CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(strcmp(error.category, "invalid-argument") == 0);
         CHECK(error.no_output == 1U);
     }
     {
-        lu_open_options options;
-        lu_package* package = NULL;
-        lu_open_options_init(&options);
-        options.struct_size = (uint32_t)(sizeof(lu_open_options) - 1U);
-        package = lu_package_open_memory(bytes, size, &options, &error);
+        uasset_open_options options;
+        uasset_package* package = NULL;
+        uasset_open_options_init(&options);
+        options.struct_size = (uint32_t)(sizeof(uasset_open_options) - 1U);
+        package = uasset_package_open_memory(bytes, size, &options, &error);
         CHECK(package == NULL);
-        CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(strcmp(error.category, "invalid-argument") == 0);
     }
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 }
 
 int main(void) {

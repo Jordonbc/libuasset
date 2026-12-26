@@ -28,7 +28,7 @@ struct WpComponentInit {
 
 /** Opaque-handle backing state for decoded actor descriptors. */
 struct WpActorDescriptorState {
-    lu_wp_actor_descriptor_info info{};
+    uasset_wp_actor_descriptor_info info{};
     std::vector<std::array<std::uint32_t, 4>> references;
     std::vector<std::array<std::uint32_t, 4>> editor_only_references;
     std::vector<NameRef> tags;
@@ -50,6 +50,6 @@ struct WpActorDescriptorState {
  */
 ValueResult<WpActorDescriptorState>
 decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t> data,
-                           const lu_world_partition_versions& versions);
+                           const uasset_world_partition_versions& versions);
 
 } // namespace libuasset

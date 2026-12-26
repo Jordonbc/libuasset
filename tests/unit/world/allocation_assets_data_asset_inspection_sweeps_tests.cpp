@@ -21,20 +21,20 @@ void test_data_asset_sweeps() {
     if (package == nullptr) {
         return;
     }
-    lu_data_asset* asset = nullptr;
-    CHECK(lu_package_decode_data_asset(package.get(), 0U, &asset, nullptr) == LU_OK);
+    uasset_data_asset* asset = nullptr;
+    CHECK(uasset_package_decode_data_asset(package.get(), 0U, &asset, nullptr) == UASSET_OK);
     CHECK(asset != nullptr);
     if (asset == nullptr) {
         return;
     }
 
     struct InfoOutputs {
-        lu_data_asset_info info{};
+        uasset_data_asset_info info{};
     };
     sweep_assets_case<InfoOutputs>(
-        "lu_data_asset_get_info", InfoOutputs{},
-        [asset](InfoOutputs& out, lu_error* error) {
-            return lu_data_asset_get_info(asset, &out.info, error);
+        "uasset_data_asset_get_info", InfoOutputs{},
+        [asset](InfoOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_info(asset, &out.info, error);
         },
         [](const InfoOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -44,12 +44,12 @@ void test_data_asset_sweeps() {
         [](InfoOutputs&) {}, false);
 
     struct FrameOutputs {
-        lu_object_property_frame frame{};
+        uasset_object_property_frame frame{};
     };
     sweep_assets_case<FrameOutputs>(
-        "lu_data_asset_get_property_frame", FrameOutputs{},
-        [asset](FrameOutputs& out, lu_error* error) {
-            return lu_data_asset_get_property_frame(asset, &out.frame, error);
+        "uasset_data_asset_get_property_frame", FrameOutputs{},
+        [asset](FrameOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_property_frame(asset, &out.frame, error);
         },
         [](const FrameOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.frame.struct_size == sizeof(out.frame));
@@ -58,12 +58,12 @@ void test_data_asset_sweeps() {
         [](FrameOutputs&) {}, false);
 
     struct PropertyInfoOutputs {
-        lu_tagged_property_info info{};
+        uasset_tagged_property_info info{};
     };
     sweep_assets_case<PropertyInfoOutputs>(
-        "lu_data_asset_get_property_info", PropertyInfoOutputs{},
-        [asset](PropertyInfoOutputs& out, lu_error* error) {
-            return lu_data_asset_get_property_info(asset, 0U, &out.info, error);
+        "uasset_data_asset_get_property_info", PropertyInfoOutputs{},
+        [asset](PropertyInfoOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_property_info(asset, 0U, &out.info, error);
         },
         [](const PropertyInfoOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -76,9 +76,9 @@ void test_data_asset_sweeps() {
         std::size_t size = 0U;
     };
     sweep_assets_case<ValueBytesOutputs>(
-        "lu_data_asset_get_property_value_bytes", ValueBytesOutputs{},
-        [asset](ValueBytesOutputs& out, lu_error* error) {
-            return lu_data_asset_get_property_value_bytes(asset, 0U, &out.data, &out.size, error);
+        "uasset_data_asset_get_property_value_bytes", ValueBytesOutputs{},
+        [asset](ValueBytesOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_property_value_bytes(asset, 0U, &out.data, &out.size, error);
         },
         [](const ValueBytesOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size == 4U);
@@ -88,7 +88,7 @@ void test_data_asset_sweeps() {
     struct BundleOutputs {
         std::uint8_t present = 0U;
         std::uint32_t ordinal = 0U;
-        lu_tagged_property_info info{};
+        uasset_tagged_property_info info{};
         const std::uint8_t* data = nullptr;
         std::size_t size = 0U;
     };
@@ -96,9 +96,9 @@ void test_data_asset_sweeps() {
     bundle_before.present = 9U;
     bundle_before.ordinal = 77U;
     sweep_assets_case<BundleOutputs>(
-        "lu_data_asset_get_asset_bundle_data", bundle_before,
-        [asset](BundleOutputs& out, lu_error* error) {
-            return lu_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal, &out.info,
+        "uasset_data_asset_get_asset_bundle_data", bundle_before,
+        [asset](BundleOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal, &out.info,
                                                        &out.data, &out.size, error);
         },
         [](const BundleOutputs& out, const allocation_test::SweepResult&) {
@@ -111,12 +111,12 @@ void test_data_asset_sweeps() {
         [](BundleOutputs&) {}, false);
 
     struct StringOutputs {
-        lu_string text{};
+        uasset_string text{};
     };
     sweep_assets_case<StringOutputs>(
-        "lu_data_asset_get_class_path", StringOutputs{},
-        [asset](StringOutputs& out, lu_error* error) {
-            return lu_data_asset_get_class_path(asset, &out.text, error);
+        "uasset_data_asset_get_class_path", StringOutputs{},
+        [asset](StringOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_class_path(asset, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr);
@@ -124,53 +124,53 @@ void test_data_asset_sweeps() {
             CHECK(std::memcmp(out.text.data, "/Script/Engine.PrimaryDataAsset", out.text.length) ==
                   0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
     sweep_assets_case<StringOutputs>(
-        "lu_data_asset_get_object_name", StringOutputs{},
-        [asset](StringOutputs& out, lu_error* error) {
-            return lu_data_asset_get_object_name(asset, &out.text, error);
+        "uasset_data_asset_get_object_name", StringOutputs{},
+        [asset](StringOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_object_name(asset, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr);
             CHECK(out.text.length == std::strlen("PrimaryDataAsset"));
             CHECK(std::memcmp(out.text.data, "PrimaryDataAsset", out.text.length) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
     sweep_assets_case<StringOutputs>(
-        "lu_data_asset_get_object_path", StringOutputs{},
-        [asset](StringOutputs& out, lu_error* error) {
-            return lu_data_asset_get_object_path(asset, &out.text, error);
+        "uasset_data_asset_get_object_path", StringOutputs{},
+        [asset](StringOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_object_path(asset, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr);
             CHECK(out.text.length == std::strlen("PrimaryDataAsset"));
             CHECK(std::memcmp(out.text.data, "PrimaryDataAsset", out.text.length) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
     sweep_assets_case<StringOutputs>(
-        "lu_data_asset_get_property_name", StringOutputs{},
-        [asset](StringOutputs& out, lu_error* error) {
-            return lu_data_asset_get_property_name(asset, 1U, &out.text, error);
+        "uasset_data_asset_get_property_name", StringOutputs{},
+        [asset](StringOutputs& out, uasset_error* error) {
+            return uasset_data_asset_get_property_name(asset, 1U, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr && out.text.length == 5U);
             CHECK(std::memcmp(out.text.data, "Label", 5U) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
 
     const std::string long_name(128U, 'Q');
     struct FindOutputs {
         std::uint8_t present = 0U;
         std::uint32_t ordinal = 0U;
-        lu_tagged_property_info info{};
+        uasset_tagged_property_info info{};
     };
     FindOutputs find_before{};
     find_before.present = 9U;
     find_before.ordinal = 77U;
     sweep_assets_case<FindOutputs>(
-        "lu_data_asset_find_property", find_before,
-        [asset, &long_name](FindOutputs& out, lu_error* error) {
-            return lu_data_asset_find_property(asset, long_name.c_str(), &out.present, &out.ordinal,
+        "uasset_data_asset_find_property", find_before,
+        [asset, &long_name](FindOutputs& out, uasset_error* error) {
+            return uasset_data_asset_find_property(asset, long_name.c_str(), &out.present, &out.ordinal,
                                                &out.info, error);
         },
         [](const FindOutputs& out, const allocation_test::SweepResult&) {
@@ -180,19 +180,19 @@ void test_data_asset_sweeps() {
         [](FindOutputs&) {}, true);
 
     struct DecodeOutputs {
-        lu_property_value* value = nullptr;
+        uasset_property_value* value = nullptr;
     };
     sweep_assets_case<DecodeOutputs>(
-        "lu_data_asset_decode_property_value", DecodeOutputs{},
-        [asset](DecodeOutputs& out, lu_error* error) {
-            return lu_data_asset_decode_property_value(asset, 0U, &out.value, error);
+        "uasset_data_asset_decode_property_value", DecodeOutputs{},
+        [asset](DecodeOutputs& out, uasset_error* error) {
+            return uasset_data_asset_decode_property_value(asset, 0U, &out.value, error);
         },
         [](const DecodeOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.value != nullptr);
         },
-        [](DecodeOutputs& out) { lu_property_value_release(out.value); }, true);
+        [](DecodeOutputs& out) { uasset_property_value_release(out.value); }, true);
 
-    lu_data_asset_release(asset);
+    uasset_data_asset_release(asset);
 }
 
 void test_data_table_inspection_sweeps() {
@@ -201,20 +201,20 @@ void test_data_table_inspection_sweeps() {
     if (package == nullptr) {
         return;
     }
-    lu_data_table_inspection* report = nullptr;
-    CHECK(lu_package_inspect_data_table(package.get(), 0U, &report, nullptr) == LU_OK);
+    uasset_data_table_inspection* report = nullptr;
+    CHECK(uasset_package_inspect_data_table(package.get(), 0U, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
     }
 
     struct InfoOutputs {
-        lu_data_table_inspection_info info{};
+        uasset_data_table_inspection_info info{};
     };
     sweep_assets_case<InfoOutputs>(
-        "lu_data_table_inspection_get_info", InfoOutputs{},
-        [report](InfoOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_info(report, &out.info, error);
+        "uasset_data_table_inspection_get_info", InfoOutputs{},
+        [report](InfoOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_info(report, &out.info, error);
         },
         [](const InfoOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -224,12 +224,12 @@ void test_data_table_inspection_sweeps() {
         [](InfoOutputs&) {}, false);
 
     struct PropertyOutputs {
-        lu_data_table_property_info info{};
+        uasset_data_table_property_info info{};
     };
     sweep_assets_case<PropertyOutputs>(
-        "lu_data_table_inspection_get_property", PropertyOutputs{},
-        [report](PropertyOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property(report, 0U, &out.info, error);
+        "uasset_data_table_inspection_get_property", PropertyOutputs{},
+        [report](PropertyOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_property(report, 0U, &out.info, error);
         },
         [](const PropertyOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -239,37 +239,37 @@ void test_data_table_inspection_sweeps() {
         [](PropertyOutputs&) {}, false);
 
     struct StringOutputs {
-        lu_string text{};
+        uasset_string text{};
     };
     sweep_assets_case<StringOutputs>(
-        "lu_data_table_inspection_get_property_name", StringOutputs{},
-        [report](StringOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property_name(report, 1U, &out.text, error);
+        "uasset_data_table_inspection_get_property_name", StringOutputs{},
+        [report](StringOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_property_name(report, 1U, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr && out.text.length == 17U);
             CHECK(std::memcmp(out.text.data, "RowStructPathName", 17U) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
     sweep_assets_case<StringOutputs>(
-        "lu_data_table_inspection_get_property_type_name", StringOutputs{},
-        [report](StringOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property_type_name(report, 1U, &out.text, error);
+        "uasset_data_table_inspection_get_property_type_name", StringOutputs{},
+        [report](StringOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_property_type_name(report, 1U, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr && out.text.length == 11U);
             CHECK(std::memcmp(out.text.data, "StrProperty", 11U) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
 
     struct RawOutputs {
         const std::uint8_t* data = nullptr;
         std::size_t size = 0U;
     };
     sweep_assets_case<RawOutputs>(
-        "lu_data_table_inspection_get_property_raw_value", RawOutputs{},
-        [report](RawOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property_raw_value(report, 4U, &out.data, &out.size,
+        "uasset_data_table_inspection_get_property_raw_value", RawOutputs{},
+        [report](RawOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_property_raw_value(report, 4U, &out.data, &out.size,
                                                                    error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
@@ -280,22 +280,22 @@ void test_data_table_inspection_sweeps() {
         [](RawOutputs&) {}, false);
 
     struct DecodeOutputs {
-        lu_property_value* value = nullptr;
+        uasset_property_value* value = nullptr;
     };
     sweep_assets_case<DecodeOutputs>(
-        "lu_data_table_inspection_get_property_value", DecodeOutputs{},
-        [report](DecodeOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property_value(report, 1U, &out.value, error);
+        "uasset_data_table_inspection_get_property_value", DecodeOutputs{},
+        [report](DecodeOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_property_value(report, 1U, &out.value, error);
         },
         [](const DecodeOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.value != nullptr);
         },
-        [](DecodeOutputs& out) { lu_property_value_release(out.value); }, true);
+        [](DecodeOutputs& out) { uasset_property_value_release(out.value); }, true);
 
     sweep_assets_case<RawOutputs>(
-        "lu_data_table_inspection_get_data_section_raw", RawOutputs{},
-        [report](RawOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_data_section_raw(report, &out.data, &out.size,
+        "uasset_data_table_inspection_get_data_section_raw", RawOutputs{},
+        [report](RawOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_data_section_raw(report, &out.data, &out.size,
                                                                  error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
@@ -304,12 +304,12 @@ void test_data_table_inspection_sweeps() {
         [](RawOutputs&) {}, false);
 
     struct RowOutputs {
-        lu_data_table_row_info info{};
+        uasset_data_table_row_info info{};
     };
     sweep_assets_case<RowOutputs>(
-        "lu_data_table_inspection_get_row", RowOutputs{},
-        [report](RowOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_row(report, 0U, &out.info, error);
+        "uasset_data_table_inspection_get_row", RowOutputs{},
+        [report](RowOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_row(report, 0U, &out.info, error);
         },
         [](const RowOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -318,19 +318,19 @@ void test_data_table_inspection_sweeps() {
         },
         [](RowOutputs&) {}, false);
     sweep_assets_case<StringOutputs>(
-        "lu_data_table_inspection_get_row_name", StringOutputs{},
-        [report](StringOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_row_name(report, 0U, &out.text, error);
+        "uasset_data_table_inspection_get_row_name", StringOutputs{},
+        [report](StringOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_row_name(report, 0U, &out.text, error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr && out.text.length == 4U);
             CHECK(std::memcmp(out.text.data, "Row1", 4U) == 0);
         },
-        [](StringOutputs& out) { lu_string_release(&out.text); }, false);
+        [](StringOutputs& out) { uasset_string_release(&out.text); }, false);
     sweep_assets_case<RawOutputs>(
-        "lu_data_table_inspection_get_row_raw_bytes", RawOutputs{},
-        [report](RawOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_row_raw_bytes(report, 0U, &out.data, &out.size,
+        "uasset_data_table_inspection_get_row_raw_bytes", RawOutputs{},
+        [report](RawOutputs& out, uasset_error* error) {
+            return uasset_data_table_inspection_get_row_raw_bytes(report, 0U, &out.data, &out.size,
                                                               error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
@@ -338,7 +338,7 @@ void test_data_table_inspection_sweeps() {
         },
         [](RawOutputs&) {}, false);
 
-    lu_data_table_inspection_release(report);
+    uasset_data_table_inspection_release(report);
 }
 
 } // namespace

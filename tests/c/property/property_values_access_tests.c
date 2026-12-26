@@ -89,39 +89,39 @@ static const char* const GNames[] = {"StrProperty",
                                      "C",
                                      "D"};
 
-static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
-    lu_value_node_info info;
+static uasset_value_node_info node_at(const uasset_property_value* value, uint32_t index) {
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(value, index, &info, NULL) == LU_OK);
+    CHECK(uasset_property_value_get_node(value, index, &info, NULL) == UASSET_OK);
     return info;
 }
 
-static uint32_t child_at(const lu_property_value* value, lu_value_node_info parent,
+static uint32_t child_at(const uasset_property_value* value, uasset_value_node_info parent,
                          uint32_t ordinal) {
     uint32_t child = parent.first_child;
-    while (ordinal != 0U && child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info = node_at(value, child);
+    while (ordinal != 0U && child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info = node_at(value, child);
         child = info.next_sibling;
         --ordinal;
     }
     return child;
 }
 
-static uint32_t find_child(const lu_property_value* value, lu_value_node_info parent,
+static uint32_t find_child(const uasset_property_value* value, uasset_value_node_info parent,
                            const char* field_name) {
     uint32_t child = parent.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info = node_at(value, child);
-        lu_string text = {0};
-        if (lu_property_value_get_property_name(value, child, &text, NULL) == LU_OK &&
+    while (child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info = node_at(value, child);
+        uasset_string text = {0};
+        if (uasset_property_value_get_property_name(value, child, &text, NULL) == UASSET_OK &&
             text.data != NULL && strcmp(text.data, field_name) == 0) {
-            lu_string_release(&text);
+            uasset_string_release(&text);
             return child;
         }
-        lu_string_release(&text);
+        uasset_string_release(&text);
         child = info.next_sibling;
     }
-    return LU_VALUE_NO_INDEX;
+    return UASSET_VALUE_NO_INDEX;
 }
 
 static void test_string_access_and_diagnostics(void) {
@@ -158,49 +158,49 @@ static void test_string_access_and_diagnostics(void) {
         pv_release(&fixture);
         return;
     }
-    lu_property_value* decoded = NULL;
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    uasset_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_string text = {0};
-        CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) == LU_OK &&
+        uasset_string text = {0};
+        CHECK(uasset_property_value_get_string(decoded, 0U, &text, NULL) == UASSET_OK &&
               text.length == 2U && memcmp(text.data, "Hi", 2U) == 0);
-        lu_string_release(&text);
-        lu_property_value_release(decoded);
+        uasset_string_release(&text);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_string text = {0};
-        CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) == LU_OK &&
+        uasset_string text = {0};
+        CHECK(uasset_property_value_get_string(decoded, 0U, &text, NULL) == UASSET_OK &&
               text.length == 2U && (unsigned char)text.data[0] == 0xC3U &&
               (unsigned char)text.data[1] == 0xA9U);
-        lu_string_release(&text);
-        lu_property_value_release(decoded);
+        uasset_string_release(&text);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_string text = {0};
-        CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) == LU_OK &&
+        uasset_string text = {0};
+        CHECK(uasset_property_value_get_string(decoded, 0U, &text, NULL) == UASSET_OK &&
               text.length == 2U && text.data[0] == 'O' && (unsigned char)text.data[1] == 0xFFU);
-        lu_string_release(&text);
-        lu_property_value_release(decoded);
+        uasset_string_release(&text);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 2U);
-        CHECK(lu_property_value_diagnostic_count(decoded) == 1U);
-        lu_severity severity = LU_SEVERITY_INFO;
-        lu_string message = {0};
-        CHECK(lu_property_value_get_diagnostic(decoded, 0U, &severity, &message, NULL) == LU_OK &&
-              severity == LU_SEVERITY_WARNING && message.length > 0U);
-        lu_string_release(&message);
-        lu_string text = {0};
-        CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
-        lu_property_value_release(decoded);
+        uasset_value_node_info info = node_at(decoded, 0U);
+        CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 2U);
+        CHECK(uasset_property_value_diagnostic_count(decoded) == 1U);
+        uasset_severity severity = UASSET_SEVERITY_INFO;
+        uasset_string message = {0};
+        CHECK(uasset_property_value_get_diagnostic(decoded, 0U, &severity, &message, NULL) == UASSET_OK &&
+              severity == UASSET_SEVERITY_WARNING && message.length > 0U);
+        uasset_string_release(&message);
+        uasset_string text = {0};
+        CHECK(uasset_property_value_get_string(decoded, 0U, &text, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        uasset_property_value_release(decoded);
     }
     pv_release(&fixture);
 }
@@ -236,61 +236,61 @@ static void test_struct_identity_and_ftext_struct(void) {
         pv_release(&fixture);
         return;
     }
-    lu_property_value* decoded = NULL;
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    uasset_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 3U);
-        lu_value_struct_identity identity;
+        uasset_value_node_info info = node_at(decoded, 0U);
+        CHECK(info.kind == UASSET_VALUE_STRUCT && info.child_count == 3U);
+        uasset_value_struct_identity identity;
         memset(&identity, 0, sizeof(identity));
-        CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
+        CHECK(uasset_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == UASSET_OK);
         CHECK(identity.struct_size == sizeof(identity) && identity.has_type_tree_guid == 1U &&
               identity.has_legacy_struct_guid == 0U);
-        lu_string guid_name = {0};
-        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == LU_OK);
+        uasset_string guid_name = {0};
+        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == UASSET_OK);
         CHECK(pv_text_equals(&guid_name, GNames[N_GUIDNAME - PV_FIRST]));
-        lu_string name = {0};
-        CHECK(lu_property_value_get_name_text(decoded, 0U, &name, NULL) == LU_OK &&
+        uasset_string name = {0};
+        CHECK(uasset_property_value_get_name_text(decoded, 0U, &name, NULL) == UASSET_OK &&
               pv_text_equals(&name, "Vector"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == LU_VALUE_TEXT && (info.flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
-        lu_value_node_info root = info;
+        uasset_value_node_info info = node_at(decoded, 0U);
+        CHECK(info.kind == UASSET_VALUE_TEXT && (info.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
+        uasset_value_node_info root = info;
         const uint32_t source = find_child(decoded, root, "SourceString");
-        CHECK(source != LU_VALUE_NO_INDEX);
-        if (source != LU_VALUE_NO_INDEX) {
-            lu_string text_value = {0};
-            CHECK(lu_property_value_get_string(decoded, source, &text_value, NULL) == LU_OK &&
+        CHECK(source != UASSET_VALUE_NO_INDEX);
+        if (source != UASSET_VALUE_NO_INDEX) {
+            uasset_string text_value = {0};
+            CHECK(uasset_property_value_get_string(decoded, source, &text_value, NULL) == UASSET_OK &&
                   pv_text_equals(&text_value, "Hi"));
         }
-        lu_value_struct_identity identity;
+        uasset_value_struct_identity identity;
         memset(&identity, 0, sizeof(identity));
-        CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
+        CHECK(uasset_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == UASSET_OK);
         CHECK(identity.has_type_tree_guid == 0U);
-        lu_string no_guid_name = {0};
-        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &no_guid_name, NULL) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_string no_guid_name = {0};
+        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &no_guid_name, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(no_guid_name.data == NULL && no_guid_name.length == 0U);
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
     }
     pv_release(&fixture);
 }
 
-static lu_value_type_desc leaf_desc(const char* name) {
-    lu_value_type_desc descriptor;
+static uasset_value_type_desc leaf_desc(const char* name) {
+    uasset_value_type_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
     descriptor.type_name = name;
     return descriptor;
 }
 
-static lu_struct_field_desc field_desc(const char* name, const lu_value_type_desc* type,
+static uasset_struct_field_desc field_desc(const char* name, const uasset_value_type_desc* type,
                                        uint32_t array_dim) {
-    lu_struct_field_desc descriptor;
+    uasset_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
     descriptor.field_name = name;
@@ -329,71 +329,71 @@ static void test_immutable_struct_schema_decode(void) {
         pv_release(&fixture);
         return;
     }
-    lu_value_type_desc types[5];
+    uasset_value_type_desc types[5];
     types[0] = leaf_desc("Int8Property");
     types[1] = leaf_desc("DoubleProperty");
     types[2] = leaf_desc("BoolProperty");
     types[3] = leaf_desc("Int16Property");
     types[4] = leaf_desc("MysteryType");
-    lu_struct_field_desc schema[4];
+    uasset_struct_field_desc schema[4];
     schema[0] = field_desc("A", &types[0], 1U);
     schema[1] = field_desc("B", &types[1], 1U);
     schema[2] = field_desc("C", &types[2], 1U);
     schema[3] = field_desc("D", &types[3], 2U);
-    lu_property_value* decoded = NULL;
-    lu_error error_out;
+    uasset_property_value* decoded = NULL;
+    uasset_error error_out;
     memset(&error_out, 0, sizeof(error_out));
-    const lu_status status = lu_package_decode_immutable_struct_value(
+    const uasset_status status = uasset_package_decode_immutable_struct_value(
         fixture.package, &fixture.range, 0U, schema, 4U, &decoded, &error_out);
-    if (status != LU_OK) {
+    if (status != UASSET_OK) {
         fprintf(stderr, "immutable decode error: %s\n", error_out.message);
     }
-    CHECK(status == LU_OK && decoded != NULL);
+    CHECK(status == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 5U && root.value_size == 14U &&
-              (root.flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
-        lu_value_node_info field = node_at(decoded, child_at(decoded, root, 0U));
-        CHECK(field.kind == LU_VALUE_INT8 && field.numeric.value.i8 == 5);
+        uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 5U && root.value_size == 14U &&
+              (root.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
+        uasset_value_node_info field = node_at(decoded, child_at(decoded, root, 0U));
+        CHECK(field.kind == UASSET_VALUE_INT8 && field.numeric.value.i8 == 5);
         field = node_at(decoded, child_at(decoded, root, 1U));
-        CHECK(field.kind == LU_VALUE_DOUBLE && field.numeric.value.f64 == 2.5);
+        CHECK(field.kind == UASSET_VALUE_DOUBLE && field.numeric.value.f64 == 2.5);
         field = node_at(decoded, child_at(decoded, root, 2U));
-        CHECK(field.kind == LU_VALUE_BOOL && field.boolean == 1U);
+        CHECK(field.kind == UASSET_VALUE_BOOL && field.boolean == 1U);
         field = node_at(decoded, child_at(decoded, root, 3U));
-        CHECK(field.kind == LU_VALUE_INT16 && field.numeric.value.i16 == 7 &&
+        CHECK(field.kind == UASSET_VALUE_INT16 && field.numeric.value.i16 == 7 &&
               field.has_array_index == 1U && field.array_index == 0);
         field = node_at(decoded, child_at(decoded, root, 4U));
-        CHECK(field.kind == LU_VALUE_INT16 && field.numeric.value.i16 == 8 &&
+        CHECK(field.kind == UASSET_VALUE_INT16 && field.numeric.value.i16 == 8 &&
               field.has_array_index == 1U && field.array_index == 1);
-        lu_string name = {0};
-        CHECK(lu_property_value_get_property_name(decoded, child_at(decoded, root, 4U), &name,
-                                                  NULL) == LU_OK &&
+        uasset_string name = {0};
+        CHECK(uasset_property_value_get_property_name(decoded, child_at(decoded, root, 4U), &name,
+                                                  NULL) == UASSET_OK &&
               pv_text_equals(&name, "D"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    lu_property_value* unchanged = NULL;
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema, 4U,
+    uasset_property_value* unchanged = NULL;
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema, 4U,
                                                    &unchanged,
-                                                   NULL) == LU_ERROR_MALFORMED_PROPERTY &&
+                                                   NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
           unchanged == NULL);
-    lu_struct_field_desc unknown_schema = field_desc("A", &types[4], 1U);
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 2U,
+    uasset_struct_field_desc unknown_schema = field_desc("A", &types[4], 1U);
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 2U,
                                                    &unknown_schema, 1U, &unchanged,
-                                                   NULL) == LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                   NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           unchanged == NULL);
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 3U, NULL, 0U,
-                                                   &decoded, NULL) == LU_OK &&
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 3U, NULL, 0U,
+                                                   &decoded, NULL) == UASSET_OK &&
           decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 0U && root.value_size == 0U);
-        lu_property_value_release(decoded);
+        uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 0U && root.value_size == 0U);
+        uasset_property_value_release(decoded);
     }
-    lu_struct_field_desc invalid = field_desc("A", &types[0], 0U);
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 0U, &invalid,
+    uasset_struct_field_desc invalid = field_desc("A", &types[0], 0U);
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 0U, &invalid,
                                                    1U, &unchanged,
-                                                   NULL) == LU_ERROR_INVALID_ARGUMENT &&
+                                                   NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     pv_release(&fixture);
 }

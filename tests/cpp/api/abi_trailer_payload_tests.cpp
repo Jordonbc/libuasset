@@ -1,4 +1,5 @@
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/trailer.h>
 
 #include <algorithm>
@@ -20,8 +21,8 @@ using test_fixtures::trailer::build_uncompressed_buffer;
 using test_fixtures::trailer::make_local_entry;
 using test_fixtures::trailer::TrailerEntry;
 
-using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Buffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using Package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Buffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 
 constexpr std::uint8_t GReferenced = 1U;
 constexpr std::uint8_t GVirtualized = 2U;
@@ -40,11 +41,11 @@ void check(bool expression, const char* name, int line) {
 
 /** Opens synthetic bytes through the public C ABI with SavedHash verification enabled. */
 Package open_package(const std::uint8_t* bytes, std::size_t length) {
-    lu_open_options options{};
-    lu_open_options_init(&options);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1U;
-    lu_error error{};
-    Package package(lu_package_open_memory(bytes, length, &options, &error), lu_package_release);
+    uasset_error error{};
+    Package package(uasset_package_open_memory(bytes, length, &options, &error), uasset_package_release);
     if (!package) {
         std::cerr << "Open failed: " << error.section << ": " << error.message << '\n';
     }
@@ -53,14 +54,14 @@ Package open_package(const std::uint8_t* bytes, std::size_t length) {
 }
 
 /** Asserts the whole FCompressedBuffer, including its header, is copied out by the caller. */
-void check_view(const lu_package* package, std::uint32_t index,
+void check_view(const uasset_package* package, std::uint32_t index,
                 const std::vector<std::uint8_t>& encoded) {
-    lu_error error{};
-    error.code = LU_ERROR_INTERNAL;
+    uasset_error error{};
+    error.code = UASSET_ERROR_INTERNAL;
     const std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    CHECK(lu_package_get_trailer_local_payload(package, index, &data, &size, &error) == LU_OK);
-    CHECK(error.code == LU_OK);
+    CHECK(uasset_package_get_trailer_local_payload(package, index, &data, &size, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
     CHECK(data != nullptr);
     CHECK(size == encoded.size());
     if (data != nullptr && size == encoded.size()) {
@@ -69,12 +70,12 @@ void check_view(const lu_package* package, std::uint32_t index,
 }
 
 /** Confirms a failed view cannot leave an old data pointer or byte count visible. */
-void check_view_failure(const lu_package* package, std::uint32_t index, lu_status status) {
-    lu_error error{};
+void check_view_failure(const uasset_package* package, std::uint32_t index, uasset_status status) {
+    uasset_error error{};
     const std::uint8_t sentinel = 0U;
     const std::uint8_t* data = &sentinel;
     std::size_t size = 1U;
-    CHECK(lu_package_get_trailer_local_payload(package, index, &data, &size, &error) == status);
+    CHECK(uasset_package_get_trailer_local_payload(package, index, &data, &size, &error) == status);
     CHECK(error.code == status);
     CHECK(std::strcmp(error.section, "trailer-payload") == 0);
     CHECK(error.message[0] != '\0');
@@ -83,14 +84,14 @@ void check_view_failure(const lu_package* package, std::uint32_t index, lu_statu
 }
 
 /** The additional check never changes default opening or the opaque view. */
-void check_header_status(const lu_package* package, std::uint32_t index, lu_status expected,
+void check_header_status(const uasset_package* package, std::uint32_t index, uasset_status expected,
                          const char* explanation = nullptr) {
-    lu_error error{};
-    error.code = LU_ERROR_INTERNAL;
-    CHECK(lu_package_validate_trailer_local_uncompressed_header(package, index, &error) ==
+    uasset_error error{};
+    error.code = UASSET_ERROR_INTERNAL;
+    CHECK(uasset_package_validate_trailer_local_uncompressed_header(package, index, &error) ==
           expected);
     CHECK(error.code == expected);
-    if (expected != LU_OK) {
+    if (expected != UASSET_OK) {
         CHECK(std::strcmp(error.section, "trailer-payload") == 0);
         CHECK(explanation != nullptr && std::strstr(error.message, explanation) != nullptr);
     }
@@ -107,7 +108,7 @@ void test_optional_header_check() {
     const auto local = make_local_entry(0x44U, valid.size(), 2U);
 
     const auto check_case = [&](const std::vector<std::uint8_t>& encoded, const TrailerEntry& row,
-                                lu_status status, const char* explanation = nullptr) {
+                                uasset_status status, const char* explanation = nullptr) {
         const auto input = attach_trailer(base, build_trailer(2, {row}, encoded));
         const auto package = open_package(input.data(), input.size());
         if (!package) {
@@ -117,9 +118,9 @@ void test_optional_header_check() {
         check_view(package.get(), 0U, encoded);
         std::uint8_t* saved = nullptr;
         std::size_t saved_size = 0U;
-        CHECK(lu_package_write_memory(package.get(), nullptr, &saved, &saved_size, nullptr) ==
-              LU_OK);
-        const Buffer buffer(saved, lu_buffer_release);
+        CHECK(uasset_package_write_memory(package.get(), nullptr, &saved, &saved_size, nullptr) ==
+              UASSET_OK);
+        const Buffer buffer(saved, uasset_buffer_release);
         CHECK(buffer && saved_size == input.size());
         if (buffer && saved_size == input.size()) {
             CHECK(std::memcmp(buffer.get(), input.data(), saved_size) == 0);
@@ -130,17 +131,17 @@ void test_optional_header_check() {
             }
         }
     };
-    check_case(valid, local, LU_OK);
+    check_case(valid, local, UASSET_OK);
     auto bad_raw = valid;
     bad_raw[kRawSizeLastByte] = 3U;
-    check_case(bad_raw, local, LU_ERROR_MALFORMED_STRUCTURE, "lookup entry");
+    check_case(bad_raw, local, UASSET_ERROR_MALFORMED_STRUCTURE, "lookup entry");
     auto too_large = local;
     too_large.raw_size = 3U;
-    check_case(bad_raw, too_large, LU_ERROR_MALFORMED_STRUCTURE, "raw bytes");
+    check_case(bad_raw, too_large, UASSET_ERROR_MALFORMED_STRUCTURE, "raw bytes");
     for (std::uint8_t method : {std::uint8_t{3}, std::uint8_t{4}, std::uint8_t{9}}) {
         auto opaque = valid;
         opaque[kMethodByte] = method;
-        check_case(opaque, local, LU_ERROR_UNSUPPORTED_OPERATION, "method-None");
+        check_case(opaque, local, UASSET_ERROR_UNSUPPORTED_OPERATION, "method-None");
     }
 }
 
@@ -162,28 +163,28 @@ void test_versioned_views() {
             continue;
         }
         std::fill(input.begin(), input.end(), 0xA5U);
-        lu_trailer_info info{};
-        CHECK(lu_package_get_trailer_info(package.get(), &info, nullptr) == LU_OK);
+        uasset_trailer_info info{};
+        CHECK(uasset_package_get_trailer_info(package.get(), &info, nullptr) == UASSET_OK);
         CHECK(info.version == version && info.entry_count == 1U);
-        lu_trailer_entry_info entry{};
-        lu_string access_mode{};
-        CHECK(lu_package_get_trailer_entry(package.get(), 0U, &entry, &access_mode, nullptr) ==
-              LU_OK);
+        uasset_trailer_entry_info entry{};
+        uasset_string access_mode{};
+        CHECK(uasset_package_get_trailer_entry(package.get(), 0U, &entry, &access_mode, nullptr) ==
+              UASSET_OK);
         CHECK(entry.raw_size == raw.size() && entry.compressed_size == encoded.size());
         CHECK(access_mode.data != nullptr && std::strcmp(access_mode.data, "Local") == 0);
-        lu_string_release(&access_mode);
+        uasset_string_release(&access_mode);
         check_view(package.get(), 0U, encoded);
-        check_header_status(package.get(), 0U, LU_OK);
+        check_header_status(package.get(), 0U, UASSET_OK);
 
-        lu_write_options options{};
-        lu_write_options_init(&options);
+        uasset_write_options options{};
+        uasset_write_options_init(&options);
         options.verify_after_write = 1U;
         options.verify_saved_hash = 1U;
         std::uint8_t* rewritten_data = nullptr;
         std::size_t rewritten_size = 0U;
-        CHECK(lu_package_write_memory(package.get(), &options, &rewritten_data, &rewritten_size,
-                                      nullptr) == LU_OK);
-        const Buffer rewritten(rewritten_data, lu_buffer_release);
+        CHECK(uasset_package_write_memory(package.get(), &options, &rewritten_data, &rewritten_size,
+                                      nullptr) == UASSET_OK);
+        const Buffer rewritten(rewritten_data, uasset_buffer_release);
         CHECK(rewritten != nullptr && rewritten_size == original.size());
         if (rewritten && rewritten_size == original.size()) {
             CHECK(std::memcmp(rewritten.get(), original.data(), rewritten_size) == 0);
@@ -220,51 +221,51 @@ void test_mixed_lookup() {
         return;
     }
     check_view(package.get(), 0U, first);
-    check_view_failure(package.get(), 1U, LU_ERROR_UNSUPPORTED_OPERATION);
+    check_view_failure(package.get(), 1U, UASSET_ERROR_UNSUPPORTED_OPERATION);
     check_view(package.get(), 2U, second);
-    check_view_failure(package.get(), 3U, LU_ERROR_UNSUPPORTED_OPERATION);
-    check_view_failure(package.get(), 4U, LU_ERROR_INVALID_ARGUMENT);
-    check_header_status(package.get(), 1U, LU_ERROR_UNSUPPORTED_OPERATION, "no local");
-    check_header_status(package.get(), 3U, LU_ERROR_UNSUPPORTED_OPERATION, "no local");
-    check_header_status(package.get(), 4U, LU_ERROR_INVALID_ARGUMENT, "out of range");
+    check_view_failure(package.get(), 3U, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    check_view_failure(package.get(), 4U, UASSET_ERROR_INVALID_ARGUMENT);
+    check_header_status(package.get(), 1U, UASSET_ERROR_UNSUPPORTED_OPERATION, "no local");
+    check_header_status(package.get(), 3U, UASSET_ERROR_UNSUPPORTED_OPERATION, "no local");
+    check_header_status(package.get(), 4U, UASSET_ERROR_INVALID_ARGUMENT, "out of range");
 
     std::size_t size = 1U;
-    CHECK(lu_package_get_trailer_local_payload(package.get(), 0U, nullptr, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_trailer_local_payload(package.get(), 0U, nullptr, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(size == 0U);
     const std::uint8_t* data = first.data();
-    CHECK(lu_package_get_trailer_local_payload(package.get(), 0U, &data, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_trailer_local_payload(package.get(), 0U, &data, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr);
 }
 
 /** Covers absent/empty trailers plus rejection of a malformed local payload range. */
 void test_unavailable_and_invalid() {
-    check_view_failure(nullptr, 0U, LU_ERROR_INVALID_ARGUMENT);
+    check_view_failure(nullptr, 0U, UASSET_ERROR_INVALID_ARGUMENT);
     const std::vector<std::uint8_t> base = test_fixtures::build_f1_package();
     // The bare F1 fixture exercises structure, not its placeholder SavedHash.
-    const Package absent(lu_package_open_memory(base.data(), base.size(), nullptr, nullptr),
-                         lu_package_release);
+    const Package absent(uasset_package_open_memory(base.data(), base.size(), nullptr, nullptr),
+                         uasset_package_release);
     CHECK(absent != nullptr);
     if (absent) {
-        check_view_failure(absent.get(), 0U, LU_ERROR_INVALID_ARGUMENT);
+        check_view_failure(absent.get(), 0U, UASSET_ERROR_INVALID_ARGUMENT);
     }
     const std::vector<std::uint8_t> empty_bytes = attach_trailer(base, build_trailer(2, {}, {}));
     const Package empty = open_package(empty_bytes.data(), empty_bytes.size());
     if (empty) {
-        check_view_failure(empty.get(), 0U, LU_ERROR_INVALID_ARGUMENT);
+        check_view_failure(empty.get(), 0U, UASSET_ERROR_INVALID_ARGUMENT);
     }
     const std::vector<std::uint8_t> encoded = build_uncompressed_buffer({0x72U});
     TrailerEntry invalid = make_local_entry(0x30U, encoded.size(), 1U);
     invalid.offset_in_file = static_cast<std::int64_t>(encoded.size());
     const std::vector<std::uint8_t> invalid_bytes =
         attach_trailer(base, build_trailer(2, {invalid}, encoded));
-    lu_error error{};
+    uasset_error error{};
     const Package malformed(
-        lu_package_open_memory(invalid_bytes.data(), invalid_bytes.size(), nullptr, &error),
-        lu_package_release);
+        uasset_package_open_memory(invalid_bytes.data(), invalid_bytes.size(), nullptr, &error),
+        uasset_package_release);
     CHECK(malformed == nullptr);
-    CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::strcmp(error.section, "trailer-entry") == 0);
 }
 
@@ -281,21 +282,21 @@ void test_relocated_trailer() {
         return;
     }
     check_view(package.get(), 0U, encoded);
-    lu_trailer_info before{};
-    CHECK(lu_package_get_trailer_info(package.get(), &before, nullptr) == LU_OK);
+    uasset_trailer_info before{};
+    CHECK(uasset_package_get_trailer_info(package.get(), &before, nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> new_export = test_fixtures::build_f6_payload_hello();
-    CHECK(lu_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(), 0,
-                                        GF6NewScriptEnd, nullptr) == LU_OK);
+    CHECK(uasset_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(), 0,
+                                        GF6NewScriptEnd, nullptr) == UASSET_OK);
 
-    lu_write_options options{};
-    lu_write_options_init(&options);
+    uasset_write_options options{};
+    uasset_write_options_init(&options);
     options.verify_after_write = 1U;
     options.verify_saved_hash = 1U;
     std::uint8_t* output_data = nullptr;
     std::size_t output_size = 0U;
-    CHECK(lu_package_write_memory(package.get(), &options, &output_data, &output_size, nullptr) ==
-          LU_OK);
-    const Buffer output(output_data, lu_buffer_release);
+    CHECK(uasset_package_write_memory(package.get(), &options, &output_data, &output_size, nullptr) ==
+          UASSET_OK);
+    const Buffer output(output_data, uasset_buffer_release);
     CHECK(output != nullptr && output_size == original.size() + GF6Growth);
     if (!output) {
         return;
@@ -304,8 +305,8 @@ void test_relocated_trailer() {
     if (!reopened) {
         return;
     }
-    lu_trailer_info after{};
-    CHECK(lu_package_get_trailer_info(reopened.get(), &after, nullptr) == LU_OK);
+    uasset_trailer_info after{};
+    CHECK(uasset_package_get_trailer_info(reopened.get(), &after, nullptr) == UASSET_OK);
     CHECK(after.offset == before.offset + GF6Growth);
     CHECK(after.offset <= output_size && trailer.size() == output_size - after.offset);
     if (after.offset <= output_size && trailer.size() == output_size - after.offset) {

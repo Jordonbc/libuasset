@@ -44,24 +44,24 @@ bool bounded_enum_length(const char* text, std::size_t limit, std::size_t& out) 
     return false;
 }
 
-Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& limits,
+Status build_enum_schema_index(const uasset_enum_schema* schema, const ParseLimits& limits,
                                EnumSchemaIndex& index, const char* section) {
     if (schema == nullptr)
         return schema_invalid("Enum schema is required", section);
-    if (schema->struct_size != 0U && schema->struct_size < sizeof(lu_enum_schema))
-        return schema_invalid("lu_enum_schema.struct_size is too small", section);
+    if (schema->struct_size != 0U && schema->struct_size < sizeof(uasset_enum_schema))
+        return schema_invalid("uasset_enum_schema.struct_size is too small", section);
     if (schema->reserved[0] != 0U || schema->reserved[1] != 0U || schema->reserved[2] != 0U ||
         schema->reserved2[0] != 0U || schema->reserved2[1] != 0U)
-        return schema_invalid("lu_enum_schema reserved bytes must be zero", section);
+        return schema_invalid("uasset_enum_schema reserved bytes must be zero", section);
     if (schema->is_flags > 1U)
-        return schema_invalid("lu_enum_schema.is_flags must be 0 or 1", section);
+        return schema_invalid("uasset_enum_schema.is_flags must be 0 or 1", section);
     if (schema->underlying_unsigned > 1U)
-        return schema_invalid("lu_enum_schema.underlying_unsigned must be 0 or 1", section);
+        return schema_invalid("uasset_enum_schema.underlying_unsigned must be 0 or 1", section);
     const uint32_t storage_width =
         schema->underlying_width == 0U ? GDefaultStorageWidth : schema->underlying_width;
     if (storage_width != 1U && storage_width != 2U && storage_width != 4U &&
         storage_width != GMaxStorageWidth)
-        return schema_invalid("lu_enum_schema.underlying_width must be 0, 1, 2, 4 or 8", section);
+        return schema_invalid("uasset_enum_schema.underlying_width must be 0, 1, 2, 4 or 8", section);
     if (schema->members == nullptr || schema->member_count == 0U)
         return schema_invalid("Enum schema requires at least one member", section);
     if (schema->member_count > effective_max_entries(limits, GMaxEnumSchemaMembers))
@@ -72,7 +72,7 @@ Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& 
     index.storage_unsigned = schema->underlying_unsigned != 0U;
     index.members.reserve(schema->member_count);
     for (uint32_t member_index = 0U; member_index < schema->member_count; ++member_index) {
-        const lu_enum_member& member = schema->members[member_index];
+        const uasset_enum_member& member = schema->members[member_index];
         std::size_t length = 0U;
         if (!bounded_enum_length(member.name, limits.max_name_characters, length))
             return schema_invalid("Enum schema member name exceeds supported length", section);
@@ -94,15 +94,15 @@ Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& 
 }
 
 void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaIndex& index,
-                       lu_enum_resolved_value& out) noexcept {
-    out = lu_enum_resolved_value{};
+                       uasset_enum_resolved_value& out) noexcept {
+    out = uasset_enum_resolved_value{};
     out.struct_size = static_cast<uint32_t>(sizeof(out));
     if (is_none) {
         if (index.is_flags) {
-            out.resolution = LU_ENUM_RESOLUTION_NONE;
+            out.resolution = UASSET_ENUM_RESOLUTION_NONE;
             out.value = 0;
         } else {
-            out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
+            out.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
             out.value = index.maximum_value;
         }
         return;
@@ -111,7 +111,7 @@ void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaInde
         const std::unordered_map<std::string_view, int64_t>::const_iterator exact =
             index.members.find(text);
         if (exact != index.members.end()) {
-            out.resolution = LU_ENUM_RESOLUTION_MEMBER;
+            out.resolution = UASSET_ENUM_RESOLUTION_MEMBER;
             out.value = exact->second;
             return;
         }
@@ -124,14 +124,14 @@ void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaInde
                                               ? text.substr(start)
                                               : text.substr(start, separator - start);
             if (part.empty()) {
-                out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
+                out.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
                 out.value = 0;
                 return;
             }
             const std::unordered_map<std::string_view, int64_t>::const_iterator member =
                 index.members.find(part);
             if (member == index.members.end()) {
-                out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
+                out.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
                 out.value = 0;
                 return;
             }
@@ -141,17 +141,17 @@ void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaInde
                 break;
             start = separator + 1U;
         }
-        out.resolution = parts > 1U ? LU_ENUM_RESOLUTION_BITFIELD : LU_ENUM_RESOLUTION_MEMBER;
+        out.resolution = parts > 1U ? UASSET_ENUM_RESOLUTION_BITFIELD : UASSET_ENUM_RESOLUTION_MEMBER;
         out.value = static_cast<int64_t>(combined);
         return;
     }
     const std::unordered_map<std::string_view, int64_t>::const_iterator member =
         index.members.find(text);
     if (member != index.members.end()) {
-        out.resolution = LU_ENUM_RESOLUTION_MEMBER;
+        out.resolution = UASSET_ENUM_RESOLUTION_MEMBER;
         out.value = member->second;
     } else {
-        out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
+        out.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
         out.value = index.maximum_value;
     }
 }
@@ -219,11 +219,11 @@ Status validate_conversion_schema(const EnumSchemaIndex& index, const char* sect
     return {};
 }
 
-lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
+uasset_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
                                                         uint64_t raw_bits, int64_t stored_value,
                                                         bool stored_unsigned,
                                                         bool stored_negative) noexcept {
-    lu_enum_numeric_conversion_result result{};
+    uasset_enum_numeric_conversion_result result{};
     result.struct_size = static_cast<uint32_t>(sizeof(result));
     result.destination_width = index.storage_width;
     if (!index.is_flags) {
@@ -233,12 +233,12 @@ lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& i
         const int64_t candidate =
             stored_unsigned && representable ? static_cast<int64_t>(raw_bits) : stored_value;
         if (representable && candidate >= index.minimum_value && candidate <= index.maximum_value) {
-            result.resolution = LU_ENUM_RESOLUTION_MEMBER;
-            result.warning = LU_ENUM_CONVERSION_WARNING_NONE;
+            result.resolution = UASSET_ENUM_RESOLUTION_MEMBER;
+            result.warning = UASSET_ENUM_CONVERSION_WARNING_NONE;
             result.value = candidate;
         } else {
-            result.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-            result.warning = LU_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM;
+            result.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
+            result.warning = UASSET_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM;
             result.value = index.maximum_value;
         }
         return result;
@@ -249,15 +249,15 @@ lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& i
     const bool valid = !stored_negative && representable && within_mask &&
                        enum_bits_fit_storage(raw_bits, index.storage_width, index.storage_unsigned);
     if (!valid) {
-        result.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-        result.warning = LU_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO;
+        result.resolution = UASSET_ENUM_RESOLUTION_FALLBACK;
+        result.warning = UASSET_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO;
         result.value = 0;
         return result;
     }
-    result.warning = LU_ENUM_CONVERSION_WARNING_NONE;
+    result.warning = UASSET_ENUM_CONVERSION_WARNING_NONE;
     result.value = static_cast<int64_t>(raw_bits);
     if (raw_bits == 0U) {
-        result.resolution = LU_ENUM_RESOLUTION_NONE;
+        result.resolution = UASSET_ENUM_RESOLUTION_NONE;
         return result;
     }
     bool exact_member = false;
@@ -267,7 +267,7 @@ lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& i
             break;
         }
     }
-    result.resolution = exact_member ? LU_ENUM_RESOLUTION_MEMBER : LU_ENUM_RESOLUTION_BITFIELD;
+    result.resolution = exact_member ? UASSET_ENUM_RESOLUTION_MEMBER : UASSET_ENUM_RESOLUTION_BITFIELD;
     return result;
 }
 
@@ -278,11 +278,11 @@ resolve_enum_schema(const EnumSchemaResolver& resolver, std::string_view enum_pa
         return std::optional<EnumSchemaIndex>{};
     }
     const std::string path_text(enum_path);
-    const lu_enum_schema* schema = nullptr;
-    lu_error public_error{};
-    const lu_status status =
+    const uasset_enum_schema* schema = nullptr;
+    uasset_error public_error{};
+    const uasset_status status =
         resolver.callback(resolver.user_data, path_text.c_str(), &schema, &public_error);
-    if (status != LU_OK) {
+    if (status != UASSET_OK) {
         return std::unexpected(c_api_detail::hook_error_from_status(
             status, public_error, section == nullptr ? "" : section, offset));
     }

@@ -86,7 +86,7 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
                                                   std::uint32_t role) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_DELEGATE, role, 0);
+        state.create_node(parent, UASSET_VALUE_DELEGATE, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -209,8 +209,8 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
         return decode_delegate_record(state, reader, base_offset, parent, role);
     }
     const std::uint32_t node_kind = type.name == "MulticastSparseDelegateProperty"
-                                        ? LU_VALUE_MULTICAST_SPARSE_DELEGATE
-                                        : LU_VALUE_MULTICAST_INLINE_DELEGATE;
+                                        ? UASSET_VALUE_MULTICAST_SPARSE_DELEGATE
+                                        : UASSET_VALUE_MULTICAST_INLINE_DELEGATE;
     const std::uint64_t start = base_offset + reader.position();
     std::int32_t count = 0;
     const Status count_status = reader.read_i32(count);
@@ -232,7 +232,7 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
     state.doc.nodes[*created].element_count = static_cast<std::uint64_t>(count);
     for (std::int32_t index = 0; index < count; ++index) {
         const ValueResult<std::uint32_t> child =
-            decode_delegate_record(state, reader, base_offset, *created, LU_VALUE_ROLE_ELEMENT);
+            decode_delegate_record(state, reader, base_offset, *created, UASSET_VALUE_ROLE_ELEMENT);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -283,14 +283,14 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
         }
     }
     std::uint32_t flags =
-        owner_gate ? static_cast<std::uint32_t>(LU_VALUE_FLAG_OWNER_SERIALIZED) : 0U;
+        owner_gate ? static_cast<std::uint32_t>(UASSET_VALUE_FLAG_OWNER_SERIALIZED) : 0U;
     if (segments.size() == 1U && state.package.names.is_none(segments[0].reference)) {
         segments.clear();
-        flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
+        flags |= UASSET_VALUE_FLAG_NORMALIZED_EMPTY;
     }
     if (owner_gate && owner == 0) {
         segments.clear();
-        flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
+        flags |= UASSET_VALUE_FLAG_NORMALIZED_EMPTY;
     }
     const std::uint64_t required_nodes = 1U + static_cast<std::uint64_t>(segments.size());
     if (required_nodes > effective_max_value_nodes(state.limits)) {
@@ -298,7 +298,7 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
             "FieldPath segment count exceeds the decoded value node budget", "property-value"));
     }
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_FIELD_PATH, role, flags);
+        state.create_node(parent, UASSET_VALUE_FIELD_PATH, role, flags);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -346,7 +346,7 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
     }
     for (const Segment& segment : segments) {
         const ValueResult<std::uint32_t> child =
-            state.create_node(*created, LU_VALUE_NAME, LU_VALUE_ROLE_PATH_SEGMENT, 0);
+            state.create_node(*created, UASSET_VALUE_NAME, UASSET_VALUE_ROLE_PATH_SEGMENT, 0);
         if (!child) {
             return std::unexpected(child.error());
         }

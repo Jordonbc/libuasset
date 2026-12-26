@@ -211,7 +211,7 @@ Status decode_native_scalar_field(DecodeState& state, BinaryReader& reader,
                                   std::size_t depth) {
     const PropertyTypeSpec type = leaf_type(type_name);
     const ValueResult<std::uint32_t> node = decode_typed_value(
-        state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
+        state, reader, base_offset, type, parent, UASSET_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -229,7 +229,7 @@ Status decode_prelwc_double_field(DecodeState& state, BinaryReader& reader,
                                   std::string_view field_name, std::size_t depth) {
     const PropertyTypeSpec type = leaf_type("FloatProperty");
     const ValueResult<std::uint32_t> node = decode_typed_value(
-        state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
+        state, reader, base_offset, type, parent, UASSET_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -239,10 +239,10 @@ Status decode_prelwc_double_field(DecodeState& state, BinaryReader& reader,
     }
     state.attach_child(parent, *node);
     DecodedValueNode& decoded = state.doc.nodes[*node];
-    decoded.numeric.kind = LU_NUMERIC_DOUBLE;
+    decoded.numeric.kind = UASSET_NUMERIC_DOUBLE;
     decoded.numeric.value.f64 = static_cast<double>(decoded.numeric.value.f32);
-    decoded.kind = LU_VALUE_DOUBLE;
-    decoded.flags |= LU_VALUE_FLAG_CONVERTED;
+    decoded.kind = UASSET_VALUE_DOUBLE;
+    decoded.flags |= UASSET_VALUE_FLAG_CONVERTED;
     const Status typed = state.set_type_text(*node, "DoubleProperty");
     if (!typed) {
         return std::unexpected(typed.error());
@@ -267,7 +267,7 @@ ValueResult<std::uint32_t> create_native_child(DecodeState& state, std::uint32_t
                                                std::string_view field_name,
                                                std::string_view type_name) {
     const ValueResult<std::uint32_t> node = state.create_node(
-        parent, LU_VALUE_STRUCT, LU_VALUE_ROLE_FIELD, LU_VALUE_FLAG_BINARY_OR_NATIVE);
+        parent, UASSET_VALUE_STRUCT, UASSET_VALUE_ROLE_FIELD, UASSET_VALUE_FLAG_BINARY_OR_NATIVE);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -326,7 +326,7 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
                                                    std::size_t depth) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_STRUCT, role, LU_VALUE_FLAG_BINARY_OR_NATIVE);
+        state.create_node(parent, UASSET_VALUE_STRUCT, role, UASSET_VALUE_FLAG_BINARY_OR_NATIVE);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -646,7 +646,7 @@ decode_tagged_struct_stream(DecodeState& state, BinaryReader& reader, std::uint6
                                             base_offset + stream_position, "struct.tagged-stream",
                                             "exact-size"));
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_STRUCT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_STRUCT, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -686,7 +686,7 @@ decode_tagged_struct_stream(DecodeState& state, BinaryReader& reader, std::uint6
         const std::uint64_t field_offset = base_offset + stream_position + tag.value_offset;
         const ValueResult<std::uint32_t> field =
             decode_tagged_field(state, tag, *field_type, field_offset, tag.value_size, struct_node,
-                                LU_VALUE_ROLE_FIELD, false, depth + 1U);
+                                UASSET_VALUE_ROLE_FIELD, false, depth + 1U);
         if (!field) {
             return std::unexpected(field.error());
         }
@@ -782,7 +782,7 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         if (!decoded) {
             return std::unexpected(decoded.error());
         }
-        state.doc.nodes[*decoded].flags |= LU_VALUE_FLAG_BINARY_OR_NATIVE;
+        state.doc.nodes[*decoded].flags |= UASSET_VALUE_FLAG_BINARY_OR_NATIVE;
         return finish(*decoded);
     }
     // Core immutable structs use native serializers only from UE4 466

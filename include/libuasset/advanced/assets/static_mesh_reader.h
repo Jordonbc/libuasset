@@ -18,7 +18,7 @@ extern "C" {
  * as one opaque tail and must be preserved without byte-level reinterpretation.
  * Reference fields are stored package indices exactly as serialized.
  */
-typedef struct lu_static_mesh_native_info {
+typedef struct uasset_static_mesh_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte (never normalized). */
@@ -55,7 +55,7 @@ typedef struct lu_static_mesh_native_info {
     uint64_t opaque_tail_offset;
     /** Byte count of the unresolved trailing native region. */
     uint64_t opaque_tail_size;
-} lu_static_mesh_native_info;
+} uasset_static_mesh_native_info;
 
 /**
  * Decodes the documented UStaticMesh native prefix and reports its opaque tail.
@@ -70,21 +70,21 @@ typedef struct lu_static_mesh_native_info {
  * tagged properties, source-model bulk payloads, section-info maps,
  * StaticMaterials entries or cooked render-data internals. error may be NULL.
  */
-LU_API lu_status lu_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                               uint8_t has_nav_collision_ref,
-                                              lu_static_mesh_native_info* out, lu_error* error);
+                                              uasset_static_mesh_native_info* out, uasset_error* error);
 
 /**
  * Rejects a UStaticMesh native report that requires cooked-scope handling.
  *
  * UStaticMesh selects the cooked FStaticMeshRenderData branch only when
- * bCooked is true. Returns LU_ERROR_UNSUPPORTED_COOKED for that case,
- * LU_ERROR_MALFORMED_STRUCTURE for inconsistent opaque-tail bounds,
- * LU_ERROR_INVALID_ARGUMENT for NULL input, and LU_OK otherwise. The reader
+ * bCooked is true. Returns UASSET_ERROR_UNSUPPORTED_COOKED for that case,
+ * UASSET_ERROR_MALFORMED_STRUCTURE for inconsistent opaque-tail bounds,
+ * UASSET_ERROR_INVALID_ARGUMENT for NULL input, and UASSET_OK otherwise. The reader
  * never rewrites or normalizes any flags.
  */
-LU_API lu_status lu_static_mesh_native_validate_uncooked(const lu_static_mesh_native_info* info,
-                                                         lu_error* error);
+UASSET_API uasset_status uasset_static_mesh_native_validate_uncooked(const uasset_static_mesh_native_info* info,
+                                                         uasset_error* error);
 
 /**
  * Package-bound UStaticMesh export inspection result.
@@ -96,10 +96,10 @@ LU_API lu_status lu_static_mesh_native_validate_uncooked(const lu_static_mesh_na
  * exposed. The caller supplies has_nav_collision_ref for the documented older
  * UE4 gate because the exact gate ordinal is not specified.
  */
-typedef struct lu_static_mesh_export_inspection {
+typedef struct uasset_static_mesh_export_inspection {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (STATIC_MESH). */
+    /** uasset_asset_family value (STATIC_MESH). */
     uint32_t family;
     /** Nonzero when reflected tagged properties were framed. */
     uint8_t has_property_frame;
@@ -153,7 +153,7 @@ typedef struct lu_static_mesh_export_inspection {
     uint64_t opaque_tail_offset;
     /** Byte length of the opaque tail after the prefix. */
     uint64_t opaque_tail_size;
-} lu_static_mesh_export_inspection;
+} uasset_static_mesh_export_inspection;
 
 /**
  * Inspects one UStaticMesh package export.
@@ -162,7 +162,7 @@ typedef struct lu_static_mesh_export_inspection {
  * recover the tagged stream and native tail. The documented native prefix
  * through LightingGuid is decoded; Sockets/source-model/section-info/material
  * and render-data bytes remain one opaque span. Cooked scope is not parsed and
- * must be rejected by the caller through lu_static_mesh_native_validate_uncooked.
+ * must be rejected by the caller through uasset_static_mesh_native_validate_uncooked.
  * Outputs are unchanged on failure; error may be NULL.
  *
  * @param package Non-NULL package handle.
@@ -170,13 +170,13 @@ typedef struct lu_static_mesh_export_inspection {
  * @param has_nav_collision_ref Nonzero when the older NavCollision gate applies.
  * @param out Output inspection result.
  * @param error Optional error output.
- * @return LU_OK or an argument/malformed/unsupported error.
+ * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_static_mesh_export(const lu_package* package,
+UASSET_API uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* package,
                                                        uint32_t export_index,
                                                        uint8_t has_nav_collision_ref,
-                                                       lu_static_mesh_export_inspection* out,
-                                                       lu_error* error);
+                                                       uasset_static_mesh_export_inspection* out,
+                                                       uasset_error* error);
 
 /**
  * Description of one uncooked UStaticMesh export payload to encode.
@@ -188,11 +188,11 @@ LU_API lu_status lu_package_inspect_static_mesh_export(const lu_package* package
  * bytes are specification-blocked; callers supply that entire remainder as
  * opaque bytes preserved verbatim. Cooked render data cannot be emitted.
  */
-typedef struct lu_static_mesh_export_write_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_static_mesh_export_write_desc). */
+typedef struct uasset_static_mesh_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_static_mesh_export_write_desc). */
     uint32_t struct_size;
     /** Reflected top-level tagged property stream; NULL means an empty stream. */
-    const lu_property_stream_desc* stream;
+    const uasset_property_stream_desc* stream;
     /** Stored BodySetup package index. */
     int32_t body_setup_ref;
     /** Stored NavCollision package index when has_nav_collision_ref is nonzero. */
@@ -217,7 +217,7 @@ typedef struct lu_static_mesh_export_write_desc {
     const uint8_t* opaque_tail;
     /** Byte count of opaque_tail. */
     size_t opaque_tail_size;
-} lu_static_mesh_export_write_desc;
+} uasset_static_mesh_export_write_desc;
 
 /**
  * Encodes the documented uncooked UStaticMesh export payload prefix shape.
@@ -226,11 +226,11 @@ typedef struct lu_static_mesh_export_write_desc {
  * prefix through LightingGuid, followed by caller-owned opaque bytes. Cooked
  * branch indicators are not accepted. Invalid flags, missing opaque bytes,
  * forbidden package states and malformed framing fail with outputs unchanged.
- * Release out_data with lu_buffer_release. error may be NULL.
+ * Release out_data with uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_package_encode_static_mesh_export_payload(
-    const lu_package* package, const lu_static_mesh_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_package_encode_static_mesh_export_payload(
+    const uasset_package* package, const uasset_static_mesh_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

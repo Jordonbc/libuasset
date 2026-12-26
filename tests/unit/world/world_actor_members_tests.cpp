@@ -1,4 +1,7 @@
 #include <libuasset/advanced/world/world_actor_members.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #include <cstddef>
@@ -82,7 +85,7 @@ const char* const GNames[N_COUNT] = {"None",
 
 constexpr std::uint8_t GSkippedFlag = 0x20U;
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -164,22 +167,22 @@ std::vector<std::uint8_t> soft_object_array(bool swapped, bool include_subpath =
 }
 
 struct Fixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
 };
 
 Fixture make_fixture(std::uint32_t class_name, std::vector<std::uint8_t> stream, bool swapped) {
     Fixture fixture;
-    fixture.package.reset(lu_package_create(nullptr));
+    fixture.package.reset(uasset_package_create(nullptr));
     if (fixture.package == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_COUNT; ++name) {
-        if (lu_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != UASSET_OK) {
             return Fixture{};
         }
     }
-    lu_import_info imported;
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = static_cast<std::int32_t>(N_CORE);
     imported.class_name.index = static_cast<std::int32_t>(N_CLASS);
@@ -187,7 +190,7 @@ Fixture make_fixture(std::uint32_t class_name, std::vector<std::uint8_t> stream,
     imported.package_name.index = static_cast<std::int32_t>(N_ENGINE);
     imported.has_package_name = 1U;
     imported.outer_index = 0;
-    if (lu_package_add_import(fixture.package.get(), &imported, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.package.get(), &imported, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.package->package.summary.versions.ue4 = 522;
@@ -197,7 +200,7 @@ Fixture make_fixture(std::uint32_t class_name, std::vector<std::uint8_t> stream,
 
     const std::size_t stream_length = stream.size();
     stream.insert(stream.end(), 4U, 0U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(N_EXPORT);
@@ -205,8 +208,8 @@ Fixture make_fixture(std::uint32_t class_name, std::vector<std::uint8_t> stream,
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
+                              nullptr) != UASSET_OK) {
         return Fixture{};
     }
     std::vector<std::uint8_t> target_payload(1U, 0U);
@@ -214,8 +217,8 @@ Fixture make_fixture(std::uint32_t class_name, std::vector<std::uint8_t> stream,
     entry.class_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(N_TARGET);
     entry.first_export_dependency = -1;
-    if (lu_package_add_export(fixture.package.get(), &entry, target_payload.data(),
-                              target_payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.package.get(), &entry, target_payload.data(),
+                              target_payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     return fixture;
@@ -243,14 +246,14 @@ void test_actor_member_arrays(bool swapped) {
     if (fixture.package == nullptr) {
         return;
     }
-    lu_actor_member_arrays* arrays = nullptr;
-    CHECK(lu_package_decode_actor_member_arrays(fixture.package.get(), 0U, &arrays, nullptr) ==
-          LU_OK);
+    uasset_actor_member_arrays* arrays = nullptr;
+    CHECK(uasset_package_decode_actor_member_arrays(fixture.package.get(), 0U, &arrays, nullptr) ==
+          UASSET_OK);
     CHECK(arrays != nullptr);
     if (arrays != nullptr) {
-        lu_actor_member_arrays_info info;
+        uasset_actor_member_arrays_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_actor_member_arrays_get_info(arrays, &info, nullptr) == LU_OK);
+        CHECK(uasset_actor_member_arrays_get_info(arrays, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_children == 1U &&
               info.children_count == 2U && info.has_instance_components == 1U &&
               info.instance_components_count == 3U && info.has_blueprint_created_components == 1U &&
@@ -258,41 +261,41 @@ void test_actor_member_arrays(bool swapped) {
               info.layers_count == 2U && info.has_data_layer_assets == 1U &&
               info.data_layer_assets_count == 2U);
         std::int32_t ref = -99;
-        CHECK(lu_actor_member_arrays_get_child(arrays, 0U, &ref, nullptr) == LU_OK && ref == 1);
-        CHECK(lu_actor_member_arrays_get_child(arrays, 1U, &ref, nullptr) == LU_OK && ref == 2);
-        CHECK(lu_actor_member_arrays_get_child(arrays, 2U, &ref, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(uasset_actor_member_arrays_get_child(arrays, 0U, &ref, nullptr) == UASSET_OK && ref == 1);
+        CHECK(uasset_actor_member_arrays_get_child(arrays, 1U, &ref, nullptr) == UASSET_OK && ref == 2);
+        CHECK(uasset_actor_member_arrays_get_child(arrays, 2U, &ref, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               ref == 2);
-        CHECK(lu_actor_member_arrays_get_instance_component(arrays, 0U, &ref, nullptr) == LU_OK &&
+        CHECK(uasset_actor_member_arrays_get_instance_component(arrays, 0U, &ref, nullptr) == UASSET_OK &&
               ref == 0);
-        CHECK(lu_actor_member_arrays_get_instance_component(arrays, 2U, &ref, nullptr) == LU_OK &&
+        CHECK(uasset_actor_member_arrays_get_instance_component(arrays, 2U, &ref, nullptr) == UASSET_OK &&
               ref == -1);
-        CHECK(lu_actor_member_arrays_get_blueprint_created_component(arrays, 0U, &ref, nullptr) ==
-                  LU_OK &&
+        CHECK(uasset_actor_member_arrays_get_blueprint_created_component(arrays, 0U, &ref, nullptr) ==
+                  UASSET_OK &&
               ref == 2);
-        lu_name_ref layer;
-        CHECK(lu_actor_member_arrays_get_layer(arrays, 1U, &layer, nullptr) == LU_OK &&
+        uasset_name_ref layer;
+        CHECK(uasset_actor_member_arrays_get_layer(arrays, 1U, &layer, nullptr) == UASSET_OK &&
               layer.index == static_cast<std::int32_t>(N_LAYER_B) && layer.number == 1);
-        lu_actor_soft_path_info path_info;
+        uasset_actor_soft_path_info path_info;
         std::memset(&path_info, 0x5A, sizeof(path_info));
-        CHECK(lu_actor_member_arrays_get_data_layer_asset_info(arrays, 0U, &path_info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_actor_member_arrays_get_data_layer_asset_info(arrays, 0U, &path_info, nullptr) ==
+              UASSET_OK);
         CHECK(path_info.struct_size == sizeof(path_info) && path_info.has_table_index == 0U &&
               path_info.table_index == -1 && path_info.has_soft_path_names == 1U &&
               path_info.soft_package_name.index == static_cast<std::int32_t>(N_DL_PACKAGE) &&
               path_info.soft_asset_name.index == static_cast<std::int32_t>(N_DL_ASSET));
-        lu_string path{nullptr, 0U};
-        CHECK(lu_actor_member_arrays_get_data_layer_asset_path(arrays, 0U, &path, nullptr) ==
-              LU_OK);
+        uasset_string path{nullptr, 0U};
+        CHECK(uasset_actor_member_arrays_get_data_layer_asset_path(arrays, 0U, &path, nullptr) ==
+              UASSET_OK);
         CHECK(path.data != nullptr && std::strcmp(path.data, "DataLayerPkg.DataLayerAsset") == 0);
-        lu_string_release(&path);
-        CHECK(lu_actor_member_arrays_get_data_layer_asset_path(arrays, 2U, &path, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_actor_member_arrays_get_data_layer_asset_info(arrays, 0U, nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        lu_actor_member_arrays_release(arrays);
+        uasset_string_release(&path);
+        CHECK(uasset_actor_member_arrays_get_data_layer_asset_path(arrays, 2U, &path, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_actor_member_arrays_get_data_layer_asset_info(arrays, 0U, nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        uasset_actor_member_arrays_release(arrays);
     }
-    lu_actor_member_arrays_release(nullptr);
+    uasset_actor_member_arrays_release(nullptr);
 
     std::vector<std::uint8_t> empty_stream;
     empty_stream.push_back(0U);
@@ -300,23 +303,23 @@ void test_actor_member_arrays(bool swapped) {
     Fixture empty = make_fixture(N_ACTOR, std::move(empty_stream), swapped);
     CHECK(empty.package != nullptr);
     if (empty.package != nullptr) {
-        lu_actor_member_arrays* missing = nullptr;
-        CHECK(lu_package_decode_actor_member_arrays(empty.package.get(), 0U, &missing, nullptr) ==
-              LU_OK);
+        uasset_actor_member_arrays* missing = nullptr;
+        CHECK(uasset_package_decode_actor_member_arrays(empty.package.get(), 0U, &missing, nullptr) ==
+              UASSET_OK);
         CHECK(missing != nullptr);
         if (missing != nullptr) {
-            lu_actor_member_arrays_info info;
+            uasset_actor_member_arrays_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            CHECK(lu_actor_member_arrays_get_info(missing, &info, nullptr) == LU_OK);
+            CHECK(uasset_actor_member_arrays_get_info(missing, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_children == 0U &&
                   info.children_count == 0U && info.has_instance_components == 0U &&
                   info.has_blueprint_created_components == 0U && info.has_layers == 0U &&
                   info.has_data_layer_assets == 0U && info.data_layer_assets_count == 0U);
             std::int32_t ref = 9;
-            CHECK(lu_actor_member_arrays_get_child(missing, 0U, &ref, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT &&
+            CHECK(uasset_actor_member_arrays_get_child(missing, 0U, &ref, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT &&
                   ref == 9);
-            lu_actor_member_arrays_release(missing);
+            uasset_actor_member_arrays_release(missing);
         }
     }
 
@@ -326,15 +329,15 @@ void test_actor_member_arrays(bool swapped) {
     put_none(skipped_stream, swapped);
     Fixture skipped = make_fixture(N_ACTOR, std::move(skipped_stream), swapped);
     if (skipped.package != nullptr) {
-        lu_actor_member_arrays* handle = nullptr;
-        CHECK(lu_package_decode_actor_member_arrays(skipped.package.get(), 0U, &handle, nullptr) ==
-              LU_OK);
+        uasset_actor_member_arrays* handle = nullptr;
+        CHECK(uasset_package_decode_actor_member_arrays(skipped.package.get(), 0U, &handle, nullptr) ==
+              UASSET_OK);
         CHECK(handle != nullptr);
         if (handle != nullptr) {
-            lu_actor_member_arrays_info info;
-            CHECK(lu_actor_member_arrays_get_info(handle, &info, nullptr) == LU_OK);
+            uasset_actor_member_arrays_info info;
+            CHECK(uasset_actor_member_arrays_get_info(handle, &info, nullptr) == UASSET_OK);
             CHECK(info.has_children == 0U && info.children_count == 0U);
-            lu_actor_member_arrays_release(handle);
+            uasset_actor_member_arrays_release(handle);
         }
     }
 }
@@ -351,16 +354,16 @@ void test_actor_member_errors(bool swapped) {
     Fixture wrong_fixture = make_fixture(N_ACTOR, std::move(wrong_type), swapped);
     CHECK(wrong_fixture.package != nullptr);
     if (wrong_fixture.package != nullptr) {
-        lu_actor_member_arrays* sentinel = reinterpret_cast<lu_actor_member_arrays*>(0x1);
-        CHECK(lu_package_decode_actor_member_arrays(wrong_fixture.package.get(), 0U, &sentinel,
-                                                    nullptr) == LU_ERROR_UNSUPPORTED_OPERATION &&
-              sentinel == reinterpret_cast<lu_actor_member_arrays*>(0x1));
-        CHECK(lu_package_decode_actor_member_arrays(nullptr, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_actor_member_arrays(wrong_fixture.package.get(), 9U, &sentinel,
-                                                    nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_actor_member_arrays(wrong_fixture.package.get(), 0U, nullptr,
-                                                    nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        uasset_actor_member_arrays* sentinel = reinterpret_cast<uasset_actor_member_arrays*>(0x1);
+        CHECK(uasset_package_decode_actor_member_arrays(wrong_fixture.package.get(), 0U, &sentinel,
+                                                    nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+              sentinel == reinterpret_cast<uasset_actor_member_arrays*>(0x1));
+        CHECK(uasset_package_decode_actor_member_arrays(nullptr, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_member_arrays(wrong_fixture.package.get(), 9U, &sentinel,
+                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_member_arrays(wrong_fixture.package.get(), 0U, nullptr,
+                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     const std::int32_t bad_refs[] = {1, 99};
@@ -371,9 +374,9 @@ void test_actor_member_errors(bool swapped) {
     put_none(bad_ref_stream, swapped);
     Fixture bad_ref_fixture = make_fixture(N_ACTOR, std::move(bad_ref_stream), swapped);
     if (bad_ref_fixture.package != nullptr) {
-        lu_actor_member_arrays* handle = nullptr;
-        CHECK(lu_package_decode_actor_member_arrays(bad_ref_fixture.package.get(), 0U, &handle,
-                                                    nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+        uasset_actor_member_arrays* handle = nullptr;
+        CHECK(uasset_package_decode_actor_member_arrays(bad_ref_fixture.package.get(), 0U, &handle,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               handle == nullptr);
     }
 
@@ -386,15 +389,15 @@ void test_actor_member_errors(bool swapped) {
     put_none(bad_soft_stream, swapped);
     Fixture bad_soft_fixture = make_fixture(N_ACTOR, std::move(bad_soft_stream), swapped);
     if (bad_soft_fixture.package != nullptr) {
-        lu_actor_member_arrays* handle = nullptr;
-        CHECK(lu_package_decode_actor_member_arrays(bad_soft_fixture.package.get(), 0U, &handle,
-                                                    nullptr) == LU_ERROR_UNSUPPORTED_OPERATION &&
+        uasset_actor_member_arrays* handle = nullptr;
+        CHECK(uasset_package_decode_actor_member_arrays(bad_soft_fixture.package.get(), 0U, &handle,
+                                                    nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
               handle == nullptr);
     }
 
-    CHECK(lu_actor_member_arrays_get_info(nullptr, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_actor_member_arrays_get_layer(nullptr, 0U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_actor_member_arrays_get_info(nullptr, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_actor_member_arrays_get_layer(nullptr, 0U, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_component_member_arrays(bool swapped) {
@@ -407,29 +410,29 @@ void test_component_member_arrays(bool swapped) {
     Fixture fixture = make_fixture(N_ACTOR_COMPONENT, std::move(stream), swapped);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_actor_component_member_arrays* arrays = nullptr;
-        CHECK(lu_package_decode_actor_component_member_arrays(fixture.package.get(), 0U, &arrays,
-                                                              nullptr) == LU_OK);
+        uasset_actor_component_member_arrays* arrays = nullptr;
+        CHECK(uasset_package_decode_actor_component_member_arrays(fixture.package.get(), 0U, &arrays,
+                                                              nullptr) == UASSET_OK);
         CHECK(arrays != nullptr);
         if (arrays != nullptr) {
-            lu_actor_component_member_arrays_info info;
+            uasset_actor_component_member_arrays_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            CHECK(lu_actor_component_member_arrays_get_info(arrays, &info, nullptr) == LU_OK);
+            CHECK(uasset_actor_component_member_arrays_get_info(arrays, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_asset_user_data == 1U &&
                   info.asset_user_data_count == 3U);
             std::int32_t ref = -99;
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 0U, &ref, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_component_member_arrays_get_asset_user_data(arrays, 0U, &ref, nullptr) ==
+                      UASSET_OK &&
                   ref == 1);
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 2U, &ref, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_component_member_arrays_get_asset_user_data(arrays, 2U, &ref, nullptr) ==
+                      UASSET_OK &&
                   ref == 0);
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 3U, &ref, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT &&
+            CHECK(uasset_actor_component_member_arrays_get_asset_user_data(arrays, 3U, &ref, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT &&
                   ref == 0);
-            lu_actor_component_member_arrays_release(arrays);
+            uasset_actor_component_member_arrays_release(arrays);
         }
-        lu_actor_component_member_arrays_release(nullptr);
+        uasset_actor_component_member_arrays_release(nullptr);
     }
 
     std::vector<std::uint8_t> empty_stream;
@@ -437,17 +440,17 @@ void test_component_member_arrays(bool swapped) {
     put_none(empty_stream, swapped);
     Fixture empty = make_fixture(N_ACTOR_COMPONENT, std::move(empty_stream), swapped);
     if (empty.package != nullptr) {
-        lu_actor_component_member_arrays* missing = nullptr;
-        CHECK(lu_package_decode_actor_component_member_arrays(empty.package.get(), 0U, &missing,
-                                                              nullptr) == LU_OK);
+        uasset_actor_component_member_arrays* missing = nullptr;
+        CHECK(uasset_package_decode_actor_component_member_arrays(empty.package.get(), 0U, &missing,
+                                                              nullptr) == UASSET_OK);
         CHECK(missing != nullptr);
         if (missing != nullptr) {
-            lu_actor_component_member_arrays_info info;
+            uasset_actor_component_member_arrays_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            CHECK(lu_actor_component_member_arrays_get_info(missing, &info, nullptr) == LU_OK);
+            CHECK(uasset_actor_component_member_arrays_get_info(missing, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_asset_user_data == 0U &&
                   info.asset_user_data_count == 0U);
-            lu_actor_component_member_arrays_release(missing);
+            uasset_actor_component_member_arrays_release(missing);
         }
     }
 
@@ -458,9 +461,9 @@ void test_component_member_arrays(bool swapped) {
     put_none(wrong_stream, swapped);
     Fixture wrong = make_fixture(N_ACTOR_COMPONENT, std::move(wrong_stream), swapped);
     if (wrong.package != nullptr) {
-        lu_actor_component_member_arrays* handle = nullptr;
-        CHECK(lu_package_decode_actor_component_member_arrays(
-                  wrong.package.get(), 0U, &handle, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+        uasset_actor_component_member_arrays* handle = nullptr;
+        CHECK(uasset_package_decode_actor_component_member_arrays(
+                  wrong.package.get(), 0U, &handle, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               handle == nullptr);
     }
 }

@@ -26,93 +26,93 @@ constexpr std::uint8_t GTypeHasValueEncoding = 1U << 4;
 
 struct TypeEntry {
     std::string_view name;
-    lu_property_type_encoding encoding;
+    uasset_property_type_encoding encoding;
     const char* canonical_tag_name;
     std::uint8_t flags;
 };
 
 constexpr TypeEntry GTypes[] = {
-    {"Int8Property", LU_PROPERTY_TYPE_ENCODING_INT8, "Int8Property",
+    {"Int8Property", UASSET_PROPERTY_TYPE_ENCODING_INT8, "Int8Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"Int16Property", LU_PROPERTY_TYPE_ENCODING_INT16, "Int16Property",
+    {"Int16Property", UASSET_PROPERTY_TYPE_ENCODING_INT16, "Int16Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"IntProperty", LU_PROPERTY_TYPE_ENCODING_INT32, "IntProperty",
+    {"IntProperty", UASSET_PROPERTY_TYPE_ENCODING_INT32, "IntProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"Int64Property", LU_PROPERTY_TYPE_ENCODING_INT64, "Int64Property",
+    {"Int64Property", UASSET_PROPERTY_TYPE_ENCODING_INT64, "Int64Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"UInt16Property", LU_PROPERTY_TYPE_ENCODING_UINT16, "UInt16Property",
+    {"UInt16Property", UASSET_PROPERTY_TYPE_ENCODING_UINT16, "UInt16Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"UInt32Property", LU_PROPERTY_TYPE_ENCODING_UINT32, "UInt32Property",
+    {"UInt32Property", UASSET_PROPERTY_TYPE_ENCODING_UINT32, "UInt32Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"UInt64Property", LU_PROPERTY_TYPE_ENCODING_UINT64, "UInt64Property",
+    {"UInt64Property", UASSET_PROPERTY_TYPE_ENCODING_UINT64, "UInt64Property",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"FloatProperty", LU_PROPERTY_TYPE_ENCODING_FLOAT, "FloatProperty",
+    {"FloatProperty", UASSET_PROPERTY_TYPE_ENCODING_FLOAT, "FloatProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"DoubleProperty", LU_PROPERTY_TYPE_ENCODING_DOUBLE, "DoubleProperty",
+    {"DoubleProperty", UASSET_PROPERTY_TYPE_ENCODING_DOUBLE, "DoubleProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"BoolProperty", LU_PROPERTY_TYPE_ENCODING_BOOL, "BoolProperty",
+    {"BoolProperty", UASSET_PROPERTY_TYPE_ENCODING_BOOL, "BoolProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"ByteProperty", LU_PROPERTY_TYPE_ENCODING_BYTE, "ByteProperty",
+    {"ByteProperty", UASSET_PROPERTY_TYPE_ENCODING_BYTE, "ByteProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"EnumProperty", LU_PROPERTY_TYPE_ENCODING_ENUM, "EnumProperty",
+    {"EnumProperty", UASSET_PROPERTY_TYPE_ENCODING_ENUM, "EnumProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"NameProperty", LU_PROPERTY_TYPE_ENCODING_NAME, "NameProperty",
+    {"NameProperty", UASSET_PROPERTY_TYPE_ENCODING_NAME, "NameProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"StrProperty", LU_PROPERTY_TYPE_ENCODING_STRING, "StrProperty",
+    {"StrProperty", UASSET_PROPERTY_TYPE_ENCODING_STRING, "StrProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"Utf8StrProperty", LU_PROPERTY_TYPE_ENCODING_UTF8_STRING, "Utf8StrProperty",
+    {"Utf8StrProperty", UASSET_PROPERTY_TYPE_ENCODING_UTF8_STRING, "Utf8StrProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"AnsiStrProperty", LU_PROPERTY_TYPE_ENCODING_ANSI_STRING, "AnsiStrProperty",
+    {"AnsiStrProperty", UASSET_PROPERTY_TYPE_ENCODING_ANSI_STRING, "AnsiStrProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"TextProperty", LU_PROPERTY_TYPE_ENCODING_TEXT, "TextProperty",
+    {"TextProperty", UASSET_PROPERTY_TYPE_ENCODING_TEXT, "TextProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"ObjectProperty", LU_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE, "ObjectProperty",
+    {"ObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE, "ObjectProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"WeakObjectProperty", LU_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE, "WeakObjectProperty",
+    {"WeakObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE, "WeakObjectProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"LazyObjectProperty", LU_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE, "LazyObjectProperty",
+    {"LazyObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE, "LazyObjectProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"InterfaceProperty", LU_PROPERTY_TYPE_ENCODING_INTERFACE_REFERENCE, "InterfaceProperty",
+    {"InterfaceProperty", UASSET_PROPERTY_TYPE_ENCODING_INTERFACE_REFERENCE, "InterfaceProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"SoftObjectProperty", LU_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
+    {"SoftObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"DelegateProperty", LU_PROPERTY_TYPE_ENCODING_DELEGATE, "DelegateProperty",
+    {"DelegateProperty", UASSET_PROPERTY_TYPE_ENCODING_DELEGATE, "DelegateProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"MulticastInlineDelegateProperty", LU_PROPERTY_TYPE_ENCODING_MULTICAST_INLINE_DELEGATE,
+    {"MulticastInlineDelegateProperty", UASSET_PROPERTY_TYPE_ENCODING_MULTICAST_INLINE_DELEGATE,
      "MulticastInlineDelegateProperty", GTypeIsTag | GTypeHasValueEncoding},
-    {"MulticastSparseDelegateProperty", LU_PROPERTY_TYPE_ENCODING_MULTICAST_SPARSE_DELEGATE,
+    {"MulticastSparseDelegateProperty", UASSET_PROPERTY_TYPE_ENCODING_MULTICAST_SPARSE_DELEGATE,
      "MulticastSparseDelegateProperty", GTypeIsTag | GTypeHasValueEncoding},
-    {"FieldPathProperty", LU_PROPERTY_TYPE_ENCODING_FIELD_PATH, "FieldPathProperty",
+    {"FieldPathProperty", UASSET_PROPERTY_TYPE_ENCODING_FIELD_PATH, "FieldPathProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"StructProperty", LU_PROPERTY_TYPE_ENCODING_STRUCT, "StructProperty",
+    {"StructProperty", UASSET_PROPERTY_TYPE_ENCODING_STRUCT, "StructProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"ArrayProperty", LU_PROPERTY_TYPE_ENCODING_ARRAY, "ArrayProperty",
+    {"ArrayProperty", UASSET_PROPERTY_TYPE_ENCODING_ARRAY, "ArrayProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"SetProperty", LU_PROPERTY_TYPE_ENCODING_SET, "SetProperty",
+    {"SetProperty", UASSET_PROPERTY_TYPE_ENCODING_SET, "SetProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"MapProperty", LU_PROPERTY_TYPE_ENCODING_MAP, "MapProperty",
+    {"MapProperty", UASSET_PROPERTY_TYPE_ENCODING_MAP, "MapProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"OptionalProperty", LU_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty",
+    {"OptionalProperty", UASSET_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"ClassProperty", LU_PROPERTY_TYPE_ENCODING_CLASS_REFERENCE, "ObjectProperty",
+    {"ClassProperty", UASSET_PROPERTY_TYPE_ENCODING_CLASS_REFERENCE, "ObjectProperty",
      GTypeIsDescriptor | GTypeHasValueEncoding},
-    {"SoftClassProperty", LU_PROPERTY_TYPE_ENCODING_SOFT_CLASS_REFERENCE, "SoftObjectProperty",
+    {"SoftClassProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_CLASS_REFERENCE, "SoftObjectProperty",
      GTypeIsDescriptor | GTypeHasValueEncoding},
-    {"AssetObjectProperty", LU_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
+    {"AssetObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
      GTypeIsLegacyAlias | GTypeHasValueEncoding},
-    {"OptionProperty", LU_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty",
+    {"OptionProperty", UASSET_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty",
      GTypeIsLegacyAlias | GTypeIsSchemaOnly},
-    {"VerseClassProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VerseClassProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly},
-    {"VerseStringProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VerseStringProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly},
-    {"VerseDynamicProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VerseDynamicProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly},
-    {"VCellProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VCellProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly},
-    {"VValueProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VValueProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly},
-    {"VRestValueProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
+    {"VRestValueProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
      GTypeIsDescriptor | GTypeIsSchemaOnly}};
 
 const TypeEntry* find_type(std::string_view name) noexcept {
@@ -152,13 +152,13 @@ Status invalid_descriptor(const char* message) {
     return std::unexpected(make_error(ErrorCategory::invalid_argument, message, GSection));
 }
 
-Status validate_base(const lu_value_type_desc* descriptor, std::uint32_t depth,
+Status validate_base(const uasset_value_type_desc* descriptor, std::uint32_t depth,
                      ValidationState& state, std::string_view& name_out) {
     if (descriptor == nullptr) {
         return invalid_descriptor("Property type descriptor is NULL");
     }
-    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(lu_value_type_desc)) {
-        return invalid_descriptor("lu_value_type_desc.struct_size is too small");
+    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(uasset_value_type_desc)) {
+        return invalid_descriptor("uasset_value_type_desc.struct_size is too small");
     }
     if (depth > GMaxDescriptorDepth) {
         return invalid_descriptor("Property type descriptor is too deep");
@@ -182,7 +182,7 @@ Status validate_base(const lu_value_type_desc* descriptor, std::uint32_t depth,
     return {};
 }
 
-Status validate_opaque_node(const lu_value_type_desc* descriptor, std::uint32_t depth,
+Status validate_opaque_node(const uasset_value_type_desc* descriptor, std::uint32_t depth,
                             ValidationState& state) {
     std::string_view name;
     const Status base = validate_base(descriptor, depth, state, name);
@@ -198,7 +198,7 @@ Status validate_opaque_node(const lu_value_type_desc* descriptor, std::uint32_t 
     return {};
 }
 
-Status validate_enum_path_node(const lu_value_type_desc* descriptor, std::uint32_t depth,
+Status validate_enum_path_node(const uasset_value_type_desc* descriptor, std::uint32_t depth,
                                ValidationState& state) {
     std::string_view name;
     const Status base = validate_base(descriptor, depth, state, name);
@@ -217,19 +217,19 @@ Status validate_enum_path_node(const lu_value_type_desc* descriptor, std::uint32
     return {};
 }
 
-bool is_integral_encoding(lu_property_type_encoding encoding) noexcept {
-    return encoding == LU_PROPERTY_TYPE_ENCODING_INT8 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_INT16 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_INT32 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_INT64 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_UINT16 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_UINT32 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_UINT64 ||
-           encoding == LU_PROPERTY_TYPE_ENCODING_BYTE;
+bool is_integral_encoding(uasset_property_type_encoding encoding) noexcept {
+    return encoding == UASSET_PROPERTY_TYPE_ENCODING_INT8 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_INT16 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_INT32 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_INT64 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_UINT16 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_UINT32 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_UINT64 ||
+           encoding == UASSET_PROPERTY_TYPE_ENCODING_BYTE;
 }
 
-Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_t depth,
-                              ValidationState& state, lu_property_type_encoding& encoding_out,
+Status validate_property_node(const uasset_value_type_desc* descriptor, std::uint32_t depth,
+                              ValidationState& state, uasset_property_type_encoding& encoding_out,
                               bool& byte_backed_enum_out) {
     std::string_view name;
     const Status base = validate_base(descriptor, depth, state, name);
@@ -260,13 +260,13 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
         encoding_out = entry->encoding;
         return {};
     }
-    if (entry->encoding == LU_PROPERTY_TYPE_ENCODING_UNKNOWN) {
+    if (entry->encoding == UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN) {
         if (entry->name == "VerseStringProperty") {
             if (descriptor->child_count > 1U) {
                 return invalid_descriptor("VerseStringProperty has too many children");
             }
             for (std::uint32_t index = 0U; index < descriptor->child_count; ++index) {
-                lu_property_type_encoding child_encoding = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+                uasset_property_type_encoding child_encoding = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
                 bool child_byte_enum = false;
                 const Status child =
                     validate_property_node(&descriptor->children[index], depth + 1U, state,
@@ -278,7 +278,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
         } else if (descriptor->child_count != 0U) {
             return invalid_descriptor("Schema-only property descriptor has children");
         }
-        encoding_out = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+        encoding_out = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
         return {};
     }
     if (entry->name == "ByteProperty") {
@@ -292,9 +292,9 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                 return child;
             }
             byte_backed_enum_out = true;
-            encoding_out = LU_PROPERTY_TYPE_ENCODING_BYTE_ENUM;
+            encoding_out = UASSET_PROPERTY_TYPE_ENCODING_BYTE_ENUM;
         } else {
-            encoding_out = LU_PROPERTY_TYPE_ENCODING_BYTE;
+            encoding_out = UASSET_PROPERTY_TYPE_ENCODING_BYTE;
         }
         return {};
     }
@@ -311,7 +311,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                 }
             }
             if (descriptor->child_count == 2U) {
-                lu_property_type_encoding underlying = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+                uasset_property_type_encoding underlying = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
                 bool underlying_byte_enum = false;
                 const Status child = validate_property_node(
                     &descriptor->children[1], depth + 1U, state, underlying, underlying_byte_enum);
@@ -319,7 +319,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                     return child;
                 }
                 if (!is_integral_encoding(underlying) ||
-                    underlying == LU_PROPERTY_TYPE_ENCODING_BYTE_ENUM) {
+                    underlying == UASSET_PROPERTY_TYPE_ENCODING_BYTE_ENUM) {
                     return invalid_descriptor(
                         "EnumProperty underlying type is not an integral property type");
                 }
@@ -334,7 +334,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
             if (!path) {
                 return path;
             }
-            lu_property_type_encoding underlying = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+            uasset_property_type_encoding underlying = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
             bool underlying_byte_enum = false;
             const Status child = validate_property_node(&descriptor->children[1], depth + 1U, state,
                                                         underlying, underlying_byte_enum);
@@ -342,12 +342,12 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                 return child;
             }
             if (!is_integral_encoding(underlying) ||
-                underlying == LU_PROPERTY_TYPE_ENCODING_BYTE_ENUM) {
+                underlying == UASSET_PROPERTY_TYPE_ENCODING_BYTE_ENUM) {
                 return invalid_descriptor(
                     "EnumProperty underlying type is not an integral property type");
             }
         }
-        encoding_out = LU_PROPERTY_TYPE_ENCODING_ENUM;
+        encoding_out = UASSET_PROPERTY_TYPE_ENCODING_ENUM;
         return {};
     }
     if (entry->name == "ArrayProperty" || entry->name == "SetProperty" ||
@@ -355,7 +355,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
         if (descriptor->child_count != 1U) {
             return invalid_descriptor("Container property type must have one child type");
         }
-        lu_property_type_encoding child_encoding = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+        uasset_property_type_encoding child_encoding = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
         bool child_byte_enum = false;
         const Status child = validate_property_node(&descriptor->children[0], depth + 1U, state,
                                                     child_encoding, child_byte_enum);
@@ -370,7 +370,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
             return invalid_descriptor("MapProperty must have key and value child types");
         }
         for (std::uint32_t index = 0U; index < 2U; ++index) {
-            lu_property_type_encoding child_encoding = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+            uasset_property_type_encoding child_encoding = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
             bool child_byte_enum = false;
             const Status child = validate_property_node(&descriptor->children[index], depth + 1U,
                                                         state, child_encoding, child_byte_enum);
@@ -378,7 +378,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                 return child;
             }
         }
-        encoding_out = LU_PROPERTY_TYPE_ENCODING_MAP;
+        encoding_out = UASSET_PROPERTY_TYPE_ENCODING_MAP;
         return {};
     }
     if (entry->name == "StructProperty") {
@@ -397,7 +397,7 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
                 return guid_child;
             }
         }
-        encoding_out = LU_PROPERTY_TYPE_ENCODING_STRUCT;
+        encoding_out = UASSET_PROPERTY_TYPE_ENCODING_STRUCT;
         return {};
     }
     if (descriptor->child_count != 0U) {
@@ -408,21 +408,21 @@ Status validate_property_node(const lu_value_type_desc* descriptor, std::uint32_
 }
 } // namespace
 
-lu_status lu_property_type_classify_name(const char* type_name, lu_property_type_name_info* out,
-                                         lu_error* error) {
+uasset_status uasset_property_type_classify_name(const char* type_name, uasset_property_type_name_info* out,
+                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output is required",
                                     GSection);
             }
             std::string_view name;
             if (!bounded_name(type_name, name)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Property type name is invalid or too long", GSection);
             }
-            lu_property_type_name_info result{};
+            uasset_property_type_name_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             const TypeEntry* entry = find_type(name);
             if (entry != nullptr) {
@@ -436,30 +436,30 @@ lu_status lu_property_type_classify_name(const char* type_name, lu_property_type
                 result.is_schema_only = (entry->flags & GTypeIsSchemaOnly) != 0U ? 1U : 0U;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected property type classification failure");
 }
 
-lu_status lu_property_type_validate_descriptor(const lu_value_type_desc* descriptor,
-                                               lu_property_type_descriptor_info* out,
-                                               lu_error* error) {
+uasset_status uasset_property_type_validate_descriptor(const uasset_value_type_desc* descriptor,
+                                               uasset_property_type_descriptor_info* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor and output are required", GSection);
             }
             ValidationState state;
-            lu_property_type_encoding root_encoding = LU_PROPERTY_TYPE_ENCODING_UNKNOWN;
+            uasset_property_type_encoding root_encoding = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
             bool root_byte_enum = false;
             const Status validated =
                 validate_property_node(descriptor, 0U, state, root_encoding, root_byte_enum);
             if (!validated) {
                 return set_error(error, validated.error());
             }
-            lu_property_type_descriptor_info result{};
+            uasset_property_type_descriptor_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.encoding = static_cast<std::uint32_t>(root_encoding);
             result.node_count = state.node_count;
@@ -469,7 +469,7 @@ lu_status lu_property_type_validate_descriptor(const lu_value_type_desc* descrip
             result.all_value_encodings_documented = state.all_value_encodings_documented ? 1U : 0U;
             result.root_is_byte_backed_enum = root_byte_enum ? 1U : 0U;
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected property type descriptor validation failure");
 }

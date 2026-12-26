@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_ASSETS_DATA_TABLE_INSPECTION_H
 
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -16,51 +17,51 @@ extern "C" {
  * exact custom Data section bytes. It never rewrites the package or assumes a
  * RowStruct layout.
  */
-typedef struct lu_data_table_inspection lu_data_table_inspection;
+typedef struct uasset_data_table_inspection uasset_data_table_inspection;
 
 /** Role assigned to one top-level DataTable tagged property by exact name. */
-typedef enum lu_data_table_property_role {
+typedef enum uasset_data_table_property_role {
     /** Not one of the explicitly named row-struct fields; includes import options. */
-    LU_DATA_TABLE_PROPERTY_UNCLASSIFIED = 0,
+    UASSET_DATA_TABLE_PROPERTY_UNCLASSIFIED = 0,
     /** Exact top-level RowStruct property. */
-    LU_DATA_TABLE_PROPERTY_ROW_STRUCT = 1,
+    UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT = 1,
     /** Exact top-level RowStructPathName property. */
-    LU_DATA_TABLE_PROPERTY_ROW_STRUCT_PATH_NAME = 2,
+    UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT_PATH_NAME = 2,
     /** Exact top-level RowStructName_DEPRECATED property. */
-    LU_DATA_TABLE_PROPERTY_ROW_STRUCT_NAME_DEPRECATED = 3
-} lu_data_table_property_role;
+    UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT_NAME_DEPRECATED = 3
+} uasset_data_table_property_role;
 
 /** Summary flags for one DataTable inspection report. */
-typedef enum lu_data_table_inspection_flag {
+typedef enum uasset_data_table_inspection_flag {
     /** A RowStruct top-level property was present. */
-    LU_DATA_TABLE_INSPECTION_ROW_STRUCT_PRESENT = 1U << 0,
+    UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_PRESENT = 1U << 0,
     /** RowStruct decoded as an object/class/interface reference. */
-    LU_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_REFERENCE = 1U << 1,
+    UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_REFERENCE = 1U << 1,
     /** RowStruct decoded as the null package reference. */
-    LU_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_NULL = 1U << 2,
+    UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_NULL = 1U << 2,
     /** A RowStructPathName top-level property was present. */
-    LU_DATA_TABLE_INSPECTION_ROW_STRUCT_PATH_NAME_PRESENT = 1U << 3,
+    UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_PATH_NAME_PRESENT = 1U << 3,
     /** A RowStructName_DEPRECATED top-level property was present. */
-    LU_DATA_TABLE_INSPECTION_ROW_STRUCT_NAME_DEPRECATED_PRESENT = 1U << 4,
+    UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_NAME_DEPRECATED_PRESENT = 1U << 4,
     /** One or more deprecated/path row-struct fields have unspecified legacy gates. */
-    LU_DATA_TABLE_INSPECTION_LEGACY_GATE_UNRESOLVED = 1U << 5,
+    UASSET_DATA_TABLE_INSPECTION_LEGACY_GATE_UNRESOLVED = 1U << 5,
     /** At least one top-level property raw value region was retained exactly. */
-    LU_DATA_TABLE_INSPECTION_RAW_PROPERTY_VALUES_PRESERVED = 1U << 6,
+    UASSET_DATA_TABLE_INSPECTION_RAW_PROPERTY_VALUES_PRESERVED = 1U << 6,
     /** At least one top-level property was not one of the explicitly named fields. */
-    LU_DATA_TABLE_INSPECTION_UNCLASSIFIED_PROPERTIES_PRESENT = 1U << 7,
+    UASSET_DATA_TABLE_INSPECTION_UNCLASSIFIED_PROPERTIES_PRESENT = 1U << 7,
     /** The custom Data section header and exact section bytes were retained. */
-    LU_DATA_TABLE_INSPECTION_DATA_SECTION_PRESENT = 1U << 8,
+    UASSET_DATA_TABLE_INSPECTION_DATA_SECTION_PRESENT = 1U << 8,
     /** Row names and row tagged-stream boundaries were decoded. */
-    LU_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID = 1U << 9,
+    UASSET_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID = 1U << 9,
     /** Exact raw row name plus row-stream bytes are available from the report. */
-    LU_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED = 1U << 10
-} lu_data_table_inspection_flag;
+    UASSET_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED = 1U << 10
+} uasset_data_table_inspection_flag;
 
 /** Summary of one UDataTable inspection report. */
-typedef struct lu_data_table_inspection_info {
+typedef struct uasset_data_table_inspection_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_data_table_inspection_flag bitmask. */
+    /** uasset_data_table_inspection_flag bitmask. */
     uint32_t flags;
     /** Number of top-level non-terminating tagged properties. */
     uint32_t property_count;
@@ -74,7 +75,7 @@ typedef struct lu_data_table_inspection_info {
     uint32_t row_struct_path_name_ordinal;
     /** Ordinal of the first RowStructName_DEPRECATED property when present. */
     uint32_t row_struct_name_deprecated_ordinal;
-    /** lu_status from decoding the row framing; LU_OK when valid. */
+    /** uasset_status from decoding the row framing; UASSET_OK when valid. */
     uint32_t rows_decode_status;
     /** Stored RowStruct package index when decoded as a reference, else zero. */
     int32_t row_struct_package_index;
@@ -102,22 +103,22 @@ typedef struct lu_data_table_inspection_info {
     uint8_t rows_framing_valid;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_data_table_inspection_info;
+} uasset_data_table_inspection_info;
 
 /** Metadata and retained bytes for one top-level DataTable tagged property. */
-typedef struct lu_data_table_property_info {
+typedef struct uasset_data_table_property_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Zero-based property tag ordinal in the reflected stream. */
     uint32_t ordinal;
-    /** lu_data_table_property_role value. */
+    /** uasset_data_table_property_role value. */
     uint32_t role;
-    /** lu_status from canonical value decoding; LU_OK when a snapshot is available. */
+    /** uasset_status from canonical value decoding; UASSET_OK when a snapshot is available. */
     uint32_t value_decode_status;
     /** Stored property name reference. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Stored root type name reference. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     /** Export payload offset of the property tag. */
     uint64_t tag_offset;
     /** Serialized tag header size. */
@@ -146,16 +147,16 @@ typedef struct lu_data_table_property_info {
     uint8_t has_decoded_value;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_data_table_property_info;
+} uasset_data_table_property_info;
 
 /** Row framing and raw byte range for one custom Data section row. */
-typedef struct lu_data_table_row_info {
+typedef struct uasset_data_table_row_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Zero-based row ordinal. */
     uint32_t ordinal;
     /** Stored row name reference. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Export payload offset of the row's tagged property stream. */
     uint64_t stream_offset;
     /** Row tagged property stream byte length, including None terminator. */
@@ -164,7 +165,7 @@ typedef struct lu_data_table_row_info {
     uint64_t raw_offset;
     /** Byte length of raw row name plus row stream. */
     uint64_t raw_size;
-} lu_data_table_row_info;
+} uasset_data_table_row_info;
 
 /**
  * Inspects a UDataTable export's reflected fields and custom Data section.
@@ -186,41 +187,41 @@ typedef struct lu_data_table_row_info {
  * bytes preserved. No RowStruct field layout is parsed or rearranged.
  *
  * On success *out_report owns the report and must be released with
- * lu_data_table_inspection_release. On failure *out_report is unchanged.
+ * uasset_data_table_inspection_release. On failure *out_report is unchanged.
  * error may be NULL.
  *
  * @param package Non-NULL package handle.
  * @param export_index Export table index.
  * @param out_report Non-NULL report output; unchanged on failure.
  * @param error Optional structured error output.
- * @return LU_OK or an argument, structure or schema error.
+ * @return UASSET_OK or an argument, structure or schema error.
  */
-LU_API lu_status lu_package_inspect_data_table(const lu_package* package, uint32_t export_index,
-                                               lu_data_table_inspection** out_report,
-                                               lu_error* error);
+UASSET_API uasset_status uasset_package_inspect_data_table(const uasset_package* package, uint32_t export_index,
+                                               uasset_data_table_inspection** out_report,
+                                               uasset_error* error);
 
 /** Copies the DataTable inspection summary. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_info(const lu_data_table_inspection* report,
-                                                   lu_data_table_inspection_info* out,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_info(const uasset_data_table_inspection* report,
+                                                   uasset_data_table_inspection_info* out,
+                                                   uasset_error* error);
 
 /** Returns the number of top-level properties, or 0 for NULL. */
-LU_API uint32_t lu_data_table_inspection_property_count(const lu_data_table_inspection* report);
+UASSET_API uint32_t uasset_data_table_inspection_property_count(const uasset_data_table_inspection* report);
 
 /** Copies one top-level property's metadata. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_property(const lu_data_table_inspection* report,
+UASSET_API uasset_status uasset_data_table_inspection_get_property(const uasset_data_table_inspection* report,
                                                        uint32_t index,
-                                                       lu_data_table_property_info* out,
-                                                       lu_error* error);
+                                                       uasset_data_table_property_info* out,
+                                                       uasset_error* error);
 
 /** Copies one property's resolved stored name text. */
-LU_API lu_status lu_data_table_inspection_get_property_name(const lu_data_table_inspection* report,
-                                                            uint32_t index, lu_string* out,
-                                                            lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property_name(const uasset_data_table_inspection* report,
+                                                            uint32_t index, uasset_string* out,
+                                                            uasset_error* error);
 
 /** Copies one property's resolved stored root type text. */
-LU_API lu_status lu_data_table_inspection_get_property_type_name(
-    const lu_data_table_inspection* report, uint32_t index, lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property_type_name(
+    const uasset_data_table_inspection* report, uint32_t index, uasset_string* out, uasset_error* error);
 
 /**
  * Borrows the exact stored value bytes copied for one property.
@@ -228,35 +229,35 @@ LU_API lu_status lu_data_table_inspection_get_property_type_name(
  * Pointer is valid until report release. When no value region exists, size is
  * zero and data is NULL. Outputs are unchanged on invalid arguments.
  */
-LU_API lu_status lu_data_table_inspection_get_property_raw_value(
-    const lu_data_table_inspection* report, uint32_t index, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property_raw_value(
+    const uasset_data_table_inspection* report, uint32_t index, const uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Returns an owned canonical decoded snapshot for one supported property.
  *
  * Returns the recorded value_decode_status when decoding was not possible;
  * a zero-byte property region or supported unknown value may still yield a
- * snapshot with LU_VALUE_UNKNOWN preserving exact bytes. Release success with
- * lu_property_value_release. out_value is unchanged on failure.
+ * snapshot with UASSET_VALUE_UNKNOWN preserving exact bytes. Release success with
+ * uasset_property_value_release. out_value is unchanged on failure.
  */
-LU_API lu_status lu_data_table_inspection_get_property_value(const lu_data_table_inspection* report,
+UASSET_API uasset_status uasset_data_table_inspection_get_property_value(const uasset_data_table_inspection* report,
                                                              uint32_t index,
-                                                             lu_property_value** out_value,
-                                                             lu_error* error);
+                                                             uasset_property_value** out_value,
+                                                             uasset_error* error);
 
 /** Returns the number of decoded row framing entries, or 0 when unavailable. */
-LU_API uint32_t lu_data_table_inspection_row_count(const lu_data_table_inspection* report);
+UASSET_API uint32_t uasset_data_table_inspection_row_count(const uasset_data_table_inspection* report);
 
 /** Copies one row name and raw byte-range metadata. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_row(const lu_data_table_inspection* report,
-                                                  uint32_t index, lu_data_table_row_info* out,
-                                                  lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_row(const uasset_data_table_inspection* report,
+                                                  uint32_t index, uasset_data_table_row_info* out,
+                                                  uasset_error* error);
 
 /** Copies one row's resolved name text. */
-LU_API lu_status lu_data_table_inspection_get_row_name(const lu_data_table_inspection* report,
-                                                       uint32_t index, lu_string* out,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_row_name(const uasset_data_table_inspection* report,
+                                                       uint32_t index, uasset_string* out,
+                                                       uasset_error* error);
 
 /**
  * Borrows exact raw row bytes (8-byte row FName plus tagged row stream).
@@ -264,22 +265,22 @@ LU_API lu_status lu_data_table_inspection_get_row_name(const lu_data_table_inspe
  * The pointer references the report's retained Data section copy and is valid
  * until report release. Outputs are unchanged on invalid arguments.
  */
-LU_API lu_status lu_data_table_inspection_get_row_raw_bytes(const lu_data_table_inspection* report,
+UASSET_API uasset_status uasset_data_table_inspection_get_row_raw_bytes(const uasset_data_table_inspection* report,
                                                             uint32_t index,
                                                             const uint8_t** out_data,
-                                                            size_t* out_size, lu_error* error);
+                                                            size_t* out_size, uasset_error* error);
 
 /**
  * Borrows exact custom Data section bytes including the NumRows int32 header.
  *
  * The pointer is valid until report release. Outputs are unchanged on error.
  */
-LU_API lu_status lu_data_table_inspection_get_data_section_raw(
-    const lu_data_table_inspection* report, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_data_section_raw(
+    const uasset_data_table_inspection* report, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Releases a DataTable inspection report. NULL is accepted. */
-LU_API void lu_data_table_inspection_release(lu_data_table_inspection* report);
+UASSET_API void uasset_data_table_inspection_release(uasset_data_table_inspection* report);
 
 #ifdef __cplusplus
 }

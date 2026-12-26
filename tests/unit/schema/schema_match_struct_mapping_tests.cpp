@@ -1,4 +1,6 @@
 #include <libuasset/advanced/schema/schema.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/schema/schema_match.h>
 
 #include <cstddef>
@@ -15,7 +17,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -41,7 +43,7 @@ enum NameIndex {
     N_NAME_COUNT = 12
 };
 
-constexpr std::uint32_t GMapEntrySize = sizeof(lu_schema_match_struct_map_entry);
+constexpr std::uint32_t GMapEntrySize = sizeof(uasset_schema_match_struct_map_entry);
 constexpr std::uint8_t GLegacyGuidBytes[16] = {0x44U, 0x33U, 0x22U, 0x11U, 0x88U, 0x77U,
                                                0x66U, 0x55U, 0xCCU, 0xBBU, 0xAAU, 0x99U,
                                                0x00U, 0xFFU, 0xEEU, 0xDDU};
@@ -72,10 +74,10 @@ void put_name(Bytes& out, std::uint32_t index) {
     put_u32(out, 0U);
 }
 
-bool string_matches(lu_string* text, const char* expected) {
+bool string_matches(uasset_string* text, const char* expected) {
     const bool equal = text->data != nullptr && text->length == std::strlen(expected) &&
                        std::memcmp(text->data, expected, text->length) == 0;
-    lu_string_release(text);
+    uasset_string_release(text);
     return equal;
 }
 
@@ -84,41 +86,41 @@ bool make_package(PackageOwner& package, Bytes& export_payload, std::int64_t scr
         "None",   "/Script/CoreUObject", "Package", "Class",     "Object",
         "Asset",  "StructProperty",      "FieldA",  "OldStruct", "NewStruct",
         "MyGame", "/Script/MyGame"};
-    package.reset(lu_package_create(nullptr));
+    package.reset(uasset_package_create(nullptr));
     CHECK(package != nullptr);
     package->package.summary.versions.ue4 = 522;
     package->package.summary.versions.ue5 = 1010;
     std::uint32_t index = 0U;
     for (std::uint32_t name = N_NONE; name < N_NAME_COUNT; ++name) {
-        CHECK(lu_package_add_name(package.get(), names[name], &index, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), names[name], &index, nullptr) == UASSET_OK &&
               index == name);
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_MYGAME_PATH;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 0U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 0U);
     import.class_name.index = N_CLASS;
     import.object_name.index = N_NEW_STRUCT;
     import.outer_index = -1;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 1U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 1U);
     std::int32_t class_index = 0;
-    CHECK(lu_test_add_object_class_import(package.get(), &class_index, nullptr) == LU_OK);
-    lu_export_info entry;
+    CHECK(uasset_test_add_object_class_import(package.get(), &class_index, nullptr) == UASSET_OK);
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    CHECK(lu_package_add_export(package.get(), &entry, export_payload.data(), export_payload.size(),
-                                &index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_export(package.get(), &entry, export_payload.data(), export_payload.size(),
+                                &index, nullptr) == UASSET_OK &&
           index == 0U);
     return true;
 }
 
-bool build_schema(const lu_package* package, lu_schema_list*& out_schema, size_t& out_consumed) {
+bool build_schema(const uasset_package* package, uasset_schema_list*& out_schema, size_t& out_consumed) {
     Bytes wire;
     put_u32(wire, 1U); /* PropertyCount */
     put_name(wire, N_STRUCT_PROPERTY);
@@ -132,13 +134,13 @@ bool build_schema(const lu_package* package, lu_schema_list*& out_schema, size_t
     put_name(wire, N_NONE);                        /* RepNotifyFunc */
     put_u8(wire, 0U);                              /* BlueprintReplicationCondition */
     put_u32(wire, static_cast<std::uint32_t>(-2)); /* Struct object reference */
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
     out_schema = nullptr;
     out_consumed = 0U;
-    const lu_status status = lu_package_decode_schema_list(package, wire.data(), wire.size(), 1U,
+    const uasset_status status = uasset_package_decode_schema_list(package, wire.data(), wire.size(), 1U,
                                                            &out_schema, &out_consumed, &error);
-    CHECK(status == LU_OK && out_schema != nullptr && out_consumed == wire.size());
+    CHECK(status == UASSET_OK && out_schema != nullptr && out_consumed == wire.size());
     return true;
 }
 
@@ -153,179 +155,179 @@ bool test_legacy_struct_mapping() {
     put_u8(stream, 0U); /* HasPropertyGuid */
     stream.insert(stream.end(), GLegacyValueBytes, GLegacyValueBytes + sizeof(GLegacyValueBytes));
     put_name(stream, N_NONE);
-    PackageOwner package(nullptr, lu_package_release);
+    PackageOwner package(nullptr, uasset_package_release);
     CHECK(make_package(package, stream, static_cast<std::int64_t>(stream.size())));
-    lu_schema_list* schema = nullptr;
+    uasset_schema_list* schema = nullptr;
     size_t consumed = 0U;
     CHECK(build_schema(package.get(), schema, consumed));
 
-    lu_tagged_stream_range range;
+    uasset_tagged_stream_range range;
     range.offset = 0U;
     range.length = stream.size();
     range.export_index = 0U;
     range.class_stream = 1U;
 
-    lu_schema_match_report* report = nullptr;
-    CHECK(lu_package_match_schema_properties(package.get(), schema, &range, &report, nullptr) ==
-              LU_OK &&
+    uasset_schema_match_report* report = nullptr;
+    CHECK(uasset_package_match_schema_properties(package.get(), schema, &range, &report, nullptr) ==
+              UASSET_OK &&
           report != nullptr);
-    lu_schema_match_tag_info tag;
+    uasset_schema_match_tag_info tag;
     std::memset(&tag, 0, sizeof(tag));
-    CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
-    CHECK((tag.match_flags & LU_SCHEMA_MATCH_TYPE_TREE) == 0U);
+    CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
+    CHECK((tag.match_flags & UASSET_SCHEMA_MATCH_TYPE_TREE) == 0U);
     CHECK(tag.has_struct_identity == 1U && tag.tag_struct_name.index == N_OLD_STRUCT);
     CHECK(tag.has_legacy_struct_guid == 1U && tag.has_struct_guid_name == 0U);
     CHECK(std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) == 0);
     {
-        lu_string stored_path = {nullptr, 0U};
-        lu_string stored_guid_name = {nullptr, 0U};
-        CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
-                  LU_OK &&
+        uasset_string stored_path = {nullptr, 0U};
+        uasset_string stored_guid_name = {nullptr, 0U};
+        CHECK(uasset_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
+                  UASSET_OK &&
               string_matches(&stored_path, "OldStruct"));
-        CHECK(lu_schema_match_report_get_tag_struct_guid_name(
-                  report, 0U, &stored_guid_name, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_schema_match_report_get_tag_struct_guid_name(
+                  report, 0U, &stored_guid_name, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
-    lu_schema_match_report_release(report);
+    uasset_schema_match_report_release(report);
     report = nullptr;
 
     {
-        lu_schema_match_struct_map_entry expected_map;
+        uasset_schema_match_struct_map_entry expected_map;
         std::memset(&expected_map, 0, sizeof(expected_map));
         expected_map.struct_size = GMapEntrySize;
-        expected_map.kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+        expected_map.kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
         expected_map.expected_path = "newstruct";
         std::memcpy(expected_map.expected_legacy_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes));
-        CHECK(lu_package_match_schema_properties_with_struct_map(
-                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) == LU_OK &&
+        CHECK(uasset_package_match_schema_properties_with_struct_map(
+                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) == UASSET_OK &&
               report != nullptr);
         std::memset(&tag, 0, sizeof(tag));
-        CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
+        CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
         CHECK(tag.schema_node_index == 1U);
         CHECK((tag.match_flags &
-               (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) ==
-              (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID));
-        CHECK((tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) ==
+               (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) ==
+              (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID));
+        CHECK((tag.match_flags & (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) ==
               0U);
         CHECK(tag.has_legacy_struct_guid == 1U &&
               std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) ==
                   0);
         {
-            lu_string stored_path = {nullptr, 0U};
-            CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
-                      LU_OK &&
+            uasset_string stored_path = {nullptr, 0U};
+            CHECK(uasset_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
+                      UASSET_OK &&
                   string_matches(&stored_path, "OldStruct"));
         }
-        lu_schema_match_report_release(report);
+        uasset_schema_match_report_release(report);
         report = nullptr;
 
         std::uint8_t different_guid[16];
         std::memcpy(different_guid, GLegacyGuidBytes, sizeof(different_guid));
         different_guid[0] ^= 0xFFU;
         std::memcpy(expected_map.expected_legacy_guid, different_guid, sizeof(different_guid));
-        CHECK(lu_package_match_schema_properties_with_struct_map(
-                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) == LU_OK &&
+        CHECK(uasset_package_match_schema_properties_with_struct_map(
+                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) == UASSET_OK &&
               report != nullptr);
         std::memset(&tag, 0, sizeof(tag));
-        CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
-        CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
-                                  LU_SCHEMA_MATCH_STRUCT_GUID)) == 0U);
+        CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
+        CHECK((tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
+                                  UASSET_SCHEMA_MATCH_STRUCT_GUID)) == 0U);
         CHECK(tag.has_legacy_struct_guid == 1U);
-        lu_schema_match_report_release(report);
+        uasset_schema_match_report_release(report);
         report = nullptr;
         {
-            lu_schema_match_struct_map_entry conflict[2];
+            uasset_schema_match_struct_map_entry conflict[2];
             std::memset(conflict, 0, sizeof(conflict));
             for (std::uint32_t index = 0U; index < 2U; ++index) {
                 conflict[index].struct_size = GMapEntrySize;
-                conflict[index].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+                conflict[index].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
                 std::memcpy(conflict[index].expected_legacy_guid, GLegacyGuidBytes,
                             sizeof(GLegacyGuidBytes));
             }
             conflict[0].expected_path = "NewStruct";
             conflict[1].expected_path = "OtherStruct";
-            report = reinterpret_cast<lu_schema_match_report*>(1U);
-            CHECK(lu_package_match_schema_properties_with_struct_map(
+            report = reinterpret_cast<uasset_schema_match_report*>(1U);
+            CHECK(uasset_package_match_schema_properties_with_struct_map(
                       package.get(), schema, &range, conflict, 2U, &report, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT &&
-                  report == reinterpret_cast<lu_schema_match_report*>(1U));
+                      UASSET_ERROR_INVALID_ARGUMENT &&
+                  report == reinterpret_cast<uasset_schema_match_report*>(1U));
             report = nullptr;
         }
     }
 
-    lu_schema_match_struct_map_entry guid_map;
+    uasset_schema_match_struct_map_entry guid_map;
     std::memset(&guid_map, 0, sizeof(guid_map));
     guid_map.struct_size = GMapEntrySize;
-    guid_map.kind = LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID;
+    guid_map.kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID;
     guid_map.expected_path = "newstruct";
     std::memcpy(guid_map.stored_legacy_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes));
-    CHECK(lu_package_match_schema_properties_with_struct_map(
-              package.get(), schema, &range, &guid_map, 1U, &report, nullptr) == LU_OK &&
+    CHECK(uasset_package_match_schema_properties_with_struct_map(
+              package.get(), schema, &range, &guid_map, 1U, &report, nullptr) == UASSET_OK &&
           report != nullptr);
     std::memset(&tag, 0, sizeof(tag));
-    CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
+    CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
     CHECK(tag.schema_node_index == 1U);
-    CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_GUID)) ==
-          (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_GUID));
-    CHECK((tag.match_flags & LU_SCHEMA_MATCH_STRUCT_PATH) == 0U);
+    CHECK((tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_GUID)) ==
+          (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_GUID));
+    CHECK((tag.match_flags & UASSET_SCHEMA_MATCH_STRUCT_PATH) == 0U);
     CHECK(tag.has_struct_identity == 1U && tag.tag_struct_name.index == N_OLD_STRUCT);
     CHECK(tag.has_legacy_struct_guid == 1U);
     CHECK(std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) == 0);
     {
-        lu_string stored_path = {nullptr, 0U};
-        CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
-                  LU_OK &&
+        uasset_string stored_path = {nullptr, 0U};
+        CHECK(uasset_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
+                  UASSET_OK &&
               string_matches(&stored_path, "OldStruct"));
     }
-    lu_schema_match_report_release(report);
+    uasset_schema_match_report_release(report);
     report = nullptr;
 
     {
-        lu_schema_match_struct_map_entry conflict[2];
-        lu_schema_match_report* sentinel = reinterpret_cast<lu_schema_match_report*>(1U);
+        uasset_schema_match_struct_map_entry conflict[2];
+        uasset_schema_match_report* sentinel = reinterpret_cast<uasset_schema_match_report*>(1U);
         std::memset(conflict, 0, sizeof(conflict));
         conflict[0].struct_size = GMapEntrySize;
-        conflict[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID;
+        conflict[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID;
         conflict[0].expected_path = "NewStruct";
         std::memcpy(conflict[0].stored_legacy_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes));
         conflict[1] = conflict[0];
         conflict[1].expected_path = "OtherStruct";
         report = sentinel;
-        CHECK(lu_package_match_schema_properties_with_struct_map(package.get(), schema, &range,
+        CHECK(uasset_package_match_schema_properties_with_struct_map(package.get(), schema, &range,
                                                                  conflict, 2U, &report, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               report == sentinel);
         report = nullptr;
     }
 
-    lu_schema_match_struct_map_entry path_map;
+    uasset_schema_match_struct_map_entry path_map;
     std::memset(&path_map, 0, sizeof(path_map));
     path_map.struct_size = GMapEntrySize;
-    path_map.kind = LU_SCHEMA_MATCH_STRUCT_MAP_PATH;
+    path_map.kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH;
     path_map.stored_text = "oldstruct";
     path_map.expected_path = "/script/mygame.newstruct";
-    CHECK(lu_package_match_schema_properties_with_struct_map(
-              package.get(), schema, &range, &path_map, 1U, &report, nullptr) == LU_OK &&
+    CHECK(uasset_package_match_schema_properties_with_struct_map(
+              package.get(), schema, &range, &path_map, 1U, &report, nullptr) == UASSET_OK &&
           report != nullptr);
     std::memset(&tag, 0, sizeof(tag));
-    CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
-    CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH)) ==
-          (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH));
-    CHECK((tag.match_flags & LU_SCHEMA_MATCH_STRUCT_GUID) == 0U);
-    lu_schema_match_report_release(report);
+    CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
+    CHECK((tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_PATH)) ==
+          (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_PATH));
+    CHECK((tag.match_flags & UASSET_SCHEMA_MATCH_STRUCT_GUID) == 0U);
+    uasset_schema_match_report_release(report);
     report = nullptr;
 
     path_map.struct_size = static_cast<std::uint32_t>(
-        offsetof(lu_schema_match_struct_map_entry, expected_modern_guid));
+        offsetof(uasset_schema_match_struct_map_entry, expected_modern_guid));
     {
-        lu_schema_match_report* sentinel = reinterpret_cast<lu_schema_match_report*>(1U);
+        uasset_schema_match_report* sentinel = reinterpret_cast<uasset_schema_match_report*>(1U);
         report = sentinel;
-        CHECK(lu_package_match_schema_properties_with_struct_map(package.get(), schema, &range,
+        CHECK(uasset_package_match_schema_properties_with_struct_map(package.get(), schema, &range,
                                                                  &path_map, 1U, &report, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               report == sentinel);
         report = nullptr;
     }
-    lu_schema_list_release(schema);
+    uasset_schema_list_release(schema);
     return true;
 }
 

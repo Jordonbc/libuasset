@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/transform.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -134,7 +137,7 @@ enum scenario {
 
 struct fixture {
     uint8_t payload[PAYLOAD_LIMIT];
-    lu_tagged_stream_range range;
+    uasset_tagged_stream_range range;
     size_t size;
     size_t translation;
 };
@@ -188,11 +191,11 @@ static struct fixture fixture_for(enum scenario scenario) {
 }
 
 /** Build a programmatic test package, persist and reopen it before decoding. */
-static lu_package* open_fixture(const struct fixture* f) {
-    lu_error error;
-    lu_package* p = lu_package_create(&error);
-    lu_import_info imp = {0};
-    lu_export_info exp = {0};
+static uasset_package* open_fixture(const struct fixture* f) {
+    uasset_error error;
+    uasset_package* p = uasset_package_create(&error);
+    uasset_import_info imp = {0};
+    uasset_export_info exp = {0};
     uint8_t* bytes = NULL;
     size_t size = 0;
     uint32_t index = 0;
@@ -205,154 +208,154 @@ static lu_package* open_fixture(const struct fixture* f) {
     } while (0)
     REQUIRE_BUILD(p != NULL);
     for (uint32_t i = 0; i < N_COUNT; ++i) {
-        const lu_status status = lu_package_add_name(p, GNames[i], &index, &error);
-        REQUIRE_BUILD(status == LU_OK && index == i);
+        const uasset_status status = uasset_package_add_name(p, GNames[i], &index, &error);
+        REQUIRE_BUILD(status == UASSET_OK && index == i);
     }
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    lu_status status = lu_package_add_import(p, &imp, &index, &error);
-    REQUIRE_BUILD(status == LU_OK && index == 0);
+    uasset_status status = uasset_package_add_import(p, &imp, &index, &error);
+    REQUIRE_BUILD(status == UASSET_OK && index == 0);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    status = lu_package_add_import(p, &imp, &index, &error);
-    REQUIRE_BUILD(status == LU_OK && index == 1);
+    status = uasset_package_add_import(p, &imp, &index, &error);
+    REQUIRE_BUILD(status == UASSET_OK && index == 1);
     exp.class_index = -2;
     exp.object_name.index = N_EXPORT;
     exp.first_export_dependency = -1;
     exp.script_serialization_start_offset = (int64_t)f->range.offset;
     exp.script_serialization_end_offset = (int64_t)(f->range.offset + f->range.length);
-    status = lu_package_add_export(p, &exp, f->payload, f->size, &index, &error);
-    REQUIRE_BUILD(status == LU_OK && index == 0);
-    status = lu_package_write_memory(p, NULL, &bytes, &size, &error);
-    REQUIRE_BUILD(status == LU_OK);
-    lu_package_release(p);
-    p = lu_package_open_memory(bytes, size, NULL, &error);
-    lu_buffer_release(bytes);
+    status = uasset_package_add_export(p, &exp, f->payload, f->size, &index, &error);
+    REQUIRE_BUILD(status == UASSET_OK && index == 0);
+    status = uasset_package_write_memory(p, NULL, &bytes, &size, &error);
+    REQUIRE_BUILD(status == UASSET_OK);
+    uasset_package_release(p);
+    p = uasset_package_open_memory(bytes, size, NULL, &error);
+    uasset_buffer_release(bytes);
     CHECK(p != NULL);
     return p;
 bad:
-    lu_buffer_release(bytes);
-    lu_package_release(p);
+    uasset_buffer_release(bytes);
+    uasset_package_release(p);
     return NULL;
 #undef REQUIRE_BUILD
 }
 
-static void payload_equals(lu_package* p, const struct fixture* f) {
+static void payload_equals(uasset_package* p, const struct fixture* f) {
     const uint8_t* bytes = NULL;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(p, 0, &bytes, &size, NULL) == LU_OK && bytes != NULL &&
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK && bytes != NULL &&
           size == f->size && !memcmp(bytes, f->payload, size));
 }
 
 /** Reordered named members, exact raw float bits and a precise safe write. */
 static void full_double_edit(void) {
     struct fixture f = fixture_for(FULL_DOUBLE);
-    lu_package* p = open_fixture(&f);
+    uasset_package* p = open_fixture(&f);
     if (!p)
         return;
-    lu_tagged_transform_value v = {0};
-    lu_export_info exp = {0};
-    CHECK(lu_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == LU_OK);
-    CHECK(v.kind == LU_TAGGED_TRANSFORM);
-    CHECK(v.present == (LU_TRANSFORM_ROTATION | LU_TRANSFORM_TRANSLATION | LU_TRANSFORM_SCALE3D));
-    CHECK(v.rotation.kind == LU_FLOAT_STRUCT_QUAT &&
-          v.rotation.component_width == LU_FLOAT_STRUCT_BINARY64 &&
+    uasset_tagged_transform_value v = {0};
+    uasset_export_info exp = {0};
+    CHECK(uasset_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == UASSET_OK);
+    CHECK(v.kind == UASSET_TAGGED_TRANSFORM);
+    CHECK(v.present == (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION | UASSET_TRANSFORM_SCALE3D));
+    CHECK(v.rotation.kind == UASSET_FLOAT_STRUCT_QUAT &&
+          v.rotation.component_width == UASSET_FLOAT_STRUCT_BINARY64 &&
           v.rotation.component_bits[0] == UINT64_C(0x8000000000000000) &&
           v.rotation.component_bits[3] == UINT64_C(0x3ff0000000000000));
-    CHECK(v.translation.kind == LU_FLOAT_STRUCT_VECTOR &&
+    CHECK(v.translation.kind == UASSET_FLOAT_STRUCT_VECTOR &&
           v.translation.component_bits[1] == UINT64_C(0xc008000000000000));
     CHECK(v.scale3d.component_bits[2] == UINT64_C(0x4008000000000000));
 
-    lu_float_struct_value changed = v.translation;
-    changed.component_width = LU_FLOAT_STRUCT_BINARY32;
-    CHECK(lu_package_set_tagged_transform_member(p, &f.range, 1, LU_TRANSFORM_TRANSLATION, &changed,
-                                                 NULL) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_float_struct_value changed = v.translation;
+    changed.component_width = UASSET_FLOAT_STRUCT_BINARY32;
+    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION, &changed,
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     payload_equals(p, &f);
-    changed.component_width = LU_FLOAT_STRUCT_BINARY64;
+    changed.component_width = UASSET_FLOAT_STRUCT_BINARY64;
     changed.component_bits[0] = UINT64_C(0xc010000000000000);
-    CHECK(lu_package_set_tagged_transform_member(p, &f.range, 1, LU_TRANSFORM_TRANSLATION, &changed,
-                                                 NULL) == LU_OK);
+    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION, &changed,
+                                                 NULL) == UASSET_OK);
     memcpy(f.payload + f.translation, GNewX, sizeof(GNewX));
     uint8_t* saved = NULL;
     size_t saved_size = 0;
-    CHECK(lu_package_write_memory(p, NULL, &saved, &saved_size, NULL) == LU_OK);
-    lu_package_release(p);
-    p = lu_package_open_memory(saved, saved_size, NULL, NULL);
-    lu_buffer_release(saved);
+    CHECK(uasset_package_write_memory(p, NULL, &saved, &saved_size, NULL) == UASSET_OK);
+    uasset_package_release(p);
+    p = uasset_package_open_memory(saved, saved_size, NULL, NULL);
+    uasset_buffer_release(saved);
     CHECK(p != NULL);
     if (!p)
         return;
     payload_equals(p, &f);
-    CHECK(lu_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == LU_OK &&
+    CHECK(uasset_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == UASSET_OK &&
           v.translation.component_bits[0] == UINT64_C(0xc010000000000000));
-    CHECK(lu_package_get_export(p, 0, &exp, NULL) == LU_OK &&
+    CHECK(uasset_package_get_export(p, 0, &exp, NULL) == UASSET_OK &&
           exp.script_serialization_start_offset == (int64_t)f.range.offset &&
           exp.script_serialization_end_offset == (int64_t)(f.range.offset + f.range.length));
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
 static void absent_and_float(void) {
     const struct fixture absent = fixture_for(MISSING_AND_SKIPPED);
-    lu_package* p = open_fixture(&absent);
+    uasset_package* p = open_fixture(&absent);
     if (!p)
         return;
-    lu_tagged_transform_value v;
+    uasset_tagged_transform_value v;
     memset(&v, 0xcc, sizeof(v));
-    CHECK(lu_package_get_tagged_transform(p, &absent.range, 1, &v, NULL) == LU_OK &&
-          v.present == LU_TRANSFORM_ROTATION && v.translation.kind == 0 && v.scale3d.kind == 0);
-    CHECK(lu_package_set_tagged_transform_member(p, &absent.range, 1, LU_TRANSFORM_TRANSLATION,
+    CHECK(uasset_package_get_tagged_transform(p, &absent.range, 1, &v, NULL) == UASSET_OK &&
+          v.present == UASSET_TRANSFORM_ROTATION && v.translation.kind == 0 && v.scale3d.kind == 0);
+    CHECK(uasset_package_set_tagged_transform_member(p, &absent.range, 1, UASSET_TRANSFORM_TRANSLATION,
                                                  &v.rotation,
-                                                 NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_tagged_transform_member(p, &absent.range, 1, LU_TRANSFORM_SCALE3D,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_tagged_transform_member(p, &absent.range, 1, UASSET_TRANSFORM_SCALE3D,
                                                  &v.rotation,
-                                                 NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     payload_equals(p, &absent);
-    lu_package_release(p);
+    uasset_package_release(p);
 
     const struct fixture single = fixture_for(FULL_FLOAT);
     p = open_fixture(&single);
     if (!p)
         return;
-    CHECK(lu_package_get_tagged_transform(p, &single.range, 1, &v, NULL) == LU_OK &&
-          v.kind == LU_TAGGED_TRANSFORM3F && v.rotation.kind == LU_FLOAT_STRUCT_QUAT4F &&
-          v.translation.kind == LU_FLOAT_STRUCT_VECTOR3F &&
-          v.translation.component_width == LU_FLOAT_STRUCT_BINARY32 &&
+    CHECK(uasset_package_get_tagged_transform(p, &single.range, 1, &v, NULL) == UASSET_OK &&
+          v.kind == UASSET_TAGGED_TRANSFORM3F && v.rotation.kind == UASSET_FLOAT_STRUCT_QUAT4F &&
+          v.translation.kind == UASSET_FLOAT_STRUCT_VECTOR3F &&
+          v.translation.component_width == UASSET_FLOAT_STRUCT_BINARY32 &&
           v.rotation.component_bits[0] == UINT64_C(0x80000000) &&
           v.translation.component_bits[1] == UINT64_C(0xc0400000) &&
           v.scale3d.component_bits[2] == UINT64_C(0x40400000));
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
-static void rejected(enum scenario scenario, lu_status expected) {
+static void rejected(enum scenario scenario, uasset_status expected) {
     const struct fixture f = fixture_for(scenario);
-    lu_package* p = open_fixture(&f);
+    uasset_package* p = open_fixture(&f);
     if (!p)
         return;
-    lu_tagged_transform_value v, before;
-    lu_float_struct_value replacement = {LU_FLOAT_STRUCT_VECTOR, LU_FLOAT_STRUCT_BINARY64, {0}};
+    uasset_tagged_transform_value v, before;
+    uasset_float_struct_value replacement = {UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY64, {0}};
     memset(&v, 0x41, sizeof(v));
     memcpy(&before, &v, sizeof(v));
-    CHECK(lu_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == expected);
+    CHECK(uasset_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == expected);
     CHECK(!memcmp(&v, &before, sizeof(v)));
-    CHECK(lu_package_set_tagged_transform_member(p, &f.range, 1, LU_TRANSFORM_TRANSLATION,
+    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION,
                                                  &replacement, NULL) == expected);
     payload_equals(p, &f);
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
 int main(void) {
     full_double_edit();
     absent_and_float();
-    rejected(DUPLICATE, LU_ERROR_MALFORMED_PROPERTY);
-    rejected(WRONG_PRECISION, LU_ERROR_MALFORMED_PROPERTY);
-    rejected(WRONG_NAMESPACE, LU_ERROR_UNSUPPORTED_OPERATION);
-    rejected(OUTER_NATIVE, LU_ERROR_UNSUPPORTED_OPERATION);
-    rejected(UNKNOWN_NESTED_FLAGS, LU_ERROR_UNSUPPORTED_OPERATION);
-    rejected(WRONG_VARIANT, LU_ERROR_UNSUPPORTED_OPERATION);
-    rejected(NATIVE_MEMBER_MISSING, LU_ERROR_UNSUPPORTED_OPERATION);
-    rejected(MISSING_INNER_NONE, LU_ERROR_MALFORMED_PROPERTY);
-    rejected(TRAILING_INNER_BYTES, LU_ERROR_MALFORMED_PROPERTY);
+    rejected(DUPLICATE, UASSET_ERROR_MALFORMED_PROPERTY);
+    rejected(WRONG_PRECISION, UASSET_ERROR_MALFORMED_PROPERTY);
+    rejected(WRONG_NAMESPACE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    rejected(OUTER_NATIVE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    rejected(UNKNOWN_NESTED_FLAGS, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    rejected(WRONG_VARIANT, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    rejected(NATIVE_MEMBER_MISSING, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    rejected(MISSING_INNER_NONE, UASSET_ERROR_MALFORMED_PROPERTY);
+    rejected(TRAILING_INNER_BYTES, UASSET_ERROR_MALFORMED_PROPERTY);
     return GFailures ? 1 : 0;
 }

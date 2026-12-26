@@ -3,6 +3,7 @@
 
 #include <libuasset/advanced/property/struct_serialization.h>
 #include <libuasset/advanced/schema/schema_match.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -10,17 +11,17 @@ extern "C" {
 #endif
 
 /** Owned read-side diagnostics for one property tag in a tagged stream. */
-typedef struct lu_struct_property_report lu_struct_property_report;
+typedef struct uasset_struct_property_report uasset_struct_property_report;
 
 /** Root-tag distinction for a property analyzed as a possible struct value. */
-typedef enum lu_struct_property_kind {
+typedef enum uasset_struct_property_kind {
     /** Root type is neither StructProperty nor a class-property tag. */
-    LU_STRUCT_PROPERTY_KIND_OTHER = 0,
+    UASSET_STRUCT_PROPERTY_KIND_OTHER = 0,
     /** Root type is StructProperty; the value region is an instance value. */
-    LU_STRUCT_PROPERTY_KIND_STRUCT = 1,
+    UASSET_STRUCT_PROPERTY_KIND_STRUCT = 1,
     /** Root type is ClassProperty or SoftClassProperty; this is not a struct value. */
-    LU_STRUCT_PROPERTY_KIND_CLASS_PROPERTY = 2
-} lu_struct_property_kind;
+    UASSET_STRUCT_PROPERTY_KIND_CLASS_PROPERTY = 2
+} uasset_struct_property_kind;
 
 /**
  * Read-side resolution or fallback selected for one property tag.
@@ -28,88 +29,88 @@ typedef enum lu_struct_property_kind {
  * These values describe the feasible documented behavior for the stored tag;
  * they do not imply that an arbitrary custom conversion layout is known.
  */
-typedef enum lu_struct_property_resolution {
+typedef enum uasset_struct_property_resolution {
     /** Stored struct identity directly matches the caller-supplied expected path. */
-    LU_STRUCT_PROPERTY_RESOLUTION_MATCHED = 0,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_MATCHED = 0,
     /** Stored identity matched through one explicit caller path/GUID mapping. */
-    LU_STRUCT_PROPERTY_RESOLUTION_REDIRECTED = 1,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_REDIRECTED = 1,
     /** Documented load-time conversion from the stored struct to the destination succeeded. */
-    LU_STRUCT_PROPERTY_RESOLUTION_SUPPORTED_CONVERSION = 2,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_SUPPORTED_CONVERSION = 2,
     /** Stored and destination core struct names are compatible without component changes. */
-    LU_STRUCT_PROPERTY_RESOLUTION_COMPATIBLE_ALIAS = 3,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_COMPATIBLE_ALIAS = 3,
     /** Custom mismatch requires a destination schema and conversion rules. */
-    LU_STRUCT_PROPERTY_RESOLUTION_CUSTOM_SCHEMA_REQUIRED = 4,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_CUSTOM_SCHEMA_REQUIRED = 4,
     /** A conversion attempt was refused, for example narrowing a wide core variant. */
-    LU_STRUCT_PROPERTY_RESOLUTION_CONVERSION_UNSUPPORTED = 5,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_CONVERSION_UNSUPPORTED = 5,
     /** Unknown ordinary tagged struct: skip the value region by tag Size and preserve bytes. */
-    LU_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_TAGGED_SKIP_BY_SIZE = 6,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_TAGGED_SKIP_BY_SIZE = 6,
     /** Unknown binary/native struct: do not guess; preserve the exact raw bytes. */
-    LU_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_BINARY_PRESERVE_RAW = 7,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_BINARY_PRESERVE_RAW = 7,
     /** Recognized native stock struct serializer selected by the stored tag. */
-    LU_STRUCT_PROPERTY_RESOLUTION_KNOWN_NATIVE = 8,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_KNOWN_NATIVE = 8,
     /** Recognized tagged-only stock struct selected by the stored tag. */
-    LU_STRUCT_PROPERTY_RESOLUTION_KNOWN_TAGGED = 9,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_KNOWN_TAGGED = 9,
     /** Non-struct class-property tag was not treated as a struct value. */
-    LU_STRUCT_PROPERTY_RESOLUTION_NON_STRUCT_CLASS_PROPERTY = 10,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_NON_STRUCT_CLASS_PROPERTY = 10,
     /** Other non-struct property tag was not treated as a struct value. */
-    LU_STRUCT_PROPERTY_RESOLUTION_NON_STRUCT_PROPERTY = 11,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_NON_STRUCT_PROPERTY = 11,
     /** Stored StructProperty region is malformed or lacks the required value bytes. */
-    LU_STRUCT_PROPERTY_RESOLUTION_MALFORMED = 12,
+    UASSET_STRUCT_PROPERTY_RESOLUTION_MALFORMED = 12,
     /** Tag records skipped serialization and carries no value bytes. */
-    LU_STRUCT_PROPERTY_RESOLUTION_SKIPPED_SERIALIZE = 13
-} lu_struct_property_resolution;
+    UASSET_STRUCT_PROPERTY_RESOLUTION_SKIPPED_SERIALIZE = 13
+} uasset_struct_property_resolution;
 
 /** Diagnostic flags describing preservation, conversion and schema boundaries. */
-typedef enum lu_struct_property_flag {
+typedef enum uasset_struct_property_flag {
     /** Exact raw value bytes were copied into the report when a region exists. */
-    LU_STRUCT_PROPERTY_FLAG_RAW_VALUE_PRESERVED = 1U << 0,
+    UASSET_STRUCT_PROPERTY_FLAG_RAW_VALUE_PRESERVED = 1U << 0,
     /** Stored type-tree/tag identity metadata remains available in the report. */
-    LU_STRUCT_PROPERTY_FLAG_TAG_METADATA_PRESERVED = 1U << 1,
+    UASSET_STRUCT_PROPERTY_FLAG_TAG_METADATA_PRESERVED = 1U << 1,
     /** Value bytes are skipped using the tag Size rather than field widths. */
-    LU_STRUCT_PROPERTY_FLAG_SKIP_BY_TAG_SIZE = 1U << 2,
+    UASSET_STRUCT_PROPERTY_FLAG_SKIP_BY_TAG_SIZE = 1U << 2,
     /** A documented conversion attempt was performed by the read-side decoder. */
-    LU_STRUCT_PROPERTY_FLAG_CONVERSION_ATTEMPTED = 1U << 3,
+    UASSET_STRUCT_PROPERTY_FLAG_CONVERSION_ATTEMPTED = 1U << 3,
     /** The documented read-side conversion succeeded. */
-    LU_STRUCT_PROPERTY_FLAG_CONVERSION_SUPPORTED = 1U << 4,
+    UASSET_STRUCT_PROPERTY_FLAG_CONVERSION_SUPPORTED = 1U << 4,
     /** The documented read-side conversion was refused. */
-    LU_STRUCT_PROPERTY_FLAG_CONVERSION_REFUSED = 1U << 5,
+    UASSET_STRUCT_PROPERTY_FLAG_CONVERSION_REFUSED = 1U << 5,
     /** A resolved destination schema or conversion rule is required. */
-    LU_STRUCT_PROPERTY_FLAG_SCHEMA_REQUIRED = 1U << 6,
+    UASSET_STRUCT_PROPERTY_FLAG_SCHEMA_REQUIRED = 1U << 6,
     /** StructProperty value region is an instance value, not a UStruct export payload. */
-    LU_STRUCT_PROPERTY_FLAG_INSTANCE_VALUE = 1U << 7,
+    UASSET_STRUCT_PROPERTY_FLAG_INSTANCE_VALUE = 1U << 7,
     /** Class-property and struct-value frames were explicitly distinguished. */
-    LU_STRUCT_PROPERTY_FLAG_CLASS_VS_STRUCT_DISTINGUISHED = 1U << 8,
+    UASSET_STRUCT_PROPERTY_FLAG_CLASS_VS_STRUCT_DISTINGUISHED = 1U << 8,
     /** Package core version predates the FProperties schema-list layout. */
-    LU_STRUCT_PROPERTY_FLAG_LEGACY_PRE_FPROPERTIES_SCHEMA = 1U << 9,
+    UASSET_STRUCT_PROPERTY_FLAG_LEGACY_PRE_FPROPERTIES_SCHEMA = 1U << 9,
     /** Stored modern tag carries the binary/native serializer flag. */
-    LU_STRUCT_PROPERTY_FLAG_BINARY_OR_NATIVE = 1U << 10,
+    UASSET_STRUCT_PROPERTY_FLAG_BINARY_OR_NATIVE = 1U << 10,
     /** Stored tag records skipped serialization. */
-    LU_STRUCT_PROPERTY_FLAG_SKIPPED_SERIALIZE = 1U << 11,
+    UASSET_STRUCT_PROPERTY_FLAG_SKIPPED_SERIALIZE = 1U << 11,
     /** Stored tag uses modern complete type-name framing. */
-    LU_STRUCT_PROPERTY_FLAG_MODERN_TAG = 1U << 12,
+    UASSET_STRUCT_PROPERTY_FLAG_MODERN_TAG = 1U << 12,
     /** Stored identity matched the expected path directly. */
-    LU_STRUCT_PROPERTY_FLAG_DIRECT_IDENTITY_MATCH = 1U << 13,
+    UASSET_STRUCT_PROPERTY_FLAG_DIRECT_IDENTITY_MATCH = 1U << 13,
     /** Stored identity was redirected through an explicit mapping. */
-    LU_STRUCT_PROPERTY_FLAG_REDIRECTED_BY_MAP = 1U << 14,
+    UASSET_STRUCT_PROPERTY_FLAG_REDIRECTED_BY_MAP = 1U << 14,
     /** Original stored path/GUID identity is retained rather than rewritten. */
-    LU_STRUCT_PROPERTY_FLAG_ORIGINAL_IDENTITY_PRESERVED = 1U << 15
-} lu_struct_property_flag;
+    UASSET_STRUCT_PROPERTY_FLAG_ORIGINAL_IDENTITY_PRESERVED = 1U << 15
+} uasset_struct_property_flag;
 
 /** Summary of one analyzed property tag and its selected read-side behavior. */
-typedef struct lu_struct_property_info {
+typedef struct uasset_struct_property_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_struct_property_kind value. */
+    /** uasset_struct_property_kind value. */
     uint32_t kind;
-    /** lu_struct_property_resolution value. */
+    /** uasset_struct_property_resolution value. */
     uint32_t resolution;
-    /** lu_struct_serialization_mode value for StructProperty tags, otherwise UNKNOWN. */
+    /** uasset_struct_serialization_mode value for StructProperty tags, otherwise UNKNOWN. */
     uint32_t serialization_mode;
-    /** lu_struct_property_flag bitmask. */
+    /** uasset_struct_property_flag bitmask. */
     uint32_t flags;
-    /** Mapping flags from the explicit struct map (LU_SCHEMA_MATCH_STRUCT_PATH/GUID). */
+    /** Mapping flags from the explicit struct map (UASSET_SCHEMA_MATCH_STRUCT_PATH/GUID). */
     uint32_t mapping_flags;
-    /** lu_status observed from the conversion attempt, or LU_OK when not attempted. */
+    /** uasset_status observed from the conversion attempt, or UASSET_OK when not attempted. */
     uint32_t conversion_status;
     /** Export payload offset of the property tag. */
     uint64_t tag_offset;
@@ -124,13 +125,13 @@ typedef struct lu_struct_property_info {
     /** Stored ArrayIndex, or zero when has_array_index is zero. */
     int32_t array_index;
     /** Stored property name reference. */
-    lu_name_ref property_name;
+    uasset_name_ref property_name;
     /** Stored root property type reference. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     /** Stored struct path leaf name reference when has_stored_struct_name is nonzero. */
-    lu_name_ref stored_struct_name;
+    uasset_name_ref stored_struct_name;
     /** Stored modern struct type-tree GUID child reference when present. */
-    lu_name_ref stored_guid_name;
+    uasset_name_ref stored_guid_name;
     /** Stored legacy StructGuid bytes in native A, B, C, D word order. */
     uint8_t stored_legacy_guid[16];
     /** Nonzero when stored_struct_name is meaningful. */
@@ -151,7 +152,7 @@ typedef struct lu_struct_property_info {
     uint8_t skipped_serialize;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_struct_property_info;
+} uasset_struct_property_info;
 
 /**
  * Analyzes one property tag for documented struct matching, redirect, conversion
@@ -168,8 +169,8 @@ typedef struct lu_struct_property_info {
  * preservation; unknown binary/native structs preserve raw bytes.
  *
  * The report owns a copy of the exact stored value bytes when present. Offsets
- * in lu_struct_property_info are relative to the export payload, matching
- * lu_struct_serialization_info. Non-StructProperty tags, including ClassProperty
+ * in uasset_struct_property_info are relative to the export payload, matching
+ * uasset_struct_serialization_info. Non-StructProperty tags, including ClassProperty
  * and SoftClassProperty, are reported as non-struct frames rather than being
  * reinterpreted as struct instances. Package core versions before FProperties
  * are surfaced as a schema-layout diagnostic flag without changing instance
@@ -184,36 +185,36 @@ typedef struct lu_struct_property_info {
  * @param caller_declares_immutable_schema Nonzero when a resolved immutable schema is available.
  * @param out_report Non-NULL report output; unchanged on failure.
  * @param error Optional structured error output.
- * @return LU_OK or an argument, parse or internal error.
+ * @return UASSET_OK or an argument, parse or internal error.
  */
-LU_API lu_status lu_package_analyze_struct_property(
-    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    const char* expected_struct_path, const lu_schema_match_struct_map_entry* struct_map,
+UASSET_API uasset_status uasset_package_analyze_struct_property(
+    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    const char* expected_struct_path, const uasset_schema_match_struct_map_entry* struct_map,
     uint32_t struct_map_count, uint8_t caller_declares_immutable_schema,
-    lu_struct_property_report** out_report, lu_error* error);
+    uasset_struct_property_report** out_report, uasset_error* error);
 
 /** Copies the analyzed report summary. out is unchanged on error. */
-LU_API lu_status lu_struct_property_report_get_info(const lu_struct_property_report* report,
-                                                    lu_struct_property_info* out, lu_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_info(const uasset_struct_property_report* report,
+                                                    uasset_struct_property_info* out, uasset_error* error);
 
 /**
  * Copies the original stored struct path text (modern rendered path or legacy
  * StructName). Returns UNSUPPORTED_OPERATION when the property has no stored
- * struct path. Output is unchanged on error; release with lu_string_release.
+ * struct path. Output is unchanged on error; release with uasset_string_release.
  */
-LU_API lu_status lu_struct_property_report_get_stored_path(const lu_struct_property_report* report,
-                                                           lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_stored_path(const uasset_struct_property_report* report,
+                                                           uasset_string* out, uasset_error* error);
 
 /**
  * Copies the original stored modern struct GUID child FName text. Returns
- * UNSUPPORTED_OPERATION when absent. Release output with lu_string_release.
+ * UNSUPPORTED_OPERATION when absent. Release output with uasset_string_release.
  */
-LU_API lu_status lu_struct_property_report_get_stored_guid_name(
-    const lu_struct_property_report* report, lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_stored_guid_name(
+    const uasset_struct_property_report* report, uasset_string* out, uasset_error* error);
 
 /** Copies a brief technical explanation of the selected resolution. */
-LU_API lu_status lu_struct_property_report_get_reason(const lu_struct_property_report* report,
-                                                      lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_reason(const uasset_struct_property_report* report,
+                                                      uasset_string* out, uasset_error* error);
 
 /**
  * Borrows the exact stored value bytes copied into the report.
@@ -222,12 +223,12 @@ LU_API lu_status lu_struct_property_report_get_reason(const lu_struct_property_r
  * bytes, *out_size is zero and *out_data is NULL. Outputs are unchanged on
  * invalid arguments. error may be NULL.
  */
-LU_API lu_status lu_struct_property_report_get_raw_value(const lu_struct_property_report* report,
+UASSET_API uasset_status uasset_struct_property_report_get_raw_value(const uasset_struct_property_report* report,
                                                          const uint8_t** out_data, size_t* out_size,
-                                                         lu_error* error);
+                                                         uasset_error* error);
 
 /** Releases a report. NULL is accepted. */
-LU_API void lu_struct_property_report_release(lu_struct_property_report* report);
+UASSET_API void uasset_struct_property_report_release(uasset_struct_property_report* report);
 
 #ifdef __cplusplus
 }

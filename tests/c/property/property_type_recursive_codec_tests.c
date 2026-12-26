@@ -47,20 +47,20 @@ static const char* const GNames[] = {"ArrayProperty",  "MapProperty",     "Optio
                                      "BadArrEnumNone", "BadMapEnumFloat", "BadOptByteNone",
                                      "EmptyEnumArr",   "MyGame"};
 
-static uint32_t node_info_kind(const lu_property_value* value, uint32_t index,
-                               lu_value_node_info* out) {
+static uint32_t node_info_kind(const uasset_property_value* value, uint32_t index,
+                               uasset_value_node_info* out) {
     memset(out, 0, sizeof(*out));
-    if (lu_property_value_get_node(value, index, out, NULL) != LU_OK) {
+    if (uasset_property_value_get_node(value, index, out, NULL) != UASSET_OK) {
         return UINT32_MAX;
     }
     return out->kind;
 }
 
-static int type_name_equals(const lu_property_value* value, uint32_t index, const char* expected) {
-    lu_string text = {0};
-    const int equal = lu_property_value_get_type_name(value, index, &text, NULL) == LU_OK &&
+static int type_name_equals(const uasset_property_value* value, uint32_t index, const char* expected) {
+    uasset_string text = {0};
+    const int equal = uasset_property_value_get_type_name(value, index, &text, NULL) == UASSET_OK &&
                       pv_text_equals(&text, expected);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return equal;
 }
 
@@ -156,75 +156,75 @@ static void test_nested_enum_and_byte_values(void) {
         return;
     }
 
-    lu_property_value* decoded = NULL;
-    lu_value_node_info info;
-    lu_string text = {0};
+    uasset_property_value* decoded = NULL;
+    uasset_value_node_info info;
+    uasset_string text = {0};
 
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_ARRAY && info.element_count == 2U &&
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_ARRAY && info.element_count == 2U &&
           info.child_count == 2U);
-    CHECK(node_info_kind(decoded, 1U, &info) == LU_VALUE_ENUM &&
-          info.role == LU_VALUE_ROLE_ELEMENT && info.has_name_ref &&
+    CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_ENUM &&
+          info.role == UASSET_VALUE_ROLE_ELEMENT && info.has_name_ref &&
           info.name_ref.index == (int32_t)N_RUNNING && info.value_size == 8U);
     CHECK(type_name_equals(decoded, 1U, "ByteProperty(EState(MyGame))"));
-    CHECK(lu_property_value_get_name_text(decoded, 1U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_name_text(decoded, 1U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Running"));
-    lu_string_release(&text);
-    CHECK(node_info_kind(decoded, 2U, &info) == LU_VALUE_ENUM &&
+    uasset_string_release(&text);
+    CHECK(node_info_kind(decoded, 2U, &info) == UASSET_VALUE_ENUM &&
           info.name_ref.index == (int32_t)N_STOPPED);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_ARRAY && info.element_count == 2U &&
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_ARRAY && info.element_count == 2U &&
           info.child_count == 2U);
-    CHECK(node_info_kind(decoded, 1U, &info) == LU_VALUE_UINT8 && info.byte_value == 0x7FU &&
-          info.role == LU_VALUE_ROLE_ELEMENT);
-    CHECK(node_info_kind(decoded, 2U, &info) == LU_VALUE_UINT8 && info.byte_value == 0x80U);
+    CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_UINT8 && info.byte_value == 0x7FU &&
+          info.role == UASSET_VALUE_ROLE_ELEMENT);
+    CHECK(node_info_kind(decoded, 2U, &info) == UASSET_VALUE_UINT8 && info.byte_value == 0x80U);
     CHECK(type_name_equals(decoded, 1U, "ByteProperty"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_ARRAY && info.element_count == 1U &&
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_ARRAY && info.element_count == 1U &&
           info.child_count == 1U);
-    CHECK(node_info_kind(decoded, 1U, &info) == LU_VALUE_ENUM && info.has_name_ref &&
+    CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_ENUM && info.has_name_ref &&
           info.name_ref.index == (int32_t)N_RUNNING);
     CHECK(type_name_equals(decoded, 1U, "EnumProperty(EState(MyGame),ByteProperty)"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_MAP && info.element_count == 1U &&
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_MAP && info.element_count == 1U &&
           info.child_count == 1U);
-    CHECK(node_info_kind(decoded, 1U, &info) == LU_VALUE_MAP_PAIR &&
-          info.role == LU_VALUE_ROLE_MAP_ENTRY && info.child_count == 2U);
-    CHECK(node_info_kind(decoded, 2U, &info) == LU_VALUE_ENUM &&
-          info.role == LU_VALUE_ROLE_MAP_KEY && info.name_ref.index == (int32_t)N_RUNNING);
-    CHECK(node_info_kind(decoded, 3U, &info) == LU_VALUE_ENUM &&
-          info.role == LU_VALUE_ROLE_MAP_VALUE && info.name_ref.index == (int32_t)N_STOPPED);
+    CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_MAP_PAIR &&
+          info.role == UASSET_VALUE_ROLE_MAP_ENTRY && info.child_count == 2U);
+    CHECK(node_info_kind(decoded, 2U, &info) == UASSET_VALUE_ENUM &&
+          info.role == UASSET_VALUE_ROLE_MAP_KEY && info.name_ref.index == (int32_t)N_RUNNING);
+    CHECK(node_info_kind(decoded, 3U, &info) == UASSET_VALUE_ENUM &&
+          info.role == UASSET_VALUE_ROLE_MAP_VALUE && info.name_ref.index == (int32_t)N_STOPPED);
     CHECK(type_name_equals(decoded, 2U, "ByteProperty(EState)"));
     CHECK(type_name_equals(decoded, 3U, "EnumProperty(EState,IntProperty)"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_OPTIONAL &&
-          (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
-    CHECK(node_info_kind(decoded, 1U, &info) == LU_VALUE_ENUM &&
-          info.role == LU_VALUE_ROLE_OPTIONAL_VALUE && info.name_ref.index == (int32_t)N_RUNNING);
-    lu_property_value_release(decoded);
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_OPTIONAL &&
+          (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
+    CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_ENUM &&
+          info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE && info.name_ref.index == (int32_t)N_RUNNING);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_OPTIONAL && info.flags == 0U &&
+    CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_OPTIONAL && info.flags == 0U &&
           info.child_count == 0U && info.value_size == 4U);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 6U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(node_info_kind(decoded, 0U, &info) == LU_VALUE_ARRAY && info.element_count == 0U &&
+    CHECK(pv_child(&fixture, 6U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_ARRAY && info.element_count == 0U &&
           info.child_count == 0U && info.value_size == 4U);
     CHECK(type_name_equals(decoded, 0U, "ArrayProperty(EnumProperty(EState,UInt64Property))"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
     for (uint32_t ordinal = 7U; ordinal < 11U; ++ordinal) {
         decoded = NULL;
-        CHECK(pv_child(&fixture, ordinal, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(pv_child(&fixture, ordinal, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == NULL);
     }
     pv_release(&fixture);

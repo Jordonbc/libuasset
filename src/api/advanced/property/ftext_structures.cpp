@@ -14,40 +14,40 @@ using namespace libuasset::c_api_detail;
 constexpr const char* GSection = "ftext-number-formatting";
 constexpr std::uint8_t GRoundingModeMax = 6U;
 
-lu_status decode_failure(lu_error* error, const char* message) noexcept {
-    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, message, GSection);
+uasset_status decode_failure(uasset_error* error, const char* message) noexcept {
+    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, message, GSection);
 }
 } // namespace
 
-lu_status lu_ftext_mask_save_only_flags(uint32_t stored_flags, uint32_t* out_masked,
-                                        lu_error* error) {
+uasset_status uasset_ftext_mask_save_only_flags(uint32_t stored_flags, uint32_t* out_masked,
+                                        uasset_error* error) {
     if (out_masked == nullptr)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output is required", GSection);
-    if ((stored_flags & ~static_cast<std::uint32_t>(LU_FTEXT_FLAG_KNOWN_MASK)) != 0U)
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output is required", GSection);
+    if ((stored_flags & ~static_cast<std::uint32_t>(UASSET_FTEXT_FLAG_KNOWN_MASK)) != 0U)
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Stored FText flags contain undefined bits", GSection);
-    *out_masked = stored_flags & ~static_cast<std::uint32_t>(LU_FTEXT_FLAG_SAVE_ONLY_MASK);
+    *out_masked = stored_flags & ~static_cast<std::uint32_t>(UASSET_FTEXT_FLAG_SAVE_ONLY_MASK);
     if (error != nullptr)
-        lu_error_clear(error);
-    return LU_OK;
+        uasset_error_clear(error);
+    return UASSET_OK;
 }
 
-lu_status lu_ftext_decode_number_formatting_options(const lu_package* package, const uint8_t* data,
+uasset_status uasset_ftext_decode_number_formatting_options(const uasset_package* package, const uint8_t* data,
                                                     size_t size, uint8_t always_sign_serialized,
-                                                    lu_number_formatting_options* out,
-                                                    size_t* consumed, lu_error* error) {
+                                                    uasset_number_formatting_options* out,
+                                                    size_t* consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || data == nullptr || out == nullptr || consumed == nullptr)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, input, output and consumed are required", GSection);
             if (always_sign_serialized > 1U)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "always_sign_serialized must be 0 or 1", GSection);
             BinaryReader reader(std::span<const std::uint8_t>(data, size),
                                 package->package.byte_swapped);
-            lu_number_formatting_options result{};
+            uasset_number_formatting_options result{};
             result.struct_size = sizeof(result);
             result.always_sign_serialized = always_sign_serialized;
             if (always_sign_serialized != 0U) {
@@ -73,7 +73,7 @@ lu_status lu_ftext_decode_number_formatting_options(const lu_package* package, c
                 return decode_failure(error, "Truncated FNumberFormattingOptions limits");
             *out = result;
             *consumed = static_cast<size_t>(reader.position());
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected number formatting options error");
 }

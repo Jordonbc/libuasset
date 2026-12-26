@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_payload.h>
 
 #include <cstddef>
@@ -25,7 +27,7 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -54,9 +56,9 @@ void append_marker(Bytes& out, bool swapped, bool with_guid) {
     }
 }
 
-std::uint32_t add_name(lu_package* package, const char* text) {
+std::uint32_t add_name(uasset_package* package, const char* text) {
     std::uint32_t index = 0U;
-    if (lu_package_add_name(package, text, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_name(package, text, &index, nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     return index;
@@ -66,7 +68,7 @@ PackageOwner make_package(const char* package_path, const char* class_name,
                           const char* declared_class_name, int32_t class_index,
                           const Bytes& payload, int64_t script_start, int64_t script_end,
                           uint32_t object_flags, bool swapped) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (package == nullptr) {
         return package;
     }
@@ -84,26 +86,26 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     if (core == UINT32_MAX || package_name == UINT32_MAX || class_name_index == UINT32_MAX ||
         path_index == UINT32_MAX || object_class_index == UINT32_MAX || asset_index == UINT32_MAX ||
         declared_index == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::uint32_t import_index = 0U;
-    lu_import_info imported;
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = static_cast<std::int32_t>(core);
     imported.class_name.index = static_cast<std::int32_t>(package_name);
     imported.object_name.index = static_cast<std::int32_t>(path_index);
-    if (lu_package_add_import(package.get(), &imported, &import_index, nullptr) != LU_OK ||
+    if (uasset_package_add_import(package.get(), &imported, &import_index, nullptr) != UASSET_OK ||
         import_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     imported.class_name.index = static_cast<std::int32_t>(declared_index);
     imported.object_name.index = static_cast<std::int32_t>(object_class_index);
     imported.outer_index = -1;
-    if (lu_package_add_import(package.get(), &imported, &import_index, nullptr) != LU_OK ||
+    if (uasset_package_add_import(package.get(), &imported, &import_index, nullptr) != UASSET_OK ||
         import_index != 1U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = class_index == 0 ? static_cast<std::int32_t>(object_class_index)
@@ -113,10 +115,10 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK ||
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK ||
         export_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -129,20 +131,20 @@ bool bytes_match(const std::uint8_t* data, size_t size, const Bytes& expected) {
            std::memcmp(data, expected.data(), size) == 0;
 }
 
-void check_region(const lu_object_payload* object, const Bytes& payload, const Bytes& prefix,
+void check_region(const uasset_object_payload* object, const Bytes& payload, const Bytes& prefix,
                   const Bytes& script, const Bytes& marker, const Bytes& tail, bool swapped) {
     (void)swapped;
     const std::uint8_t* data = nullptr;
     size_t size = 0U;
-    CHECK(lu_object_payload_get_payload_bytes(object, &data, &size, nullptr) == LU_OK);
+    CHECK(uasset_object_payload_get_payload_bytes(object, &data, &size, nullptr) == UASSET_OK);
     CHECK(bytes_match(data, size, payload));
-    CHECK(lu_object_payload_get_prefix_bytes(object, &data, &size, nullptr) == LU_OK);
+    CHECK(uasset_object_payload_get_prefix_bytes(object, &data, &size, nullptr) == UASSET_OK);
     CHECK(bytes_match(data, size, prefix));
-    CHECK(lu_object_payload_get_script_bytes(object, &data, &size, nullptr) == LU_OK);
+    CHECK(uasset_object_payload_get_script_bytes(object, &data, &size, nullptr) == UASSET_OK);
     CHECK(bytes_match(data, size, script));
-    CHECK(lu_object_payload_get_marker_bytes(object, &data, &size, nullptr) == LU_OK);
+    CHECK(uasset_object_payload_get_marker_bytes(object, &data, &size, nullptr) == UASSET_OK);
     CHECK(bytes_match(data, size, marker));
-    CHECK(lu_object_payload_get_native_tail_bytes(object, &data, &size, nullptr) == LU_OK);
+    CHECK(uasset_object_payload_get_native_tail_bytes(object, &data, &size, nullptr) == UASSET_OK);
     CHECK(bytes_match(data, size, tail));
 }
 
@@ -195,13 +197,13 @@ void test_frame(const FrameCase& frame, bool swapped) {
     if (package == nullptr) {
         return;
     }
-    lu_object_payload* object = nullptr;
-    CHECK(lu_package_decode_object_payload(package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_object_payload* object = nullptr;
+    CHECK(uasset_package_decode_object_payload(package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
-        lu_object_payload_info info;
+        uasset_object_payload_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_object_payload_get_info(object, &info, nullptr) == LU_OK);
+        CHECK(uasset_object_payload_get_info(object, &info, nullptr) == UASSET_OK);
         CHECK(info.family == frame.family && info.payload_size == payload.size() &&
               info.prefix_offset == 0U && info.prefix_size == prefix.size() &&
               info.script_offset == script_start && info.script_size == script.size() &&
@@ -210,8 +212,8 @@ void test_frame(const FrameCase& frame, bool swapped) {
               info.native_tail_size == tail.size());
         check_region(object, payload, prefix, script, marker, tail, swapped);
 
-        lu_string path{nullptr, 0U};
-        CHECK(lu_object_payload_get_class_path(object, &path, nullptr) == LU_OK);
+        uasset_string path{nullptr, 0U};
+        CHECK(uasset_object_payload_get_class_path(object, &path, nullptr) == UASSET_OK);
         std::string expected_path;
         if (frame.class_index != 0) {
             expected_path = std::string(frame.package_path) + "." + frame.class_name;
@@ -220,30 +222,30 @@ void test_frame(const FrameCase& frame, bool swapped) {
         CHECK(path.length == expected_path.size() &&
               (expected_path.empty() ||
                std::memcmp(path.data, expected_path.data(), expected_path.size()) == 0));
-        lu_string_release(&path);
+        uasset_string_release(&path);
 
         const std::uint8_t* data = reinterpret_cast<const std::uint8_t*>(1U);
         size_t size = 77U;
-        CHECK(lu_object_payload_get_prefix_bytes(object, nullptr, &size, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_object_payload_get_prefix_bytes(object, nullptr, &size, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(size == 77U);
-        CHECK(lu_object_payload_get_prefix_bytes(object, &data, nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_object_payload_get_prefix_bytes(object, &data, nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(data == reinterpret_cast<const std::uint8_t*>(1U));
-        CHECK(lu_object_payload_get_prefix_bytes(nullptr, &data, &size, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        lu_object_payload_release(object);
+        CHECK(uasset_object_payload_get_prefix_bytes(nullptr, &data, &size, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        uasset_object_payload_release(object);
     }
 
-    lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &graph, nullptr) == LU_OK);
+    uasset_object_graph* graph = nullptr;
+    CHECK(uasset_package_build_object_graph(package.get(), &graph, nullptr) == UASSET_OK);
     CHECK(graph != nullptr);
     if (graph != nullptr) {
-        lu_object_payload_info boundary_info;
+        uasset_object_payload_info boundary_info;
         std::memset(&boundary_info, 0x5A, sizeof(boundary_info));
         uint8_t found = 0U;
-        CHECK(lu_object_graph_get_export_payload_boundaries(graph, 0U, &boundary_info, &found,
-                                                            nullptr) == LU_OK);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundary_info, &found,
+                                                            nullptr) == UASSET_OK);
         CHECK(found == 1U && boundary_info.struct_size == sizeof(boundary_info) &&
               boundary_info.family == frame.family &&
               boundary_info.payload_size == payload.size() &&
@@ -252,7 +254,7 @@ void test_frame(const FrameCase& frame, bool swapped) {
               boundary_info.marker_size == marker.size() &&
               boundary_info.native_tail_offset == tail_start &&
               boundary_info.native_tail_size == tail.size());
-        lu_object_graph_release(graph);
+        uasset_object_graph_release(graph);
     }
 }
 
@@ -261,7 +263,7 @@ void test_all_frames(bool swapped) {
                            "Object",
                            "Class",
                            -2,
-                           LU_OBJECT_PAYLOAD_OBJECT,
+                           UASSET_OBJECT_PAYLOAD_OBJECT,
                            true,
                            true,
                            true,
@@ -274,7 +276,7 @@ void test_all_frames(bool swapped) {
                               "BlueprintGeneratedClass",
                               "Class",
                               -2,
-                              LU_OBJECT_PAYLOAD_CLASS,
+                              UASSET_OBJECT_PAYLOAD_CLASS,
                               true,
                               true,
                               false,
@@ -287,7 +289,7 @@ void test_all_frames(bool swapped) {
                            "ScriptStruct",
                            "Class",
                            -2,
-                           LU_OBJECT_PAYLOAD_STRUCT,
+                           UASSET_OBJECT_PAYLOAD_STRUCT,
                            true,
                            true,
                            true,
@@ -300,7 +302,7 @@ void test_all_frames(bool swapped) {
                              "Function",
                              "Class",
                              -2,
-                             LU_OBJECT_PAYLOAD_FUNCTION,
+                             UASSET_OBJECT_PAYLOAD_FUNCTION,
                              true,
                              true,
                              false,
@@ -313,7 +315,7 @@ void test_all_frames(bool swapped) {
                                  "Class",
                                  "Class",
                                  0,
-                                 LU_OBJECT_PAYLOAD_EXACT_UCLASS,
+                                 UASSET_OBJECT_PAYLOAD_EXACT_UCLASS,
                                  false,
                                  true,
                                  true,
@@ -326,7 +328,7 @@ void test_all_frames(bool swapped) {
                         "Object",
                         "Class",
                         -2,
-                        LU_OBJECT_PAYLOAD_OBJECT,
+                        UASSET_OBJECT_PAYLOAD_OBJECT,
                         true,
                         false,
                         false,
@@ -339,7 +341,7 @@ void test_all_frames(bool swapped) {
                             "StaticMesh",
                             "Class",
                             -2,
-                            LU_OBJECT_PAYLOAD_UNKNOWN,
+                            UASSET_OBJECT_PAYLOAD_UNKNOWN,
                             true,
                             true,
                             false,
@@ -360,43 +362,43 @@ void test_malformed_boundaries(bool swapped) {
     if (package == nullptr) {
         return;
     }
-    lu_object_payload* object = reinterpret_cast<lu_object_payload*>(1U);
-    CHECK(lu_package_decode_object_payload(package.get(), 0U, &object, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY &&
-          object == reinterpret_cast<lu_object_payload*>(1U));
+    uasset_object_payload* object = reinterpret_cast<uasset_object_payload*>(1U);
+    CHECK(uasset_package_decode_object_payload(package.get(), 0U, &object, nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
+          object == reinterpret_cast<uasset_object_payload*>(1U));
 
-    lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &graph, nullptr) == LU_OK);
+    uasset_object_graph* graph = nullptr;
+    CHECK(uasset_package_build_object_graph(package.get(), &graph, nullptr) == UASSET_OK);
     CHECK(graph != nullptr);
     if (graph != nullptr) {
-        lu_object_payload_info info;
+        uasset_object_payload_info info;
         std::memset(&info, 0x5A, sizeof(info));
         uint8_t found = 1U;
-        CHECK(lu_object_graph_get_export_payload_boundaries(graph, 0U, &info, &found, nullptr) ==
-              LU_OK);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &info, &found, nullptr) ==
+              UASSET_OK);
         CHECK(found == 0U && info.struct_size == sizeof(info) && info.family == 0U &&
               info.payload_size == 0U);
-        CHECK(lu_object_graph_get_export_payload_boundaries(graph, 1U, &info, &found, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_object_graph_get_export_payload_boundaries(nullptr, 0U, &info, &found, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        lu_object_graph_release(graph);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 1U, &info, &found, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(nullptr, 0U, &info, &found, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        uasset_object_graph_release(graph);
     }
 }
 
 void test_argument_errors() {
     const std::uint8_t* data = nullptr;
     size_t size = 0U;
-    CHECK(lu_object_payload_get_prefix_bytes(nullptr, &data, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_object_payload_get_script_bytes(nullptr, &data, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_object_payload_get_marker_bytes(nullptr, &data, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_object_payload_get_native_tail_bytes(nullptr, &data, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_object_payload_get_payload_bytes(nullptr, &data, &size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_payload_get_prefix_bytes(nullptr, &data, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_payload_get_script_bytes(nullptr, &data, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_payload_get_marker_bytes(nullptr, &data, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_payload_get_native_tail_bytes(nullptr, &data, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_payload_get_payload_bytes(nullptr, &data, &size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

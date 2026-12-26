@@ -17,26 +17,26 @@ constexpr const char* GSection = "data-asset-write";
 
 } // namespace
 
-lu_status lu_package_encode_data_asset_payload(const lu_package* package,
-                                               const lu_data_asset_payload_desc* desc,
+uasset_status uasset_package_encode_data_asset_payload(const uasset_package* package,
+                                               const uasset_data_asset_payload_desc* desc,
                                                uint8_t** out_data, size_t* out_size,
-                                               lu_error* error) {
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, DataAsset description and outputs are required",
                                     GSection);
             }
-            if (desc->struct_size != sizeof(lu_data_asset_payload_desc)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+            if (desc->struct_size != sizeof(uasset_data_asset_payload_desc)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid DataAsset payload descriptor size", GSection);
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK) {
+            if (marker != UASSET_OK) {
                 return marker;
             }
             const bool include_marker = desc->is_class_default_object == 0U;

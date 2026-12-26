@@ -39,11 +39,11 @@ Error unsupported(const char* message) {
 }
 
 /** Resolves the export class path and classifies its documented family. */
-ValueResult<lu_object_payload_family>
+ValueResult<uasset_object_payload_family>
 classify_family(const Package& package, const ExportEntry& entry, std::string& out_path) {
     out_path.clear();
     if (entry.class_index == 0) {
-        return LU_OBJECT_PAYLOAD_EXACT_UCLASS;
+        return UASSET_OBJECT_PAYLOAD_EXACT_UCLASS;
     }
     ValueResult<std::string> path = resolve_object_path(package, entry.class_index, {});
     if (!path) {
@@ -52,54 +52,54 @@ classify_family(const Package& package, const ExportEntry& entry, std::string& o
     out_path = std::move(*path);
     if (package_ascii_name_equal(out_path, GClassPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "Class")
-                   ? LU_OBJECT_PAYLOAD_EXACT_UCLASS
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_EXACT_UCLASS
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GFieldPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "Field")
-                   ? LU_OBJECT_PAYLOAD_FIELD
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_FIELD
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GStructPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "ScriptStruct")
-                   ? LU_OBJECT_PAYLOAD_STRUCT
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_STRUCT
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GFunctionPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "Function")
-                   ? LU_OBJECT_PAYLOAD_FUNCTION
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_FUNCTION
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GObjectPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "Object")
-                   ? LU_OBJECT_PAYLOAD_OBJECT
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_OBJECT
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GBlueprintGeneratedClassPath)) {
         return is_exact_native_class(package, entry.class_index, GEnginePackagePath,
                                      GBlueprintGeneratedClassName)
-                   ? LU_OBJECT_PAYLOAD_CLASS
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_CLASS
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GEnumPath)) {
         return is_exact_core_uobject_class(package, entry.class_index, "Enum")
-                   ? LU_OBJECT_PAYLOAD_ENUM
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_ENUM
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     if (package_ascii_name_equal(out_path, GUserDefinedEnumPath)) {
         return is_exact_native_class(package, entry.class_index, GEnginePackagePath,
                                      GUserDefinedEnumName)
-                   ? LU_OBJECT_PAYLOAD_ENUM
-                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+                   ? UASSET_OBJECT_PAYLOAD_ENUM
+                   : UASSET_OBJECT_PAYLOAD_UNKNOWN;
     }
     const std::size_t separator = out_path.find_last_of(".:");
     const std::string_view class_name = separator == std::string::npos
                                             ? std::string_view(out_path)
                                             : std::string_view(out_path).substr(separator + 1U);
     if (class_name == "Enum" || class_name == "UserDefinedEnum") {
-        return LU_OBJECT_PAYLOAD_ENUM;
+        return UASSET_OBJECT_PAYLOAD_ENUM;
     }
-    return LU_OBJECT_PAYLOAD_UNKNOWN;
+    return UASSET_OBJECT_PAYLOAD_UNKNOWN;
 }
 
 /** Reads and validates the lazy-object GUID marker at a payload offset. */
@@ -154,10 +154,10 @@ Status validate_script_stream(const Package& package, std::span<const std::uint8
 }
 
 /** Initializes common fields of the public framing record. */
-lu_object_payload_info make_base_info(const ExportEntry& entry,
+uasset_object_payload_info make_base_info(const ExportEntry& entry,
                                       std::span<const std::uint8_t> payload,
-                                      lu_object_payload_family family, bool is_cdo) {
-    lu_object_payload_info info{};
+                                      uasset_object_payload_family family, bool is_cdo) {
+    uasset_object_payload_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.family = static_cast<std::uint32_t>(family);
     info.object_flags = entry.object_flags;
@@ -174,7 +174,7 @@ lu_object_payload_info make_base_info(const ExportEntry& entry,
 
 /** Fills the marker and trailing segments after a validated marker read. */
 Status apply_marker(const Package& package, std::span<const std::uint8_t> payload,
-                    std::uint64_t marker_offset, lu_object_payload_info& info) {
+                    std::uint64_t marker_offset, uasset_object_payload_info& info) {
     std::uint64_t marker_end = marker_offset;
     bool has_guid = false;
     std::uint32_t words[4] = {};
@@ -199,7 +199,7 @@ Status apply_marker(const Package& package, std::span<const std::uint8_t> payloa
 ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
                                                        const ExportEntry& entry,
                                                        std::span<const std::uint8_t> payload,
-                                                       lu_object_payload_family family,
+                                                       uasset_object_payload_family family,
                                                        std::string class_path, bool is_cdo) {
     if (!entry.has_script_offsets) {
         return std::unexpected(malformed("Package stores script offsets but export has none", 0U));
@@ -217,7 +217,7 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
     result.info.has_script_offset_fields = 1U;
     result.class_path = std::move(class_path);
 
-    if (family == LU_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
+    if (family == UASSET_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
         if (!empty_range) {
             return std::unexpected(
                 malformed("Exact UClass export must not record a script range", 0U));
@@ -284,7 +284,7 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(const Package& pac
             unsupported("Legacy exact UClass frame has unexpected script offset fields"));
     }
     ObjectPayloadSnapshot result;
-    result.info = make_base_info(entry, payload, LU_OBJECT_PAYLOAD_EXACT_UCLASS, false);
+    result.info = make_base_info(entry, payload, UASSET_OBJECT_PAYLOAD_EXACT_UCLASS, false);
     result.info.script_has_class_control_gate = 0U;
     result.class_path = std::move(class_path);
     const Status marker = apply_marker(package, payload, 0U, result.info);
@@ -314,7 +314,7 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
         return std::unexpected(parsed.error());
     }
     ObjectPayloadSnapshot result;
-    result.info = make_base_info(entry, payload, LU_OBJECT_PAYLOAD_OBJECT, false);
+    result.info = make_base_info(entry, payload, UASSET_OBJECT_PAYLOAD_OBJECT, false);
     result.class_path = class_path;
     result.info.has_script_block = 1U;
     result.info.script_offset = 0U;
@@ -351,7 +351,7 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
             unsupported("Object payload framing requires a supported UE5 package"));
     }
     std::string class_path;
-    ValueResult<lu_object_payload_family> family = classify_family(package, entry, class_path);
+    ValueResult<uasset_object_payload_family> family = classify_family(package, entry, class_path);
     if (!family) {
         return std::unexpected(family.error());
     }
@@ -360,7 +360,7 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
     if (package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
         decoded =
             decode_with_offsets(package, entry, payload, *family, std::move(class_path), is_cdo);
-    } else if (*family == LU_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
+    } else if (*family == UASSET_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
         decoded =
             decode_legacy_exact_uclass(package, entry, payload, std::move(class_path), is_cdo);
     } else {

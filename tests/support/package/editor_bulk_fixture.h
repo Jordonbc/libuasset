@@ -14,10 +14,10 @@ namespace test_fixtures::editor_bulk {
 
 inline constexpr std::size_t kEditorPrefixBytes = 48U;
 inline constexpr std::size_t kEditorPrefixOffsetBytes = 56U;
-inline constexpr std::uint32_t kTrailerFlags = LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER;
-inline constexpr std::uint32_t kHasOffsetFlagMask = LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER |
-                                                    LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
-                                                    LU_EDITOR_BULK_FLAG_IS_COOKED;
+inline constexpr std::uint32_t kTrailerFlags = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER;
+inline constexpr std::uint32_t kHasOffsetFlagMask = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER |
+                                                    UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
+                                                    UASSET_EDITOR_BULK_FLAG_IS_COOKED;
 inline constexpr std::uint8_t kMethodNone = 0U;
 inline constexpr std::uint8_t kMethodOodle = 3U;
 inline constexpr std::uint32_t kCrcInitial = 0xFFFFFFFFU;
@@ -113,8 +113,8 @@ inline std::vector<std::uint8_t> insert_before_end_tag(const std::vector<std::ui
     return bytes;
 }
 
-inline lu_package* open_memory_package(const std::vector<std::uint8_t>& bytes) {
-    return lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+inline uasset_package* open_memory_package(const std::vector<std::uint8_t>& bytes) {
+    return uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
 }
 
 } // namespace test_fixtures::editor_bulk

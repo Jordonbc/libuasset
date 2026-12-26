@@ -44,7 +44,7 @@ using world_asset_fixture::put_name;
 using world_asset_fixture::put_utf8_string;
 
 /** Sets the synthetic package versions and little-endian byte order. */
-inline void set_modern_versions(lu_package* package) {
+inline void set_modern_versions(uasset_package* package) {
     if (package == nullptr) {
         return;
     }
@@ -196,7 +196,7 @@ inline PackageOwner make_level_reflected_package() {
 inline PackageOwner make_world_native_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     const uint32_t class_import = package.add_class_import("World");
     const uint32_t object_name = package.name("World");
@@ -212,7 +212,7 @@ inline PackageOwner make_world_native_package() {
         package.add_export(class_import, object_name, payload, static_cast<int64_t>(native_end),
                            static_cast<int64_t>(payload.size()));
     if (export_index == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }
@@ -221,7 +221,7 @@ inline PackageOwner make_world_native_package() {
 inline PackageOwner make_world_prefix_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     const uint32_t class_import = package.add_class_import("World");
     const uint32_t object_name = package.name("World");
@@ -231,7 +231,7 @@ inline PackageOwner make_world_prefix_package() {
     const uint32_t export_index = package.add_export(class_import, object_name, payload, 4,
                                                      static_cast<int64_t>(payload.size()));
     if (export_index == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }
@@ -295,7 +295,7 @@ inline PackageOwner make_actor_component_fields_package() {
 inline PackageOwner make_actor_member_arrays_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     const uint32_t class_import = package.add_class_import("Actor");
     const uint32_t nChildren = package.name("Children");
@@ -336,7 +336,7 @@ inline PackageOwner make_actor_member_arrays_package() {
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
     if (package.add_export(class_import, nExport, payload, 0, static_cast<int64_t>(script_end)) ==
         UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::vector<uint8_t> target_tags;
     std::vector<uint8_t> target_tail;
@@ -345,7 +345,7 @@ inline PackageOwner make_actor_member_arrays_package() {
         build_payload(target_tags, target_tail, &target_script_end);
     if (package.add_export(class_import, nTarget, target_payload, 0,
                            static_cast<int64_t>(target_script_end)) == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }
@@ -630,10 +630,10 @@ inline PackageOwner make_world_composition_consistency_package() {
     PackageOwner package =
         make_composition_package(GCompositionTileLongLayerName, GCompositionTileLongParentName);
     if (!package) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     if (!set_fstring(package->package.summary.package_name, "/Game/TilePkgA")) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     libuasset::WorldTileInfo& info = package->package.world_tile_info.info;
     info = libuasset::WorldTileInfo{};
@@ -645,7 +645,7 @@ inline PackageOwner make_world_composition_consistency_package() {
     }
     if (!set_fstring(info.layer.name, GCompositionTileLongLayerName) ||
         !set_fstring(info.parent_tile_package_name, GCompositionTileLongParentName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     info.layer.reserved0 = GCompositionTileLayerReserved0;
     info.layer.reserved1_x = GCompositionTileLayerReserved1X;

@@ -172,30 +172,30 @@ void test_dependency_aggregation() {
         CHECK(set->preload_edges[1].target_package_name == "/Game/UsedImport");
     }
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(package);
-    lu_error error{};
-    CHECK(lu_package_dependency_count(&handle, LU_DEPENDENCY_HARD) ==
+    uasset_error error{};
+    CHECK(uasset_package_dependency_count(&handle, UASSET_DEPENDENCY_HARD) ==
           static_cast<uint32_t>(set->hard_packages.size()));
-    lu_string name{};
-    CHECK(lu_package_get_dependency(&handle, LU_DEPENDENCY_HARD, 0, &name, &error) == LU_OK);
+    uasset_string name{};
+    CHECK(uasset_package_get_dependency(&handle, UASSET_DEPENDENCY_HARD, 0, &name, &error) == UASSET_OK);
     CHECK(name.data != nullptr && std::string(name.data, name.length) == "/Game/External");
-    lu_string_release(&name);
-    CHECK(lu_package_dependency_count(&handle, static_cast<lu_dependency_class>(99)) == 0U);
-    CHECK(lu_package_get_dependency(&handle, static_cast<lu_dependency_class>(99), 0, &name,
-                                    &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_dependency_edge_count(&handle) == 2U);
-    lu_dependency_edge_info edge{};
-    lu_string target{};
-    CHECK(lu_package_get_dependency_edge(&handle, 1, &edge, &target, &error) == LU_OK);
-    CHECK(edge.struct_size == sizeof(lu_dependency_edge_info));
+    uasset_string_release(&name);
+    CHECK(uasset_package_dependency_count(&handle, static_cast<uasset_dependency_class>(99)) == 0U);
+    CHECK(uasset_package_get_dependency(&handle, static_cast<uasset_dependency_class>(99), 0, &name,
+                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_dependency_edge_count(&handle) == 2U);
+    uasset_dependency_edge_info edge{};
+    uasset_string target{};
+    CHECK(uasset_package_get_dependency_edge(&handle, 1, &edge, &target, &error) == UASSET_OK);
+    CHECK(edge.struct_size == sizeof(uasset_dependency_edge_info));
     CHECK(edge.source_export_index == 0);
     CHECK(edge.category == 2);
     CHECK(edge.target_package_index == -3);
     CHECK(target.data != nullptr && std::string(target.data, target.length) == "/Game/UsedImport");
-    lu_string_release(&target);
-    CHECK(lu_package_get_dependency_edge(&handle, 2, &edge, &target, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_string_release(&target);
+    CHECK(uasset_package_get_dependency_edge(&handle, 2, &edge, &target, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 /** Verifies ordered category blocks, repeated targets and local export targets. */

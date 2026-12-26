@@ -91,7 +91,7 @@ Status validate_script_stream(const Package& package, const NativeObjectSnapshot
                               std::span<const std::uint8_t> script) {
     const bool exact_uclass =
         snapshot.exact_uclass &&
-        snapshot.info.kind == static_cast<std::uint32_t>(LU_NATIVE_OBJECT_CLASS);
+        snapshot.info.kind == static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_CLASS);
     if (snapshot.exact_uclass && !exact_uclass) {
         return std::unexpected(encode_error(ErrorCategory::invalid_argument,
                                             "Only exact UClass objects skip script properties",
@@ -128,7 +128,7 @@ Status validate_script_stream(const Package& package, const NativeObjectSnapshot
 
 /** Writes the lazy-object GUID marker. */
 Status write_lazy_marker(BinaryWriter& writer, const NativeObjectSnapshot& snapshot) {
-    const lu_native_object_info& info = snapshot.info;
+    const uasset_native_object_info& info = snapshot.info;
     writer.write_bool32(info.has_lazy_guid != 0U);
     if (info.has_lazy_guid == 0U) {
         return {};
@@ -154,7 +154,7 @@ Status write_uobject_struct_base(BinaryWriter& writer, const Package& package,
                          "Pre-UE5 UStruct native layout requires an unspecified gate",
                          "NativeObject.Version", "ue5"));
     }
-    const lu_native_object_info& info = snapshot.info;
+    const uasset_native_object_info& info = snapshot.info;
     const Status super_status =
         write_ref(writer, package, info.super_struct, "UStruct SuperStruct");
     if (!super_status) {
@@ -219,11 +219,11 @@ Status write_uobject_struct_base(BinaryWriter& writer, const Package& package,
 Status write_kind_fields(BinaryWriter& writer, const Package& package,
                          const NativeObjectSnapshot& snapshot, bool duplicate_archive) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    const lu_native_object_info& info = snapshot.info;
-    switch (static_cast<lu_native_object_kind>(info.kind)) {
-    case LU_NATIVE_OBJECT_FIELD:
+    const uasset_native_object_info& info = snapshot.info;
+    switch (static_cast<uasset_native_object_kind>(info.kind)) {
+    case UASSET_NATIVE_OBJECT_FIELD:
         return {};
-    case LU_NATIVE_OBJECT_STRUCT:
+    case UASSET_NATIVE_OBJECT_STRUCT:
         if (info.has_struct_flags == 0U) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
                                                 "UScriptStruct StructFlags is required",
@@ -231,7 +231,7 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
         }
         writer.write_u32(info.struct_flags);
         return {};
-    case LU_NATIVE_OBJECT_CLASS: {
+    case UASSET_NATIVE_OBJECT_CLASS: {
         if (snapshot.func_map.size() != info.func_map_count) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
                                                 "FuncMap count disagrees with entries",
@@ -243,7 +243,7 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
             return count_status;
         }
         writer.write_i32(static_cast<std::int32_t>(snapshot.func_map.size()));
-        for (const lu_native_object_func_map_entry& entry : snapshot.func_map) {
+        for (const uasset_native_object_func_map_entry& entry : snapshot.func_map) {
             const Status name = write_name(writer, package, {entry.name.index, entry.name.number},
                                            "UClass FuncMap name");
             if (!name) {
@@ -278,7 +278,7 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
                 return interface_count;
             }
             writer.write_i32(static_cast<std::int32_t>(snapshot.interfaces.size()));
-            for (const lu_native_object_interface_entry& entry : snapshot.interfaces) {
+            for (const uasset_native_object_interface_entry& entry : snapshot.interfaces) {
                 const Status ref =
                     write_ref(writer, package, entry.interface_class_ref, "UClass interface class");
                 if (!ref) {
@@ -332,7 +332,7 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
         }
         return write_ref(writer, package, info.class_default_object, "UClass ClassDefaultObject");
     }
-    case LU_NATIVE_OBJECT_FUNCTION: {
+    case UASSET_NATIVE_OBJECT_FUNCTION: {
         if (info.has_function_flags == 0U) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
                                                 "FunctionFlags is required",
@@ -390,7 +390,7 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
         }
         return {};
     }
-    case LU_NATIVE_OBJECT_UNKNOWN:
+    case UASSET_NATIVE_OBJECT_UNKNOWN:
     default:
         break;
     }
@@ -404,13 +404,13 @@ Status write_kind_fields(BinaryWriter& writer, const Package& package,
 ValueResult<std::vector<std::uint8_t>>
 encode_native_object_payload(const Package& package, const NativeObjectSnapshot& snapshot,
                              std::span<const std::uint8_t> script_stream, bool duplicate_archive) {
-    const lu_native_object_kind kind = static_cast<lu_native_object_kind>(snapshot.info.kind);
-    if (kind == LU_NATIVE_OBJECT_UNKNOWN || kind > LU_NATIVE_OBJECT_FIELD) {
+    const uasset_native_object_kind kind = static_cast<uasset_native_object_kind>(snapshot.info.kind);
+    if (kind == UASSET_NATIVE_OBJECT_UNKNOWN || kind > UASSET_NATIVE_OBJECT_FIELD) {
         return std::unexpected(encode_error(ErrorCategory::unsupported_operation,
                                             "Unknown native object kind", "NativeObject.Kind",
                                             "documented-kind"));
     }
-    if (snapshot.exact_uclass && kind != LU_NATIVE_OBJECT_CLASS) {
+    if (snapshot.exact_uclass && kind != UASSET_NATIVE_OBJECT_CLASS) {
         return std::unexpected(encode_error(ErrorCategory::invalid_argument,
                                             "Exact UClass flag requires class kind",
                                             "NativeObject.Kind", "class"));
@@ -431,7 +431,7 @@ encode_native_object_payload(const Package& package, const NativeObjectSnapshot&
     if (!marker_status) {
         return std::unexpected(marker_status.error());
     }
-    if (kind != LU_NATIVE_OBJECT_FIELD) {
+    if (kind != UASSET_NATIVE_OBJECT_FIELD) {
         const Status base_status = write_uobject_struct_base(writer, package, snapshot);
         if (!base_status) {
             return std::unexpected(base_status.error());

@@ -15,7 +15,7 @@ struct ClassFieldSpec {
     /** UTF-8 descriptor field name. */
     std::string name;
     /** Field kind. */
-    lu_class_field_kind kind = LU_CLASS_FIELD_UNKNOWN;
+    uasset_class_field_kind kind = UASSET_CLASS_FIELD_UNKNOWN;
     /** Fixed repetition count. */
     std::uint32_t repeat_count = 0U;
     /** Nested layout name for NESTED_LAYOUT. */
@@ -46,7 +46,7 @@ struct ClassRegistrationSpec {
     bool allow_opaque_tail = false;
 };
 
-/** Registry state behind lu_class_schema_registry. */
+/** Registry state behind uasset_class_schema_registry. */
 struct ClassSchemaRegistry {
     /** Registered layouts. */
     std::vector<ClassLayoutSpec> layouts;
@@ -57,16 +57,16 @@ struct ClassSchemaRegistry {
     const ClassLayoutSpec* find_layout(const std::string& name) const noexcept;
 };
 
-/** Owned decoded result backing lu_class_object_decode. */
+/** Owned decoded result backing uasset_class_object_decode. */
 struct ClassDecodeSnapshot {
     /** Public summary. */
-    lu_class_object_decode_info info{};
+    uasset_class_object_decode_info info{};
     /** Resolved class path text. */
     std::string class_path;
     /** Matched layout name. */
     std::string layout_name;
     /** Decoded field nodes in decode order. */
-    std::vector<lu_class_decoded_field_info> fields;
+    std::vector<uasset_class_decoded_field_info> fields;
     /** Descriptor names matching fields order. */
     std::vector<std::string> field_names;
     /** Decoded FString values (empty when has_string is zero). */

@@ -1,4 +1,7 @@
 #include <libuasset/advanced/objects/native_object.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/world/world.h>
@@ -22,9 +25,9 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
-const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+const uasset_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 constexpr std::int32_t GDefaultUe4Version = 522;
 constexpr std::int32_t GAtUclassInterfacesGate = 361;
 constexpr std::int32_t GUe5CurrentVersion = 1018;
@@ -146,44 +149,44 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
                                              "/Script/Engine",
                                              "BlueprintGeneratedClass",
                                              "Field"};
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (package == nullptr) {
         return package;
     }
     package->package.summary.versions.ue4 = ue4_version;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey, 4, nullptr) != LU_OK) {
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, 4, nullptr) != UASSET_OK) {
         return package;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = N_CORE; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(package.get(), names[name], &index, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), names[name], &index, nullptr) != UASSET_OK ||
             index != name) {
             return package;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = static_cast<std::int32_t>(package_segment);
-    if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(package.get(), &import, &index, nullptr) != UASSET_OK) {
         return package;
     }
     import.class_name.index = static_cast<std::int32_t>(declared_class_name);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(class_name);
-    if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(package.get(), &import, &index, nullptr) != UASSET_OK) {
         return package;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = exact_uclass ? 0 : -2;
     entry.object_name.index = exact_uclass ? N_CLASS : N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                              nullptr) != UASSET_OK) {
         return package;
     }
     return package;
@@ -202,13 +205,13 @@ bool test_struct_export() {
     put32(payload, 0x12345678U); /* StructFlags */
     PackageOwner package = make_package(payload, N_SCRIPT_STRUCT, 0, script_end);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.struct_size == sizeof(info) && info.kind == LU_NATIVE_OBJECT_STRUCT);
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(info) && info.kind == UASSET_NATIVE_OBJECT_STRUCT);
     CHECK(info.native_tail_offset == 13U && info.trailing_offset == payload.size() &&
           info.trailing_size == 0U);
     CHECK(info.has_lazy_guid == 0U && info.lazy_guid_words[0] == 0U &&
@@ -219,28 +222,28 @@ bool test_struct_export() {
     CHECK(info.has_script_bytecode == 1U && info.script_bytecode_size == 5U &&
           info.serialized_script_size == 3U);
     std::int32_t child = 0;
-    CHECK(lu_native_object_get_child(object, 0U, &child, nullptr) == LU_OK && child == 1);
+    CHECK(uasset_native_object_get_child(object, 0U, &child, nullptr) == UASSET_OK && child == 1);
     const std::uint8_t* bytecode = nullptr;
     size_t bytecode_size = 0U;
-    CHECK(lu_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == LU_OK);
+    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == UASSET_OK);
     CHECK(bytecode_size == 3U && bytecode != nullptr && bytecode[0] == 'A' && bytecode[2] == 'C');
-    CHECK(lu_native_object_schema_node_count(object) == 2U);
-    lu_schema_node_info node;
+    CHECK(uasset_native_object_schema_node_count(object) == 2U);
+    uasset_schema_node_info node;
     std::memset(&node, 0, sizeof(node));
-    CHECK(lu_native_object_get_schema_node(object, 0U, &node, nullptr) == LU_OK &&
-          node.kind == LU_SCHEMA_ROOT && node.property_count == 1U);
-    CHECK(lu_native_object_get_schema_node(object, 1U, &node, nullptr) == LU_OK &&
-          node.property_kind == LU_SCHEMA_PROPERTY_INT32 && node.name.index == N_FIELD_A);
-    lu_string text;
+    CHECK(uasset_native_object_get_schema_node(object, 0U, &node, nullptr) == UASSET_OK &&
+          node.kind == UASSET_SCHEMA_ROOT && node.property_count == 1U);
+    CHECK(uasset_native_object_get_schema_node(object, 1U, &node, nullptr) == UASSET_OK &&
+          node.property_kind == UASSET_SCHEMA_PROPERTY_INT32 && node.name.index == N_FIELD_A);
+    uasset_string text;
     std::memset(&text, 0, sizeof(text));
-    CHECK(lu_native_object_get_schema_metadata_value(object, 1U, &text, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    lu_native_object_release(object);
+    CHECK(uasset_native_object_get_schema_metadata_value(object, 1U, &text, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    uasset_native_object_release(object);
 
-    lu_native_object* unchanged = reinterpret_cast<lu_native_object*>(1);
-    CHECK(lu_package_decode_native_object(package.get(), 5U, &unchanged, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
-          unchanged == reinterpret_cast<lu_native_object*>(1));
+    uasset_native_object* unchanged = reinterpret_cast<uasset_native_object*>(1);
+    CHECK(uasset_package_decode_native_object(package.get(), 5U, &unchanged, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
+          unchanged == reinterpret_cast<uasset_native_object*>(1));
     return true;
 }
 
@@ -258,18 +261,18 @@ bool test_function_export() {
     put32(payload, 3U); /* EventGraphCallOffset */
     PackageOwner package = make_package(payload, N_FUNCTION, 0, script_end);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_FUNCTION && info.has_function_flags == 1U &&
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_FUNCTION && info.has_function_flags == 1U &&
           info.function_flags == 0x40U && info.has_rep_offset == 1U && info.rep_offset == -2);
     CHECK(info.has_event_graph == 1U && info.event_graph_function == 1 &&
           info.event_graph_call_offset == 3 && info.trailing_size == 0U);
     CHECK(info.has_schema_list == 1U && info.property_count == 0U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
     return true;
 }
 
@@ -301,13 +304,13 @@ bool test_exact_uclass_export() {
     payload.push_back(0xCCU);
     PackageOwner package = make_package(payload, N_OBJECT, 0, 0, true);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.native_tail_offset == 20U);
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_CLASS && info.native_tail_offset == 20U);
     CHECK(info.has_lazy_guid == 1U && info.lazy_guid_words[0] == guid_words[0] &&
           info.lazy_guid_words[3] == guid_words[3]);
     CHECK(info.func_map_count == 1U && info.class_flags == 0xABCDU &&
@@ -318,16 +321,16 @@ bool test_exact_uclass_export() {
           info.is_cooked == 1U && info.has_class_default_object == 1U &&
           info.class_default_object == 1 && info.has_cdo_body == 1U);
     CHECK(info.trailing_size == 3U && info.trailing_offset + 3U == payload.size());
-    lu_native_object_func_map_entry entry;
+    uasset_native_object_func_map_entry entry;
     std::memset(&entry, 0, sizeof(entry));
-    CHECK(lu_native_object_get_func_map_entry(object, 0U, &entry, nullptr) == LU_OK &&
+    CHECK(uasset_native_object_get_func_map_entry(object, 0U, &entry, nullptr) == UASSET_OK &&
           entry.name.index == N_FUNC_NAME && entry.function_ref == 1);
-    lu_native_object_interface_entry interface_entry;
+    uasset_native_object_interface_entry interface_entry;
     std::memset(&interface_entry, 0, sizeof(interface_entry));
-    CHECK(lu_native_object_get_interface_entry(object, 0U, &interface_entry, nullptr) == LU_OK &&
+    CHECK(uasset_native_object_get_interface_entry(object, 0U, &interface_entry, nullptr) == UASSET_OK &&
           interface_entry.interface_class_ref == 1 && interface_entry.pointer_offset == 8 &&
           interface_entry.implemented_by_k2 == 1U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
     return true;
 }
 
@@ -355,21 +358,21 @@ bool test_uclass_interfaces_from_version_gate() {
          ++version_index) {
         PackageOwner package = make_package(payload, N_OBJECT, 0, 0, true, versions[version_index]);
         CHECK(package != nullptr);
-        lu_native_object* object = nullptr;
-        CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+        uasset_native_object* object = nullptr;
+        CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
         CHECK(object != nullptr);
-        lu_native_object_info info;
+        uasset_native_object_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.interface_count == 1U);
+        CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_NATIVE_OBJECT_CLASS && info.interface_count == 1U);
         CHECK(info.has_cdo_body == 0U && info.trailing_size == 0U);
-        lu_native_object_interface_entry entry;
+        uasset_native_object_interface_entry entry;
         std::memset(&entry, 0, sizeof(entry));
-        CHECK(lu_native_object_get_interface_entry(object, 0U, &entry, nullptr) == LU_OK);
+        CHECK(uasset_native_object_get_interface_entry(object, 0U, &entry, nullptr) == UASSET_OK);
         CHECK(entry.interface_class_ref == static_cast<std::int32_t>(GInterfaceRef) &&
               entry.pointer_offset == static_cast<std::int32_t>(GInterfacePointerOffset) &&
               entry.implemented_by_k2 == 1U);
-        lu_native_object_release(object);
+        uasset_native_object_release(object);
     }
     return true;
 }
@@ -392,14 +395,14 @@ bool test_native_class_identity_dispatch() {
     put32(payload, 0U);        /* CDO ref */
     PackageOwner valid = make_package(payload, N_CLASS, 0, 0, false);
     CHECK(valid != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(valid.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(valid.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.interface_count == 0U);
-    lu_native_object_release(object);
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_CLASS && info.interface_count == 0U);
+    uasset_native_object_release(object);
 
     struct InvalidDispatchCase {
         std::uint32_t imported_object_name;
@@ -416,13 +419,13 @@ bool test_native_class_identity_dispatch() {
             payload, cases[case_index].imported_object_name, 0, 0, false, GDefaultUe4Version,
             cases[case_index].declared_class_name, cases[case_index].package_segment);
         CHECK(invalid != nullptr);
-        lu_native_object* unchanged = reinterpret_cast<lu_native_object*>(1);
-        lu_error error;
+        uasset_native_object* unchanged = reinterpret_cast<uasset_native_object*>(1);
+        uasset_error error;
         std::memset(&error, 0, sizeof(error));
-        CHECK(lu_package_decode_native_object(invalid.get(), 0U, &unchanged, &error) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(unchanged == reinterpret_cast<lu_native_object*>(1));
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_decode_native_object(invalid.get(), 0U, &unchanged, &error) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(unchanged == reinterpret_cast<uasset_native_object*>(1));
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
     return true;
 }
@@ -430,39 +433,39 @@ bool test_native_class_identity_dispatch() {
 bool test_world_prefix() {
     const char* const names[] = {"None",  "/Script/CoreUObject", "Package", "Class", "Object",
                                  "Asset", "/Script/Engine",      "World"};
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
     for (std::uint32_t name = 1U; name < 8U; ++name) {
-        CHECK(lu_package_add_name(package.get(), names[name], &index, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), names[name], &index, nullptr) == UASSET_OK &&
               index == name);
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 6;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 7;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
     std::vector<std::uint8_t> payload;
     put32(payload, 0U);
     append(payload, script_none(true));
     append(payload, lazy_marker());
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 4;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(payload.size() - 4U);
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK);
-    lu_world_prefix_info info;
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == UASSET_OK);
+    uasset_world_prefix_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_decode_world_prefix(package.get(), 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_package_decode_world_prefix(package.get(), 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_persistent_level == 1U &&
           info.persistent_level == 0 && info.script_start_offset == 4U &&
           info.script_end_offset == 13U);
@@ -475,39 +478,39 @@ bool test_field_export() {
     append(payload, lazy_marker());
     PackageOwner package = make_package(payload, N_FIELD, 0, script_end);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.struct_size == sizeof(info) && info.kind == LU_NATIVE_OBJECT_FIELD);
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(info) && info.kind == UASSET_NATIVE_OBJECT_FIELD);
     CHECK(info.native_tail_offset == payload.size() && info.trailing_offset == payload.size() &&
           info.trailing_size == 0U);
     CHECK(info.has_schema_list == 0U && info.child_count == 0U && info.property_count == 0U);
     CHECK(info.has_script_bytecode == 0U && info.has_struct_flags == 0U &&
           info.has_function_flags == 0U && info.has_lazy_guid == 0U);
-    CHECK(lu_native_object_schema_node_count(object) == 0U);
+    CHECK(uasset_native_object_schema_node_count(object) == 0U);
     std::int32_t child = 0;
-    CHECK(lu_native_object_get_child(object, 0U, &child, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_native_object_get_child(object, 0U, &child, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* bytecode = nullptr;
     size_t bytecode_size = 1U;
-    CHECK(lu_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == LU_OK);
+    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == UASSET_OK);
     CHECK(bytecode == nullptr && bytecode_size == 0U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 
     std::vector<std::uint8_t> trailing = payload;
     trailing.push_back(0x5AU);
     PackageOwner with_trailing = make_package(trailing, N_FIELD, 0, script_end);
     CHECK(with_trailing != nullptr);
     object = nullptr;
-    CHECK(lu_package_decode_native_object(with_trailing.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(uasset_package_decode_native_object(with_trailing.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD && info.trailing_offset == payload.size() &&
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_FIELD && info.trailing_offset == payload.size() &&
           info.trailing_size == 1U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
     return true;
 }
 
@@ -518,22 +521,22 @@ bool test_field_versions() {
     PackageOwner current_package = make_package(current_payload, N_FIELD, 0, current_script_end);
     CHECK(current_package != nullptr);
     current_package->package.summary.versions.ue5 = GUe5CurrentVersion;
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(current_package.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(current_package.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD &&
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_FIELD &&
           info.native_tail_offset == current_payload.size() && info.trailing_size == 0U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 
     PackageOwner pre_ue5 = make_package(current_payload, N_FIELD, 0, current_script_end);
     CHECK(pre_ue5 != nullptr);
     pre_ue5->package.summary.versions.ue5 = GPreUe5Version;
     object = nullptr;
-    CHECK(lu_package_decode_native_object(pre_ue5.get(), 0U, &object, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(uasset_package_decode_native_object(pre_ue5.get(), 0U, &object, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           object == nullptr);
     return true;
 }
@@ -547,21 +550,21 @@ bool test_field_wrong_identity() {
         make_package(payload, N_FIELD, 0, script_end, false, GDefaultUe4Version, N_PACKAGE);
     CHECK(package != nullptr);
 
-    lu_string class_path = {nullptr, 0U};
-    CHECK(lu_package_resolve_reference(package.get(), GFieldClassReference, &class_path, nullptr) ==
-          LU_OK);
+    uasset_string class_path = {nullptr, 0U};
+    CHECK(uasset_package_resolve_reference(package.get(), GFieldClassReference, &class_path, nullptr) ==
+          UASSET_OK);
     CHECK(class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(class_path.data, GFieldPath, class_path.length) == 0);
-    lu_string_release(&class_path);
+    uasset_string_release(&class_path);
 
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_native_object* unchanged =
-        reinterpret_cast<lu_native_object*>(static_cast<std::uintptr_t>(1U));
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &unchanged, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(unchanged == reinterpret_cast<lu_native_object*>(static_cast<std::uintptr_t>(1U)));
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_native_object* unchanged =
+        reinterpret_cast<uasset_native_object*>(static_cast<std::uintptr_t>(1U));
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &unchanged, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(unchanged == reinterpret_cast<uasset_native_object*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION);
     return true;
 }
 
@@ -581,64 +584,64 @@ bool test_field_package_integration() {
 
     std::uint8_t* encoded = nullptr;
     std::size_t encoded_size = 0U;
-    CHECK(lu_package_write_memory(authored.get(), nullptr, &encoded, &encoded_size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_write_memory(authored.get(), nullptr, &encoded, &encoded_size, nullptr) ==
+          UASSET_OK);
     CHECK(encoded != nullptr && encoded_size > 0U);
-    PackageOwner reopened(lu_package_open_memory(encoded, encoded_size, nullptr, nullptr),
-                          lu_package_release);
-    lu_buffer_release(encoded);
+    PackageOwner reopened(uasset_package_open_memory(encoded, encoded_size, nullptr, nullptr),
+                          uasset_package_release);
+    uasset_buffer_release(encoded);
     CHECK(reopened != nullptr);
 
-    lu_package_info package_info;
+    uasset_package_info package_info;
     std::memset(&package_info, 0, sizeof(package_info));
-    CHECK(lu_package_get_info(reopened.get(), &package_info, nullptr) == LU_OK);
+    CHECK(uasset_package_get_info(reopened.get(), &package_info, nullptr) == UASSET_OK);
     CHECK(package_info.file_version_ue4 == GDefaultUe4Version &&
           package_info.file_version_ue5 == GUe5CurrentVersion);
 
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(reopened.get(), 0U, &object, nullptr) == LU_OK);
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(reopened.get(), 0U, &object, nullptr) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_native_object_info info;
+    uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD &&
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_FIELD &&
           info.native_tail_offset == static_cast<std::uint64_t>(script_end) + marker.size() &&
           info.trailing_offset == info.native_tail_offset && info.trailing_size == GOpaqueTailSize);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 
-    lu_export_info export_info;
+    uasset_export_info export_info;
     std::memset(&export_info, 0, sizeof(export_info));
-    CHECK(lu_package_get_export(reopened.get(), 0U, &export_info, nullptr) == LU_OK);
+    CHECK(uasset_package_get_export(reopened.get(), 0U, &export_info, nullptr) == UASSET_OK);
     CHECK(export_info.class_index == GFieldClassReference);
-    lu_reference_kind reference_kind = LU_REFERENCE_INVALID;
+    uasset_reference_kind reference_kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    CHECK(lu_package_classify_reference(reopened.get(), export_info.class_index, &reference_kind,
-                                        &resolved_index, nullptr) == LU_OK);
-    CHECK(reference_kind == LU_REFERENCE_IMPORT && resolved_index == GFieldClassImportIndex);
+    CHECK(uasset_package_classify_reference(reopened.get(), export_info.class_index, &reference_kind,
+                                        &resolved_index, nullptr) == UASSET_OK);
+    CHECK(reference_kind == UASSET_REFERENCE_IMPORT && resolved_index == GFieldClassImportIndex);
 
-    lu_string package_class_path = {nullptr, 0U};
-    CHECK(lu_package_resolve_reference(reopened.get(), export_info.class_index, &package_class_path,
-                                       nullptr) == LU_OK);
+    uasset_string package_class_path = {nullptr, 0U};
+    CHECK(uasset_package_resolve_reference(reopened.get(), export_info.class_index, &package_class_path,
+                                       nullptr) == UASSET_OK);
     CHECK(package_class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(package_class_path.data, GFieldPath, package_class_path.length) == 0);
-    lu_string_release(&package_class_path);
+    uasset_string_release(&package_class_path);
 
-    lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(reopened.get(), &graph, nullptr) == LU_OK);
+    uasset_object_graph* graph = nullptr;
+    CHECK(uasset_package_build_object_graph(reopened.get(), &graph, nullptr) == UASSET_OK);
     CHECK(graph != nullptr);
-    CHECK(lu_object_graph_export_count(graph) == 1U && lu_object_graph_import_count(graph) == 2U);
-    lu_object_graph_node_info graph_node;
+    CHECK(uasset_object_graph_export_count(graph) == 1U && uasset_object_graph_import_count(graph) == 2U);
+    uasset_object_graph_node_info graph_node;
     std::memset(&graph_node, 0, sizeof(graph_node));
-    CHECK(lu_object_graph_get_export_node(graph, 0U, &graph_node, nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_export_node(graph, 0U, &graph_node, nullptr) == UASSET_OK);
     CHECK(graph_node.class_ref == export_info.class_index &&
           graph_node.payload_size == payload.size());
-    lu_string graph_class_path = {nullptr, 0U};
-    CHECK(lu_object_graph_get_object_path(graph, graph_node.class_ref, &graph_class_path,
-                                          nullptr) == LU_OK);
+    uasset_string graph_class_path = {nullptr, 0U};
+    CHECK(uasset_object_graph_get_object_path(graph, graph_node.class_ref, &graph_class_path,
+                                          nullptr) == UASSET_OK);
     CHECK(graph_class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(graph_class_path.data, GFieldPath, graph_class_path.length) == 0);
-    lu_string_release(&graph_class_path);
-    lu_object_graph_release(graph);
+    uasset_string_release(&graph_class_path);
+    uasset_object_graph_release(graph);
     return true;
 }
 
@@ -648,9 +651,9 @@ bool test_unsupported_and_malformed() {
     append(payload, lazy_marker());
     PackageOwner package = make_package(payload, N_OBJECT, 0, script_end);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           object == nullptr);
 
     std::vector<std::uint8_t> truncated = script_none(true);
@@ -663,11 +666,11 @@ bool test_unsupported_and_malformed() {
     PackageOwner broken = make_package(truncated, N_SCRIPT_STRUCT, 0, truncated_end);
     CHECK(broken != nullptr);
     object = nullptr;
-    CHECK(lu_package_decode_native_object(broken.get(), 0U, &object, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_native_object(broken.get(), 0U, &object, nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           object == nullptr);
-    CHECK(lu_package_decode_native_object(nullptr, 0U, &object, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_native_object(nullptr, 0U, &object, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     return true;
 }
 

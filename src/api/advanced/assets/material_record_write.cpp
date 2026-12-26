@@ -27,35 +27,35 @@ constexpr std::size_t GMaxListEntries = 1U << 20;
 constexpr std::size_t GMaxExpressionInputTailBytes = 16U << 20;
 constexpr std::size_t GMaskFieldCount = 5U;
 
-lu_status invalid(lu_error* error, const char* message) {
-    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, message, GSection);
+uasset_status invalid(uasset_error* error, const char* message) {
+    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, message, GSection);
 }
 
 /** Copies writer bytes into malloc-compatible public storage. */
-lu_status publish(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
-                  lu_error* error) {
+uasset_status publish(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
+                  uasset_error* error) {
     std::vector<std::uint8_t> bytes = writer.take_bytes();
     std::uint8_t* data = static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
     if (data == nullptr) {
-        return tagged_error(error, LU_ERROR_INTERNAL, "Material record output allocation failed",
+        return tagged_error(error, UASSET_ERROR_INTERNAL, "Material record output allocation failed",
                             GSection);
     }
     if (!bytes.empty())
         std::memcpy(data, bytes.data(), bytes.size());
     *out_data = data;
     *out_size = bytes.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
+uasset_status uasset_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
                                          const std::size_t* block_sizes, std::uint32_t block_count,
                                          std::uint8_t** out_data, std::size_t* out_size,
-                                         lu_error* error) {
+                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || out_data == nullptr || out_size == nullptr) {
                 return invalid(error, "Byte order and output pointers are required");
             }
@@ -88,18 +88,18 @@ lu_status lu_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* 
         GSection, "Unexpected shader-map encode failure");
 }
 
-lu_status lu_expression_input_prefix_encode(uint8_t swapped,
-                                            const lu_expression_input_write_desc* desc,
+uasset_status uasset_expression_input_prefix_encode(uint8_t swapped,
+                                            const uasset_expression_input_write_desc* desc,
                                             std::uint8_t** out_data, std::size_t* out_size,
-                                            lu_error* error) {
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || desc == nullptr || out_data == nullptr || out_size == nullptr) {
                 return invalid(error, "Byte order, expression input description and outputs are "
                                       "required");
             }
-            if (desc->struct_size != sizeof(lu_expression_input_write_desc) ||
+            if (desc->struct_size != sizeof(uasset_expression_input_write_desc) ||
                 desc->pins_store_fname > 1U || desc->material_input > 1U ||
                 desc->use_constant > 1U || desc->reserved != 0U) {
                 return invalid(error, "Invalid expression input descriptor size or flags");
@@ -136,13 +136,13 @@ lu_status lu_expression_input_prefix_encode(uint8_t swapped,
         GSection, "Unexpected expression-input encode failure");
 }
 
-lu_status lu_package_encode_material_cached_stream(
-    const lu_package* package, uint8_t has_saved_cached_data_gate, uint8_t saved_cached_data,
+uasset_status uasset_package_encode_material_cached_stream(
+    const uasset_package* package, uint8_t has_saved_cached_data_gate, uint8_t saved_cached_data,
     const uint8_t* cached_struct_stream, size_t cached_struct_stream_size, uint8_t** out_data,
-    size_t* out_size, lu_error* error) {
+    size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
                 return invalid(error, "Package and cached-stream outputs are required");
             }
@@ -179,7 +179,7 @@ lu_status lu_package_encode_material_cached_stream(
                 if (!parsed)
                     return set_error(error, parsed.error());
                 if (parsed->consumed_size != bytes.size()) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                         "Cached material stream has trailing bytes", GSection);
                 }
                 writer.write_bytes(bytes);
@@ -192,34 +192,34 @@ lu_status lu_package_encode_material_cached_stream(
         GSection, "Unexpected material cached-stream encode failure");
 }
 
-lu_status lu_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
-                                                uint8_t* out, size_t size, lu_error* error) {
+uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
+                                                uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || out == nullptr || size != 4U || force_nanite_usage > 1U) {
                 return invalid(error, "Invalid byte order, bool value or four-byte output buffer");
             }
             BinaryWriter writer(swapped != 0U);
             writer.write_bool32(force_nanite_usage != 0U);
             std::memcpy(out, writer.bytes().data(), 4U);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected bForceNaniteUsage encode failure");
 }
 
-lu_status lu_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
-                                                     uint8_t* out, size_t size, lu_error* error) {
+uasset_status uasset_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
+                                                     uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || out == nullptr || size != 4U) {
                 return invalid(error, "Invalid byte order or four-byte output buffer");
             }
             BinaryWriter writer(swapped != 0U);
             writer.write_u32(color_word);
             std::memcpy(out, writer.bytes().data(), 4U);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected legacy expression color encode failure");
 }

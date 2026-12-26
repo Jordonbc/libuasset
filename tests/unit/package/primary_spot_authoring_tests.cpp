@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/offset_table.h>
 
@@ -19,8 +21,8 @@
 
 namespace {
 
-using PackageHandle = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using BufferHandle = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using PackageHandle = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using BufferHandle = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 constexpr std::int32_t kCore = 1, kPackage = 2, kClass = 3, kObject = 4, kAsset = 5;
@@ -76,7 +78,7 @@ std::uint32_t word(std::span<const std::uint8_t> bytes, bool swapped) {
 
 /** Public authoring path, with the swapped/optional-section toggles confined to tests. */
 PackageHandle create(bool swapped, bool all_optional = false) {
-    PackageHandle package(lu_package_create(nullptr), lu_package_release);
+    PackageHandle package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -84,27 +86,27 @@ PackageHandle create(bool swapped, bool all_optional = false) {
     package->package.summary.byte_swapped = swapped;
     std::uint32_t index = 0;
     for (const char* name : kNames) {
-        CHECK(lu_package_add_name(package.get(), name, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), name, &index, nullptr) == UASSET_OK);
     }
-    lu_import_info entry{};
+    uasset_import_info entry{};
     entry.class_package.index = kCore;
     entry.class_name.index = kPackage;
     entry.object_name.index = kCore;
-    CHECK(lu_package_add_import(package.get(), &entry, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &entry, &index, nullptr) == UASSET_OK);
     entry.class_name.index = kClass;
     entry.outer_index = -1;
     entry.object_name.index = kObject;
-    CHECK(lu_package_add_import(package.get(), &entry, &index, nullptr) == LU_OK);
-    lu_export_info object{};
+    CHECK(uasset_package_add_import(package.get(), &entry, &index, nullptr) == UASSET_OK);
+    uasset_export_info object{};
     object.class_index = -2;
     object.object_name.index = kAsset;
     object.first_export_dependency = -1;
-    CHECK(lu_package_add_export(package.get(), &object, kPayload.data(), kPayload.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &object, kPayload.data(), kPayload.size(), &index,
+                                nullptr) == UASSET_OK);
     if (all_optional) {
         object.object_name.index = kObject;
-        CHECK(lu_package_add_export(package.get(), &object, kSecondPayload.data(),
-                                    kSecondPayload.size(), &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_export(package.get(), &object, kSecondPayload.data(),
+                                    kSecondPayload.size(), &index, nullptr) == UASSET_OK);
         libuasset::SoftObjectPath path;
         path.package_name.index = kCore;
         path.asset_name.index = kAsset;
@@ -120,14 +122,14 @@ PackageHandle create(bool swapped, bool all_optional = false) {
 }
 
 /** Writer self-verification and a separately reopened SavedHash check remain enabled. */
-Bytes save(lu_package* package) {
+Bytes save(uasset_package* package) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    lu_error error{};
-    const lu_status status = lu_package_write_memory(package, nullptr, &data, &size, &error);
-    BufferHandle guard(data, lu_buffer_release);
-    CHECK(status == LU_OK && data != nullptr && size > kPackedPosition + sizeof(std::uint32_t));
-    if (status != LU_OK || data == nullptr) {
+    uasset_error error{};
+    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    BufferHandle guard(data, uasset_buffer_release);
+    CHECK(status == UASSET_OK && data != nullptr && size > kPackedPosition + sizeof(std::uint32_t));
+    if (status != UASSET_OK || data == nullptr) {
         std::cerr << error.message << '\n';
         return {};
     }
@@ -135,12 +137,12 @@ Bytes save(lu_package* package) {
 }
 
 PackageHandle reopen(const Bytes& bytes) {
-    lu_open_options options{};
-    lu_open_options_init(&options);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    lu_error error{};
-    PackageHandle p(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    uasset_error error{};
+    PackageHandle p(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
     CHECK(p != nullptr);
     if (!p) {
         std::cerr << error.message << '\n';
@@ -148,14 +150,14 @@ PackageHandle reopen(const Bytes& bytes) {
     return p;
 }
 
-lu_section_info section(lu_package* package, std::string_view requested) {
-    for (std::uint32_t index = 0; index < lu_package_section_count(package); ++index) {
-        lu_string label{};
-        lu_section_info info{};
-        const lu_status status = lu_package_get_section(package, index, &label, &info, nullptr);
-        const bool match = status == LU_OK && label.data != nullptr &&
+uasset_section_info section(uasset_package* package, std::string_view requested) {
+    for (std::uint32_t index = 0; index < uasset_package_section_count(package); ++index) {
+        uasset_string label{};
+        uasset_section_info info{};
+        const uasset_status status = uasset_package_get_section(package, index, &label, &info, nullptr);
+        const bool match = status == UASSET_OK && label.data != nullptr &&
                            std::string_view(label.data, label.length) == requested;
-        lu_string_release(&label);
+        uasset_string_release(&label);
         if (match) {
             return info;
         }
@@ -176,14 +178,14 @@ void compare(bool swapped, bool all_optional) {
     if (!without_spot) {
         return;
     }
-    CHECK(lu_package_offset_table_row_count(without_spot.get()) == 0);
-    CHECK(lu_package_set_primary_offset_table(without_spot.get(), 1, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_offset_table_row_count(without_spot.get()) == 0);
+    CHECK(uasset_package_set_primary_offset_table(without_spot.get(), 1, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(save(without_spot.get()) == without);
-    CHECK(lu_package_set_primary_offset_table(package.get(), 2, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_primary_offset_table(package.get(), 2, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(save(package.get()) == without);
-    CHECK(lu_package_set_primary_offset_table(package.get(), 1, nullptr) == LU_OK);
+    CHECK(uasset_package_set_primary_offset_table(package.get(), 1, nullptr) == UASSET_OK);
     const Bytes wire = save(package.get());
     if (wire.empty()) {
         return;
@@ -195,8 +197,8 @@ void compare(bool swapped, bool all_optional) {
         return;
     }
     const std::span<const std::uint8_t> raw = std::span(wire);
-    const lu_section_info summary = section(loaded.get(), "summary");
-    const lu_section_info table = section(loaded.get(), "offset table");
+    const uasset_section_info summary = section(loaded.get(), "summary");
+    const uasset_section_info table = section(loaded.get(), "offset table");
     const std::uint64_t aligned = (summary.end_offset + kAlignmentMask) & ~kAlignmentMask;
     const std::uint32_t packed = word(raw.subspan(kPackedPosition), swapped);
     CHECK(table.present != 0U &&
@@ -213,23 +215,23 @@ void compare(bool swapped, bool all_optional) {
     constexpr std::array<std::uint8_t, 12> header{'S', 'P', 'O', 'T', 1, kEntry, 0, 0, 0, 0, 0, 0};
     CHECK(std::ranges::equal(spot.first(header.size()), header));
     CHECK(word(spot.subspan(header.size()), swapped) == kPrimaryBytes);
-    lu_package_details summary_details{};
-    CHECK(lu_package_get_details(loaded.get(), &summary_details, nullptr) == LU_OK);
+    uasset_package_details summary_details{};
+    CHECK(uasset_package_get_details(loaded.get(), &summary_details, nullptr) == UASSET_OK);
     CHECK(summary_details.packed_offset_table_offset == aligned);
     std::uint32_t actual = 0;
     for (const Expected& expected : kRows) {
         std::uint64_t offset = 0, size = 0;
         if (expected.section.empty()) {
-            lu_export_info object{};
-            CHECK(lu_package_get_export(loaded.get(), 0, &object, nullptr) == LU_OK);
+            uasset_export_info object{};
+            CHECK(uasset_package_get_export(loaded.get(), 0, &object, nullptr) == UASSET_OK);
             offset = static_cast<std::uint64_t>(object.serial_offset);
             size = static_cast<std::uint64_t>(object.serial_size);
             CHECK(size == kPayload.size());
             CHECK(offset <= raw.size() && size <= raw.size() - offset &&
                   std::ranges::equal(raw.subspan(offset, size), kPayload));
             if (all_optional) {
-                lu_export_info second{};
-                CHECK(lu_package_get_export(loaded.get(), 1, &second, nullptr) == LU_OK);
+                uasset_export_info second{};
+                CHECK(uasset_package_get_export(loaded.get(), 1, &second, nullptr) == UASSET_OK);
                 CHECK(second.serial_offset == static_cast<std::int64_t>(offset + size));
                 CHECK(second.serial_size == static_cast<std::int64_t>(kSecondPayload.size()));
                 if (offset + size <= raw.size() &&
@@ -242,7 +244,7 @@ void compare(bool swapped, bool all_optional) {
                 size += kSecondPayload.size();
             }
         } else {
-            const lu_section_info span = section(loaded.get(), expected.section);
+            const uasset_section_info span = section(loaded.get(), expected.section);
             if (span.present == 0U || span.size == 0U) {
                 CHECK(!all_optional);
                 continue;
@@ -258,22 +260,22 @@ void compare(bool swapped, bool all_optional) {
                                   [](std::uint8_t byte) { return byte == 0; }));
         CHECK(word(row.subspan(kOffsetLow), swapped) == offset &&
               word(row.subspan(kSizeLow), swapped) == size);
-        lu_offset_table_row_info info{};
-        CHECK(lu_package_get_offset_table_row(loaded.get(), actual, &info, nullptr) == LU_OK);
+        uasset_offset_table_row_info info{};
+        CHECK(uasset_package_get_offset_table_row(loaded.get(), actual, &info, nullptr) == UASSET_OK);
         CHECK(std::ranges::equal(info.fourcc, expected.tag) && info.reserved_field == 0 &&
               info.offset == offset && info.size == size);
         ++actual;
     }
-    CHECK(lu_package_offset_table_row_count(loaded.get()) == actual);
-    CHECK(lu_package_offset_table_nested_offset_count(loaded.get()) == 1);
+    CHECK(uasset_package_offset_table_row_count(loaded.get()) == actual);
+    CHECK(uasset_package_offset_table_nested_offset_count(loaded.get()) == 1);
     CHECK(std::ranges::all_of(spot.subspan((static_cast<std::size_t>(actual) + 1U) * kEntry),
                               [](std::uint8_t byte) { return byte == 0; }));
-    CHECK(lu_package_set_primary_offset_table(loaded.get(), 1, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_primary_offset_table(loaded.get(), 0, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_primary_offset_table(loaded.get(), 1, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_primary_offset_table(loaded.get(), 0, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(save(loaded.get()) == wire);
-    CHECK(lu_package_set_primary_offset_table(package.get(), 0, nullptr) == LU_OK);
+    CHECK(uasset_package_set_primary_offset_table(package.get(), 0, nullptr) == UASSET_OK);
     CHECK(save(package.get()) == without);
 }
 
@@ -284,7 +286,7 @@ Bytes read(const char* path) {
 
 /** Public enablement fails early; the writer also rejects invalid state without output. */
 void check_refusals(const char* path) {
-    CHECK(lu_package_set_primary_offset_table(nullptr, 1, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_primary_offset_table(nullptr, 1, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     PackageHandle fresh = create(false);
     CHECK(fresh != nullptr);
     if (!fresh) {
@@ -292,34 +294,34 @@ void check_refusals(const char* path) {
     }
     libuasset::PackageSummary& summary = fresh->package.summary;
     summary.versions.ue5 = libuasset::kCurrentUE5Version - 1;
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     summary.versions.ue5 = libuasset::kCurrentUE5Version;
     summary.package_flags = libuasset::package_flags::kCooked;
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
-          LU_ERROR_UNSUPPORTED_COOKED);
+    CHECK(uasset_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_COOKED);
     summary.package_flags = libuasset::package_flags::kUnversionedProperties;
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
-          LU_ERROR_UNSUPPORTED_UNVERSIONED);
+    CHECK(uasset_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_UNVERSIONED);
     summary.package_flags = 0;
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) == LU_OK);
+    CHECK(uasset_package_set_primary_offset_table(fresh.get(), 1, nullptr) == UASSET_OK);
     summary.versions.ue5 = libuasset::kCurrentUE5Version - 1;
-    lu_write_options options{};
-    lu_write_options_init(&options);
+    uasset_write_options options{};
+    uasset_write_options_init(&options);
     options.verify_after_write = 0;
-    lu_error error{};
+    uasset_error error{};
     std::uint8_t sentinel = 1;
     std::uint8_t* untouched = &sentinel;
     std::size_t size = kDestination.size();
-    CHECK(lu_package_write_memory(fresh.get(), &options, &untouched, &size, &error) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_package_write_memory(fresh.get(), &options, &untouched, &size, &error) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(untouched == &sentinel && size == kDestination.size());
     {
         std::ofstream output(path, std::ios::binary);
         output.write(reinterpret_cast<const char*>(kDestination.data()), kDestination.size());
     }
-    CHECK(lu_package_write_file(fresh.get(), path, &options, &error) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_package_write_file(fresh.get(), path, &options, &error) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(std::ranges::equal(read(path), kDestination));
 }
 
@@ -330,7 +332,7 @@ void check_widths() {
     if (!fresh) {
         return;
     }
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) == LU_OK);
+    CHECK(uasset_package_set_primary_offset_table(fresh.get(), 1, nullptr) == UASSET_OK);
     constexpr std::uint64_t last_aligned = 0x7ffffcU;
     libuasset::PackageSummary summary = fresh->package.summary;
     const libuasset::ValueResult<std::uint64_t> upper =

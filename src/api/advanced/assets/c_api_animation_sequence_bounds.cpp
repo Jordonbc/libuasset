@@ -1,4 +1,6 @@
 #include <libuasset/advanced/assets/animation_sequence_bounds.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -16,33 +18,33 @@ constexpr const char* GSection = "anim-compressed-bounds";
 constexpr std::uint32_t GByteFlagMask = 0xFFU;
 
 /** Builds one malformed-structure error with a section tag. */
-lu_status malformed(lu_error* error, const char* message) {
-    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE, message, GSection);
+uasset_status malformed(uasset_error* error, const char* message) {
+    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, message, GSection);
 }
 
 } // namespace
 
-lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                            lu_anim_compressed_bounds_info* out, lu_error* error) {
+                                            uasset_anim_compressed_bounds_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input bytes and output are required", GSection);
             }
-            lu_anim_compressed_header_info header;
+            uasset_anim_compressed_header_info header;
             std::memset(&header, 0, sizeof(header));
             header.struct_size = static_cast<std::uint32_t>(sizeof(header));
             size_t consumed = 0U;
-            const lu_status header_status = lu_anim_compressed_header_decode(
+            const uasset_status header_status = uasset_anim_compressed_header_decode(
                 (swapped & GByteFlagMask) != 0U ? 1U : 0U, data, size, ddc_curve_names,
                 has_bulk_flag_gate, &header, &consumed, error);
-            if (header_status != LU_OK) {
+            if (header_status != UASSET_OK) {
                 return header_status;
             }
-            lu_anim_compressed_bounds_info result;
+            uasset_anim_compressed_bounds_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.header = header;
@@ -50,7 +52,7 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
             const std::uint64_t total = static_cast<std::uint64_t>(size);
             std::uint64_t tail_offset = 0U;
             if (header.uses_bulk_data_for_load != 0U) {
-                result.flags |= LU_ANIM_COMPRESSED_BOUNDS_BULK_RECORD;
+                result.flags |= UASSET_ANIM_COMPRESSED_BOUNDS_BULK_RECORD;
                 if (header.has_bulk_record == 0U) {
                     return malformed(error, "Bulk animation path lacks a decoded bulk record");
                 }
@@ -60,7 +62,7 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
                 }
                 const std::uint64_t record_end =
                     header.bulk_record_offset + header.bulk_record_size;
-                if (header.bulk_record.placement == LU_BULK_PLACEMENT_INLINE) {
+                if (header.bulk_record.placement == UASSET_BULK_PLACEMENT_INLINE) {
                     if (header.bulk_record.size_on_disk < 0 ||
                         static_cast<std::uint64_t>(header.bulk_record.size_on_disk) >
                             total - record_end) {
@@ -69,7 +71,7 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
                     result.bulk_inline_payload_offset = record_end;
                     result.bulk_inline_payload_size =
                         static_cast<std::uint64_t>(header.bulk_record.size_on_disk);
-                    result.flags |= LU_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD;
+                    result.flags |= UASSET_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD;
                     tail_offset = record_end + result.bulk_inline_payload_size;
                 } else {
                     tail_offset = record_end;
@@ -80,7 +82,7 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
                         total - header.byte_stream_offset) {
                     return malformed(error, "Inline animation byte stream exceeds input");
                 }
-                result.flags |= LU_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM;
+                result.flags |= UASSET_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM;
                 result.byte_stream_size = static_cast<std::uint64_t>(header.num_bytes);
                 tail_offset = header.byte_stream_offset + result.byte_stream_size;
             }
@@ -90,36 +92,36 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
             result.opaque_tail_offset = tail_offset;
             result.opaque_tail_size = total - tail_offset;
             if (result.opaque_tail_size != 0U) {
-                result.flags |= LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT;
+                result.flags |= UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected compressed animation bounds failure");
 }
 
-lu_status lu_package_inspect_anim_sequence_compressed_bounds(
-    const lu_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_sequence_compressed_bounds_info* out, lu_error* error) {
+uasset_status uasset_package_inspect_anim_sequence_compressed_bounds(
+    const uasset_package* package, uint32_t export_index, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_bounds_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GSection);
             }
-            lu_anim_sequence_compressed_info sequence;
+            uasset_anim_sequence_compressed_info sequence;
             std::memset(&sequence, 0, sizeof(sequence));
             sequence.struct_size = static_cast<std::uint32_t>(sizeof(sequence));
-            lu_anim_compressed_data* data = nullptr;
-            const lu_status sequence_status = lu_package_decode_anim_sequence_compressed(
+            uasset_anim_compressed_data* data = nullptr;
+            const uasset_status sequence_status = uasset_package_decode_anim_sequence_compressed(
                 package, export_index, ddc_curve_names, has_bulk_flag_gate, &sequence, &data,
                 error);
-            lu_anim_compressed_data_release(data);
-            if (sequence_status != LU_OK) {
+            uasset_anim_compressed_data_release(data);
+            if (sequence_status != UASSET_OK) {
                 return sequence_status;
             }
-            lu_anim_sequence_compressed_bounds_info result;
+            uasset_anim_sequence_compressed_bounds_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.has_compressed_data_flag = sequence.has_compressed_data_flag;
@@ -128,27 +130,27 @@ lu_status lu_package_inspect_anim_sequence_compressed_bounds(
             if (sequence.has_compressed_data != 0U) {
                 const std::uint8_t* payload = nullptr;
                 size_t payload_size = 0U;
-                const lu_status payload_status = lu_package_get_export_payload(
-                    const_cast<lu_package*>(package), export_index, &payload, &payload_size, error);
-                if (payload_status != LU_OK) {
+                const uasset_status payload_status = uasset_package_get_export_payload(
+                    const_cast<uasset_package*>(package), export_index, &payload, &payload_size, error);
+                if (payload_status != UASSET_OK) {
                     return payload_status;
                 }
                 if (sequence.compressed_data_offset > payload_size) {
                     return malformed(error, "Compressed animation offset exceeds export payload");
                 }
-                lu_package_info package_info;
+                uasset_package_info package_info;
                 std::memset(&package_info, 0, sizeof(package_info));
                 package_info.struct_size = static_cast<std::uint32_t>(sizeof(package_info));
-                const lu_status info_status =
-                    lu_package_get_info(const_cast<lu_package*>(package), &package_info, error);
-                if (info_status != LU_OK) {
+                const uasset_status info_status =
+                    uasset_package_get_info(const_cast<uasset_package*>(package), &package_info, error);
+                if (info_status != UASSET_OK) {
                     return info_status;
                 }
                 const std::size_t start = static_cast<std::size_t>(sequence.compressed_data_offset);
-                const lu_status bounds_status = lu_anim_compressed_inspect_bounds(
+                const uasset_status bounds_status = uasset_anim_compressed_inspect_bounds(
                     package_info.byte_swapped, payload + start, payload_size - start,
                     ddc_curve_names, has_bulk_flag_gate, &result.framing, error);
-                if (bounds_status != LU_OK) {
+                if (bounds_status != UASSET_OK) {
                     return bounds_status;
                 }
                 result.compressed_data_offset = sequence.compressed_data_offset;
@@ -156,7 +158,7 @@ lu_status lu_package_inspect_anim_sequence_compressed_bounds(
                 result.flags = result.framing.flags;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected AnimSequence compressed-bounds inspection failure");
 }

@@ -180,11 +180,11 @@ Status StrictTaggedStructProof::observe(const Package& package,
 Status StrictTaggedStructProof::verify_decoded(const TaggedPropertyTag& tag,
                                                std::uint32_t kind) const {
     const std::string& name = tag.root_type_name;
-    const bool valid = name == "StructProperty" ? kind == LU_VALUE_STRUCT
-                       : name == "BoolProperty" ? kind == LU_VALUE_BOOL
+    const bool valid = name == "StructProperty" ? kind == UASSET_VALUE_STRUCT
+                       : name == "BoolProperty" ? kind == UASSET_VALUE_BOOL
                        : name == "NameProperty"
-                           ? kind == LU_VALUE_NAME
-                           : (kind >= LU_VALUE_INT8 && kind <= LU_VALUE_DOUBLE);
+                           ? kind == UASSET_VALUE_NAME
+                           : (kind >= UASSET_VALUE_INT8 && kind <= UASSET_VALUE_DOUBLE);
     if (!valid)
         return std::unexpected(
             proof_error(ErrorCategory::unsupported_operation,
@@ -222,7 +222,7 @@ inspect_known_tagged_struct_value(const Package& package,
                                                               package.limits, observer);
     if (!decoded)
         return std::unexpected(decoded.error());
-    if (decoded->nodes.empty() || decoded->nodes.front().kind != LU_VALUE_STRUCT ||
+    if (decoded->nodes.empty() || decoded->nodes.front().kind != UASSET_VALUE_STRUCT ||
         decoded->nodes.front().value_size != body.size())
         return std::unexpected(
             proof_error(ErrorCategory::unsupported_operation,

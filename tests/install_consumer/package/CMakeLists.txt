@@ -70,6 +70,36 @@ endforeach()
 set(LIBUASSET_CONSUMER_SOURCE "${CMAKE_CURRENT_LIST_DIR}/consumer.c")
 add_executable(libuasset_install_consumer "${LIBUASSET_CONSUMER_SOURCE}")
 
+# Compile and link the README C11 example verbatim against the installed
+# package. Its placeholder export/property values are not runnable, so only
+# strict C11 compilation and linking are checked here.
+set(_readme "${LIBUASSET_REPO_ROOT}/README.md")
+if(NOT LIBUASSET_REPO_ROOT OR NOT EXISTS "${_readme}")
+message(FATAL_ERROR "README.md not found: ${_readme}")
+endif()
+file(READ "${_readme}" _readme_content)
+string(FIND "${_readme_content}" "#### C11 example: discover, lookup, decode, edit, save and reopen\n"
+_readme_heading)
+if(_readme_heading EQUAL -1)
+message(FATAL_ERROR "README C11 example heading not found")
+endif()
+string(SUBSTRING "${_readme_content}" ${_readme_heading} -1 _readme_tail)
+string(FIND "${_readme_tail}" "```c\n" _readme_open)
+if(_readme_open EQUAL -1)
+message(FATAL_ERROR "README C11 example code block not found")
+endif()
+math(EXPR _readme_start "${_readme_open} + 5")
+string(SUBSTRING "${_readme_tail}" ${_readme_start} -1 _readme_code_tail)
+string(FIND "${_readme_code_tail}" "\n```" _readme_close)
+if(_readme_close EQUAL -1)
+message(FATAL_ERROR "README C11 example code block is not closed")
+endif()
+string(SUBSTRING "${_readme_code_tail}" 0 ${_readme_close} _readme_example)
+set(_readme_source "${CMAKE_CURRENT_BINARY_DIR}/readme_example.c")
+file(WRITE "${_readme_source}" "${_readme_example}\n")
+add_executable(libuasset_readme_example "${_readme_source}")
+target_link_libraries(libuasset_readme_example PRIVATE ${_library_target})
+
 # Discover every installed public header, including generated version.h.
 file(GLOB_RECURSE _public_headers
 LIST_DIRECTORIES false
@@ -87,27 +117,43 @@ endif()
 message(STATUS "Installed public headers: ${_header_count}")
 
 set(_header_sources "")
+set(_header_cpp_sources "")
 set(_index 0)
 foreach(_header IN LISTS _public_headers)
 math(EXPR _index "${_index} + 1")
 file(RELATIVE_PATH _relative "${LIBUASSET_INSTALL_PREFIX}/include" "${_header}")
-set(_source "${CMAKE_CURRENT_BINARY_DIR}/header_${_index}.c")
-file(WRITE "${_source}"
-"#include <${_relative}>\nint libuasset_header_check_${_index}(void) { return 0; }\n")
-list(APPEND _header_sources "${_source}")
+foreach(_language IN ITEMS C CXX)
+if(_language STREQUAL "C")
+set(_extension c)
+set(_symbol "libuasset_header_check_${_index}(void)")
+set(_language_sources _header_sources)
+else()
+set(_extension cpp)
+set(_symbol "libuasset_header_cpp_check_${_index}()")
+set(_language_sources _header_cpp_sources)
+endif()
+set(_source "${CMAKE_CURRENT_BINARY_DIR}/header_${_index}.${_extension}")
+file(WRITE "${_source}" "#include <${_relative}>\nint ${_symbol} { return 0; }\n")
+list(APPEND ${_language_sources} "${_source}")
+endforeach()
 endforeach()
 # Each generated translation unit includes exactly one installed header, so all
-# installed headers are compiled independently.
+# installed headers are compiled independently as strict C11 and C++.
 # Keep the consumer source strict C11 while enabling CXX in this project so the
 # imported target's language metadata selects the correct C++ linker/runtime.
 add_library(libuasset_header_checks OBJECT ${_header_sources})
 target_link_libraries(libuasset_header_checks PRIVATE ${_library_target})
+add_library(libuasset_header_cpp_checks OBJECT ${_header_cpp_sources})
+target_link_libraries(libuasset_header_cpp_checks PRIVATE ${_library_target})
 
 target_link_libraries(libuasset_install_consumer PRIVATE ${_library_target})
-foreach(_target IN ITEMS libuasset_install_consumer libuasset_header_checks)
+foreach(_target IN ITEMS libuasset_install_consumer libuasset_readme_example
+libuasset_header_checks)
 set_target_properties(${_target} PROPERTIES
 C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 endforeach()
+set_target_properties(libuasset_header_cpp_checks PROPERTIES
+CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 enable_testing()
 add_test(NAME consumer.run COMMAND libuasset_install_consumer)
 if(WIN32)

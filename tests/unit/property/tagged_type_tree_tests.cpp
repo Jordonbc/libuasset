@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -22,7 +24,7 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 enum NameIndex : std::uint32_t {
     N_NONE = 0,
@@ -83,7 +85,7 @@ void put_type_node(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint
 }
 
 PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped, bool legacy) {
-    PackageOwner owner(lu_package_create(nullptr), lu_package_release);
+    PackageOwner owner(uasset_package_create(nullptr), uasset_package_release);
     if (!owner) {
         return owner;
     }
@@ -92,35 +94,35 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped
         static_cast<std::int32_t>(legacy ? kLegacyUe5Version : kModernUe5Version);
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(owner.get(), GNames[name], &index, nullptr) != LU_OK ||
+        if (uasset_package_add_name(owner.get(), GNames[name], &index, nullptr) != UASSET_OK ||
             index != name) {
             owner.reset();
             return owner;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
-    if (lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
+                              nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
@@ -157,20 +159,20 @@ bool test_modern_type_tree(bool swapped) {
     const std::vector<std::uint8_t> stream = modern_stream(swapped);
     PackageOwner package = make_package(stream, swapped, false);
     CHECK(package != nullptr);
-    const lu_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_tagged_properties(package.get(), &range, &list, nullptr) == LU_OK);
-    CHECK(list != nullptr && lu_tagged_property_list_count(list) == 1U);
+    const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;
     }
-    lu_tagged_property_info info;
+    uasset_tagged_property_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.modern == 1U && info.root_type.index == static_cast<std::int32_t>(N_ARRAY));
-    CHECK(lu_tagged_property_list_type_node_count(list, 0U) == 4U);
-    CHECK(lu_tagged_property_list_type_node_count(list, 1U) == 0U);
-    CHECK(lu_tagged_property_list_type_node_count(nullptr, 0U) == 0U);
+    CHECK(uasset_tagged_property_list_type_node_count(list, 0U) == 4U);
+    CHECK(uasset_tagged_property_list_type_node_count(list, 1U) == 0U);
+    CHECK(uasset_tagged_property_list_type_node_count(nullptr, 0U) == 0U);
 
     struct ExpectedNode {
         std::uint32_t name;
@@ -181,14 +183,14 @@ bool test_modern_type_tree(bool swapped) {
         std::uint32_t depth;
     };
     const ExpectedNode expected[4] = {
-        {N_ARRAY, 1, LU_TAGGED_TYPE_NO_INDEX, 1U, LU_TAGGED_TYPE_NO_INDEX, 0U},
-        {N_MAP, 2, 0U, 2U, LU_TAGGED_TYPE_NO_INDEX, 1U},
-        {N_NAME, 0, 1U, LU_TAGGED_TYPE_NO_INDEX, 3U, 2U},
-        {N_INT, 0, 1U, LU_TAGGED_TYPE_NO_INDEX, LU_TAGGED_TYPE_NO_INDEX, 2U}};
+        {N_ARRAY, 1, UASSET_TAGGED_TYPE_NO_INDEX, 1U, UASSET_TAGGED_TYPE_NO_INDEX, 0U},
+        {N_MAP, 2, 0U, 2U, UASSET_TAGGED_TYPE_NO_INDEX, 1U},
+        {N_NAME, 0, 1U, UASSET_TAGGED_TYPE_NO_INDEX, 3U, 2U},
+        {N_INT, 0, 1U, UASSET_TAGGED_TYPE_NO_INDEX, UASSET_TAGGED_TYPE_NO_INDEX, 2U}};
     for (std::uint32_t index = 0U; index < 4U; ++index) {
-        lu_tagged_type_node_info node;
+        uasset_tagged_type_node_info node;
         std::memset(&node, 0, sizeof(node));
-        CHECK(lu_tagged_property_list_get_type_node(list, 0U, index, &node, nullptr) == LU_OK);
+        CHECK(uasset_tagged_property_list_get_type_node(list, 0U, index, &node, nullptr) == UASSET_OK);
         CHECK(node.struct_size == sizeof(node) &&
               node.name.index == static_cast<std::int32_t>(expected[index].name) &&
               node.inner_count == expected[index].inner_count &&
@@ -198,21 +200,21 @@ bool test_modern_type_tree(bool swapped) {
               node.depth == expected[index].depth);
     }
 
-    lu_tagged_type_node_info sentinel;
+    uasset_tagged_type_node_info sentinel;
     std::memset(&sentinel, 0x5A, sizeof(sentinel));
-    const lu_tagged_type_node_info before = sentinel;
-    CHECK(lu_tagged_property_list_get_type_node(list, 0U, 4U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    const uasset_tagged_type_node_info before = sentinel;
+    CHECK(uasset_tagged_property_list_get_type_node(list, 0U, 4U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(lu_tagged_property_list_get_type_node(list, 1U, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_tagged_property_list_get_type_node(list, 1U, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(lu_tagged_property_list_get_type_node(NULL, 0U, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_tagged_property_list_get_type_node(NULL, 0U, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(lu_tagged_property_list_get_type_node(list, 0U, 0U, NULL, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_tagged_property_list_release(list);
+    CHECK(uasset_tagged_property_list_get_type_node(list, 0U, 0U, NULL, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_tagged_property_list_release(list);
     return true;
 }
 
@@ -220,25 +222,25 @@ bool test_legacy_type_tree(bool swapped) {
     const std::vector<std::uint8_t> stream = legacy_stream(swapped);
     PackageOwner package = make_package(stream, swapped, true);
     CHECK(package != nullptr);
-    const lu_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_tagged_properties(package.get(), &range, &list, nullptr) == LU_OK);
-    CHECK(list != nullptr && lu_tagged_property_list_count(list) == 1U);
+    const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;
     }
-    lu_tagged_property_info info;
+    uasset_tagged_property_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_INT));
-    CHECK(lu_tagged_property_list_type_node_count(list, 0U) == 0U);
-    lu_tagged_type_node_info sentinel;
+    CHECK(uasset_tagged_property_list_type_node_count(list, 0U) == 0U);
+    uasset_tagged_type_node_info sentinel;
     std::memset(&sentinel, 0x5A, sizeof(sentinel));
-    const lu_tagged_type_node_info before = sentinel;
-    CHECK(lu_tagged_property_list_get_type_node(list, 0U, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    const uasset_tagged_type_node_info before = sentinel;
+    CHECK(uasset_tagged_property_list_get_type_node(list, 0U, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    lu_tagged_property_list_release(list);
+    uasset_tagged_property_list_release(list);
     return true;
 }
 

@@ -21,18 +21,18 @@ constexpr const char* GSection = "asset-fields";
 
 } // namespace
 
-lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                              uint8_t has_saved_cached_data_gate,
-                                             lu_material_instance_prefix_info* out,
-                                             size_t* out_consumed, lu_error* error) {
+                                             uasset_material_instance_prefix_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
-            lu_material_instance_prefix_info result;
+            uasset_material_instance_prefix_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             if (has_saved_cached_data_gate != 0U) {
@@ -41,7 +41,7 @@ lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* dat
                 bool saved = false;
                 const libuasset::Status status = reader.read_bool32(saved);
                 if (!status) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                         "bSavedCachedData bool is truncated or invalid", GSection);
                 }
                 result.has_saved_cached_data = 1U;
@@ -54,43 +54,43 @@ lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* dat
                 *out_consumed = 0U;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected material instance prefix decode failure");
 }
 
-lu_status lu_package_find_asset_tagged_property(const lu_package* package, uint32_t export_index,
+uasset_status uasset_package_find_asset_tagged_property(const uasset_package* package, uint32_t export_index,
                                                 const char* property_name, uint8_t* out_present,
                                                 uint32_t* out_ordinal,
-                                                lu_tagged_property_info* out_info,
-                                                lu_error* error) {
+                                                uasset_tagged_property_info* out_info,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || property_name == nullptr || property_name[0] == '\0' ||
                 out_present == nullptr || out_ordinal == nullptr || out_info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, property name and outputs are required", GSection);
             }
             const libuasset::Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
-            lu_object_property_frame frame;
+            uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            const lu_status discovery = lu_package_read_export_properties(
-                const_cast<lu_package*>(package), export_index, &frame, &list, error);
-            if (discovery != LU_OK) {
+            uasset_tagged_property_list* list = nullptr;
+            const uasset_status discovery = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            if (discovery != UASSET_OK) {
                 return discovery;
             }
-            const std::uint32_t count = lu_tagged_property_list_count(list);
+            const std::uint32_t count = uasset_tagged_property_list_count(list);
             std::uint8_t found = 0U;
             for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
-                lu_tagged_property_info info;
+                uasset_tagged_property_info info;
                 std::memset(&info, 0, sizeof(info));
-                if (lu_tagged_property_list_get(list, ordinal, &info, nullptr) != LU_OK) {
+                if (uasset_tagged_property_list_get(list, ordinal, &info, nullptr) != UASSET_OK) {
                     continue;
                 }
                 const ValueResult<std::string> resolved =
@@ -102,9 +102,9 @@ lu_status lu_package_find_asset_tagged_property(const lu_package* package, uint3
                     break;
                 }
             }
-            lu_tagged_property_list_release(list);
+            uasset_tagged_property_list_release(list);
             *out_present = found;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected asset tagged property lookup failure");
 }

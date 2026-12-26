@@ -3,6 +3,7 @@
 
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/property/property_stream_write.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -18,7 +19,7 @@ extern "C" {
  * editor bulk payloads and streamed platform data remain opaque; only their
  * boundaries are reported.
  */
-typedef struct lu_sound_wave_native_info {
+typedef struct uasset_sound_wave_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored USoundWave Flags word. */
@@ -51,7 +52,7 @@ typedef struct lu_sound_wave_native_info {
     uint64_t opaque_payload_size;
     /** Start of the trailing CompressedDataGuid relative to input start. */
     uint64_t compressed_data_guid_offset;
-} lu_sound_wave_native_info;
+} uasset_sound_wave_native_info;
 
 /**
  * Decodes the documented USoundWave native fields and opaque boundaries.
@@ -71,22 +72,22 @@ typedef struct lu_sound_wave_native_info {
  * @param out Output native information.
  * @param out_consumed Receives the number of bytes consumed (equal to size).
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                              uint8_t has_legacy_compression_name,
-                                             lu_sound_wave_native_info* out, size_t* out_consumed,
-                                             lu_error* error);
+                                             uasset_sound_wave_native_info* out, size_t* out_consumed,
+                                             uasset_error* error);
 
 /**
  * Rejects a cooked USoundWave native record for uncooked-scope processing.
  *
  * @param info Decoded native information.
  * @param error Optional structured error output.
- * @return LU_OK when CookedFlag is clear, or LU_ERROR_UNSUPPORTED_COOKED.
+ * @return UASSET_OK when CookedFlag is clear, or UASSET_ERROR_UNSUPPORTED_COOKED.
  */
-LU_API lu_status lu_sound_wave_validate_uncooked(const lu_sound_wave_native_info* info,
-                                                 lu_error* error);
+UASSET_API uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info,
+                                                 uasset_error* error);
 
 /**
  * Decoded USoundCue structured native prefix and opaque tail boundary.
@@ -96,7 +97,7 @@ LU_API lu_status lu_sound_wave_validate_uncooked(const lu_sound_wave_native_info
  * remaining bytes are reported opaque; FirstNode and cue graph tagged
  * properties are not parsed here.
  */
-typedef struct lu_sound_cue_native_info {
+typedef struct uasset_sound_cue_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when strip flags and SoundCueGraph reference were present. */
@@ -115,7 +116,7 @@ typedef struct lu_sound_cue_native_info {
     uint64_t opaque_tail_offset;
     /** Byte count of opaque trailing bytes. */
     uint64_t opaque_tail_size;
-} lu_sound_cue_native_info;
+} uasset_sound_cue_native_info;
 
 /**
  * Decodes the USoundCue structured prefix and reports the opaque tail.
@@ -131,18 +132,18 @@ typedef struct lu_sound_cue_native_info {
  * @param out Output native composition.
  * @param out_consumed Receives the consumed prefix byte count.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t has_strip_and_graph_gate,
-                                            lu_sound_cue_native_info* out, size_t* out_consumed,
-                                            lu_error* error);
+                                            uasset_sound_cue_native_info* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /** Documented audio asset composition for USoundWave/USoundCue/USoundBase. */
-typedef struct lu_audio_asset_composition {
+typedef struct uasset_audio_asset_composition {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (SOUND_WAVE, SOUND_CUE, or SOUND_BASE). */
+    /** uasset_asset_family value (SOUND_WAVE, SOUND_CUE, or SOUND_BASE). */
     uint32_t family;
     /** Nonzero when the class writes documented derived native fields. */
     uint8_t has_native_prefix;
@@ -160,27 +161,27 @@ typedef struct lu_audio_asset_composition {
     uint8_t reject_if_cooked;
     /** Reserved padding; zero. */
     uint8_t reserved;
-} lu_audio_asset_composition;
+} uasset_audio_asset_composition;
 
 /**
  * Classifies one documented audio asset path and describes its composition.
  *
  * Only exact /Script/Engine.SoundWave, SoundCue and SoundBase paths are
- * accepted; other paths return LU_ERROR_UNSUPPORTED_OPERATION.
+ * accepted; other paths return UASSET_ERROR_UNSUPPORTED_OPERATION.
  *
  * @param class_path NUL-terminated class path.
  * @param out Output composition.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_UNSUPPORTED_OPERATION.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_UNSUPPORTED_OPERATION.
  */
-LU_API lu_status lu_audio_asset_classify(const char* class_path, lu_audio_asset_composition* out,
-                                         lu_error* error);
+UASSET_API uasset_status uasset_audio_asset_classify(const char* class_path, uasset_audio_asset_composition* out,
+                                         uasset_error* error);
 
 /** Package-bound audio export inspection result. */
-typedef struct lu_audio_export_inspection {
+typedef struct uasset_audio_export_inspection {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (SOUND_WAVE, SOUND_CUE, or SOUND_BASE). */
+    /** uasset_asset_family value (SOUND_WAVE, SOUND_CUE, or SOUND_BASE). */
     uint32_t family;
     /** Nonzero when the reflected property frame was parsed. */
     uint8_t has_tagged_properties;
@@ -205,10 +206,10 @@ typedef struct lu_audio_export_inspection {
     /** Byte length of the derived native tail. */
     uint64_t native_tail_size;
     /** Decoded USoundWave native fields when has_sound_wave_native is nonzero. */
-    lu_sound_wave_native_info sound_wave;
+    uasset_sound_wave_native_info sound_wave;
     /** Decoded USoundCue native fields when has_sound_cue_native is nonzero. */
-    lu_sound_cue_native_info sound_cue;
-} lu_audio_export_inspection;
+    uasset_sound_cue_native_info sound_cue;
+} uasset_audio_export_inspection;
 
 /**
  * Inspects one package export whose class is USoundWave, USoundCue, or
@@ -228,12 +229,12 @@ typedef struct lu_audio_export_inspection {
  * @param has_sound_cue_strip_and_graph Nonzero for the UE4 SoundCue gate.
  * @param out Output inspection.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed/unsupported error.
+ * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t export_index,
+UASSET_API uasset_status uasset_package_inspect_audio_export(const uasset_package* package, uint32_t export_index,
                                                  uint8_t has_legacy_compression_name,
                                                  uint8_t has_sound_cue_strip_and_graph,
-                                                 lu_audio_export_inspection* out, lu_error* error);
+                                                 uasset_audio_export_inspection* out, uasset_error* error);
 
 /**
  * Description of one uncooked USoundWave export payload to encode.
@@ -244,11 +245,11 @@ LU_API lu_status lu_package_inspect_audio_export(const lu_package* package, uint
  * copied verbatim as opaque payload bytes; the trailing CompressedDataGuid is
  * always emitted after it. Streamed/cooked platform data is refused.
  */
-typedef struct lu_sound_wave_export_write_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_sound_wave_export_write_desc). */
+typedef struct uasset_sound_wave_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_sound_wave_export_write_desc). */
     uint32_t struct_size;
     /** Reflected top-level tagged property stream; NULL means an empty stream. */
-    const lu_property_stream_desc* stream;
+    const uasset_property_stream_desc* stream;
     /** Stored USoundWave Flags word; CookedFlag must be clear. */
     uint32_t flags;
     /** Nonzero when the old legacy compression FName gate applies. */
@@ -260,7 +261,7 @@ typedef struct lu_sound_wave_export_write_desc {
     /** Reserved padding; zero. */
     uint8_t reserved;
     /** Legacy compression FName when the gate is set. */
-    lu_name_ref legacy_compression_name;
+    uasset_name_ref legacy_compression_name;
     /** Trailing CompressedDataGuid words A..D in logical order. */
     uint32_t compressed_data_guid_words[4];
     /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
@@ -269,7 +270,7 @@ typedef struct lu_sound_wave_export_write_desc {
     const uint8_t* opaque_payload;
     /** Byte count of opaque_payload. */
     size_t opaque_payload_size;
-} lu_sound_wave_export_write_desc;
+} uasset_sound_wave_export_write_desc;
 
 /**
  * Encodes one documented uncooked USoundWave export payload.
@@ -279,11 +280,11 @@ typedef struct lu_sound_wave_export_write_desc {
  * cue/payload bytes and CompressedDataGuid. Nonzero CookedFlag or cooked
  * streamed-data scope is refused; unknown high flag bits are preserved
  * verbatim. Outputs remain unchanged on failure. Release out_data with
- * lu_buffer_release. error may be NULL.
+ * uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_package_encode_sound_wave_export_payload(
-    const lu_package* package, const lu_sound_wave_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_package_encode_sound_wave_export_payload(
+    const uasset_package* package, const uasset_sound_wave_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Description of one USoundCue export payload to encode.
@@ -294,11 +295,11 @@ LU_API lu_status lu_package_encode_sound_wave_export_payload(
  * opaque and preserved verbatim; FirstNode/cue graph tagged properties travel
  * in the reflected stream.
  */
-typedef struct lu_sound_cue_export_write_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_sound_cue_export_write_desc). */
+typedef struct uasset_sound_cue_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_sound_cue_export_write_desc). */
     uint32_t struct_size;
     /** Reflected top-level tagged property stream; NULL means an empty stream. */
-    const lu_property_stream_desc* stream;
+    const uasset_property_stream_desc* stream;
     /** Stored GlobalStripFlags byte, preserved verbatim. */
     uint8_t global_strip_flags;
     /** Stored ClassStripFlags byte, preserved verbatim. */
@@ -319,7 +320,7 @@ typedef struct lu_sound_cue_export_write_desc {
     const uint8_t* opaque_tail;
     /** Byte count of opaque_tail. */
     size_t opaque_tail_size;
-} lu_sound_cue_export_write_desc;
+} uasset_sound_cue_export_write_desc;
 
 /**
  * Encodes one USoundCue export payload with documented optional prefix.
@@ -327,11 +328,11 @@ typedef struct lu_sound_cue_export_write_desc {
  * Rejects fields supplied while their strip/graph gate is clear, invalid flag
  * bytes, forbidden package states and malformed framing. Opaque trailing bytes
  * are copied unchanged. Outputs remain unchanged on failure; release out_data
- * with lu_buffer_release. error may be NULL.
+ * with uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_package_encode_sound_cue_export_payload(
-    const lu_package* package, const lu_sound_cue_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_package_encode_sound_cue_export_payload(
+    const uasset_package* package, const uasset_sound_cue_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

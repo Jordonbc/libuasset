@@ -46,11 +46,11 @@ struct LocatedStream {
     const TaggedPropertyTag* tag = nullptr;
 };
 
-lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
+uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
 }
 
-lu_status report_framing(lu_error* error, Error source) {
+uasset_status report_framing(uasset_error* error, Error source) {
     if (source.category == ErrorCategory::malformed_structure)
         source.category = ErrorCategory::malformed_property;
     return set_error(error, source);
@@ -74,41 +74,41 @@ bool scalar_property_named(const TaggedPropertyTag& tag, std::string_view type_n
 }
 
 /** Parses one bounded nested tagged stream without accepting unknown flags. */
-lu_status open_stream(const Package& package, const lu_tagged_stream_range& range,
-                      LocatedStream& out, lu_error* error) {
+uasset_status open_stream(const Package& package, const uasset_tagged_stream_range& range,
+                      LocatedStream& out, uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return report_framing(error, parsed.error());
     if (!understood_struct_framing(parsed->stream))
-        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Unknown property tag flags in stock nested struct");
     out.parsed = std::move(*parsed);
     out.offset = range.offset;
     out.export_index = range.export_index;
     out.tag = nullptr;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Parses the outer stream and accepts either named stock tagged struct. */
-lu_status open_outer_choice(const Package& package, const lu_tagged_stream_range& outer,
+uasset_status open_outer_choice(const Package& package, const uasset_tagged_stream_range& outer,
                             uint32_t ordinal, std::string_view first_name,
                             std::string_view second_name, LocatedStream& out, bool& matched_first,
-                            lu_error* error) {
+                            uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed)
         return report_framing(error, parsed.error());
     const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
-        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                     "Property ordinal outside the stock tagged stream");
     const TaggedPropertyTag& tag = tags[ordinal];
     if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
         tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
         tag.root_type_name != "StructProperty")
-        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Selected property is not a supported stock tagged struct");
     if (tag.array_index < 0)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "Stock struct property array index is negative");
     std::string identity_storage;
     std::string_view identity;
@@ -116,12 +116,12 @@ lu_status open_outer_choice(const Package& package, const lu_tagged_stream_range
         identity = stock_struct_identity(tag);
     } else {
         if (!tag.has_legacy_struct_name)
-            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+            return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                         "Selected legacy property has no stock struct identity");
         const ValueResult<std::string> resolved =
             package.names.resolve_utf8(tag.legacy_struct_name);
         if (!resolved)
-            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+            return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                         "Selected legacy property has no stock struct identity");
         identity_storage = *resolved;
         identity = identity_storage;
@@ -131,40 +131,40 @@ lu_status open_outer_choice(const Package& package, const lu_tagged_stream_range
     else if (identity == second_name)
         matched_first = false;
     else
-        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Selected property is not a supported stock tagged struct variant");
     out.parsed = std::move(*parsed);
     out.offset = outer.offset;
     out.export_index = outer.export_index;
     out.tag = &out.parsed.stream.properties[ordinal];
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Parses one nested struct field value as its own tagged stream. */
-lu_status open_nested_value(const Package& package, const LocatedStream& parent,
-                            const TaggedPropertyTag& field, LocatedStream& out, lu_error* error) {
+uasset_status open_nested_value(const Package& package, const LocatedStream& parent,
+                            const TaggedPropertyTag& field, LocatedStream& out, uasset_error* error) {
     if (!field.has_value_bytes)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY, "Nested struct field has no value bytes");
-    const lu_tagged_stream_range range{parent.offset + field.value_offset, field.value_size,
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Nested struct field has no value bytes");
+    const uasset_tagged_stream_range range{parent.offset + field.value_offset, field.value_size,
                                        parent.export_index, 0};
     return open_stream(package, range, out, error);
 }
 
 /** Returns the exact stored value bytes of one validated member. */
-lu_status member_wire(const LocatedStream& parent, const TaggedPropertyTag& field,
-                      std::span<const std::uint8_t>& out, lu_error* error) {
+uasset_status member_wire(const LocatedStream& parent, const TaggedPropertyTag& field,
+                      std::span<const std::uint8_t>& out, uasset_error* error) {
     if (!field.has_value_bytes)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY, "Stock struct member has no value bytes");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Stock struct member has no value bytes");
     if (field.value_offset > std::numeric_limits<std::uint64_t>::max() - parent.offset)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY, "Stock struct member offset overflows");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Stock struct member offset overflows");
     const std::uint64_t start = parent.offset + field.value_offset;
     if (start > parent.parsed.payload.size() ||
         field.value_size > parent.parsed.payload.size() - start)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "Stock struct member exceeds the export payload");
     out = parent.parsed.payload.subspan(static_cast<std::size_t>(start),
                                         static_cast<std::size_t>(field.value_size));
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Validates that a member is the exact stock native-serialized struct. */
@@ -178,35 +178,35 @@ bool stock_member_identity(const Package& package, const TaggedPropertyTag& fiel
 }
 
 /** Decodes one native float-struct member and writes output only on success. */
-lu_status decode_float_member(const Package& package, const LocatedStream& nested,
+uasset_status decode_float_member(const Package& package, const LocatedStream& nested,
                               const TaggedPropertyTag& field, std::uint32_t kind,
-                              lu_float_struct_value& out, lu_error* error) {
+                              uasset_float_struct_value& out, uasset_error* error) {
     std::span<const std::uint8_t> wire;
-    const lu_status located = member_wire(nested, field, wire, error);
-    if (located != LU_OK)
+    const uasset_status located = member_wire(nested, field, wire, error);
+    if (located != UASSET_OK)
         return located;
-    lu_float_struct_format format{};
+    uasset_float_struct_format format{};
     format.kind = kind;
     format.file_version_ue4 = package.summary.versions.ue4;
     format.file_version_ue5 = package.summary.versions.ue5;
     format.swapped = package.byte_swapped ? 1U : 0U;
-    lu_float_struct_value value{};
-    const lu_status decoded =
-        lu_float_struct_decode(&format, wire.data(), wire.size(), &value, error);
-    if (decoded != LU_OK)
+    uasset_float_struct_value value{};
+    const uasset_status decoded =
+        uasset_float_struct_decode(&format, wire.data(), wire.size(), &value, error);
+    if (decoded != UASSET_OK)
         return decoded;
     out = value;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Stages a same-size export payload replacement. */
-lu_status apply_replacement(lu_package* package, uint32_t export_index,
-                            const std::vector<std::uint8_t>& replacement, lu_error* error) {
+uasset_status apply_replacement(uasset_package* package, uint32_t export_index,
+                            const std::vector<std::uint8_t>& replacement, uasset_error* error) {
     const ExportEntry& entry = package->package.exports.entries()[export_index];
     const Status applied = package->package.set_export_payload(
         export_index, replacement, entry.script_serialization_start_offset,
         entry.script_serialization_end_offset);
-    return applied ? LU_OK : set_error(error, applied.error());
+    return applied ? UASSET_OK : set_error(error, applied.error());
 }
 
 /** Finds one recognized nested member and returns its export-absolute value window. */
@@ -228,15 +228,15 @@ Status locate_member(const LocatedStream& parent, const TaggedPropertyTag& field
 }
 
 /** Decodes one stored SphereRadius scalar into exact IEEE bits. */
-lu_status decode_radius_member(const Package& package, const LocatedStream& nested,
+uasset_status decode_radius_member(const Package& package, const LocatedStream& nested,
                                const TaggedPropertyTag& field, std::uint32_t width,
-                               lu_tagged_bounds_scalar& out, lu_error* error) {
+                               uasset_tagged_bounds_scalar& out, uasset_error* error) {
     std::span<const std::uint8_t> wire;
-    const lu_status located = member_wire(nested, field, wire, error);
-    if (located != LU_OK)
+    const uasset_status located = member_wire(nested, field, wire, error);
+    if (located != UASSET_OK)
         return located;
     if (wire.size() != width)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "SphereRadius member byte width is incorrect");
     BinaryReader reader(wire, package.byte_swapped);
     std::uint64_t bits = 0U;
@@ -253,39 +253,39 @@ lu_status decode_radius_member(const Package& package, const LocatedStream& nest
             return report_framing(error, read.error());
         bits = full;
     }
-    lu_tagged_bounds_scalar value{};
+    uasset_tagged_bounds_scalar value{};
     value.width = width;
     value.bits = bits;
     out = value;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_get_tagged_box2d_property(lu_package* package,
-                                               const lu_tagged_stream_range* outer,
-                                               uint32_t ordinal, lu_tagged_box2d_value* out,
-                                               lu_error* error) {
+uasset_status uasset_package_get_tagged_box2d_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* outer,
+                                               uint32_t ordinal, uasset_tagged_box2d_value* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
             LocatedStream property;
             bool is_box2d = true;
-            lu_status status = open_outer_choice(package->package, *outer, ordinal, GBox2DName,
+            uasset_status status = open_outer_choice(package->package, *outer, ordinal, GBox2DName,
                                                  GBox2fName, property, is_box2d, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             LocatedStream nested;
             status = open_nested_value(package->package, property, *property.tag, nested, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             const char* member_struct = is_box2d ? GVector2DName : GVector2fName;
             const std::uint32_t float_kind =
-                is_box2d ? LU_FLOAT_STRUCT_VECTOR2D : LU_FLOAT_STRUCT_VECTOR2F;
-            lu_tagged_box2d_value result{};
-            result.kind = is_box2d ? LU_TAGGED_BOX2D : LU_TAGGED_BOX2F;
+                is_box2d ? UASSET_FLOAT_STRUCT_VECTOR2D : UASSET_FLOAT_STRUCT_VECTOR2F;
+            uasset_tagged_box2d_value result{};
+            result.kind = is_box2d ? UASSET_TAGGED_BOX2D : UASSET_TAGGED_BOX2F;
             std::uint32_t seen = 0U;
             for (const TaggedPropertyTag& tag : nested.parsed.stream.properties) {
                 if (tag.terminator)
@@ -295,13 +295,13 @@ lu_status lu_package_get_tagged_box2d_property(lu_package* package,
                 const bool is_min = tag.name_text == GMinName;
                 if (!is_min && tag.name_text != GMaxName)
                     continue;
-                const std::uint32_t member = is_min ? LU_TAGGED_BOX2D_MIN : LU_TAGGED_BOX2D_MAX;
+                const std::uint32_t member = is_min ? UASSET_TAGGED_BOX2D_MIN : UASSET_TAGGED_BOX2D_MAX;
                 if ((seen & member) != 0U || array_indexed(tag))
-                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Duplicate or array-indexed Box2D member");
                 seen |= member;
                 if (!stock_member_identity(package->package, tag, member_struct))
-                    return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                 "Unsupported Box2D member struct type or flags");
                 if (tag.skipped_serialize)
                     continue;
@@ -312,45 +312,45 @@ lu_status lu_package_get_tagged_box2d_property(lu_package* package,
                     status = decode_float_member(package->package, nested, tag, float_kind,
                                                  result.max, error);
                 }
-                if (status != LU_OK)
+                if (status != UASSET_OK)
                     return status;
                 result.present |= member;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected tagged Box2D decode failure");
 }
 
-lu_status lu_package_set_tagged_box2d_property(lu_package* package,
-                                               const lu_tagged_stream_range* outer,
-                                               uint32_t ordinal, const lu_tagged_box2d_value* value,
-                                               lu_error* error) {
+uasset_status uasset_package_set_tagged_box2d_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* outer,
+                                               uint32_t ordinal, const uasset_tagged_box2d_value* value,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !outer || !value)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
-            if ((value->present & ~(LU_TAGGED_BOX2D_MIN | LU_TAGGED_BOX2D_MAX)) != 0U ||
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+            if ((value->present & ~(UASSET_TAGGED_BOX2D_MIN | UASSET_TAGGED_BOX2D_MAX)) != 0U ||
                 value->present == 0U)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Select one or more Box2D members to replace");
             LocatedStream property;
             bool is_box2d = true;
-            lu_status status = open_outer_choice(package->package, *outer, ordinal, GBox2DName,
+            uasset_status status = open_outer_choice(package->package, *outer, ordinal, GBox2DName,
                                                  GBox2fName, property, is_box2d, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
-            const uint32_t expected_kind = is_box2d ? LU_TAGGED_BOX2D : LU_TAGGED_BOX2F;
+            const uint32_t expected_kind = is_box2d ? UASSET_TAGGED_BOX2D : UASSET_TAGGED_BOX2F;
             if (value->kind != expected_kind)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Box2D kind disagrees with property");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Box2D kind disagrees with property");
             LocatedStream nested;
             status = open_nested_value(package->package, property, *property.tag, nested, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             const char* member_struct = is_box2d ? GVector2DName : GVector2fName;
             const uint32_t float_kind =
-                is_box2d ? LU_FLOAT_STRUCT_VECTOR2D : LU_FLOAT_STRUCT_VECTOR2F;
+                is_box2d ? UASSET_FLOAT_STRUCT_VECTOR2D : UASSET_FLOAT_STRUCT_VECTOR2F;
             std::vector<uint8_t> replacement(nested.parsed.payload.begin(),
                                              nested.parsed.payload.end());
             uint32_t stored_present = 0U;
@@ -363,13 +363,13 @@ lu_status lu_package_set_tagged_box2d_property(lu_package* package,
                 const bool is_min = tag.name_text == GMinName;
                 if (!is_min && tag.name_text != GMaxName)
                     continue;
-                const uint32_t member = is_min ? LU_TAGGED_BOX2D_MIN : LU_TAGGED_BOX2D_MAX;
+                const uint32_t member = is_min ? UASSET_TAGGED_BOX2D_MIN : UASSET_TAGGED_BOX2D_MAX;
                 if ((stored_present & member) != 0U || array_indexed(tag))
-                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Duplicate or array-indexed Box2D member");
                 stored_present |= member;
                 if (!stock_member_identity(package->package, tag, member_struct))
-                    return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                 "Unsupported Box2D member struct type or flags");
                 if (tag.skipped_serialize)
                     continue;
@@ -378,66 +378,66 @@ lu_status lu_package_set_tagged_box2d_property(lu_package* package,
                     continue;
                 std::span<const std::uint8_t> wire;
                 status = member_wire(nested, tag, wire, error);
-                if (status != LU_OK)
+                if (status != UASSET_OK)
                     return status;
                 std::size_t offset = 0U;
                 const Status located = locate_member(nested, tag, replacement, offset);
                 if (!located)
                     return set_error(error, located.error());
-                lu_float_struct_format format{};
+                uasset_float_struct_format format{};
                 format.kind = float_kind;
                 format.file_version_ue4 = package->package.summary.versions.ue4;
                 format.file_version_ue5 = package->package.summary.versions.ue5;
                 format.swapped = package->package.byte_swapped ? 1U : 0U;
-                const lu_float_struct_value* selected = is_min ? &value->min : &value->max;
-                lu_float_struct_value copy = *selected;
+                const uasset_float_struct_value* selected = is_min ? &value->min : &value->max;
+                uasset_float_struct_value copy = *selected;
                 copy.kind = float_kind;
-                const lu_status encoded = lu_float_struct_encode(
+                const uasset_status encoded = uasset_float_struct_encode(
                     &format, &copy, replacement.data() + offset, wire.size(), error);
-                if (encoded != LU_OK)
+                if (encoded != UASSET_OK)
                     return encoded;
             }
             if ((value->present & ~editable_present) != 0U)
-                return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Cannot replace an omitted or skipped Box2D member");
             if (std::equal(replacement.begin(), replacement.end(), nested.parsed.payload.begin()))
-                return LU_OK;
+                return UASSET_OK;
             return apply_replacement(package, outer->export_index, replacement, error);
         },
         GSection, "Unexpected tagged Box2D edit failure");
 }
 
-lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
-                                                           const lu_tagged_stream_range* outer,
+uasset_status uasset_package_get_tagged_box_sphere_bounds_property(uasset_package* package,
+                                                           const uasset_tagged_stream_range* outer,
                                                            uint32_t ordinal,
-                                                           lu_tagged_box_sphere_bounds_value* out,
-                                                           lu_error* error) {
+                                                           uasset_tagged_box_sphere_bounds_value* out,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
             LocatedStream property;
             bool is_bounds = true;
-            lu_status status =
+            uasset_status status =
                 open_outer_choice(package->package, *outer, ordinal, GBoxSphereBoundsName,
                                   GBoxSphereBounds3fName, property, is_bounds, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             LocatedStream nested;
             status = open_nested_value(package->package, property, *property.tag, nested, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             const char* member_struct = is_bounds ? GVectorName : GVector3fName;
             const std::uint32_t float_kind =
-                is_bounds ? LU_FLOAT_STRUCT_VECTOR : LU_FLOAT_STRUCT_VECTOR3F;
+                is_bounds ? UASSET_FLOAT_STRUCT_VECTOR : UASSET_FLOAT_STRUCT_VECTOR3F;
             const bool lwc =
                 package->package.summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
             const char* radius_type = is_bounds && lwc ? GDoublePropertyName : GFloatPropertyName;
             const std::uint32_t radius_width =
                 is_bounds && lwc ? GDoubleWireBytes : GFloatWireBytes;
-            lu_tagged_box_sphere_bounds_value result{};
-            result.kind = is_bounds ? LU_TAGGED_BOX_SPHERE_BOUNDS : LU_TAGGED_BOX_SPHERE_BOUNDS3F;
+            uasset_tagged_box_sphere_bounds_value result{};
+            result.kind = is_bounds ? UASSET_TAGGED_BOX_SPHERE_BOUNDS : UASSET_TAGGED_BOX_SPHERE_BOUNDS3F;
             std::uint32_t seen = 0U;
             for (const TaggedPropertyTag& tag : nested.parsed.stream.properties) {
                 if (tag.terminator)
@@ -449,16 +449,16 @@ lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
                 const bool is_radius = tag.name_text == GSphereRadiusName;
                 if (!is_origin && !is_extent && !is_radius)
                     continue;
-                const std::uint32_t member = is_origin   ? LU_TAGGED_BOUNDS_ORIGIN
-                                             : is_extent ? LU_TAGGED_BOUNDS_BOX_EXTENT
-                                                         : LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+                const std::uint32_t member = is_origin   ? UASSET_TAGGED_BOUNDS_ORIGIN
+                                             : is_extent ? UASSET_TAGGED_BOUNDS_BOX_EXTENT
+                                                         : UASSET_TAGGED_BOUNDS_SPHERE_RADIUS;
                 if ((seen & member) != 0U || array_indexed(tag))
-                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Duplicate or array-indexed bounds member");
                 seen |= member;
                 if (is_radius) {
                     if (!scalar_property_named(tag, radius_type))
-                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Unsupported SphereRadius member type or flags");
                     if (tag.skipped_serialize)
                         continue;
@@ -466,7 +466,7 @@ lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
                                                   result.sphere_radius, error);
                 } else {
                     if (!stock_member_identity(package->package, tag, member_struct))
-                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Unsupported bounds member struct type or flags");
                     if (tag.skipped_serialize)
                         continue;
@@ -478,48 +478,48 @@ lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
                                                      result.box_extent, error);
                     }
                 }
-                if (status != LU_OK)
+                if (status != UASSET_OK)
                     return status;
                 result.present |= member;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected tagged box sphere bounds decode failure");
 }
 
-lu_status lu_package_set_tagged_box_sphere_bounds_property(
-    lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
-    const lu_tagged_box_sphere_bounds_value* value, lu_error* error) {
+uasset_status uasset_package_set_tagged_box_sphere_bounds_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    const uasset_tagged_box_sphere_bounds_value* value, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
-            constexpr uint32_t GAllMembers = LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_BOX_EXTENT |
-                                             LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+        [&]() -> uasset_status {
+            constexpr uint32_t GAllMembers = UASSET_TAGGED_BOUNDS_ORIGIN | UASSET_TAGGED_BOUNDS_BOX_EXTENT |
+                                             UASSET_TAGGED_BOUNDS_SPHERE_RADIUS;
             if (!package || !outer || !value)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
             if ((value->present & ~GAllMembers) != 0U || value->present == 0U)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Select one or more bounds members to replace");
             LocatedStream property;
             bool is_bounds = true;
-            lu_status status =
+            uasset_status status =
                 open_outer_choice(package->package, *outer, ordinal, GBoxSphereBoundsName,
                                   GBoxSphereBounds3fName, property, is_bounds, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             const uint32_t expected_kind =
-                is_bounds ? LU_TAGGED_BOX_SPHERE_BOUNDS : LU_TAGGED_BOX_SPHERE_BOUNDS3F;
+                is_bounds ? UASSET_TAGGED_BOX_SPHERE_BOUNDS : UASSET_TAGGED_BOX_SPHERE_BOUNDS3F;
             if (value->kind != expected_kind)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Bounds kind disagrees with property");
             LocatedStream nested;
             status = open_nested_value(package->package, property, *property.tag, nested, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             const char* member_struct = is_bounds ? GVectorName : GVector3fName;
             const uint32_t float_kind =
-                is_bounds ? LU_FLOAT_STRUCT_VECTOR : LU_FLOAT_STRUCT_VECTOR3F;
+                is_bounds ? UASSET_FLOAT_STRUCT_VECTOR : UASSET_FLOAT_STRUCT_VECTOR3F;
             const bool lwc =
                 package->package.summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
             const char* radius_type = is_bounds && lwc ? GDoublePropertyName : GFloatPropertyName;
@@ -538,11 +538,11 @@ lu_status lu_package_set_tagged_box_sphere_bounds_property(
                 const bool is_radius = tag.name_text == GSphereRadiusName;
                 if (!is_origin && !is_extent && !is_radius)
                     continue;
-                const uint32_t member = is_origin   ? LU_TAGGED_BOUNDS_ORIGIN
-                                        : is_extent ? LU_TAGGED_BOUNDS_BOX_EXTENT
-                                                    : LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+                const uint32_t member = is_origin   ? UASSET_TAGGED_BOUNDS_ORIGIN
+                                        : is_extent ? UASSET_TAGGED_BOUNDS_BOX_EXTENT
+                                                    : UASSET_TAGGED_BOUNDS_SPHERE_RADIUS;
                 if ((stored_present & member) != 0U || array_indexed(tag))
-                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Duplicate or array-indexed bounds member");
                 stored_present |= member;
                 if (tag.skipped_serialize)
@@ -552,19 +552,19 @@ lu_status lu_package_set_tagged_box_sphere_bounds_property(
                     continue;
                 if (is_radius) {
                     if (!scalar_property_named(tag, radius_type))
-                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Unsupported SphereRadius member type or flags");
-                    const lu_tagged_bounds_scalar& radius = value->sphere_radius;
+                    const uasset_tagged_bounds_scalar& radius = value->sphere_radius;
                     if (radius.width != radius_width)
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "SphereRadius width disagrees with the stored member");
                     if (radius_width == GFloatWireBytes &&
                         radius.bits > std::numeric_limits<std::uint32_t>::max())
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Binary32 SphereRadius has nonzero high bits");
                     std::span<const std::uint8_t> wire;
                     status = member_wire(nested, tag, wire, error);
-                    if (status != LU_OK)
+                    if (status != UASSET_OK)
                         return status;
                     std::size_t offset = 0U;
                     const Status located = locate_member(nested, tag, replacement, offset);
@@ -580,34 +580,34 @@ lu_status lu_package_set_tagged_box_sphere_bounds_property(
                               replacement.begin() + static_cast<std::ptrdiff_t>(offset));
                 } else {
                     if (!stock_member_identity(package->package, tag, member_struct))
-                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Unsupported bounds member struct type or flags");
                     std::span<const std::uint8_t> wire;
                     status = member_wire(nested, tag, wire, error);
-                    if (status != LU_OK)
+                    if (status != UASSET_OK)
                         return status;
                     std::size_t offset = 0U;
                     const Status located = locate_member(nested, tag, replacement, offset);
                     if (!located)
                         return set_error(error, located.error());
-                    lu_float_struct_format format{};
+                    uasset_float_struct_format format{};
                     format.kind = float_kind;
                     format.file_version_ue4 = package->package.summary.versions.ue4;
                     format.file_version_ue5 = package->package.summary.versions.ue5;
                     format.swapped = package->package.byte_swapped ? 1U : 0U;
-                    lu_float_struct_value copy = is_origin ? value->origin : value->box_extent;
+                    uasset_float_struct_value copy = is_origin ? value->origin : value->box_extent;
                     copy.kind = float_kind;
-                    const lu_status encoded = lu_float_struct_encode(
+                    const uasset_status encoded = uasset_float_struct_encode(
                         &format, &copy, replacement.data() + offset, wire.size(), error);
-                    if (encoded != LU_OK)
+                    if (encoded != UASSET_OK)
                         return encoded;
                 }
             }
             if ((value->present & ~editable_present) != 0U)
-                return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Cannot replace an omitted or skipped bounds member");
             if (std::equal(replacement.begin(), replacement.end(), nested.parsed.payload.begin()))
-                return LU_OK;
+                return UASSET_OK;
             return apply_replacement(package, outer->export_index, replacement, error);
         },
         GSection, "Unexpected tagged box sphere bounds edit failure");

@@ -98,29 +98,29 @@ void test_referenced_and_virtualized_classification() {
     }
 
     // Structured diagnostic detail exposes category, section, path and offset.
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = *loaded;
     bool saw_public_path = false;
-    for (uint32_t index = 0; index < lu_package_diagnostic_count(&handle); ++index) {
-        lu_diagnostic_info info{};
-        lu_string category{};
-        lu_string section{};
-        lu_string message{};
-        lu_error error{};
-        CHECK(lu_package_get_diagnostic_detail(&handle, index, &info, &category, &section, &message,
-                                               &error) == LU_OK);
+    for (uint32_t index = 0; index < uasset_package_diagnostic_count(&handle); ++index) {
+        uasset_diagnostic_info info{};
+        uasset_string category{};
+        uasset_string section{};
+        uasset_string message{};
+        uasset_error error{};
+        CHECK(uasset_package_get_diagnostic_detail(&handle, index, &info, &category, &section, &message,
+                                               &error) == UASSET_OK);
         if (message.data != nullptr &&
             std::string(message.data, message.length).find("Referenced trailer payload") !=
                 std::string::npos) {
-            CHECK(info.struct_size == sizeof(lu_diagnostic_info));
+            CHECK(info.struct_size == sizeof(uasset_diagnostic_info));
             CHECK(info.has_offset == 1U);
             CHECK(info.no_output == 0U);
             CHECK(std::string(info.path) == "trailer.entries[0]");
             saw_public_path = true;
         }
-        lu_string_release(&category);
-        lu_string_release(&section);
-        lu_string_release(&message);
+        uasset_string_release(&category);
+        uasset_string_release(&section);
+        uasset_string_release(&message);
     }
     CHECK(saw_public_path);
 }

@@ -21,20 +21,20 @@ namespace libuasset::c_api_detail {
  * @return Operation status or a structured internal error status.
  */
 template <typename Operation>
-lu_status guard_c_api_operation(lu_error* error, const char* section, const char* unexpected,
+uasset_status guard_c_api_operation(uasset_error* error, const char* section, const char* unexpected,
                                 Operation operation) noexcept {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     try {
         return operation();
     } catch (const std::bad_alloc&) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL, "Allocation failed", section);
+        return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", section);
     } catch (const std::length_error&) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+        return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
                                  section);
     } catch (...) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL, unexpected, section);
+        return set_bounded_error(error, UASSET_ERROR_INTERNAL, unexpected, section);
     }
 }
 

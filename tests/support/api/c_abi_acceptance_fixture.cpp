@@ -348,13 +348,13 @@ static void build_proof_package(bool be, uint8_t** out_data, size_t* out_size,
 
 } // namespace
 
-extern "C" void lu_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_data,
+extern "C" void uasset_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_data,
                                                              size_t* out_size,
                                                              size_t* out_script_end) {
     build_proof_package(swapped != 0, out_data, out_size, out_script_end);
 }
 
-extern "C" void lu_test_build_c_abi_acceptance_package(int swapped, uint8_t** out_data,
+extern "C" void uasset_test_build_c_abi_acceptance_package(int swapped, uint8_t** out_data,
                                                        size_t* out_size, size_t* out_script_end,
                                                        uint8_t out_opaque[4]) {
     const bool be = swapped != 0;

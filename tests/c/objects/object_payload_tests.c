@@ -1,4 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -40,7 +43,7 @@ static size_t append_marker(uint8_t* bytes, size_t* pos, int has_guid) {
 }
 
 typedef struct fixture {
-    lu_package* package;
+    uasset_package* package;
     uint8_t payload[MAX_PAYLOAD];
     size_t payload_size;
 } fixture;
@@ -63,7 +66,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     if (payload_size > sizeof(out->payload)) {
         return 0;
     }
-    out->package = lu_package_create(NULL);
+    out->package = uasset_package_create(NULL);
     if (out->package == NULL) {
         return 0;
     }
@@ -76,8 +79,8 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     names[name_count++] = package_path;
     names[name_count++] = declared_class_name;
     for (i = 0U; i < name_count; ++i) {
-        if (lu_package_add_name(out->package, names[i], &name_indices[i], NULL) != LU_OK) {
-            lu_package_release(out->package);
+        if (uasset_package_add_name(out->package, names[i], &name_indices[i], NULL) != UASSET_OK) {
+            uasset_package_release(out->package);
             out->package = NULL;
             return 0;
         }
@@ -87,27 +90,27 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     package_name_index = name_indices[6U];
     declared_class_index = name_indices[7U];
     {
-        lu_import_info import;
+        uasset_import_info import;
         memset(&import, 0, sizeof(import));
         import.class_package.index = name_indices[1U];
         import.class_name.index = name_indices[2U];
         import.object_name.index = package_name_index;
-        if (lu_package_add_import(out->package, &import, &index, NULL) != LU_OK || index != 0U) {
-            lu_package_release(out->package);
+        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK || index != 0U) {
+            uasset_package_release(out->package);
             out->package = NULL;
             return 0;
         }
         import.class_name.index = declared_class_index;
         import.object_name.index = class_object_index;
         import.outer_index = -1;
-        if (lu_package_add_import(out->package, &import, &index, NULL) != LU_OK || index != 1U) {
-            lu_package_release(out->package);
+        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK || index != 1U) {
+            uasset_package_release(out->package);
             out->package = NULL;
             return 0;
         }
     }
     {
-        lu_export_info entry;
+        uasset_export_info entry;
         memset(&entry, 0, sizeof(entry));
         entry.class_index = class_index;
         entry.object_name.index = class_index == 0 ? class_object_index : asset_index;
@@ -117,10 +120,10 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
         entry.script_serialization_end_offset = script_end;
         memcpy(out->payload, payload, payload_size);
         out->payload_size = payload_size;
-        if (lu_package_add_export(out->package, &entry, payload, payload_size, &index, NULL) !=
-                LU_OK ||
+        if (uasset_package_add_export(out->package, &entry, payload, payload_size, &index, NULL) !=
+                UASSET_OK ||
             index != 0U) {
-            lu_package_release(out->package);
+            uasset_package_release(out->package);
             out->package = NULL;
             return 0;
         }
@@ -128,7 +131,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     return 1;
 }
 
-static int expect_status(lu_status actual, lu_status expected, const char* label, int line) {
+static int expect_status(uasset_status actual, uasset_status expected, const char* label, int line) {
     if (actual != expected) {
         fprintf(stderr, "line %d (%s): status %d, expected %d\n", line, label, (int)actual,
                 (int)expected);
@@ -142,9 +145,9 @@ static int test_ordinary_object(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
-    lu_string path;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
+    uasset_string path;
     payload[pos++] = 0xAAU;
     payload[pos++] = 0xBBU;
     append_script(payload, &pos);
@@ -157,14 +160,14 @@ static int test_ordinary_object(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode ordinary object", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
-        info.struct_size != sizeof(info) || info.family != LU_OBJECT_PAYLOAD_OBJECT ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        info.struct_size != sizeof(info) || info.family != UASSET_OBJECT_PAYLOAD_OBJECT ||
         info.payload_size != pos || info.prefix_offset != 0U || info.prefix_size != 2U ||
         info.script_offset != 2U || info.script_size != 9U || info.marker_offset != 11U ||
         info.marker_size != 20U || info.native_tail_offset != 31U || info.native_tail_size != 3U ||
@@ -174,23 +177,23 @@ static int test_ordinary_object(void) {
         info.prefix_size + info.script_size + info.marker_size + info.native_tail_size !=
             info.payload_size) {
         fprintf(stderr, "ordinary object framing mismatch line %d\n", __LINE__);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&path, 0, sizeof(path));
-    if (lu_object_payload_get_class_path(object, &path, NULL) != LU_OK ||
+    if (uasset_object_payload_get_class_path(object, &path, NULL) != UASSET_OK ||
         path.length != strlen("/Script/CoreUObject.Object") ||
         memcmp(path.data, "/Script/CoreUObject.Object", path.length) != 0) {
         fprintf(stderr, "ordinary object path mismatch\n");
-        lu_string_release(&path);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_string_release(&path);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_string_release(&path);
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_string_release(&path);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -198,42 +201,42 @@ static int test_exact_uclass(void) {
     uint8_t payload[MAX_PAYLOAD];
     size_t pos = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
-    lu_string path;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
+    uasset_string path;
     append_marker(payload, &pos, 1);
     payload[pos++] = 0x11U;
     payload[pos++] = 0x22U;
     if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 0, 0U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode exact UClass", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
-        info.family != LU_OBJECT_PAYLOAD_EXACT_UCLASS || info.script_offset != 0U ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        info.family != UASSET_OBJECT_PAYLOAD_EXACT_UCLASS || info.script_offset != 0U ||
         info.script_size != 0U || info.has_script_block || info.marker_offset != 0U ||
         info.marker_size != 20U || !info.has_lazy_guid || info.native_tail_offset != 20U ||
         info.native_tail_size != 2U || info.lazy_guid_words[1] != 0x55667788U) {
         fprintf(stderr, "exact UClass framing mismatch line %d\n", __LINE__);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&path, 0, sizeof(path));
-    if (lu_object_payload_get_class_path(object, &path, NULL) != LU_OK || path.length != 0U) {
+    if (uasset_object_payload_get_class_path(object, &path, NULL) != UASSET_OK || path.length != 0U) {
         fprintf(stderr, "exact UClass path mismatch\n");
-        lu_string_release(&path);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_string_release(&path);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_string_release(&path);
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_string_release(&path);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -242,8 +245,8 @@ static int test_cdo_body(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
     payload[pos++] = 0x01U;
     payload[pos++] = 0x02U;
     append_script(payload, &pos);
@@ -253,24 +256,24 @@ static int test_cdo_body(void) {
                       0x10U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode CDO", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK || !info.is_class_default_object ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK || !info.is_class_default_object ||
         info.script_offset != 2U || info.script_size != 9U || info.marker_offset != 0U ||
         info.marker_size != 0U || !info.has_script_block || info.has_lazy_marker ||
         info.has_lazy_guid || info.prefix_size != 2U || info.native_tail_offset != 11U ||
         info.native_tail_size != 1U || info.object_flags != 0x10U) {
         fprintf(stderr, "CDO framing mismatch line %d\n", __LINE__);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -279,9 +282,9 @@ static int test_blueprint_generated_class(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
-    lu_string path;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
+    uasset_string path;
     payload[pos++] = 0x42U;
     append_script(payload, &pos);
     script_end = pos;
@@ -291,35 +294,35 @@ static int test_blueprint_generated_class(void) {
                       (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode BGC", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
-        info.family != LU_OBJECT_PAYLOAD_CLASS || info.prefix_size != 1U ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        info.family != UASSET_OBJECT_PAYLOAD_CLASS || info.prefix_size != 1U ||
         info.script_offset != 1U || info.script_size != 9U || info.marker_offset != 10U ||
         info.marker_size != 4U || !info.has_lazy_marker || info.has_lazy_guid ||
         info.native_tail_offset != 14U || info.native_tail_size != 1U) {
         fprintf(stderr, "BGC framing mismatch line %d\n", __LINE__);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&path, 0, sizeof(path));
-    if (lu_object_payload_get_class_path(object, &path, NULL) != LU_OK ||
+    if (uasset_object_payload_get_class_path(object, &path, NULL) != UASSET_OK ||
         path.length != strlen("/Script/Engine.BlueprintGeneratedClass") ||
         memcmp(path.data, "/Script/Engine.BlueprintGeneratedClass", path.length) != 0) {
         fprintf(stderr, "BGC path mismatch\n");
-        lu_string_release(&path);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_string_release(&path);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_string_release(&path);
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_string_release(&path);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -328,9 +331,9 @@ static int test_malformed_and_unchanged(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* sentinel = (lu_object_payload*)(uintptr_t)1U;
-    lu_object_payload* object = sentinel;
-    lu_error error;
+    uasset_object_payload* sentinel = (uasset_object_payload*)(uintptr_t)1U;
+    uasset_object_payload* object = sentinel;
+    uasset_error error;
     int i = 0;
     append_script(payload, &pos);
     script_end = pos;
@@ -340,13 +343,13 @@ static int test_malformed_and_unchanged(void) {
         return 0;
     }
     memset(&error, 0, sizeof(error));
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, &error),
-                       LU_ERROR_MALFORMED_PROPERTY, "bad marker bool", __LINE__) ||
-        object != sentinel || error.code != LU_ERROR_MALFORMED_PROPERTY) {
-        lu_package_release(f.package);
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, &error),
+                       UASSET_ERROR_MALFORMED_PROPERTY, "bad marker bool", __LINE__) ||
+        object != sentinel || error.code != UASSET_ERROR_MALFORMED_PROPERTY) {
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_package_release(f.package);
+    uasset_package_release(f.package);
 
     pos = 0U;
     append_script(payload, &pos);
@@ -357,13 +360,13 @@ static int test_malformed_and_unchanged(void) {
         return 0;
     }
     object = sentinel;
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, &error),
-                       LU_ERROR_MALFORMED_PROPERTY, "truncated guid", __LINE__) ||
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, &error),
+                       UASSET_ERROR_MALFORMED_PROPERTY, "truncated guid", __LINE__) ||
         object != sentinel) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_package_release(f.package);
+    uasset_package_release(f.package);
 
     pos = 0U;
     append_script(payload, &pos);
@@ -376,13 +379,13 @@ static int test_malformed_and_unchanged(void) {
         return 0;
     }
     object = sentinel;
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, &error),
-                       LU_ERROR_MALFORMED_PROPERTY, "zero guid", __LINE__) ||
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, &error),
+                       UASSET_ERROR_MALFORMED_PROPERTY, "zero guid", __LINE__) ||
         object != sentinel) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_package_release(f.package);
+    uasset_package_release(f.package);
 
     pos = 0U;
     append_marker(payload, &pos, 0);
@@ -390,13 +393,13 @@ static int test_malformed_and_unchanged(void) {
         return 0;
     }
     object = sentinel;
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, &error),
-                       LU_ERROR_MALFORMED_PROPERTY, "exact class script range", __LINE__) ||
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, &error),
+                       UASSET_ERROR_MALFORMED_PROPERTY, "exact class script range", __LINE__) ||
         object != sentinel) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_package_release(f.package);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -405,15 +408,15 @@ static int test_preservation_roundtrip(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_error error;
+    uasset_error error;
     uint8_t* written = NULL;
     size_t written_size = 0U;
     uint8_t copy[OUTPUT_MAX];
-    lu_package* reopened = NULL;
+    uasset_package* reopened = NULL;
     const uint8_t* stored = NULL;
     size_t stored_size = 0U;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
     payload[pos++] = 0x55U;
     append_script(payload, &pos);
     script_end = pos;
@@ -424,46 +427,46 @@ static int test_preservation_roundtrip(void) {
         return 0;
     }
     memset(&error, 0, sizeof(error));
-    if (lu_package_write_memory(f.package, NULL, &written, &written_size, &error) != LU_OK) {
+    if (uasset_package_write_memory(f.package, NULL, &written, &written_size, &error) != UASSET_OK) {
         fprintf(stderr, "write memory failed: %s\n", error.message);
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     if (written == NULL || written_size > sizeof(copy)) {
-        lu_buffer_release(written);
-        lu_package_release(f.package);
+        uasset_buffer_release(written);
+        uasset_package_release(f.package);
         return 0;
     }
     memcpy(copy, written, written_size);
-    lu_buffer_release(written);
-    lu_package_release(f.package);
-    reopened = lu_package_open_memory(copy, written_size, NULL, &error);
+    uasset_buffer_release(written);
+    uasset_package_release(f.package);
+    reopened = uasset_package_open_memory(copy, written_size, NULL, &error);
     if (reopened == NULL) {
         fprintf(stderr, "reopen failed: %s\n", error.message);
         return 0;
     }
-    if (lu_package_get_export_payload(reopened, 0U, &stored, &stored_size, &error) != LU_OK ||
+    if (uasset_package_get_export_payload(reopened, 0U, &stored, &stored_size, &error) != UASSET_OK ||
         stored_size != pos || memcmp(stored, payload, pos) != 0) {
         fprintf(stderr, "payload changed across write/reopen\n");
-        lu_package_release(reopened);
+        uasset_package_release(reopened);
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(reopened, 0U, &object, &error), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(reopened, 0U, &object, &error), UASSET_OK,
                        "decode reopened object", __LINE__)) {
-        lu_package_release(reopened);
+        uasset_package_release(reopened);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK || info.script_offset != 1U ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK || info.script_offset != 1U ||
         info.marker_offset != 10U || info.native_tail_offset != 14U ||
         info.native_tail_size != 1U) {
         fprintf(stderr, "reopened framing mismatch\n");
-        lu_object_payload_release(object);
-        lu_package_release(reopened);
+        uasset_object_payload_release(object);
+        uasset_package_release(reopened);
         return 0;
     }
-    lu_object_payload_release(object);
-    lu_package_release(reopened);
+    uasset_object_payload_release(object);
+    uasset_package_release(reopened);
     return 1;
 }
 
@@ -472,12 +475,12 @@ static int test_guid_remap(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_lazy_guid_remap_entry entry;
+    uasset_object_payload* object = NULL;
+    uasset_lazy_guid_remap_entry entry;
     uint32_t words[4] = {0U, 0U, 0U, 0U};
     uint8_t remapped = 0U;
     uint32_t selected = 0U;
-    lu_error error;
+    uasset_error error;
     append_script(payload, &pos);
     script_end = pos;
     append_marker(payload, &pos, 1);
@@ -485,9 +488,9 @@ static int test_guid_remap(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode remap object", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&entry, 0, sizeof(entry));
@@ -499,23 +502,23 @@ static int test_guid_remap(void) {
     entry.to_words[1] = 2U;
     entry.to_words[2] = 3U;
     entry.to_words[3] = 4U;
-    if (lu_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              NULL) != LU_OK ||
+    if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
+                                              NULL) != UASSET_OK ||
         !remapped || selected != 0U || words[0] != 1U || words[3] != 4U) {
         fprintf(stderr, "guid remap match failed\n");
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
     entry.from_words[0] = 0xDEADBEEFU;
     remapped = 1U;
     selected = 0U;
-    if (lu_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              NULL) != LU_OK ||
+    if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
+                                              NULL) != UASSET_OK ||
         remapped || selected != UINT32_MAX || words[0] != 0x11223344U) {
         fprintf(stderr, "guid remap mismatch failed\n");
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
     /* Matching entry with zero target is rejected with outputs unchanged. */
@@ -528,16 +531,16 @@ static int test_guid_remap(void) {
     remapped = 7U;
     selected = 7U;
     memset(&error, 0, sizeof(error));
-    if (lu_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              &error) != LU_ERROR_INVALID_ARGUMENT ||
+    if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
+                                              &error) != UASSET_ERROR_INVALID_ARGUMENT ||
         words[0] != 77U || remapped != 7U || selected != 7U) {
         fprintf(stderr, "zero remap target refusal failed\n");
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -546,8 +549,8 @@ static int test_field_payload(void) {
     size_t pos = 0U;
     size_t script_end = 0U;
     fixture f;
-    lu_object_payload* object = NULL;
-    lu_object_payload_info info;
+    uasset_object_payload* object = NULL;
+    uasset_object_payload_info info;
     payload[pos++] = 0xAAU;
     append_script(payload, &pos);
     script_end = pos;
@@ -557,22 +560,22 @@ static int test_field_payload(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                        "decode UField payload", __LINE__)) {
-        lu_package_release(f.package);
+        uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
-        info.family != LU_OBJECT_PAYLOAD_FIELD || info.prefix_size != 1U ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        info.family != UASSET_OBJECT_PAYLOAD_FIELD || info.prefix_size != 1U ||
         info.native_tail_offset != 14U || info.native_tail_size != 1U) {
         fprintf(stderr, "UField payload framing mismatch line %d\n", __LINE__);
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
         return 0;
     }
-    lu_object_payload_release(object);
-    lu_package_release(f.package);
+    uasset_object_payload_release(object);
+    uasset_package_release(f.package);
     return 1;
 }
 
@@ -599,27 +602,27 @@ static int test_identity_rejections(void) {
     payload[pos++] = 0xCCU;
     for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         fixture f;
-        lu_object_payload* object = NULL;
-        lu_object_payload_info info;
+        uasset_object_payload* object = NULL;
+        uasset_object_payload_info info;
         if (!make_fixture(&f, cases[i].package_path, cases[i].class_name, payload, pos, -2, 0,
                           (int64_t)script_end, 0U, cases[i].declared_class_name)) {
             return 0;
         }
-        if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+        if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
                            "decode wrong identity", __LINE__)) {
-            lu_package_release(f.package);
+            uasset_package_release(f.package);
             return 0;
         }
         memset(&info, 0, sizeof(info));
-        if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
-            info.family != LU_OBJECT_PAYLOAD_UNKNOWN) {
+        if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+            info.family != UASSET_OBJECT_PAYLOAD_UNKNOWN) {
             fprintf(stderr, "wrong class identity accepted line %d\n", __LINE__);
-            lu_object_payload_release(object);
-            lu_package_release(f.package);
+            uasset_object_payload_release(object);
+            uasset_package_release(f.package);
             return 0;
         }
-        lu_object_payload_release(object);
-        lu_package_release(f.package);
+        uasset_object_payload_release(object);
+        uasset_package_release(f.package);
     }
     return 1;
 }

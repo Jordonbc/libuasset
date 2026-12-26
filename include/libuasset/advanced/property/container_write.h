@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_CONTAINER_WRITE_H
 #define LIBUASSET_ADVANCED_PROPERTY_CONTAINER_WRITE_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #include <libuasset/advanced/property/string_containers.h>
@@ -11,15 +12,15 @@ extern "C" {
 
 /**
  * One step in a unary type schema, outermost first. Use
- * LU_FIXED_CONTAINER_ARRAY or LU_FIXED_CONTAINER_OPTIONAL for each container.
- * The final step is LU_FIXED_CONTAINER_NUMERIC, LU_FIXED_CONTAINER_BOOL,
- * LU_FIXED_CONTAINER_NAME or LU_STRING_CONTAINER_FSTRING. For numeric only,
- * numeric_kind is the exact lu_numeric_kind; otherwise it must be zero.
+ * UASSET_FIXED_CONTAINER_ARRAY or UASSET_FIXED_CONTAINER_OPTIONAL for each container.
+ * The final step is UASSET_FIXED_CONTAINER_NUMERIC, UASSET_FIXED_CONTAINER_BOOL,
+ * UASSET_FIXED_CONTAINER_NAME or UASSET_STRING_CONTAINER_FSTRING. For numeric only,
+ * numeric_kind is the exact uasset_numeric_kind; otherwise it must be zero.
  */
-typedef struct lu_container_write_schema_step {
+typedef struct uasset_container_write_schema_step {
     uint32_t kind;
     uint32_t numeric_kind;
-} lu_container_write_schema_step;
+} uasset_container_write_schema_step;
 
 /**
  * One depth-first, pre-order value matching the corresponding schema step.
@@ -28,16 +29,16 @@ typedef struct lu_container_write_schema_step {
  * child_count is zero and only the matching union member is read. Nested bool
  * uses exactly 0 or 1; a name uses the existing index and signed number.
  */
-typedef struct lu_container_write_node {
+typedef struct uasset_container_write_node {
     uint32_t kind;
     uint32_t child_count;
     union {
-        lu_numeric_value numeric;
+        uasset_numeric_value numeric;
         uint8_t boolean;
-        lu_name_ref name;
-        const lu_fstring_value* fstring;
+        uasset_name_ref name;
+        const uasset_fstring_value* fstring;
     } value;
-} lu_container_write_node;
+} uasset_container_write_node;
 
 /**
  * Encodes one bare standard modern ArrayProperty or OptionalProperty value.
@@ -57,13 +58,13 @@ typedef struct lu_container_write_node {
  * wire size, 8,192 FString leaves and 4 MiB aggregate encoded FString bytes.
  * Malformed inputs return INVALID_ARGUMENT; the limits return
  * UNSUPPORTED_OPERATION. No output is changed on failure. Release a successful
- * out_data with lu_buffer_release. error may be NULL.
+ * out_data with uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_encode_container_value(const lu_container_write_schema_step* schema,
+UASSET_API uasset_status uasset_encode_container_value(const uasset_container_write_schema_step* schema,
                                            size_t schema_count,
-                                           const lu_container_write_node* nodes, size_t node_count,
-                                           uint8_t swapped, const lu_package* name_package,
-                                           uint8_t** out_data, size_t* out_size, lu_error* error);
+                                           const uasset_container_write_node* nodes, size_t node_count,
+                                           uint8_t swapped, const uasset_package* name_package,
+                                           uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

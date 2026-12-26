@@ -2,6 +2,8 @@
 #define PROPERTY_VALUE_VECTOR_FIXTURE_H
 
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -71,8 +73,8 @@ inline void put_terminator(std::vector<std::uint8_t>& out) {
 }
 
 struct Fixture {
-    lu_package* package = nullptr;
-    lu_tagged_stream_range range{};
+    uasset_package* package = nullptr;
+    uasset_tagged_stream_range range{};
     std::vector<std::uint8_t> payload;
 };
 
@@ -82,19 +84,19 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
                             std::int32_t ue5_version = 1018) {
     Fixture fixture;
     fixture.payload = payload;
-    fixture.package = lu_package_create(nullptr);
+    fixture.package = uasset_package_create(nullptr);
     if (fixture.package == nullptr) {
         return fixture;
     }
     if (ue5_version != 1018) {
         fixture.package->package.summary.versions.ue5 = ue5_version;
     }
-    static const lu_custom_version_key kFortnite = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
+    static const uasset_custom_version_key kFortnite = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
                                                     0x0DEAC7D6U};
-    static const lu_custom_version_key kEditor = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU,
+    static const uasset_custom_version_key kEditor = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU,
                                                   0x2E46BB41U};
-    if (lu_package_declare_custom_version(fixture.package, kFortnite, 273, nullptr) != LU_OK ||
-        lu_package_declare_custom_version(fixture.package, kEditor, 64, nullptr) != LU_OK) {
+    if (uasset_package_declare_custom_version(fixture.package, kFortnite, 273, nullptr) != UASSET_OK ||
+        uasset_package_declare_custom_version(fixture.package, kEditor, 64, nullptr) != UASSET_OK) {
         return fixture;
     }
     std::uint32_t max_index = 5U;
@@ -114,35 +116,35 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
             text = found != names.end() ? found->second : ("Pad" + std::to_string(index));
         }
         std::uint32_t added = 0U;
-        if (lu_package_add_name(fixture.package, text.c_str(), &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(fixture.package, text.c_str(), &added, nullptr) != UASSET_OK ||
             added != index) {
             return fixture;
         }
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
     std::uint32_t import_index = 0U;
-    if (lu_package_add_import(fixture.package, &import, &import_index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.package, &import, &import_index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    if (lu_package_add_import(fixture.package, &import, &import_index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.package, &import, &import_index, nullptr) != UASSET_OK) {
         return fixture;
     }
     std::vector<std::uint8_t> stored = payload;
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(fixture.package, &entry, stored.data(), stored.size(), &export_index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.package, &entry, stored.data(), stored.size(), &export_index,
+                              nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;
@@ -153,68 +155,68 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
 }
 
 inline void release_fixture(Fixture& fixture) {
-    lu_package_release(fixture.package);
+    uasset_package_release(fixture.package);
     fixture.package = nullptr;
 }
 
-inline lu_status decode_ordinal(const Fixture& fixture, std::uint32_t ordinal,
-                                lu_property_value** out, lu_error* error = nullptr) {
-    return lu_package_decode_property_value(fixture.package, &fixture.range, ordinal, out, error);
+inline uasset_status decode_ordinal(const Fixture& fixture, std::uint32_t ordinal,
+                                uasset_property_value** out, uasset_error* error = nullptr) {
+    return uasset_package_decode_property_value(fixture.package, &fixture.range, ordinal, out, error);
 }
 
-inline bool node_info(const lu_property_value* value, std::uint32_t index,
-                      lu_value_node_info& out) {
+inline bool node_info(const uasset_property_value* value, std::uint32_t index,
+                      uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
-    return lu_property_value_get_node(value, index, &out, nullptr) == LU_OK;
+    return uasset_property_value_get_node(value, index, &out, nullptr) == UASSET_OK;
 }
 
-inline bool text_equals(lu_string& text, const char* expected) {
+inline bool text_equals(uasset_string& text, const char* expected) {
     const bool equal = text.data != nullptr && text.length == std::strlen(expected) &&
                        std::memcmp(text.data, expected, text.length) == 0;
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return equal;
 }
 
-inline bool property_text_equals(const lu_property_value* value, std::uint32_t index,
+inline bool property_text_equals(const uasset_property_value* value, std::uint32_t index,
                                  const char* expected) {
-    lu_string text{};
-    if (lu_property_value_get_property_name(value, index, &text, nullptr) != LU_OK) {
+    uasset_string text{};
+    if (uasset_property_value_get_property_name(value, index, &text, nullptr) != UASSET_OK) {
         return false;
     }
     return text_equals(text, expected);
 }
 
-inline bool type_text_equals(const lu_property_value* value, std::uint32_t index,
+inline bool type_text_equals(const uasset_property_value* value, std::uint32_t index,
                              const char* expected) {
-    lu_string text{};
-    if (lu_property_value_get_type_name(value, index, &text, nullptr) != LU_OK) {
+    uasset_string text{};
+    if (uasset_property_value_get_type_name(value, index, &text, nullptr) != UASSET_OK) {
         return false;
     }
     return text_equals(text, expected);
 }
 
-inline bool name_text_equals(const lu_property_value* value, std::uint32_t index,
+inline bool name_text_equals(const uasset_property_value* value, std::uint32_t index,
                              const char* expected) {
-    lu_string text{};
-    if (lu_property_value_get_name_text(value, index, &text, nullptr) != LU_OK) {
+    uasset_string text{};
+    if (uasset_property_value_get_name_text(value, index, &text, nullptr) != UASSET_OK) {
         return false;
     }
     return text_equals(text, expected);
 }
 
-inline bool string_equals(const lu_property_value* value, std::uint32_t index,
+inline bool string_equals(const uasset_property_value* value, std::uint32_t index,
                           const char* expected) {
-    lu_string text{};
-    if (lu_property_value_get_string(value, index, &text, nullptr) != LU_OK) {
+    uasset_string text{};
+    if (uasset_property_value_get_string(value, index, &text, nullptr) != UASSET_OK) {
         return false;
     }
     return text_equals(text, expected);
 }
 
-inline bool wire_equals(const lu_property_value* value, std::uint32_t index,
+inline bool wire_equals(const uasset_property_value* value, std::uint32_t index,
                         const std::vector<std::uint8_t>& expected) {
-    lu_value_wire_view view{};
-    if (lu_property_value_get_wire(value, index, &view, nullptr) != LU_OK) {
+    uasset_value_wire_view view{};
+    if (uasset_property_value_get_wire(value, index, &view, nullptr) != UASSET_OK) {
         return false;
     }
     return view.size == expected.size() &&

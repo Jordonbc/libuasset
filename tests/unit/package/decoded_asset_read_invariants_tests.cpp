@@ -1,4 +1,6 @@
 #include <libuasset/advanced/assets/ai_input_assets.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/assets/data_asset.h>
 #include <libuasset/advanced/assets/data_table_inspection.h>
 #include <libuasset/advanced/blueprint/animation_blueprint.h>
@@ -30,16 +32,16 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint8_t kStaleByte = 0xA5U;
 constexpr std::size_t kSourceVersionUe4 = 522U;
 constexpr std::size_t kSourceVersionUe5 = 1018U;
 
-void set_stale_error(lu_error& error) {
-    lu_error_clear(&error);
-    error.code = LU_ERROR_IO;
-    error.severity = LU_SEVERITY_ERROR;
+void set_stale_error(uasset_error& error) {
+    uasset_error_clear(&error);
+    error.code = UASSET_ERROR_IO;
+    error.severity = UASSET_SEVERITY_ERROR;
     std::strcpy(error.category, "stale-category");
     std::strcpy(error.message, "stale error");
     std::strcpy(error.section, "stale-section");
@@ -48,15 +50,15 @@ void set_stale_error(lu_error& error) {
     error.no_output = 0U;
 }
 
-void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+void check_error_cleared(const uasset_error& error) {
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
           error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
           error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
           error.no_output == 0U);
 }
 
-void check_structured_failure(const lu_error& error, lu_status expected) {
-    CHECK(error.code == expected && error.severity == LU_SEVERITY_ERROR &&
+void check_structured_failure(const uasset_error& error, uasset_status expected) {
+    CHECK(error.code == expected && error.severity == UASSET_SEVERITY_ERROR &&
           error.category[0] != '\0' && error.message[0] != '\0' && error.no_output == 1U);
 }
 
@@ -82,9 +84,9 @@ void put_fstring(std::vector<std::uint8_t>& out, const char* text) {
     out.push_back(0U);
 }
 
-std::uint32_t add_name(lu_package* package, const char* text) {
+std::uint32_t add_name(uasset_package* package, const char* text) {
     std::uint32_t index = 0U;
-    if (lu_package_add_name(package, text, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_name(package, text, &index, nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     return index;
@@ -92,7 +94,7 @@ std::uint32_t add_name(lu_package* package, const char* text) {
 
 /** Builds a minimal valid PrimaryDataAsset package fixture. */
 PackageOwner make_data_asset_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -103,14 +105,14 @@ PackageOwner make_data_asset_package() {
     for (const char* name : names) {
         CHECK(add_name(package.get(), name) != UINT32_MAX);
     }
-    lu_import_info imported{};
+    uasset_import_info imported{};
     imported.class_package.index = 1;
     imported.class_name.index = 2;
     imported.object_name.index = 4;
     imported.package_name.index = 3;
     imported.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &imported, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &imported, &import_index, nullptr) == UASSET_OK);
     std::vector<std::uint8_t> payload;
     payload.push_back(0U);
     put_name(payload, 5U);
@@ -122,7 +124,7 @@ PackageOwner make_data_asset_package() {
     put_name(payload, 0U);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
     put_i32(payload, 0);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -1;
     entry.object_name.index = 4;
     entry.first_export_dependency = -1;
@@ -130,8 +132,8 @@ PackageOwner make_data_asset_package() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -141,46 +143,46 @@ void test_data_asset_invariants() {
     if (!package) {
         return;
     }
-    lu_error error{};
-    lu_data_asset* asset = nullptr;
+    uasset_error error{};
+    uasset_data_asset* asset = nullptr;
     set_stale_error(error);
-    CHECK(lu_package_decode_data_asset(package.get(), 0U, &asset, &error) == LU_OK);
+    CHECK(uasset_package_decode_data_asset(package.get(), 0U, &asset, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(asset != nullptr);
     if (!asset) {
         return;
     }
-    lu_data_asset_info info{};
+    uasset_data_asset_info info{};
     set_stale_error(error);
-    CHECK(lu_data_asset_get_info(asset, &info, &error) == LU_OK);
+    CHECK(uasset_data_asset_get_info(asset, &info, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(info.struct_size == sizeof(info) && info.property_count == 1U);
 
-    lu_string text{};
+    uasset_string text{};
     set_stale_error(error);
-    CHECK(lu_data_asset_get_class_path(asset, &text, &error) == LU_OK);
+    CHECK(uasset_data_asset_get_class_path(asset, &text, &error) == UASSET_OK);
     check_error_cleared(error);
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
-    lu_tagged_property_info property{};
+    uasset_tagged_property_info property{};
     set_stale_error(error);
-    CHECK(lu_data_asset_get_property_info(asset, 0U, &property, &error) == LU_OK);
+    CHECK(uasset_data_asset_get_property_info(asset, 0U, &property, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(property.struct_size == sizeof(property));
 
     std::memset(&property, kStaleByte, sizeof(property));
-    const lu_tagged_property_info sentinel_property = property;
+    const uasset_tagged_property_info sentinel_property = property;
     set_stale_error(error);
-    CHECK(lu_data_asset_get_property_info(asset, 99U, &property, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_asset_get_property_info(asset, 99U, &property, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
 
     std::uint8_t present = 1U;
     std::uint32_t ordinal = 7U;
     set_stale_error(error);
-    CHECK(lu_data_asset_find_property(asset, "Missing", &present, &ordinal, &property, &error) ==
-          LU_OK);
+    CHECK(uasset_data_asset_find_property(asset, "Missing", &present, &ordinal, &property, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && ordinal == 7U &&
           std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
@@ -190,26 +192,26 @@ void test_data_asset_invariants() {
     present = 1U;
     ordinal = 7U;
     set_stale_error(error);
-    CHECK(lu_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &property, &data, &size,
-                                              &error) == LU_OK);
+    CHECK(uasset_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &property, &data, &size,
+                                              &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && ordinal == 7U &&
           data == reinterpret_cast<const std::uint8_t*>(0x1234U) && size == 5U &&
           std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
 
     set_stale_error(error);
-    CHECK(lu_data_asset_get_property_value_bytes(asset, 0U, &data, &size, &error) == LU_OK);
+    CHECK(uasset_data_asset_get_property_value_bytes(asset, 0U, &data, &size, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(data != nullptr && size == 4U);
 
-    lu_data_asset* sentinel_asset = reinterpret_cast<lu_data_asset*>(0x1234U);
-    lu_data_asset* rejected = sentinel_asset;
+    uasset_data_asset* sentinel_asset = reinterpret_cast<uasset_data_asset*>(0x1234U);
+    uasset_data_asset* rejected = sentinel_asset;
     set_stale_error(error);
-    CHECK(lu_package_decode_data_asset(package.get(), 99U, &rejected, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_data_asset(package.get(), 99U, &rejected, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(rejected == sentinel_asset);
-    lu_data_asset_release(asset);
+    uasset_data_asset_release(asset);
 }
 
 /** Builds a minimal Blueprint package fixture for animation API invariants. */
@@ -240,7 +242,7 @@ void test_animation_blueprint_invariants() {
     if (!make_blueprint_package(fixture)) {
         return;
     }
-    lu_blueprint_format format{};
+    uasset_blueprint_format format{};
     format.struct_size = static_cast<std::uint32_t>(sizeof(format));
     format.file_version_ue4 = static_cast<std::int32_t>(kSourceVersionUe4);
     format.blueprints_object_version = 10;
@@ -249,59 +251,59 @@ void test_animation_blueprint_invariants() {
     format.ue5_main_stream_version = 50;
     format.ue5_release_stream_version = 36;
     format.has_editor_only_data = 1U;
-    lu_error error{};
-    lu_blueprint_object* object = nullptr;
+    uasset_error error{};
+    uasset_blueprint_object* object = nullptr;
     set_stale_error(error);
-    CHECK(lu_blueprint_decode_object(fixture.package, 0U, &format, nullptr, &object, &error) ==
-          LU_OK);
+    CHECK(uasset_blueprint_decode_object(fixture.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(object != nullptr);
     if (object == nullptr) {
         release_blueprint_fixture(fixture);
         return;
     }
-    lu_animation_blueprint_info info{};
+    uasset_animation_blueprint_info info{};
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_animation_blueprint_get_info(object, &info, &error) == UASSET_OK);
     check_error_cleared(error);
-    CHECK(info.struct_size == sizeof(info) && info.variant == LU_ANIMATION_BLUEPRINT_VARIANT_NONE);
+    CHECK(info.struct_size == sizeof(info) && info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_NONE);
 
     std::uint8_t present = 1U;
     std::int32_t reference = 7;
-    lu_string path{};
+    uasset_string path{};
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_get_target_skeleton(fixture.package, object, &present, &reference,
-                                                     &path, &error) == LU_OK);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, object, &present, &reference,
+                                                     &path, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && reference == 0 && path.data == nullptr && path.length == 0U);
 
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_read(fixture.package, 0U, &format, nullptr, &info, &error) ==
-          LU_OK);
+    CHECK(uasset_animation_blueprint_read(fixture.package, 0U, &format, nullptr, &info, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
 
     std::memset(&info, kStaleByte, sizeof(info));
-    const lu_animation_blueprint_info sentinel_info = info;
+    const uasset_animation_blueprint_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_get_info(nullptr, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_info(nullptr, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
-    lu_string sentinel_path{reinterpret_cast<char*>(0x1234U), 5U};
+    uasset_string sentinel_path{reinterpret_cast<char*>(0x1234U), 5U};
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present, &reference,
+    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present, &reference,
                                                      &sentinel_path,
-                                                     &error) == LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(present == 0U && reference == 0 &&
           sentinel_path.data == reinterpret_cast<char*>(0x1234U) && sentinel_path.length == 5U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     release_blueprint_fixture(fixture);
 }
 
 /** Builds a package exporting empty documented AI/input classes. */
 PackageOwner make_ai_input_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -327,19 +329,19 @@ PackageOwner make_ai_input_package() {
     const std::uint32_t module_indices[] = {5U, 5U, 6U, 6U};
     std::int32_t class_refs[4] = {-1, -2, -3, -4};
     for (std::size_t index = 0U; index < 4U; ++index) {
-        lu_import_info imported{};
+        uasset_import_info imported{};
         imported.class_package.index = 1;
         imported.class_name.index = 3;
         imported.object_name.index = static_cast<std::int32_t>(name_indices[index]);
         imported.package_name.index = static_cast<std::int32_t>(module_indices[index]);
         imported.has_package_name = 1U;
         std::uint32_t import_index = 0U;
-        CHECK(lu_package_add_import(package.get(), &imported, &import_index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_import(package.get(), &imported, &import_index, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> payload;
         payload.push_back(0U);
         put_name(payload, 0U);
         put_word(payload, 0U);
-        lu_export_info entry{};
+        uasset_export_info entry{};
         entry.class_index = class_refs[index];
         entry.object_name.index = 11;
         entry.first_export_dependency = -1;
@@ -347,8 +349,8 @@ PackageOwner make_ai_input_package() {
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = 9;
         std::uint32_t export_index = 0U;
-        CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                    &export_index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     }
     return package;
 }
@@ -359,57 +361,57 @@ void test_ai_input_invariants() {
     if (!package) {
         return;
     }
-    lu_error error{};
-    lu_behavior_tree_fields_info tree{};
+    uasset_error error{};
+    uasset_behavior_tree_fields_info tree{};
     set_stale_error(error);
-    CHECK(lu_package_decode_behavior_tree_fields(package.get(), 0U, &tree, &error) == LU_OK);
+    CHECK(uasset_package_decode_behavior_tree_fields(package.get(), 0U, &tree, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(tree.struct_size == sizeof(tree) && tree.has_root_node == 0U);
 
-    lu_blackboard_data_fields_info board{};
+    uasset_blackboard_data_fields_info board{};
     set_stale_error(error);
-    CHECK(lu_package_decode_blackboard_data_fields(package.get(), 1U, &board, &error) == LU_OK);
+    CHECK(uasset_package_decode_blackboard_data_fields(package.get(), 1U, &board, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(board.struct_size == sizeof(board));
 
-    lu_input_action* action = nullptr;
+    uasset_input_action* action = nullptr;
     set_stale_error(error);
-    CHECK(lu_package_decode_input_action(package.get(), 2U, &action, &error) == LU_OK);
+    CHECK(uasset_package_decode_input_action(package.get(), 2U, &action, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(action != nullptr);
     if (action) {
-        lu_input_action_info info{};
+        uasset_input_action_info info{};
         set_stale_error(error);
-        CHECK(lu_input_action_get_info(action, &info, &error) == LU_OK);
+        CHECK(uasset_input_action_get_info(action, &info, &error) == UASSET_OK);
         check_error_cleared(error);
         CHECK(info.struct_size == sizeof(info));
         std::int32_t reference = 7;
         set_stale_error(error);
-        CHECK(lu_input_action_get_trigger(action, 0U, &reference, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_input_action_get_trigger(action, 0U, &reference, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(reference == 7);
-        lu_input_action_release(action);
+        uasset_input_action_release(action);
     }
 
-    lu_input_mapping_context_info context{};
+    uasset_input_mapping_context_info context{};
     set_stale_error(error);
-    CHECK(lu_package_decode_input_mapping_context(package.get(), 3U, &context, &error) == LU_OK);
+    CHECK(uasset_package_decode_input_mapping_context(package.get(), 3U, &context, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(context.struct_size == sizeof(context));
 
     std::memset(&tree, kStaleByte, sizeof(tree));
-    const lu_behavior_tree_fields_info sentinel_tree = tree;
+    const uasset_behavior_tree_fields_info sentinel_tree = tree;
     set_stale_error(error);
-    CHECK(lu_package_decode_behavior_tree_fields(package.get(), 99U, &tree, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_behavior_tree_fields(package.get(), 99U, &tree, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&tree, &sentinel_tree, sizeof(tree)) == 0);
 }
 
 /** Builds a reduced metadata-rich DataTable inspection fixture. */
 PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -424,14 +426,14 @@ PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
     for (const char* name : names) {
         CHECK(add_name(package.get(), name) != UINT32_MAX);
     }
-    lu_import_info imported{};
+    uasset_import_info imported{};
     imported.class_package.index = 1;
     imported.class_name.index = 3;
     imported.object_name.index = 5;
     imported.package_name.index = 4;
     imported.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &imported, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &imported, &import_index, nullptr) == UASSET_OK);
 
     std::vector<std::uint8_t> tags;
     put_name(tags, 6U);
@@ -477,7 +479,7 @@ PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
     data_section.insert(data_section.end(), row_stream.begin(), row_stream.end());
     payload.insert(payload.end(), data_section.begin(), data_section.end());
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -1;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
@@ -485,8 +487,8 @@ PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -497,83 +499,83 @@ void test_data_table_invariants() {
     if (!package) {
         return;
     }
-    lu_error error{};
-    lu_data_table_inspection* report = nullptr;
+    uasset_error error{};
+    uasset_data_table_inspection* report = nullptr;
     set_stale_error(error);
-    CHECK(lu_package_inspect_data_table(package.get(), 0U, &report, &error) == LU_OK);
+    CHECK(uasset_package_inspect_data_table(package.get(), 0U, &report, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(report != nullptr);
     if (!report) {
         return;
     }
-    lu_data_table_inspection_info info{};
+    uasset_data_table_inspection_info info{};
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_info(report, &info, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_info(report, &info, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(info.struct_size == sizeof(info) && info.property_count > 0U);
 
-    lu_data_table_property_info property{};
+    uasset_data_table_property_info property{};
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_property(report, 0U, &property, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_property(report, 0U, &property, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(property.struct_size == sizeof(property));
 
-    lu_string text{};
+    uasset_string text{};
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_property_name(report, 0U, &text, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_property_name(report, 0U, &text, &error) == UASSET_OK);
     check_error_cleared(error);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_property_type_name(report, 0U, &text, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_property_type_name(report, 0U, &text, &error) == UASSET_OK);
     check_error_cleared(error);
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
     const std::uint8_t* bytes = nullptr;
     size_t bytes_size = 0U;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_property_raw_value(report, 0U, &bytes, &bytes_size,
-                                                          &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_property_raw_value(report, 0U, &bytes, &bytes_size,
+                                                          &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(bytes != nullptr && bytes_size == 4U);
 
-    lu_property_value* value = nullptr;
+    uasset_property_value* value = nullptr;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_property_value(report, 0U, &value, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_property_value(report, 0U, &value, &error) == UASSET_OK);
     check_error_cleared(error);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 
-    lu_data_table_row_info row{};
+    uasset_data_table_row_info row{};
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_row(report, 0U, &row, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_row(report, 0U, &row, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(row.struct_size == sizeof(row));
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_row_name(report, 0U, &text, &error) == LU_OK);
+    CHECK(uasset_data_table_inspection_get_row_name(report, 0U, &text, &error) == UASSET_OK);
     check_error_cleared(error);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_row_raw_bytes(report, 0U, &bytes, &bytes_size, &error) ==
-          LU_OK);
+    CHECK(uasset_data_table_inspection_get_row_raw_bytes(report, 0U, &bytes, &bytes_size, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_data_section_raw(report, &bytes, &bytes_size, &error) ==
-          LU_OK);
+    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &bytes, &bytes_size, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
 
     std::memset(&info, kStaleByte, sizeof(info));
-    const lu_data_table_inspection_info sentinel_info = info;
+    const uasset_data_table_inspection_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_info(nullptr, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_table_inspection_get_info(nullptr, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
     std::memset(&row, kStaleByte, sizeof(row));
-    const lu_data_table_row_info sentinel_row = row;
+    const uasset_data_table_row_info sentinel_row = row;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_row(report, 99U, &row, &error) == LU_ERROR_INVALID_ARGUMENT);
-    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_table_inspection_get_row(report, 99U, &row, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&row, &sentinel_row, sizeof(row)) == 0);
-    lu_data_table_inspection_release(report);
+    uasset_data_table_inspection_release(report);
 }
 
 } // namespace

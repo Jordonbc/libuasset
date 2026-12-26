@@ -8,47 +8,47 @@ extern "C" {
 #endif
 
 /** Sentinel for findings not tied to a local export index. */
-#define LU_WORLD_OWNERSHIP_NO_EXPORT UINT32_MAX
+#define UASSET_WORLD_OWNERSHIP_NO_EXPORT UINT32_MAX
 
 /** Read-side ownership and reference finding kinds for worlds/levels/actors. */
-typedef enum lu_world_ownership_finding_kind {
+typedef enum uasset_world_ownership_finding_kind {
     /** A direct outer reference is outside the package import/export tables. */
-    LU_WORLD_OWNERSHIP_FINDING_OUTER_REFERENCE_INVALID = 1,
+    UASSET_WORLD_OWNERSHIP_FINDING_OUTER_REFERENCE_INVALID = 1,
     /** An export or import outer chain contains a cycle or deeper bad reference. */
-    LU_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC = 2,
+    UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC = 2,
     /** A world/level/actor/component property reference is outside package tables. */
-    LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID = 3,
+    UASSET_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID = 3,
     /** A reference targets an imported external package that cannot be resolved here. */
-    LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE = 4,
+    UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE = 4,
     /** A UWorld PersistentLevel reference is null. */
-    LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING = 5,
+    UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING = 5,
     /** A local UWorld PersistentLevel target is not a ULevel export. */
-    LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH = 6,
+    UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH = 6,
     /** A local ULevel export outer target is not a UWorld export. */
-    LU_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD = 7,
+    UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD = 7,
     /** A local ULevel WorldSettings target is not a UWorldSettings export. */
-    LU_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH = 8,
+    UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH = 8,
     /** An actor outer chain does not end at a local level or external actor package. */
-    LU_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED = 9,
+    UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED = 9,
     /** An actor component outer chain does not reach a local actor export. */
-    LU_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR = 10,
+    UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR = 10,
     /** An actor Children reference does not target an actor export. */
-    LU_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR = 11,
+    UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR = 11,
     /** An actor Root/Parent/Instance/Blueprint component reference is not a component. */
-    LU_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT = 12,
+    UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT = 12,
     /** A component AssetUserData reference is not an asset-user-data export. */
-    LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH = 13
-} lu_world_ownership_finding_kind;
+    UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH = 13
+} uasset_world_ownership_finding_kind;
 
 /** One read-side ownership/reference finding. */
-typedef struct lu_world_ownership_finding_info {
+typedef struct uasset_world_ownership_finding_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Finding kind value (lu_world_ownership_finding_kind). */
+    /** Finding kind value (uasset_world_ownership_finding_kind). */
     uint32_t kind;
-    /** Source export index, or LU_WORLD_OWNERSHIP_NO_EXPORT when not export-specific. */
+    /** Source export index, or UASSET_WORLD_OWNERSHIP_NO_EXPORT when not export-specific. */
     uint32_t source_export_index;
-    /** Target export index, or LU_WORLD_OWNERSHIP_NO_EXPORT when not a local export. */
+    /** Target export index, or UASSET_WORLD_OWNERSHIP_NO_EXPORT when not a local export. */
     uint32_t target_export_index;
     /** Source signed package index (positive export, negative import, zero package-level). */
     int32_t source_package_index;
@@ -58,10 +58,10 @@ typedef struct lu_world_ownership_finding_info {
     uint8_t is_unresolved_external;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_world_ownership_finding_info;
+} uasset_world_ownership_finding_info;
 
 /** Package-level summary counts for world ownership validation. */
-typedef struct lu_world_ownership_summary {
+typedef struct uasset_world_ownership_summary {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Total exports inspected. */
@@ -94,10 +94,10 @@ typedef struct lu_world_ownership_summary {
     uint8_t has_relationship_findings;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_world_ownership_summary;
+} uasset_world_ownership_summary;
 
 /** Opaque read-only world ownership validation report. */
-typedef struct lu_world_ownership_report lu_world_ownership_report;
+typedef struct uasset_world_ownership_report uasset_world_ownership_report;
 
 /**
  * Validates documented world/level/actor/component ownership relationships.
@@ -111,33 +111,33 @@ typedef struct lu_world_ownership_report lu_world_ownership_report;
  * are findings in a successful report; only invalid arguments or allocation
  * failures return an error. Unknown class hierarchies and unsupported native
  * layouts are not guessed. Release success with
- * lu_world_ownership_report_release.
+ * uasset_world_ownership_report_release.
  */
-LU_API lu_status lu_package_validate_world_ownership(const lu_package* package,
-                                                     lu_world_ownership_report** out_report,
-                                                     lu_error* error);
+UASSET_API uasset_status uasset_package_validate_world_ownership(const uasset_package* package,
+                                                     uasset_world_ownership_report** out_report,
+                                                     uasset_error* error);
 
 /** Returns the number of findings, or 0 for NULL report. */
-LU_API uint32_t lu_world_ownership_report_finding_count(const lu_world_ownership_report* report);
+UASSET_API uint32_t uasset_world_ownership_report_finding_count(const uasset_world_ownership_report* report);
 
 /** Copies the package-level validation summary. */
-LU_API lu_status lu_world_ownership_report_get_summary(const lu_world_ownership_report* report,
-                                                       lu_world_ownership_summary* out,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_world_ownership_report_get_summary(const uasset_world_ownership_report* report,
+                                                       uasset_world_ownership_summary* out,
+                                                       uasset_error* error);
 
 /**
  * Copies one finding and its owned technical detail text.
  *
  * out_info and out_detail are required. out_detail is released with
- * lu_string_release on success. Outputs are unchanged on error.
+ * uasset_string_release on success. Outputs are unchanged on error.
  */
-LU_API lu_status lu_world_ownership_report_get_finding(const lu_world_ownership_report* report,
+UASSET_API uasset_status uasset_world_ownership_report_get_finding(const uasset_world_ownership_report* report,
                                                        uint32_t index,
-                                                       lu_world_ownership_finding_info* out_info,
-                                                       lu_string* out_detail, lu_error* error);
+                                                       uasset_world_ownership_finding_info* out_info,
+                                                       uasset_string* out_detail, uasset_error* error);
 
 /** Releases a world ownership validation report. NULL is accepted. */
-LU_API void lu_world_ownership_report_release(lu_world_ownership_report* report);
+UASSET_API void uasset_world_ownership_report_release(uasset_world_ownership_report* report);
 
 #ifdef __cplusplus
 }

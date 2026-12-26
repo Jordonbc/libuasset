@@ -15,8 +15,8 @@ static int GFailures;
         }                                                                                          \
     } while (0)
 
-static lu_blueprint_format make_format(void) {
-    lu_blueprint_format format = {0};
+static uasset_blueprint_format make_format(void) {
+    uasset_blueprint_format format = {0};
     format.struct_size = (uint32_t)sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = 10;
@@ -62,23 +62,23 @@ static void test_generated_class_variants(void) {
                                        blueprint_fixture_tag_name(&pkg, "AnimBGC"), payload.data,
                                        payload.size, script_end, 0U) == 1);
 
-    lu_blueprint_format format = make_format();
-    lu_error error = {0};
-    lu_blueprint_object* object = NULL;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == LU_OK);
-    lu_blueprint_object_info info;
+    uasset_blueprint_format format = make_format();
+    uasset_error error = {0};
+    uasset_blueprint_object* object = NULL;
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
-    CHECK(info.kind == LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS &&
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
+    CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS &&
           info.has_widget_tree == 1U && info.widget_tree_ref == pkg.obj_ed_graph_schema_ref);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     object = NULL;
-    CHECK(lu_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
-    CHECK(info.kind == LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS &&
+    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
+    CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS &&
           info.has_target_skeleton == 1U && info.target_skeleton_ref == pkg.class_extension_ref);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }
 

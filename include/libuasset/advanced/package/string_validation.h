@@ -8,16 +8,16 @@ extern "C" {
 #endif
 
 /** Validated serialized string wire form. */
-typedef enum lu_string_wire_kind {
+typedef enum uasset_string_wire_kind {
     /** Standard FString canonical empty form: int32 N == 0, no payload. */
-    LU_STRING_WIRE_FSTRING_EMPTY = 0,
+    UASSET_STRING_WIRE_FSTRING_EMPTY = 0,
     /** Standard FString ANSI form: int32 N > 0 including final NUL byte. */
-    LU_STRING_WIRE_FSTRING_ANSI = 1,
+    UASSET_STRING_WIRE_FSTRING_ANSI = 1,
     /** Standard FString UTF-16 form: int32 N < 0 units including final 0x0000. */
-    LU_STRING_WIRE_FSTRING_UTF16 = 2,
+    UASSET_STRING_WIRE_FSTRING_UTF16 = 2,
     /** FUtf8String: int32 byte count N >= 0 followed by N UTF-8 bytes. */
-    LU_STRING_WIRE_UTF8 = 3
-} lu_string_wire_kind;
+    UASSET_STRING_WIRE_UTF8 = 3
+} uasset_string_wire_kind;
 
 /**
  * Validated wire framing, raw retention and Unicode scan metadata.
@@ -30,10 +30,10 @@ typedef enum lu_string_wire_kind {
  * before any legacy U+FFFF stop unit; retained units after U+FFFF remain part
  * of the validated wire payload but are not part of decoded scan counts.
  */
-typedef struct lu_string_wire_validation_info {
+typedef struct uasset_string_wire_validation_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_string_wire_kind value. */
+    /** uasset_string_wire_kind value. */
     uint32_t kind;
     /** Stored signed int32 count prefix. */
     int32_t declared_count;
@@ -75,7 +75,7 @@ typedef struct lu_string_wire_validation_info {
     uint64_t unpaired_low_surrogate_count;
     /** Valid UTF-8 scalar code points for FUtf8String (0 for FString forms). */
     uint64_t utf8_code_point_count;
-} lu_string_wire_validation_info;
+} uasset_string_wire_validation_info;
 
 /**
  * Validates one standard FString wire value and reports raw retention metadata.
@@ -95,12 +95,12 @@ typedef struct lu_string_wire_validation_info {
  * @param out Required validation metadata output.
  * @param out_consumed Required output receiving exact consumed wire bytes.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed-structure error.
+ * @return UASSET_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
                                           uint64_t max_payload_units,
-                                          lu_string_wire_validation_info* out, size_t* out_consumed,
-                                          lu_error* error);
+                                          uasset_string_wire_validation_info* out, size_t* out_consumed,
+                                          uasset_error* error);
 
 /**
  * Validates one FUtf8String compact wire value and reports raw retention metadata.
@@ -120,12 +120,12 @@ LU_API lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, 
  * @param out Required validation metadata output.
  * @param out_consumed Required output receiving exact consumed wire bytes.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed-structure error.
+ * @return UASSET_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
                                               uint64_t max_payload_units,
-                                              lu_string_wire_validation_info* out,
-                                              size_t* out_consumed, lu_error* error);
+                                              uasset_string_wire_validation_info* out,
+                                              size_t* out_consumed, uasset_error* error);
 
 #ifdef __cplusplus
 }

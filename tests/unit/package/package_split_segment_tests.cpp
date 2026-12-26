@@ -105,9 +105,9 @@ void check_standalone_sidecar(const std::filesystem::path& work_dir) {
     const std::filesystem::path sidecar_path = work_dir / "standalone.upayload";
     write_file(sidecar_path, test_fixtures::build_f1_package());
 
-    lu_error error{};
-    CHECK(lu_package_open_file(sidecar_path.string().c_str(), nullptr, &error) == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_CONTAINER);
+    uasset_error error{};
+    CHECK(uasset_package_open_file(sidecar_path.string().c_str(), nullptr, &error) == nullptr);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(error.category) == "unsupported-container");
     CHECK(std::string(error.section) == "path-classification");
     CHECK(std::string(error.path) == sidecar_path.string());
@@ -117,9 +117,9 @@ void check_standalone_sidecar(const std::filesystem::path& work_dir) {
     CHECK(contains(error.message, "payload sidecar"));
     CHECK(contains(error.message, "no output or partial modification was produced"));
 
-    error = lu_error{};
-    CHECK(lu_package_open_file_mapped(sidecar_path.string().c_str(), nullptr, &error) == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_CONTAINER);
+    error = uasset_error{};
+    CHECK(uasset_package_open_file_mapped(sidecar_path.string().c_str(), nullptr, &error) == nullptr);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(error.section) == "path-classification");
     CHECK(std::string(error.path) == sidecar_path.string());
     CHECK(std::string(error.limit) == "requires-package-companion");
@@ -140,9 +140,9 @@ void check_cooked_summary_flags() {
     for (const CookedFlagCase& flag : flags) {
         std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
         patch_u32_le(bytes, kPackageFlagsOffset, flag.flag);
-        lu_error error{};
-        CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_COOKED);
+        uasset_error error{};
+        CHECK(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COOKED);
         CHECK(std::string(error.category) == "unsupported-cooked");
         CHECK(std::string(error.section) == "summary");
         CHECK(std::string(error.path) == "summary.PackageFlags");
@@ -159,9 +159,9 @@ void check_siblings(const std::filesystem::path& work_dir) {
     const std::filesystem::path base_path = work_dir / "sample.uasset";
     write_file(base_path, test_fixtures::build_f1_package());
 
-    lu_package* package = lu_package_open_file(base_path.string().c_str(), nullptr, nullptr);
+    uasset_package* package = uasset_package_open_file(base_path.string().c_str(), nullptr, nullptr);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     const SegmentSuffixCase segments[] = {
         {".uexp", "ASSET.UEXP", ".uexp"},
@@ -188,9 +188,9 @@ void check_siblings(const std::filesystem::path& work_dir) {
             CHECK(contains(error.message, "split cooked layouts are unsupported"));
         }
 
-        lu_error error{};
-        CHECK(lu_package_open_file(base_path.string().c_str(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_SEGMENT);
+        uasset_error error{};
+        CHECK(uasset_package_open_file(base_path.string().c_str(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_SEGMENT);
         CHECK(std::string(error.category) == "unsupported-segment");
         CHECK(std::string(error.section) == "split-segments");
         CHECK(std::string(error.path) == sibling_path.string());
@@ -201,9 +201,9 @@ void check_siblings(const std::filesystem::path& work_dir) {
         CHECK(contains(error.message, "split cooked layouts are unsupported"));
         CHECK(contains(error.message, "no output or partial modification was produced"));
 
-        error = lu_error{};
-        CHECK(lu_package_open_file_mapped(base_path.string().c_str(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_SEGMENT);
+        error = uasset_error{};
+        CHECK(uasset_package_open_file_mapped(base_path.string().c_str(), nullptr, &error) == nullptr);
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_SEGMENT);
         CHECK(std::string(error.section) == "split-segments");
         CHECK(std::string(error.path) == sibling_path.string());
         CHECK(std::string(error.limit) == segment.limit);

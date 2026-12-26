@@ -40,23 +40,23 @@ static const char* const GNames[] = {"StructProperty",
                                      "BoxExtent",
                                      "SphereRadius"};
 
-static void node_at(const lu_property_value* value, uint32_t index, lu_value_node_info* out) {
+static void node_at(const uasset_property_value* value, uint32_t index, uasset_value_node_info* out) {
     memset(out, 0, sizeof(*out));
-    CHECK(lu_property_value_get_node(value, index, out, NULL) == LU_OK);
+    CHECK(uasset_property_value_get_node(value, index, out, NULL) == UASSET_OK);
 }
 
-static void check_double(const lu_property_value* value, uint32_t index, double expected) {
-    lu_value_node_info info;
+static void check_double(const uasset_property_value* value, uint32_t index, double expected) {
+    uasset_value_node_info info;
     node_at(value, index, &info);
-    CHECK(info.kind == LU_VALUE_DOUBLE && info.numeric.kind == LU_NUMERIC_DOUBLE);
+    CHECK(info.kind == UASSET_VALUE_DOUBLE && info.numeric.kind == UASSET_NUMERIC_DOUBLE);
     CHECK(info.numeric.value.f64 == expected);
 }
 
-static uint32_t child_index(const lu_property_value* value, lu_value_node_info parent,
+static uint32_t child_index(const uasset_property_value* value, uasset_value_node_info parent,
                             uint32_t ordinal) {
     uint32_t child = parent.first_child;
-    while (ordinal != 0U && child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info;
+    while (ordinal != 0U && child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info;
         node_at(value, child, &info);
         child = info.next_sibling;
         --ordinal;
@@ -66,7 +66,7 @@ static uint32_t child_index(const lu_property_value* value, lu_value_node_info p
 
 static void decode_single_struct(const char* const* names, size_t name_count, uint32_t struct_name,
                                  uint8_t flags, const uint8_t* bytes, size_t size,
-                                 lu_property_value** out) {
+                                 uasset_property_value** out) {
     uint8_t payload[1024] = {0};
     const pv_type_node type_nodes[] = {{N_STRUCT, 1U}, {struct_name, 1U}, {PV_CORE, 0U}};
     size_t n = pv_tag(payload, 0U, N_VAL, type_nodes, 3U, flags, bytes, size);
@@ -76,15 +76,15 @@ static void decode_single_struct(const char* const* names, size_t name_count, ui
     if (fixture.package == NULL) {
         return;
     }
-    CHECK(pv_child(&fixture, 0U, out) == LU_OK);
+    CHECK(pv_child(&fixture, 0U, out) == UASSET_OK);
     pv_release(&fixture);
 }
 
-static void check_vector_children(const lu_property_value* value, uint32_t index, double x,
+static void check_vector_children(const uasset_property_value* value, uint32_t index, double x,
                                   double y, double z) {
-    lu_value_node_info info;
+    uasset_value_node_info info;
     node_at(value, index, &info);
-    CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 3U);
+    CHECK(info.kind == UASSET_VALUE_STRUCT && info.child_count == 3U);
     check_double(value, child_index(value, info, 0U), x);
     check_double(value, child_index(value, info, 1U), y);
     check_double(value, child_index(value, info, 2U), z);
@@ -97,20 +97,20 @@ static void test_plane(void) {
     size = pv_double(bytes, size, 2.0);
     size = pv_double(bytes, size, 3.0);
     size = pv_double(bytes, size, 4.0);
-    lu_property_value* value = NULL;
+    uasset_property_value* value = NULL;
     decode_single_struct(GNames, sizeof GNames / sizeof GNames[0], N_PLANE, 0x08U, bytes, size,
                          &value);
     CHECK(value != NULL);
     if (value == NULL)
         return;
-    lu_value_node_info root;
+    uasset_value_node_info root;
     node_at(value, 0U, &root);
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 4U && root.value_size == size);
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 4U && root.value_size == size);
     check_double(value, child_index(value, root, 0U), 1.0);
     check_double(value, child_index(value, root, 1U), 2.0);
     check_double(value, child_index(value, root, 2U), 3.0);
     check_double(value, child_index(value, root, 3U), 4.0);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 static void test_two_vectors(void) {
@@ -122,18 +122,18 @@ static void test_two_vectors(void) {
     size = pv_double(bytes, size, 4.0);
     size = pv_double(bytes, size, 5.0);
     size = pv_double(bytes, size, 6.0);
-    lu_property_value* value = NULL;
+    uasset_property_value* value = NULL;
     decode_single_struct(GNames, sizeof GNames / sizeof GNames[0], N_TWOVECS, 0x08U, bytes, size,
                          &value);
     CHECK(value != NULL);
     if (value == NULL)
         return;
-    lu_value_node_info root;
+    uasset_value_node_info root;
     node_at(value, 0U, &root);
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U && root.value_size == size);
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U && root.value_size == size);
     check_vector_children(value, child_index(value, root, 0U), 1.0, 2.0, 3.0);
     check_vector_children(value, child_index(value, root, 1U), 4.0, 5.0, 6.0);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 static void test_sphere(void) {
@@ -143,18 +143,18 @@ static void test_sphere(void) {
     size = pv_double(bytes, size, 2.0);
     size = pv_double(bytes, size, 3.0);
     size = pv_double(bytes, size, 4.0);
-    lu_property_value* value = NULL;
+    uasset_property_value* value = NULL;
     decode_single_struct(GNames, sizeof GNames / sizeof GNames[0], N_SPHERE, 0x08U, bytes, size,
                          &value);
     CHECK(value != NULL);
     if (value == NULL)
         return;
-    lu_value_node_info root;
+    uasset_value_node_info root;
     node_at(value, 0U, &root);
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U && root.value_size == size);
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U && root.value_size == size);
     check_vector_children(value, child_index(value, root, 0U), 1.0, 2.0, 3.0);
     check_double(value, child_index(value, root, 1U), 4.0);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 static void test_ray(void) {
@@ -167,19 +167,19 @@ static void test_ray(void) {
     size = pv_double(bytes, size, 5.0);
     size = pv_double(bytes, size, 6.0);
     size = pv_double(bytes, size, 7.0);
-    lu_property_value* value = NULL;
+    uasset_property_value* value = NULL;
     decode_single_struct(GNames, sizeof GNames / sizeof GNames[0], N_RAY, 0x08U, bytes, size,
                          &value);
     CHECK(value != NULL);
     if (value == NULL)
         return;
-    lu_value_node_info root;
+    uasset_value_node_info root;
     node_at(value, 0U, &root);
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == size);
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == size);
     check_vector_children(value, child_index(value, root, 0U), 1.0, 2.0, 3.0);
     check_vector_children(value, child_index(value, root, 1U), 4.0, 5.0, 6.0);
     check_double(value, child_index(value, root, 2U), 7.0);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 static void test_box_sphere_bounds_tagged(void) {
@@ -203,18 +203,18 @@ static void test_box_sphere_bounds_tagged(void) {
     n = pv_tag(stream, n, N_EXTENT, vector_type, 3U, 0x08U, second_bytes, second_size);
     n = pv_tag(stream, n, N_RADIUS, double_type, 1U, 0U, radius_bytes, radius_size);
     n = pv_terminator(stream, n);
-    lu_property_value* value = NULL;
+    uasset_property_value* value = NULL;
     decode_single_struct(GNames, sizeof GNames / sizeof GNames[0], N_BOUNDS, 0U, stream, n, &value);
     CHECK(value != NULL);
     if (value == NULL)
         return;
-    lu_value_node_info root;
+    uasset_value_node_info root;
     node_at(value, 0U, &root);
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == n);
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == n);
     check_vector_children(value, child_index(value, root, 0U), 1.0, 2.0, 3.0);
     check_vector_children(value, child_index(value, root, 1U), 4.0, 5.0, 6.0);
     check_double(value, child_index(value, root, 2U), 7.0);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 int main(int argc, char** argv) {

@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -11,7 +13,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -35,21 +37,21 @@ void putName_order(Bytes& out, std::uint32_t index, bool swapped) {
 bool test_blueprint_generated_class_native_payload(bool swapped) {
     const char* names[] = {"None",           "/Script/CoreUObject",     "Package", "Class",
                            "/Script/Engine", "BlueprintGeneratedClass", "Object",  "Asset"};
-    Package package(lu_package_create(nullptr), lu_package_release);
+    Package package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
     for (const char* name : names) {
-        CHECK(lu_package_add_name(package.get(), name, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), name, &index, nullptr) == UASSET_OK);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1U;
     import.class_name.index = 2U;
     import.object_name.index = 4U; /* /Script/Engine */
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 0U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 0U);
     import.class_name.index = 3U;
     import.object_name.index = 5U; /* BlueprintGeneratedClass */
     import.outer_index = -1;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 1U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 1U);
 
     Bytes payload;
     payload.push_back(0U);               /* root class control */
@@ -74,32 +76,32 @@ bool test_blueprint_generated_class_native_payload(bool swapped) {
     payload.push_back(0x5AU);                   /* opaque trailing editor-tag/CDO-body bytes */
     payload.push_back(0xA5U);
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 7U;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK &&
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == UASSET_OK &&
           index == 0U);
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
 
-    lu_native_object* object = nullptr;
-    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
-    lu_native_object_info info{};
-    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.native_tail_offset == 13U &&
+    uasset_native_object* object = nullptr;
+    CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
+    uasset_native_object_info info{};
+    CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_NATIVE_OBJECT_CLASS && info.native_tail_offset == 13U &&
           info.class_flags == 1U && info.has_class_default_object &&
           info.class_default_object == 1 && info.trailing_size == 2U &&
           info.trailing_offset + info.trailing_size == payload.size());
     const std::uint8_t* trailing = nullptr;
     size_t trailing_size = 0U;
-    CHECK(lu_native_object_get_trailing_bytes(object, &trailing, &trailing_size, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_native_object_get_trailing_bytes(object, &trailing, &trailing_size, nullptr) ==
+              UASSET_OK &&
           trailing_size == 2U && trailing[0] == 0x5AU && trailing[1] == 0xA5U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
     return true;
 }
 

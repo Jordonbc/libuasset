@@ -38,9 +38,9 @@ std::uint64_t read_header_u64(const std::uint8_t* at) noexcept {
 }
 
 /** Reports a fixed view error without allocating across the C boundary. */
-lu_status trailer_view_error(lu_error* error, libuasset::ErrorCategory category,
+uasset_status trailer_view_error(uasset_error* error, libuasset::ErrorCategory category,
                              std::string_view message) {
-    const lu_status status = libuasset::c_api_detail::status_from_category(category);
+    const uasset_status status = libuasset::c_api_detail::status_from_category(category);
     return libuasset::c_api_detail::set_bounded_error(error, status, message, "trailer-payload");
 }
 
@@ -56,7 +56,7 @@ constexpr std::uint32_t kTrailerVersionOne = 1U;
 constexpr std::uint32_t kTrailerVersionTwo = 2U;
 
 /** Builds a bounded error status for authored trailer validation failures. */
-lu_status trailer_input_error(lu_error* error, lu_status status, libuasset::ErrorCategory category,
+uasset_status trailer_input_error(uasset_error* error, uasset_status status, libuasset::ErrorCategory category,
                               std::string_view message) {
     return libuasset::c_api_detail::make_error_status(error, status, category, std::string(message),
                                                       "trailer");
@@ -64,47 +64,47 @@ lu_status trailer_input_error(lu_error* error, lu_status status, libuasset::Erro
 
 } // namespace
 
-lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
-                                          const lu_trailer_payload_input* payloads, uint32_t count,
-                                          lu_error* error) {
+uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32_t version,
+                                          const uasset_trailer_payload_input* payloads, uint32_t count,
+                                          uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected authored trailer construction failure", [&]() -> lu_status {
+        error, GSection, "Unexpected authored trailer construction failure", [&]() -> uasset_status {
             using libuasset::ErrorCategory;
             if (package == nullptr || (payloads == nullptr && count != 0U)) {
-                return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                            ErrorCategory::invalid_argument,
                                            "Package and trailer payload array are invalid");
             }
             if (version == 0) {
                 return trailer_input_error(
-                    error, LU_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
+                    error, UASSET_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
                     "Package trailer version 0 layout is unresolved; refusing construction");
             }
             if (version != static_cast<int32_t>(kTrailerVersionOne) &&
                 version != static_cast<int32_t>(kTrailerVersionTwo)) {
-                return trailer_input_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                return trailer_input_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
                                            ErrorCategory::unsupported_version,
                                            "Authored package trailer requires version 1 or 2");
             }
             if (count > package->package.limits.max_section_entries) {
-                return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                            ErrorCategory::invalid_argument,
                                            "Authored trailer entry count exceeds limits");
             }
             std::vector<libuasset::TrailerPayloadStage> staged;
             staged.reserve(count);
             for (uint32_t index = 0U; index < count; ++index) {
-                const lu_trailer_payload_input& input = payloads[index];
-                if (input.struct_size != sizeof(lu_trailer_payload_input)) {
+                const uasset_trailer_payload_input& input = payloads[index];
+                if (input.struct_size != sizeof(uasset_trailer_payload_input)) {
                     return trailer_input_error(
-                        error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                        error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                         "Trailer payload input struct_size does not match the structure size");
                 }
                 if (input.reserved != 0U || input.flags != 0U ||
                     (input.filter_flags & static_cast<uint16_t>(~kTrailerKnownFilterMask)) != 0U ||
                     (version == static_cast<int32_t>(kTrailerVersionOne) &&
                      input.filter_flags != 0U)) {
-                    return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                ErrorCategory::invalid_argument,
                                                "Authored trailer entry metadata is invalid");
                 }
@@ -114,7 +114,7 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
                 entry.access_mode = input.access_mode;
                 if (input.access_mode == kTrailerAccessLocal) {
                     if (input.payload == nullptr && input.payload_size != 0U) {
-                        return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                        return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                    ErrorCategory::invalid_argument,
                                                    "Local trailer payload pointer is NULL");
                     }
@@ -126,7 +126,7 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
                     if (input.has_identifier != 0U &&
                         !std::equal(digest.begin(), digest.end(), input.identifier)) {
                         return trailer_input_error(
-                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                             "Local trailer identifier does not match BLAKE3 raw payload digest");
                     }
                     entry.identifier = digest;
@@ -144,7 +144,7 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
                     if (input.has_identifier == 0U || input.offset_in_file < 0 ||
                         input.compressed_size == std::numeric_limits<std::uint64_t>::max()) {
                         return trailer_input_error(
-                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                             "Referenced trailer payload metadata is invalid");
                     }
                     std::copy_n(input.identifier, entry.identifier.size(),
@@ -155,7 +155,7 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
                 } else if (input.access_mode == kTrailerAccessVirtualized) {
                     if (input.has_identifier == 0U) {
                         return trailer_input_error(
-                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                             "Virtualized trailer payload requires identifier");
                     }
                     std::copy_n(input.identifier, entry.identifier.size(),
@@ -164,7 +164,7 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
                     entry.compressed_size = std::numeric_limits<std::uint64_t>::max();
                     entry.raw_size = input.raw_size;
                 } else {
-                    return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                ErrorCategory::invalid_argument,
                                                "Authored trailer access mode is invalid");
                 }
@@ -176,15 +176,15 @@ lu_status lu_package_set_trailer_payloads(lu_package* package, int32_t version,
             target.authored_trailer_version = version;
             target.authored_trailer_payloads = std::move(staged);
             target.modified = true;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_clear_trailer(lu_package* package, lu_error* error) {
+uasset_status uasset_package_clear_trailer(uasset_package* package, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected trailer removal failure", [&]() -> lu_status {
+        error, GSection, "Unexpected trailer removal failure", [&]() -> uasset_status {
             if (package == nullptr) {
-                return trailer_input_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                            libuasset::ErrorCategory::invalid_argument,
                                            "Package must be non-NULL");
             }
@@ -194,15 +194,15 @@ lu_status lu_package_clear_trailer(lu_package* package, lu_error* error) {
             target.authored_trailer_version = 2;
             target.authored_trailer_payloads.clear();
             target.modified = true;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_trailer_local_payload(const lu_package* package, uint32_t index,
+uasset_status uasset_package_get_trailer_local_payload(const uasset_package* package, uint32_t index,
                                                const uint8_t** out_data, size_t* out_size,
-                                               lu_error* error) {
+                                               uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected local trailer payload read failure", [&]() -> lu_status {
+        error, GSection, "Unexpected local trailer payload read failure", [&]() -> uasset_status {
             if (out_data != nullptr) {
                 *out_data = nullptr;
             }
@@ -235,22 +235,22 @@ lu_status lu_package_get_trailer_local_payload(const lu_package* package, uint32
             *out_data = payload.data();
             *out_size = payload.size();
             if (error != nullptr) {
-                lu_error_clear(error);
+                uasset_error_clear(error);
             }
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package* package,
+uasset_status uasset_package_validate_trailer_local_uncompressed_header(const uasset_package* package,
                                                                 std::uint32_t index,
-                                                                lu_error* error) {
+                                                                uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected local trailer header validation failure", [&]() -> lu_status {
+        error, GSection, "Unexpected local trailer header validation failure", [&]() -> uasset_status {
             const std::uint8_t* data = nullptr;
             std::size_t size = 0U;
-            const lu_status status =
-                lu_package_get_trailer_local_payload(package, index, &data, &size, error);
-            if (status != LU_OK) {
+            const uasset_status status =
+                uasset_package_get_trailer_local_payload(package, index, &data, &size, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             using libuasset::ErrorCategory;
@@ -280,6 +280,6 @@ lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package
                 return trailer_view_error(error, ErrorCategory::malformed_structure,
                                           "Uncompressed trailer size does not match its raw bytes");
             }
-            return LU_OK;
+            return UASSET_OK;
         });
 }

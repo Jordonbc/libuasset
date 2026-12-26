@@ -7,7 +7,7 @@
 #include "api/common/c_api_tagged_internal.h"
 #include "core/versioning.h"
 #include "package/package_tables.h"
-#include <libuasset/advanced/objects/object_payload_write.h>
+#include <libuasset/advanced/objects/object_payload.h>
 
 namespace libuasset::asset_write_detail {
 namespace {
@@ -16,8 +16,8 @@ constexpr const char* GSection = "asset-write";
 constexpr std::size_t GLazyGuidWordCount = 4U;
 
 /** Reports one argument error through the public error structure. */
-lu_status invalid_argument(lu_error* error, const char* message) {
-    return c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT, message, GSection);
+uasset_status invalid_argument(uasset_error* error, const char* message) {
+    return c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, message, GSection);
 }
 
 } // namespace
@@ -46,9 +46,9 @@ Status find_none_reference(const Package& package, NameRef& out) {
                                       GSection));
 }
 
-lu_status validate_lazy_marker_fields(std::uint8_t is_class_default_object,
+uasset_status validate_lazy_marker_fields(std::uint8_t is_class_default_object,
                                       std::uint8_t has_lazy_guid,
-                                      const std::uint32_t* lazy_guid_words, lu_error* error) {
+                                      const std::uint32_t* lazy_guid_words, uasset_error* error) {
     if (is_class_default_object > 1U || has_lazy_guid > 1U) {
         return invalid_argument(error, "Asset payload flags must be 0 or 1");
     }
@@ -66,14 +66,14 @@ lu_status validate_lazy_marker_fields(std::uint8_t is_class_default_object,
             }
         }
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status compose_asset_object_payload(
-    const lu_package* package, const lu_property_stream_desc* stream, bool include_lazy_marker,
+uasset_status compose_asset_object_payload(
+    const uasset_package* package, const uasset_property_stream_desc* stream, bool include_lazy_marker,
     bool has_lazy_guid, const std::uint32_t lazy_guid_words[4], const std::uint8_t* prefix,
     std::size_t prefix_size, const std::uint8_t* tail, std::size_t tail_size,
-    std::uint8_t** out_data, std::size_t* out_size, lu_error* error) {
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     if (package == nullptr || out_data == nullptr || out_size == nullptr) {
         return invalid_argument(error, "Package and output pointers are required");
     }
@@ -81,17 +81,17 @@ lu_status compose_asset_object_payload(
     if (!package_status) {
         return c_api_detail::set_error(error, package_status.error());
     }
-    if (stream != nullptr && stream->struct_size != sizeof(lu_property_stream_desc)) {
+    if (stream != nullptr && stream->struct_size != sizeof(uasset_property_stream_desc)) {
         return invalid_argument(error, "Invalid property stream descriptor size");
     }
-    lu_property_stream_desc local_stream{};
+    uasset_property_stream_desc local_stream{};
     if (stream == nullptr) {
         local_stream.struct_size = sizeof(local_stream);
     } else {
         local_stream = *stream;
     }
     local_stream.class_stream = 1U;
-    lu_object_payload_compose_desc compose{};
+    uasset_object_payload_compose_desc compose{};
     compose.struct_size = sizeof(compose);
     compose.has_script = 1U;
     compose.include_marker = include_lazy_marker ? 1U : 0U;
@@ -106,7 +106,7 @@ lu_status compose_asset_object_payload(
     compose.stream = &local_stream;
     compose.tail = tail;
     compose.tail_size = tail_size;
-    return lu_package_encode_object_payload(package, &compose, out_data, out_size, error);
+    return uasset_package_encode_object_payload(package, &compose, out_data, out_size, error);
 }
 
 } // namespace libuasset::asset_write_detail

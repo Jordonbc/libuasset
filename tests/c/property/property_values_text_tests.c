@@ -127,124 +127,124 @@ static void test_text_delegates_and_field_paths(void) {
         return;
     }
 
-    lu_property_value* decoded = NULL;
-    lu_value_node_info info;
+    uasset_property_value* decoded = NULL;
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    lu_string text = {0};
+    uasset_string text = {0};
 
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 5U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_flags == 8U && info.has_text_history == 1U &&
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 5U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_flags == 8U && info.has_text_history == 1U &&
           info.text_history == 0 && info.child_count == 4U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FSTRING && info.role == LU_VALUE_ROLE_TEXT_FIELD &&
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FSTRING && info.role == UASSET_VALUE_ROLE_TEXT_FIELD &&
           info.string_units == 2U);
-    CHECK(lu_property_value_get_property_name(decoded, 1U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_property_name(decoded, 1U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Namespace"));
-    CHECK(lu_property_value_get_node(decoded, 3U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FSTRING && info.string_units == 5U);
-    CHECK(lu_property_value_get_property_name(decoded, 3U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FSTRING && info.string_units == 5U);
+    CHECK(uasset_property_value_get_property_name(decoded, 3U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "SourceString"));
-    CHECK(lu_property_value_get_node(decoded, 4U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FSTRING && info.string_units == 0U);
-    CHECK(lu_property_value_get_property_name(decoded, 4U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_node(decoded, 4U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FSTRING && info.string_units == 0U);
+    CHECK(uasset_property_value_get_property_name(decoded, 4U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "DevNotes"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 4U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_history == 10 && info.child_count == 2U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_history == -1 && info.child_count == 1U &&
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 4U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_history == 10 && info.child_count == 2U);
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_history == -1 && info.child_count == 1U &&
           info.next_sibling == 3U);
-    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 0U);
-    CHECK(lu_property_value_get_node(decoded, 3U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UINT8 && info.role == LU_VALUE_ROLE_TEXT_FIELD &&
+    CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 0U);
+    CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UINT8 && info.role == UASSET_VALUE_ROLE_TEXT_FIELD &&
           info.byte_value == 0U);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 3U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_history == 11);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_NAME && info.name_ref.index == (int32_t)N_TABLEID);
-    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FSTRING && info.string_units == 3U);
-    lu_property_value_release(decoded);
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 3U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_history == 11);
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_NAME && info.name_ref.index == (int32_t)N_TABLEID);
+    CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FSTRING && info.string_units == 3U);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 7U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_history == 2 && info.child_count == 2U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_TEXT && info.text_history == -1 && info.child_count == 1U &&
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 7U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_history == 2 && info.child_count == 2U);
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_TEXT && info.text_history == -1 && info.child_count == 1U &&
           info.next_sibling == 3U);
-    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 0U);
-    CHECK(lu_property_value_get_node(decoded, 3U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ARRAY && info.role == LU_VALUE_ROLE_TEXT_FIELD &&
+    CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 0U);
+    CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_ARRAY && info.role == UASSET_VALUE_ROLE_TEXT_FIELD &&
           info.element_count == 1U && info.child_count == 1U && info.first_child == 4U);
-    CHECK(lu_property_value_get_node(decoded, 4U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_STRUCT && info.role == LU_VALUE_ROLE_ELEMENT &&
+    CHECK(uasset_property_value_get_node(decoded, 4U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_STRUCT && info.role == UASSET_VALUE_ROLE_ELEMENT &&
           info.child_count == 2U && info.first_child == 5U);
-    CHECK(lu_property_value_get_node(decoded, 5U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT8 && info.role == LU_VALUE_ROLE_FIELD &&
+    CHECK(uasset_property_value_get_node(decoded, 5U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INT8 && info.role == UASSET_VALUE_ROLE_FIELD &&
           info.numeric.value.i8 == 0 && info.next_sibling == 6U);
-    CHECK(lu_property_value_get_node(decoded, 6U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT64 && info.role == LU_VALUE_ROLE_FIELD &&
+    CHECK(uasset_property_value_get_node(decoded, 6U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INT64 && info.role == UASSET_VALUE_ROLE_FIELD &&
           info.numeric.value.i64 == 7);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 1U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_DELEGATE && info.has_package_index == 1U &&
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 1U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_DELEGATE && info.has_package_index == 1U &&
           info.package_index == 1 && info.has_name_ref == 1U &&
           info.name_ref.index == (int32_t)N_FUNC);
-    CHECK(lu_property_value_get_reference_path(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_reference_path(decoded, 0U, &text, NULL) == UASSET_OK &&
           text.length > 0U);
-    lu_string_release(&text);
-    lu_property_value_release(decoded);
+    uasset_string_release(&text);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 2U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_MULTICAST_INLINE_DELEGATE && info.element_count == 1U &&
+    CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 2U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_MULTICAST_INLINE_DELEGATE && info.element_count == 1U &&
           info.child_count == 1U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_DELEGATE && info.role == LU_VALUE_ROLE_ELEMENT &&
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_DELEGATE && info.role == UASSET_VALUE_ROLE_ELEMENT &&
           info.package_index == 1 && info.name_ref.index == (int32_t)N_FUNC);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 6U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 3U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FIELD_PATH && info.element_count == 2U &&
+    CHECK(pv_child(&fixture, 6U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 3U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FIELD_PATH && info.element_count == 2U &&
           info.has_package_index == 1U && info.package_index == 1 &&
-          (info.flags & LU_VALUE_FLAG_OWNER_SERIALIZED) != 0U && info.child_count == 2U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_NAME && info.role == LU_VALUE_ROLE_PATH_SEGMENT &&
+          (info.flags & UASSET_VALUE_FLAG_OWNER_SERIALIZED) != 0U && info.child_count == 2U);
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_NAME && info.role == UASSET_VALUE_ROLE_PATH_SEGMENT &&
           info.name_ref.index == (int32_t)N_SEGMENT && info.next_sibling == 2U);
-    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_NAME && info.name_ref.index == (int32_t)N_SEGMENT2);
-    CHECK(lu_property_value_get_reference_path(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_NAME && info.name_ref.index == (int32_t)N_SEGMENT2);
+    CHECK(uasset_property_value_get_reference_path(decoded, 0U, &text, NULL) == UASSET_OK &&
           text.length > 0U);
-    lu_string_release(&text);
-    lu_property_value_release(decoded);
+    uasset_string_release(&text);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 2U);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_MULTICAST_SPARSE_DELEGATE && info.element_count == 1U &&
+    CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 2U);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_MULTICAST_SPARSE_DELEGATE && info.element_count == 1U &&
           info.child_count == 1U);
-    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_DELEGATE && info.package_index == 1 &&
+    CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_DELEGATE && info.package_index == 1 &&
           info.name_ref.index == (int32_t)N_FUNC);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
     pv_release(&fixture);
 }

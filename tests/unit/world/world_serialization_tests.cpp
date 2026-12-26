@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <libuasset/advanced/package/name_types.h>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -246,41 +247,41 @@ struct BufferOwner {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
     ~BufferOwner() {
-        lu_buffer_release(data);
+        uasset_buffer_release(data);
     }
 };
 
 struct StringOwner {
-    lu_fstring_value* value = nullptr;
+    uasset_fstring_value* value = nullptr;
     ~StringOwner() {
-        lu_fstring_release(value);
+        uasset_fstring_release(value);
     }
 };
 
 StringOwner make_ascii(const char* text) {
     StringOwner owner;
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_ANSI;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_ANSI;
     view.units = std::strlen(text);
     view.ansi = reinterpret_cast<const std::uint8_t*>(text);
-    CHECK(lu_fstring_create(&view, &owner.value, nullptr) == LU_OK);
+    CHECK(uasset_fstring_create(&view, &owner.value, nullptr) == UASSET_OK);
     return owner;
 }
 
 StringOwner make_wide() {
     static const std::uint16_t units[2] = {0x03A9U, 0x03B2U};
     StringOwner owner;
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_UTF16;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_UTF16;
     view.units = 2U;
     view.utf16 = units;
-    CHECK(lu_fstring_create(&view, &owner.value, nullptr) == LU_OK);
+    CHECK(uasset_fstring_create(&view, &owner.value, nullptr) == UASSET_OK);
     return owner;
 }
 
 void test_world_tile_c_api() {
     for (const bool swapped : {false, true}) {
-        lu_package* package = lu_package_create(nullptr);
+        uasset_package* package = uasset_package_create(nullptr);
         CHECK(package != nullptr);
         if (package == nullptr) {
             continue;
@@ -291,7 +292,7 @@ void test_world_tile_c_api() {
         const libuasset::WorldTileInfo info = full_tile_info();
         const StringOwner layer = make_ascii("LayerA");
         const StringOwner parent = make_ascii("ParentTile");
-        lu_world_tile_info public_info{};
+        uasset_world_tile_info public_info{};
         public_info.struct_size = sizeof(public_info);
         public_info.position_x = info.position_x;
         public_info.position_y = info.position_y;
@@ -307,13 +308,13 @@ void test_world_tile_c_api() {
         public_info.hide_in_tile_view = 1U;
         public_info.z_order = info.z_order;
         public_info.lod_count = 1U;
-        const lu_world_tile_lod_info lod{sizeof(lu_world_tile_lod_info), 55, 0.5F, -0.25F, 66, 77};
+        const uasset_world_tile_lod_info lod{sizeof(uasset_world_tile_lod_info), 55, 0.5F, -0.25F, 66, 77};
         BufferOwner encoded;
-        const lu_status status =
-            lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+        const uasset_status status =
+            uasset_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
                                               &lod, 1U, &encoded.data, &encoded.size, nullptr);
         const std::vector<std::uint8_t> expected = expected_world_tile(info, swapped);
-        CHECK(status == LU_OK && encoded.size == expected.size() && encoded.data != nullptr &&
+        CHECK(status == UASSET_OK && encoded.size == expected.size() && encoded.data != nullptr &&
               std::memcmp(encoded.data, expected.data(), expected.size()) == 0);
 
         libuasset::PackageFileVersion old_versions = current_versions();
@@ -321,12 +322,12 @@ void test_world_tile_c_api() {
         package->package.summary.versions = old_versions;
         uint8_t* untouched = reinterpret_cast<uint8_t*>(&GFailures);
         size_t untouched_size = 77U;
-        lu_error error{};
-        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+        uasset_error error{};
+        CHECK(uasset_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
                                                 &lod, 1U, &untouched, &untouched_size,
-                                                &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 77U);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION &&
+        CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
               std::string(error.section) == "world-tile-info" &&
               std::string(error.path) == "WorldTileInfoDataOffset");
         package->package.summary.versions = current_versions();
@@ -334,43 +335,43 @@ void test_world_tile_c_api() {
         untouched = reinterpret_cast<uint8_t*>(&GFailures);
         untouched_size = 77U;
         public_info.lod_count = 2U;
-        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+        CHECK(uasset_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
                                                 &lod, 1U, &untouched, &untouched_size,
-                                                nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 77U);
 
         /** Invalid second entry proves the count bound is checked before array access. */
-        lu_world_tile_lod_info oversized_lods[kOversizedLodCount] = {lod, lod};
+        uasset_world_tile_lod_info oversized_lods[kOversizedLodCount] = {lod, lod};
         oversized_lods[kTightContainerElementLimit].struct_size = kInvalidLodStructSize;
         package->package.limits.max_container_elements = kTightContainerElementLimit;
         package->package.limits.max_section_entries = kTightSectionEntryLimit;
         untouched = reinterpret_cast<uint8_t*>(&GFailures);
         untouched_size = 77U;
         public_info.lod_count = static_cast<std::uint32_t>(kOversizedLodCount);
-        lu_error oversized_error{};
-        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+        uasset_error oversized_error{};
+        CHECK(uasset_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
                                                 oversized_lods, kOversizedLodCount, &untouched,
                                                 &untouched_size,
-                                                &oversized_error) == LU_ERROR_INVALID_ARGUMENT);
+                                                &oversized_error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 77U);
-        CHECK(oversized_error.code == LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(oversized_error.code == UASSET_ERROR_INVALID_ARGUMENT &&
               std::string(oversized_error.path) == "info.lod_count");
 
         /** A lower section-entry limit must not affect the container-count check. */
         package->package.limits.max_container_elements = kOversizedLodCount;
         public_info.lod_count = 1U;
         BufferOwner section_limit_bytes;
-        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+        CHECK(uasset_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
                                                 &lod, 1U, &section_limit_bytes.data,
-                                                &section_limit_bytes.size, nullptr) == LU_OK);
+                                                &section_limit_bytes.size, nullptr) == UASSET_OK);
         package->package.limits = libuasset::ParseLimits{};
 
         const StringOwner wide = make_wide();
         public_info.lod_count = 0U;
         BufferOwner wide_bytes;
-        CHECK(lu_package_encode_world_tile_info(package, &public_info, wide.value, nullptr, nullptr,
+        CHECK(uasset_package_encode_world_tile_info(package, &public_info, wide.value, nullptr, nullptr,
                                                 0U, &wide_bytes.data, &wide_bytes.size,
-                                                nullptr) == LU_OK);
+                                                nullptr) == UASSET_OK);
         if (wide_bytes.data != nullptr && wide_bytes.size >= 44U) {
             if (!swapped) {
                 CHECK(wide_bytes.data[36] == 0xFDU && wide_bytes.data[37] == 0xFFU &&
@@ -385,12 +386,12 @@ void test_world_tile_c_api() {
         if (wide_bytes.data == nullptr || wide_bytes.size < 40U) {
             CHECK(wide_bytes.data != nullptr && wide_bytes.size >= 40U);
         }
-        lu_package_release(package);
+        uasset_package_release(package);
     }
 }
 
-lu_world_tile_info_data make_public_tile_info() {
-    lu_world_tile_info_data info{};
+uasset_world_tile_info_data make_public_tile_info() {
+    uasset_world_tile_info_data info{};
     info.struct_size = sizeof(info);
     info.position_x = 7;
     info.position_y = -8;
@@ -410,12 +411,12 @@ lu_world_tile_info_data make_public_tile_info() {
     return info;
 }
 
-std::vector<std::uint8_t> expected_composition_tile(const lu_name_ref& package_name,
-                                                    const lu_world_tile_info_data& info,
+std::vector<std::uint8_t> expected_composition_tile(const uasset_name_ref& package_name,
+                                                    const uasset_world_tile_info_data& info,
                                                     std::string_view layer_name,
                                                     std::string_view parent_name,
-                                                    const std::vector<lu_world_tile_lod_info>& lods,
-                                                    const std::vector<lu_name_ref>& lod_names,
+                                                    const std::vector<uasset_world_tile_lod_info>& lods,
+                                                    const std::vector<uasset_name_ref>& lod_names,
                                                     std::uint32_t flags, bool swapped) {
     std::vector<std::uint8_t> out;
     append_name(out, package_name.index, package_name.number, swapped);
@@ -438,7 +439,7 @@ std::vector<std::uint8_t> expected_composition_tile(const lu_name_ref& package_n
         append_ascii(out, parent_name, swapped);
     }
     append_i32(out, static_cast<std::int32_t>(lods.size()), swapped);
-    for (const lu_world_tile_lod_info& lod : lods) {
+    for (const uasset_world_tile_lod_info& lod : lods) {
         append_i32(out, lod.relative_streaming_distance, swapped);
         append_f32(out, lod.reserved0, swapped);
         append_f32(out, lod.reserved1, swapped);
@@ -447,7 +448,7 @@ std::vector<std::uint8_t> expected_composition_tile(const lu_name_ref& package_n
     }
     append_i32(out, info.z_order, swapped);
     append_i32(out, static_cast<std::int32_t>(lod_names.size()), swapped);
-    for (const lu_name_ref& name : lod_names) {
+    for (const uasset_name_ref& name : lod_names) {
         append_name(out, name.index, name.number, swapped);
     }
     return out;
@@ -456,7 +457,7 @@ std::vector<std::uint8_t> expected_composition_tile(const lu_name_ref& package_n
 void test_world_composition_tile_c_api() {
     for (const bool swapped : {false, true}) {
         for (const std::uint32_t flags : {0U, 1U, 2U, 3U}) {
-            lu_world_tile_info_data info = make_public_tile_info();
+            uasset_world_tile_info_data info = make_public_tile_info();
             if ((flags & 1U) == 0U) {
                 info.position_z = 0;
             }
@@ -469,96 +470,96 @@ void test_world_composition_tile_c_api() {
             info.lod_count = 1U;
             const StringOwner layer = make_ascii("Layer");
             const StringOwner parent_value = make_ascii(parent.c_str());
-            const std::vector<lu_world_tile_lod_info> lods{
-                {sizeof(lu_world_tile_lod_info), 21, 0.25F, -1.5F, 22, 23}};
-            const std::vector<lu_name_ref> lod_names{{4, 0}, {5, 1}};
-            const lu_name_ref package_name{1, 0};
+            const std::vector<uasset_world_tile_lod_info> lods{
+                {sizeof(uasset_world_tile_lod_info), 21, 0.25F, -1.5F, 22, 23}};
+            const std::vector<uasset_name_ref> lod_names{{4, 0}, {5, 1}};
+            const uasset_name_ref package_name{1, 0};
             BufferOwner bytes;
-            lu_error comp_error{};
-            const lu_status comp_status = lu_world_composition_tile_encode(
+            uasset_error comp_error{};
+            const uasset_status comp_status = uasset_world_composition_tile_encode(
                 swapped ? 1U : 0U, flags, package_name, &info, layer.value, parent_value.value,
                 lods.data(), lods.size(), lod_names.data(), lod_names.size(), &bytes.data,
                 &bytes.size, &comp_error);
-            CHECK(comp_status == LU_OK);
+            CHECK(comp_status == UASSET_OK);
 
             const std::vector<std::uint8_t> expected = expected_composition_tile(
                 package_name, info, "Layer", parent, lods, lod_names, flags, swapped);
             CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
                   std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
             if (bytes.data != nullptr && bytes.size == expected.size()) {
-                lu_world_composition_tile* decoded = nullptr;
+                uasset_world_composition_tile* decoded = nullptr;
                 size_t consumed = 0U;
-                CHECK(lu_world_composition_tile_decode(swapped ? 1U : 0U, bytes.data, bytes.size,
+                CHECK(uasset_world_composition_tile_decode(swapped ? 1U : 0U, bytes.data, bytes.size,
                                                        flags, &decoded, &consumed,
-                                                       nullptr) == LU_OK);
+                                                       nullptr) == UASSET_OK);
                 CHECK(decoded != nullptr && consumed == expected.size());
                 if (decoded != nullptr) {
-                    lu_world_tile_info_data decoded_info{};
-                    CHECK(lu_world_composition_tile_info(decoded, &decoded_info, nullptr) == LU_OK);
+                    uasset_world_tile_info_data decoded_info{};
+                    CHECK(uasset_world_composition_tile_info(decoded, &decoded_info, nullptr) == UASSET_OK);
                     CHECK(decoded_info.position_x == info.position_x &&
                           decoded_info.position_y == info.position_y &&
                           decoded_info.position_z == info.position_z &&
                           decoded_info.z_order == info.z_order);
-                    lu_world_composition_tile_release(decoded);
+                    uasset_world_composition_tile_release(decoded);
                 }
             }
         }
     }
-    lu_world_tile_info_data info = make_public_tile_info();
+    uasset_world_tile_info_data info = make_public_tile_info();
     uint8_t* untouched = reinterpret_cast<uint8_t*>(&GFailures);
     size_t untouched_size = 31U;
-    lu_error error{};
-    CHECK(lu_world_composition_tile_encode(0U, 4U, lu_name_ref{1, 0}, &info, nullptr, nullptr,
+    uasset_error error{};
+    CHECK(uasset_world_composition_tile_encode(0U, 4U, uasset_name_ref{1, 0}, &info, nullptr, nullptr,
                                            nullptr, 0U, nullptr, 0U, &untouched, &untouched_size,
-                                           &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                           &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 31U);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
           std::string(error.message).find("U-006") != std::string::npos);
-    CHECK(lu_world_composition_tile_encode(0U, 0U, lu_name_ref{1, 0}, &info, nullptr, nullptr,
+    CHECK(uasset_world_composition_tile_encode(0U, 0U, uasset_name_ref{1, 0}, &info, nullptr, nullptr,
                                            nullptr, 0U, nullptr, 0U, &untouched, &untouched_size,
-                                           nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     info.position_z = 0;
     const StringOwner layer = make_ascii("Layer");
     const StringOwner parent = make_ascii("Parent");
     info.hide_in_tile_view = 0U;
-    CHECK(lu_world_composition_tile_encode(0U, 3U, lu_name_ref{1, 0}, &info, layer.value,
+    CHECK(uasset_world_composition_tile_encode(0U, 3U, uasset_name_ref{1, 0}, &info, layer.value,
                                            parent.value, nullptr, 0U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_OK);
-    lu_buffer_release(untouched);
+                                           &untouched_size, nullptr) == UASSET_OK);
+    uasset_buffer_release(untouched);
     untouched = nullptr;
     info.hide_in_tile_view = 1U;
-    CHECK(lu_world_composition_tile_encode(0U, 1U, lu_name_ref{1, 0}, &info, layer.value,
+    CHECK(uasset_world_composition_tile_encode(0U, 1U, uasset_name_ref{1, 0}, &info, layer.value,
                                            parent.value, nullptr, 0U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_world_tile_info_data bad_info = info;
+                                           &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_tile_info_data bad_info = info;
     bad_info.struct_size = 0U;
     untouched = reinterpret_cast<uint8_t*>(&GFailures);
     untouched_size = 31U;
-    CHECK(lu_world_composition_tile_encode(0U, 3U, lu_name_ref{1, 0}, &bad_info, layer.value,
+    CHECK(uasset_world_composition_tile_encode(0U, 3U, uasset_name_ref{1, 0}, &bad_info, layer.value,
                                            parent.value, nullptr, 0U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_world_composition_tile_encode(0U, 3U, lu_name_ref{1, 0}, &info, layer.value,
+                                           &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_composition_tile_encode(0U, 3U, uasset_name_ref{1, 0}, &info, layer.value,
                                            parent.value, nullptr, 1U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_world_composition_tile_encode(2U, 3U, lu_name_ref{1, 0}, &info, layer.value,
+                                           &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_composition_tile_encode(2U, 3U, uasset_name_ref{1, 0}, &info, layer.value,
                                            parent.value, nullptr, 0U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                           &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 
     // Both singleton and batch APIs refuse lod_count disagreement in every case.
-    lu_world_tile_info_data mismatched = info;
+    uasset_world_tile_info_data mismatched = info;
     mismatched.position_z = 0;
     mismatched.hide_in_tile_view = 0;
     mismatched.lod_count = 2U;
-    const lu_world_tile_lod_info single_lod = {
-        sizeof(lu_world_tile_lod_info), 21, 0.25F, -1.5F, 22, 23};
+    const uasset_world_tile_lod_info single_lod = {
+        sizeof(uasset_world_tile_lod_info), 21, 0.25F, -1.5F, 22, 23};
     untouched = reinterpret_cast<uint8_t*>(&GFailures);
     untouched_size = 31U;
-    CHECK(lu_world_composition_tile_encode(0U, 3U, lu_name_ref{1, 0}, &mismatched, layer.value,
+    CHECK(uasset_world_composition_tile_encode(0U, 3U, uasset_name_ref{1, 0}, &mismatched, layer.value,
                                            parent.value, &single_lod, 1U, nullptr, 0U, &untouched,
-                                           &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_world_composition_tile_desc mismatch_tile{};
+                                           &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_composition_tile_desc mismatch_tile{};
     mismatch_tile.struct_size = sizeof(mismatch_tile);
-    mismatch_tile.package_name = lu_name_ref{1, 0};
+    mismatch_tile.package_name = uasset_name_ref{1, 0};
     mismatch_tile.info = mismatched;
     mismatch_tile.layer_name = layer.value;
     mismatch_tile.parent_name = parent.value;
@@ -566,26 +567,26 @@ void test_world_composition_tile_c_api() {
     mismatch_tile.lod_count = 1U;
     mismatch_tile.lod_names = nullptr;
     mismatch_tile.lod_name_count = 0U;
-    CHECK(lu_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
-                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
+                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     mismatch_tile.lod_count = 0U;
     mismatched.lod_count = 0U;
     mismatch_tile.info = mismatched;
     mismatch_tile.lods = nullptr;
-    CHECK(lu_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
-                                            nullptr) == LU_OK);
-    lu_buffer_release(untouched);
+    CHECK(uasset_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
+                                            nullptr) == UASSET_OK);
+    uasset_buffer_release(untouched);
 
     mismatch_tile.lod_count = 0U;
     mismatch_tile.info.lod_count = 0U;
     mismatch_tile.lods = nullptr;
-    const lu_name_ref bad_names[1] = {{-1, 0}};
+    const uasset_name_ref bad_names[1] = {{-1, 0}};
     mismatch_tile.lod_names = bad_names;
     mismatch_tile.lod_name_count = 1U;
     untouched = reinterpret_cast<uint8_t*>(&GFailures);
     untouched_size = 31U;
-    CHECK(lu_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
-                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_composition_tiles_encode(0U, 3U, &mismatch_tile, 1U, &untouched, &untouched_size,
+                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 31U);
 }
 
@@ -593,8 +594,8 @@ void test_level_helpers_c_api() {
     for (const bool swapped : {false, true}) {
         const std::vector<int32_t> refs{1, -2, 3};
         BufferOwner actors;
-        CHECK(lu_level_native_actors_encode(swapped ? 1U : 0U, refs.data(), refs.size(), 0U,
-                                            &actors.data, &actors.size, nullptr) == LU_OK);
+        CHECK(uasset_level_native_actors_encode(swapped ? 1U : 0U, refs.data(), refs.size(), 0U,
+                                            &actors.data, &actors.size, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected;
         append_i32(expected, 3, swapped);
         for (const int32_t ref : refs) {
@@ -602,32 +603,32 @@ void test_level_helpers_c_api() {
         }
         CHECK(actors.data != nullptr && actors.size == expected.size() &&
               std::memcmp(actors.data, expected.data(), expected.size()) == 0);
-        lu_level_actors_info decoded{};
+        uasset_level_actors_info decoded{};
         size_t consumed = 0U;
-        CHECK(lu_level_native_actors_decode(swapped ? 1U : 0U, actors.data, actors.size, 0U,
-                                            &decoded, &consumed, nullptr) == LU_OK);
+        CHECK(uasset_level_native_actors_decode(swapped ? 1U : 0U, actors.data, actors.size, 0U,
+                                            &decoded, &consumed, nullptr) == UASSET_OK);
         CHECK(decoded.actor_count == 3U && consumed == actors.size);
         for (std::uint32_t index = 0U; index < 3U; ++index) {
             int32_t ref = 0;
-            CHECK(lu_level_native_actor_ref(actors.data, actors.size, swapped ? 1U : 0U, index,
-                                            &ref, nullptr) == LU_OK &&
+            CHECK(uasset_level_native_actor_ref(actors.data, actors.size, swapped ? 1U : 0U, index,
+                                            &ref, nullptr) == UASSET_OK &&
                   ref == refs[index]);
         }
         uint8_t* untouched = reinterpret_cast<uint8_t*>(&GFailures);
         size_t untouched_size = 12U;
-        CHECK(lu_level_native_actors_encode(swapped ? 1U : 0U, refs.data(), refs.size(), 1U,
+        CHECK(uasset_level_native_actors_encode(swapped ? 1U : 0U, refs.data(), refs.size(), 1U,
                                             &untouched, &untouched_size,
-                                            nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                            nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 12U);
-        CHECK(lu_level_native_actors_encode(2U, refs.data(), refs.size(), 0U, &untouched,
-                                            &untouched_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_level_native_actors_encode(2U, refs.data(), refs.size(), 0U, &untouched,
+                                            &untouched_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
     const std::uint32_t words[8] = {0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U,
                                     0x55555555U, 0x66666666U, 0x77777777U, 0x88888888U};
     for (const bool swapped : {false, true}) {
         BufferOwner pair;
-        CHECK(lu_actor_instance_guid_encode(swapped ? 1U : 0U, words, &pair.data, &pair.size,
-                                            nullptr) == LU_OK);
+        CHECK(uasset_actor_instance_guid_encode(swapped ? 1U : 0U, words, &pair.data, &pair.size,
+                                            nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected;
         for (const std::uint32_t word : words) {
             append_u32(expected, word, swapped);
@@ -636,71 +637,71 @@ void test_level_helpers_c_api() {
               std::memcmp(pair.data, expected.data(), expected.size()) == 0);
         std::uint32_t decoded[8] = {0};
         size_t consumed = 0U;
-        CHECK(lu_actor_instance_guid_decode(swapped ? 1U : 0U, pair.data, pair.size, decoded,
-                                            &consumed, nullptr) == LU_OK);
+        CHECK(uasset_actor_instance_guid_decode(swapped ? 1U : 0U, pair.data, pair.size, decoded,
+                                            &consumed, nullptr) == UASSET_OK);
         CHECK(consumed == 32U && std::memcmp(decoded, words, sizeof(words)) == 0);
 
         BufferOwner single;
-        CHECK(lu_level_instance_actor_guid_encode(swapped ? 1U : 0U, words, &single.data,
-                                                  &single.size, nullptr) == LU_OK);
+        CHECK(uasset_level_instance_actor_guid_encode(swapped ? 1U : 0U, words, &single.data,
+                                                  &single.size, nullptr) == UASSET_OK);
         CHECK(single.data != nullptr && single.size == 16U &&
               std::memcmp(single.data, expected.data(), 16U) == 0);
         std::uint32_t decoded_single[4] = {0};
         consumed = 0U;
-        CHECK(lu_level_instance_actor_guid_decode(swapped ? 1U : 0U, single.data, single.size,
-                                                  decoded_single, &consumed, nullptr) == LU_OK);
+        CHECK(uasset_level_instance_actor_guid_decode(swapped ? 1U : 0U, single.data, single.size,
+                                                  decoded_single, &consumed, nullptr) == UASSET_OK);
         CHECK(consumed == 16U && std::memcmp(decoded_single, words, 16U) == 0);
     }
     uint8_t* untouched = reinterpret_cast<uint8_t*>(&GFailures);
     size_t untouched_size = 9U;
-    CHECK(lu_actor_instance_guid_encode(0U, nullptr, &untouched, &untouched_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_level_instance_actor_guid_encode(2U, words, &untouched, &untouched_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_actor_instance_guid_encode(0U, nullptr, &untouched, &untouched_size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_level_instance_actor_guid_encode(2U, words, &untouched, &untouched_size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 9U);
 }
 
 void test_data_layer_names_c_api() {
     for (const bool swapped : {false, true}) {
-        const std::vector<lu_name_ref> names{{4, 0}, {5, 2}};
+        const std::vector<uasset_name_ref> names{{4, 0}, {5, 2}};
         for (const std::uint8_t flag : {0U, 1U}) {
             BufferOwner bytes;
-            CHECK(lu_wp_data_layer_names_encode(swapped ? 1U : 0U, flag, names.data(), names.size(),
-                                                &bytes.data, &bytes.size, nullptr) == LU_OK);
+            CHECK(uasset_wp_data_layer_names_encode(swapped ? 1U : 0U, flag, names.data(), names.size(),
+                                                &bytes.data, &bytes.size, nullptr) == UASSET_OK);
             std::vector<std::uint8_t> expected;
             append_bool32(expected, flag != 0U, swapped);
             append_i32(expected, 2, swapped);
-            for (const lu_name_ref& name : names) {
+            for (const uasset_name_ref& name : names) {
                 append_name(expected, name.index, name.number, swapped);
             }
             CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
                   std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
-            lu_wp_data_layer_names* decoded = nullptr;
+            uasset_wp_data_layer_names* decoded = nullptr;
             size_t consumed = 0U;
-            CHECK(lu_wp_data_layer_names_decode(swapped ? 1U : 0U, bytes.data, bytes.size, &decoded,
-                                                &consumed, nullptr) == LU_OK &&
+            CHECK(uasset_wp_data_layer_names_decode(swapped ? 1U : 0U, bytes.data, bytes.size, &decoded,
+                                                &consumed, nullptr) == UASSET_OK &&
                   decoded != nullptr && consumed == expected.size());
             if (decoded != nullptr) {
                 uint8_t decoded_flag = 0xFFU;
-                CHECK(lu_wp_data_layer_names_flag(decoded, &decoded_flag, nullptr) == LU_OK &&
+                CHECK(uasset_wp_data_layer_names_flag(decoded, &decoded_flag, nullptr) == UASSET_OK &&
                       decoded_flag == flag);
-                CHECK(lu_wp_data_layer_names_count(decoded) == 2U);
-                lu_name_ref name{};
-                CHECK(lu_wp_data_layer_names_get(decoded, 1U, &name, nullptr) == LU_OK &&
+                CHECK(uasset_wp_data_layer_names_count(decoded) == 2U);
+                uasset_name_ref name{};
+                CHECK(uasset_wp_data_layer_names_get(decoded, 1U, &name, nullptr) == UASSET_OK &&
                       name.index == 5 && name.number == 2);
-                lu_wp_data_layer_names_release(decoded);
+                uasset_wp_data_layer_names_release(decoded);
             }
         }
     }
     uint8_t* untouched = reinterpret_cast<uint8_t*>(&GFailures);
     size_t untouched_size = 21U;
-    const lu_name_ref name{1, 0};
-    CHECK(lu_wp_data_layer_names_encode(0U, 2U, &name, 1U, &untouched, &untouched_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_wp_data_layer_names_encode(0U, 0U, nullptr, 1U, &untouched, &untouched_size,
-                                        nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_wp_data_layer_names_encode(2U, 0U, &name, 1U, &untouched, &untouched_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    const uasset_name_ref name{1, 0};
+    CHECK(uasset_wp_data_layer_names_encode(0U, 2U, &name, 1U, &untouched, &untouched_size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_wp_data_layer_names_encode(0U, 0U, nullptr, 1U, &untouched, &untouched_size,
+                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_wp_data_layer_names_encode(2U, 0U, &name, 1U, &untouched, &untouched_size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 21U);
 }
 

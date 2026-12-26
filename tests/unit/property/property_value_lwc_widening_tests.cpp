@@ -139,7 +139,7 @@ flatten(const libuasset::DecodedPropertyValue& document) {
         result.push_back(&node);
         std::vector<std::uint32_t> children;
         std::uint32_t child = node.first_child;
-        while (child != LU_VALUE_NO_INDEX) {
+        while (child != UASSET_VALUE_NO_INDEX) {
             children.push_back(child);
             child = document.nodes[child].next_sibling;
         }
@@ -166,14 +166,14 @@ bool test_prelwc_widens_double_variants() {
                 return false;
             }
             CHECK(decoded->value_bytes == value);
-            CHECK(decoded->nodes.size() == 4U && decoded->nodes[0].kind == LU_VALUE_STRUCT);
+            CHECK(decoded->nodes.size() == 4U && decoded->nodes[0].kind == UASSET_VALUE_STRUCT);
             const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
             CHECK(nodes.size() == 4U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
-                CHECK(nodes[index]->kind == LU_VALUE_DOUBLE &&
-                      nodes[index]->numeric.kind == LU_NUMERIC_DOUBLE &&
+                CHECK(nodes[index]->kind == UASSET_VALUE_DOUBLE &&
+                      nodes[index]->numeric.kind == UASSET_NUMERIC_DOUBLE &&
                       nodes[index]->value_size == 4U &&
-                      (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                      (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
                 const float narrow = std::bit_cast<float>(GFloatValues[(index - 1U) % 4U]);
                 CHECK(nodes[index]->numeric.value.f64 == static_cast<double>(narrow));
             }
@@ -197,10 +197,10 @@ bool test_prelwc_widens_double_variants() {
             CHECK(nodes.size() == 4U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
                 const float narrow = std::bit_cast<float>(GFloatValues[(index - 1U) % 4U]);
-                CHECK(nodes[index]->kind == LU_VALUE_DOUBLE &&
+                CHECK(nodes[index]->kind == UASSET_VALUE_DOUBLE &&
                       nodes[index]->numeric.value.f64 == static_cast<double>(narrow) &&
                       nodes[index]->value_size == 4U &&
-                      (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                      (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
             }
             CHECK(field_text_equals(*decoded, *nodes[1], "Pitch"));
             CHECK(field_text_equals(*decoded, *nodes[2], "Yaw"));
@@ -223,10 +223,10 @@ bool test_prelwc_widens_double_variants() {
             CHECK(nodes.size() == 17U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
                 const float narrow = std::bit_cast<float>(GFloatValues[(index - 1U) % 4U]);
-                CHECK(nodes[index]->kind == LU_VALUE_DOUBLE &&
+                CHECK(nodes[index]->kind == UASSET_VALUE_DOUBLE &&
                       nodes[index]->numeric.value.f64 == static_cast<double>(narrow) &&
                       nodes[index]->value_size == 4U &&
-                      (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                      (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
             }
         }
         {
@@ -249,12 +249,12 @@ bool test_prelwc_widens_double_variants() {
             for (std::size_t position = 0U; position < 6U; ++position) {
                 const libuasset::DecodedValueNode* node = nodes[double_positions[position]];
                 const float narrow = std::bit_cast<float>(GFloatValues[position % 4U]);
-                CHECK(node->kind == LU_VALUE_DOUBLE &&
+                CHECK(node->kind == UASSET_VALUE_DOUBLE &&
                       node->numeric.value.f64 == static_cast<double>(narrow) &&
-                      node->value_size == 4U && (node->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                      node->value_size == 4U && (node->flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
             }
-            CHECK(nodes[1]->kind == LU_VALUE_STRUCT && nodes[5]->kind == LU_VALUE_STRUCT);
-            CHECK(nodes[5 + 1]->kind == LU_VALUE_DOUBLE);
+            CHECK(nodes[1]->kind == UASSET_VALUE_STRUCT && nodes[5]->kind == UASSET_VALUE_STRUCT);
+            CHECK(nodes[5 + 1]->kind == UASSET_VALUE_DOUBLE);
         }
         {
             std::vector<std::uint8_t> value;
@@ -269,8 +269,8 @@ bool test_prelwc_widens_double_variants() {
                 return false;
             }
             const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
-            CHECK(nodes.size() == 3U && nodes[1]->kind == LU_VALUE_DOUBLE &&
-                  nodes[2]->kind == LU_VALUE_DOUBLE && nodes[1]->numeric.value.f64 == 1.0 &&
+            CHECK(nodes.size() == 3U && nodes[1]->kind == UASSET_VALUE_DOUBLE &&
+                  nodes[2]->kind == UASSET_VALUE_DOUBLE && nodes[1]->numeric.value.f64 == 1.0 &&
                   nodes[2]->numeric.value.f64 == 2.0);
         }
     }
@@ -295,10 +295,10 @@ bool test_prelwc_explicit_float_variants_unchanged() {
             const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
             CHECK(nodes.size() == 4U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
-                CHECK(nodes[index]->kind == LU_VALUE_FLOAT &&
-                      nodes[index]->numeric.kind == LU_NUMERIC_FLOAT &&
+                CHECK(nodes[index]->kind == UASSET_VALUE_FLOAT &&
+                      nodes[index]->numeric.kind == UASSET_NUMERIC_FLOAT &&
                       nodes[index]->value_size == 4U &&
-                      (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) == 0U);
+                      (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) == 0U);
             }
         }
         {
@@ -316,9 +316,9 @@ bool test_prelwc_explicit_float_variants_unchanged() {
             }
             const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
             CHECK(nodes.size() == 10U);
-            CHECK(nodes[2]->kind == LU_VALUE_FLOAT && nodes[2]->value_size == 4U);
-            CHECK(nodes[6]->kind == LU_VALUE_FLOAT && nodes[6]->value_size == 4U);
-            CHECK(nodes[9]->kind == LU_VALUE_UINT8);
+            CHECK(nodes[2]->kind == UASSET_VALUE_FLOAT && nodes[2]->value_size == 4U);
+            CHECK(nodes[6]->kind == UASSET_VALUE_FLOAT && nodes[6]->value_size == 4U);
+            CHECK(nodes[9]->kind == UASSET_VALUE_UINT8);
         }
     }
     return true;
@@ -341,8 +341,8 @@ bool test_current_lwc_stays_double_and_malformed_rejected() {
         const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
         CHECK(nodes.size() == 5U);
         for (std::size_t index = 1U; index < nodes.size(); ++index) {
-            CHECK(nodes[index]->kind == LU_VALUE_DOUBLE && nodes[index]->value_size == 8U &&
-                  (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) == 0U);
+            CHECK(nodes[index]->kind == UASSET_VALUE_DOUBLE && nodes[index]->value_size == 8U &&
+                  (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) == 0U);
         }
 
         std::vector<std::uint8_t> truncated = value;

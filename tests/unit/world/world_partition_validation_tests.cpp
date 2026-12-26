@@ -1,4 +1,6 @@
 #include <libuasset/advanced/world/world_partition.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/world/world_partition_validation.h>
 
@@ -25,7 +27,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::int32_t kFortniteMainGateVersion = 273;
 constexpr std::int32_t kFortniteSeasonGateVersion = 6;
@@ -42,24 +44,24 @@ constexpr std::size_t kDescriptorAbsoluteFlagBytes = 12U;
 
 PackageOwner make_package(bool swapped, const char* package_name,
                           const std::vector<const char*>& classes) {
-    PackageOwner owner(lu_package_create(nullptr), lu_package_release);
+    PackageOwner owner(uasset_package_create(nullptr), uasset_package_release);
     if (owner == nullptr)
         return owner;
     std::uint32_t index = 0U;
-    if (lu_package_add_name(owner.get(), "None", &index, nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_name(owner.get(), "None", &index, nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
     std::uint32_t core_pkg = 0U;
     std::uint32_t class_name = 0U;
     std::uint32_t engine_pkg = 0U;
-    if (lu_package_add_name(owner.get(), "/Script/CoreUObject", &core_pkg, nullptr) != LU_OK ||
-        lu_package_add_name(owner.get(), "Class", &class_name, nullptr) != LU_OK ||
-        lu_package_add_name(owner.get(), "/Script/Engine", &engine_pkg, nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_name(owner.get(), "/Script/CoreUObject", &core_pkg, nullptr) != UASSET_OK ||
+        uasset_package_add_name(owner.get(), "Class", &class_name, nullptr) != UASSET_OK ||
+        uasset_package_add_name(owner.get(), "/Script/Engine", &engine_pkg, nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
     for (std::size_t class_index = 0U; class_index < classes.size(); ++class_index) {
         std::uint32_t object_name = 0U;
-        if (lu_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
-        lu_import_info imported;
+        if (uasset_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
+        uasset_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
         imported.class_package.index = static_cast<std::int32_t>(core_pkg);
         imported.class_name.index = static_cast<std::int32_t>(class_name);
@@ -68,27 +70,27 @@ PackageOwner make_package(bool swapped, const char* package_name,
         imported.has_package_name = 1U;
         imported.outer_index = 0;
         std::uint32_t import_index = 0U;
-        if (lu_package_add_import(owner.get(), &imported, &import_index, nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_import(owner.get(), &imported, &import_index, nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
         std::uint32_t export_object = 0U;
         const std::string export_name = std::string("Export") + std::to_string(class_index);
-        if (lu_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
-        lu_export_info entry;
+        if (uasset_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
+        uasset_export_info entry;
         std::memset(&entry, 0, sizeof(entry));
         entry.class_index = -static_cast<std::int32_t>(import_index) - 1;
         entry.object_name.index = static_cast<std::int32_t>(export_object);
         entry.first_export_dependency = -1;
         const std::vector<std::uint8_t> payload(1U, 0U);
         std::uint32_t export_index = 0U;
-        if (lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(),
-                                  &export_index, nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
     }
     libuasset::ValueResult<libuasset::FString> parsed =
         libuasset::FString::from_ascii(package_name);
     if (!parsed)
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     owner->package.summary.package_name = *parsed;
     owner->package.summary.versions.ue4 = 522;
     owner->package.summary.versions.ue5 = 1018;
@@ -126,7 +128,7 @@ std::string encode_metadata(const std::vector<libuasset::Guid>& keys,
     return libuasset::encode_base64(raw);
 }
 
-bool set_registry_metadata(lu_package* package, const std::string& class_path,
+bool set_registry_metadata(uasset_package* package, const std::string& class_path,
                            const std::string& metadata) {
     package->package.asset_registry.present = true;
     package->package.asset_registry.objects.resize(1U);
@@ -140,15 +142,15 @@ bool set_registry_metadata(lu_package* package, const std::string& class_path,
     return true;
 }
 
-std::uint32_t add_name(lu_package* package, const std::string& text) {
+std::uint32_t add_name(uasset_package* package, const std::string& text) {
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_name(package, text.c_str(), &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_name(package, text.c_str(), &index, nullptr) == UASSET_OK);
     return index;
 }
 
-void add_import(lu_package* package, std::uint32_t package_name_index,
+void add_import(uasset_package* package, std::uint32_t package_name_index,
                 std::uint8_t has_package_name) {
-    lu_import_info imported;
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = 1;
     imported.class_name.index = 2;
@@ -156,15 +158,15 @@ void add_import(lu_package* package, std::uint32_t package_name_index,
     imported.package_name.index = static_cast<std::int32_t>(package_name_index);
     imported.has_package_name = has_package_name;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package, &imported, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package, &imported, &import_index, nullptr) == UASSET_OK);
 }
 
-void add_soft_package_ref(lu_package* package, std::uint32_t name_index) {
+void add_soft_package_ref(uasset_package* package, std::uint32_t name_index) {
     package->package.soft_package_references.references.push_back(
         libuasset::NameRef{static_cast<std::int32_t>(name_index), 0});
 }
 
-void add_modern_soft_path(lu_package* package, std::uint32_t package_name_index,
+void add_modern_soft_path(uasset_package* package, std::uint32_t package_name_index,
                           std::uint32_t asset_name_index) {
     libuasset::SoftObjectPath path;
     path.package_name = libuasset::NameRef{static_cast<std::int32_t>(package_name_index), 0};
@@ -173,7 +175,7 @@ void add_modern_soft_path(lu_package* package, std::uint32_t package_name_index,
     package->package.soft_object_paths.entries.push_back(path);
 }
 
-void add_legacy_soft_path(lu_package* package, const std::string& package_path) {
+void add_legacy_soft_path(uasset_package* package, const std::string& package_path) {
     libuasset::SoftObjectPath path;
     path.variant = libuasset::SoftObjectPath::Variant::legacy_fstring_only;
     CHECK(set_fstring(path.legacy_full_path, package_path + ".Asset"));
@@ -184,7 +186,7 @@ struct ProbeState {
     std::vector<std::string> calls;
     std::vector<std::string> existing;
     std::string fail_path;
-    lu_status failure_status = LU_OK;
+    uasset_status failure_status = UASSET_OK;
     std::string failure_message;
 };
 
@@ -196,22 +198,22 @@ bool contains_text(const std::vector<std::string>& values, const std::string& va
     return false;
 }
 
-lu_status exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,
-                       lu_error* error) {
+uasset_status exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,
+                       uasset_error* error) {
     ProbeState* state = static_cast<ProbeState*>(user_data);
     state->calls.push_back(package_path != nullptr ? package_path : "");
     if (!state->fail_path.empty() && state->calls.back() == state->fail_path) {
         if (error != nullptr) {
-            lu_error_clear(error);
+            uasset_error_clear(error);
             error->code = state->failure_status;
-            error->severity = LU_SEVERITY_ERROR;
+            error->severity = UASSET_SEVERITY_ERROR;
             std::snprintf(error->message, sizeof(error->message), "%s",
                           state->failure_message.c_str());
         }
         return state->failure_status;
     }
     *out_exists = contains_text(state->existing, state->calls.back()) ? 1U : 0U;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 struct DescriptorWriter {
@@ -290,8 +292,8 @@ std::vector<std::uint8_t> build_actor_descriptor(bool swapped, std::uint32_t act
     return writer.bytes;
 }
 
-lu_world_partition_versions descriptor_versions() {
-    lu_world_partition_versions versions;
+uasset_world_partition_versions descriptor_versions() {
+    uasset_world_partition_versions versions;
     std::memset(&versions, 0, sizeof(versions));
     versions.struct_size = sizeof(versions);
     versions.has_fortnite_main = 1U;
@@ -352,12 +354,12 @@ void test_external_reference_sources(bool swapped) {
 
     ProbeState probe;
     probe.existing.push_back(existing);
-    lu_ofpa_external_package_report* report = nullptr;
-    lu_ofpa_external_package_missing_info out_of_range;
+    uasset_ofpa_external_package_report* report = nullptr;
+    uasset_ofpa_external_package_missing_info out_of_range;
     std::memset(&out_of_range, 0, sizeof(out_of_range));
-    lu_string sentinel_path = {nullptr, 0U};
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == LU_OK);
+    uasset_string sentinel_path = {nullptr, 0U};
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
+                                                     &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(probe.calls.size() == 5U);
@@ -366,84 +368,84 @@ void test_external_reference_sources(bool swapped) {
                   probe.calls[2] == content_bundle && probe.calls[3] == edl &&
                   probe.calls[4] == legacy);
         }
-        lu_ofpa_external_package_validation_info info;
+        uasset_ofpa_external_package_validation_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_ofpa_external_package_report_get_info(report, &info, nullptr) == LU_OK);
+        CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.total_reference_count == 8U &&
               info.unique_package_count == 5U && info.existing_package_count == 1U &&
               info.missing_package_count == 4U && info.callback_invoked == 1U);
-        CHECK(lu_ofpa_external_package_report_missing_count(report) == 4U);
+        CHECK(uasset_ofpa_external_package_report_missing_count(report) == 4U);
         const char* expected_paths[4] = {missing.c_str(), content_bundle.c_str(), edl.c_str(),
                                          legacy.c_str()};
-        const std::uint32_t expected_kinds[4] = {LU_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE,
-                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE,
-                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH,
-                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH};
+        const std::uint32_t expected_kinds[4] = {UASSET_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE,
+                                                 UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE,
+                                                 UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH,
+                                                 UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH};
         const std::uint32_t expected_indices[4] = {0U, 1U, 1U, 5U};
         const std::uint32_t expected_counts[4] = {3U, 1U, 1U, 1U};
         for (std::uint32_t index = 0U; index < 4U; ++index) {
-            lu_ofpa_external_package_missing_info missing_info;
+            uasset_ofpa_external_package_missing_info missing_info;
             std::memset(&missing_info, 0, sizeof(missing_info));
-            lu_string path = {nullptr, 0U};
-            CHECK(lu_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
-                                                              nullptr) == LU_OK);
+            uasset_string path = {nullptr, 0U};
+            CHECK(uasset_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
+                                                              nullptr) == UASSET_OK);
             CHECK(missing_info.struct_size == sizeof(missing_info) &&
                   missing_info.source_kind == expected_kinds[index] &&
                   missing_info.source_index == expected_indices[index] &&
                   missing_info.reference_count == expected_counts[index]);
             CHECK(path.data != nullptr && std::string(path.data) == expected_paths[index]);
-            lu_string_release(&path);
+            uasset_string_release(&path);
         }
         std::memset(&out_of_range, 0x5A, sizeof(out_of_range));
-        const lu_ofpa_external_package_missing_info sentinel = out_of_range;
-        CHECK(lu_ofpa_external_package_report_get_missing(report, 4U, &out_of_range, &sentinel_path,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT &&
+        const uasset_ofpa_external_package_missing_info sentinel = out_of_range;
+        CHECK(uasset_ofpa_external_package_report_get_missing(report, 4U, &out_of_range, &sentinel_path,
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
               std::memcmp(&out_of_range, &sentinel, sizeof(out_of_range)) == 0 &&
               sentinel_path.data == nullptr);
-        lu_ofpa_external_package_report_release(report);
+        uasset_ofpa_external_package_report_release(report);
     }
 
     ProbeState failure;
     failure.fail_path = missing;
-    failure.failure_status = LU_ERROR_IO;
+    failure.failure_status = UASSET_ERROR_IO;
     failure.failure_message = "probe failure";
-    lu_ofpa_external_package_report* sentinel_output =
-        reinterpret_cast<lu_ofpa_external_package_report*>(
+    uasset_ofpa_external_package_report* sentinel_output =
+        reinterpret_cast<uasset_ofpa_external_package_report*>(
             static_cast<std::uintptr_t>(kProbeFailureSentinelHandle));
-    lu_ofpa_external_package_report* output = sentinel_output;
-    lu_error error;
+    uasset_ofpa_external_package_report* output = sentinel_output;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &failure,
-                                                     &output, &error) == LU_ERROR_IO);
-    CHECK(output == sentinel_output && error.code == LU_ERROR_IO &&
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &failure,
+                                                     &output, &error) == UASSET_ERROR_IO);
+    CHECK(output == sentinel_output && error.code == UASSET_ERROR_IO &&
           std::strstr(error.message, "probe failure") != nullptr);
     CHECK(failure.calls.size() == 1U && failure.calls[0] == missing);
 
-    CHECK(lu_package_validate_ofpa_external_packages(nullptr, nullptr, exists_probe, nullptr,
+    CHECK(uasset_package_validate_ofpa_external_packages(nullptr, nullptr, exists_probe, nullptr,
                                                      &output,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, nullptr, nullptr,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, nullptr, nullptr,
                                                      &output,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, nullptr,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, nullptr,
                                                      nullptr,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_world_partition_versions bad_versions;
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_partition_versions bad_versions;
     std::memset(&bad_versions, 0, sizeof(bad_versions));
     bad_versions.struct_size = 4U;
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), &bad_versions, exists_probe,
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), &bad_versions, exists_probe,
                                                      nullptr, &output,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_ofpa_external_package_validation_info info;
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_ofpa_external_package_validation_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    const lu_ofpa_external_package_validation_info info_sentinel = info;
-    CHECK(lu_ofpa_external_package_report_get_info(nullptr, &info, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    const uasset_ofpa_external_package_validation_info info_sentinel = info;
+    CHECK(uasset_ofpa_external_package_report_get_info(nullptr, &info, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
-    CHECK(lu_ofpa_external_package_report_missing_count(nullptr) == 0U);
-    CHECK(lu_ofpa_external_package_report_get_missing(nullptr, 0U, &out_of_range, &sentinel_path,
-                                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_ofpa_external_package_report_release(nullptr);
+    CHECK(uasset_ofpa_external_package_report_missing_count(nullptr) == 0U);
+    CHECK(uasset_ofpa_external_package_report_get_missing(nullptr, 0U, &out_of_range, &sentinel_path,
+                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_ofpa_external_package_report_release(nullptr);
 }
 
 void test_actor_descriptor_external_references(bool swapped) {
@@ -469,22 +471,22 @@ void test_actor_descriptor_external_references(bool swapped) {
                                                  {kFortniteMainGateVersion}, descriptor);
     CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
 
-    lu_world_partition_versions versions = descriptor_versions();
+    uasset_world_partition_versions versions = descriptor_versions();
     ProbeState probe;
-    lu_ofpa_external_package_report* report = nullptr;
-    lu_error descriptor_error;
+    uasset_ofpa_external_package_report* report = nullptr;
+    uasset_error descriptor_error;
     std::memset(&descriptor_error, 0, sizeof(descriptor_error));
-    const lu_status descriptor_status = lu_package_validate_ofpa_external_packages(
+    const uasset_status descriptor_status = uasset_package_validate_ofpa_external_packages(
         package.get(), &versions, exists_probe, &probe, &report, &descriptor_error);
-    if (descriptor_status != LU_OK)
+    if (descriptor_status != UASSET_OK)
         std::fprintf(stderr, "descriptor validation: %s (%s)\n", descriptor_error.message,
                      descriptor_error.section);
-    CHECK(descriptor_status == LU_OK);
+    CHECK(descriptor_status == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
-        lu_ofpa_external_package_validation_info info;
+        uasset_ofpa_external_package_validation_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_ofpa_external_package_report_get_info(report, &info, nullptr) == LU_OK);
+        CHECK(uasset_ofpa_external_package_report_get_info(report, &info, nullptr) == UASSET_OK);
         CHECK(info.total_reference_count == 3U && info.unique_package_count == 3U &&
               info.existing_package_count == 0U && info.missing_package_count == 3U &&
               info.callback_invoked == 1U);
@@ -496,45 +498,45 @@ void test_actor_descriptor_external_references(bool swapped) {
         const char* expected_paths[3] = {actor_package.c_str(), hlod_package.c_str(),
                                          edl_package.c_str()};
         for (std::uint32_t index = 0U; index < 3U; ++index) {
-            lu_ofpa_external_package_missing_info missing_info;
+            uasset_ofpa_external_package_missing_info missing_info;
             std::memset(&missing_info, 0, sizeof(missing_info));
-            lu_string path = {nullptr, 0U};
-            CHECK(lu_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
-                                                              nullptr) == LU_OK);
-            CHECK(missing_info.source_kind == LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR &&
+            uasset_string path = {nullptr, 0U};
+            CHECK(uasset_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
+                                                              nullptr) == UASSET_OK);
+            CHECK(missing_info.source_kind == UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR &&
                   missing_info.source_index == 0U && missing_info.reference_count == 1U);
             CHECK(path.data != nullptr && std::string(path.data) == expected_paths[index]);
-            lu_string_release(&path);
+            uasset_string_release(&path);
         }
-        lu_ofpa_external_package_report_release(report);
+        uasset_ofpa_external_package_report_release(report);
     }
 
     ProbeState null_probe;
-    lu_ofpa_external_package_report* null_report = nullptr;
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
-                                                     &null_probe, &null_report, nullptr) == LU_OK);
+    uasset_ofpa_external_package_report* null_report = nullptr;
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                     &null_probe, &null_report, nullptr) == UASSET_OK);
     CHECK(null_report != nullptr);
     if (null_report != nullptr) {
-        lu_ofpa_external_package_validation_info info;
+        uasset_ofpa_external_package_validation_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_ofpa_external_package_report_get_info(null_report, &info, nullptr) == LU_OK);
+        CHECK(uasset_ofpa_external_package_report_get_info(null_report, &info, nullptr) == UASSET_OK);
         CHECK(info.total_reference_count == 0U && info.unique_package_count == 0U &&
               info.missing_package_count == 0U && info.callback_invoked == 0U);
         CHECK(null_probe.calls.empty() &&
-              lu_ofpa_external_package_report_missing_count(null_report) == 0U);
-        lu_ofpa_external_package_report_release(null_report);
+              uasset_ofpa_external_package_report_missing_count(null_report) == 0U);
+        uasset_ofpa_external_package_report_release(null_report);
     }
 
-    lu_world_partition_versions incomplete = versions;
+    uasset_world_partition_versions incomplete = versions;
     incomplete.has_ue5_main = 0U;
     ProbeState decode_probe;
-    lu_ofpa_external_package_report* sentinel_output =
-        reinterpret_cast<lu_ofpa_external_package_report*>(
+    uasset_ofpa_external_package_report* sentinel_output =
+        reinterpret_cast<uasset_ofpa_external_package_report*>(
             static_cast<std::uintptr_t>(kIncompleteVersionSentinelHandle));
-    lu_ofpa_external_package_report* output = sentinel_output;
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), &incomplete, exists_probe,
+    uasset_ofpa_external_package_report* output = sentinel_output;
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), &incomplete, exists_probe,
                                                      &decode_probe, &output,
-                                                     nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
+                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(output == sentinel_output && decode_probe.calls.empty());
 }
 
@@ -546,10 +548,10 @@ void test_marker_consistency(bool swapped) {
             package->package.summary.package_flags =
                 libuasset::package_flags::kContainsMap | libuasset::package_flags::kContainsMapData;
             package->package.world_tile_info.present = true;
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0x5A, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.struct_size == sizeof(report) && report.issue_flags == 0U);
             CHECK(report.export_count == 2U && report.world_export_count == 1U &&
                   report.world_partition_export_count == 1U && report.contains_map == 1U &&
@@ -565,11 +567,11 @@ void test_marker_consistency(bool swapped) {
         if (package != nullptr) {
             package->package.summary.package_flags = libuasset::package_flags::kContainsMap;
             package->package.world_tile_info.present = true;
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
-            CHECK(report.issue_flags == LU_OFPA_VALIDATION_ISSUE_MAP_FLAG_WITHOUT_WORLD_EXPORT);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
+            CHECK(report.issue_flags == UASSET_OFPA_VALIDATION_ISSUE_MAP_FLAG_WITHOUT_WORLD_EXPORT);
             CHECK(report.contains_map == 1U && report.world_export_count == 0U &&
                   report.has_world_tile == 1U);
         }
@@ -580,14 +582,14 @@ void test_marker_consistency(bool swapped) {
         if (package != nullptr) {
             package->package.summary.package_flags = 0U;
             package->package.world_tile_info.present = true;
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags ==
-                  (LU_OFPA_VALIDATION_ISSUE_WORLD_EXPORT_WITHOUT_MAP_FLAG |
-                   LU_OFPA_VALIDATION_ISSUE_WORLD_TILE_WITHOUT_MAP_FLAG |
-                   LU_OFPA_VALIDATION_ISSUE_WORLD_PARTITION_WITHOUT_MAP_FLAG));
+                  (UASSET_OFPA_VALIDATION_ISSUE_WORLD_EXPORT_WITHOUT_MAP_FLAG |
+                   UASSET_OFPA_VALIDATION_ISSUE_WORLD_TILE_WITHOUT_MAP_FLAG |
+                   UASSET_OFPA_VALIDATION_ISSUE_WORLD_PARTITION_WITHOUT_MAP_FLAG));
             CHECK(report.contains_map == 0U && report.world_export_count == 1U &&
                   report.world_partition_export_count == 1U);
         }
@@ -598,10 +600,10 @@ void test_marker_consistency(bool swapped) {
         if (package != nullptr) {
             package->package.summary.package_flags = libuasset::package_flags::kContainsMapData;
             package->package.world_tile_info.present = true;
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags == 0U && report.contains_map == 0U &&
                   report.contains_map_data == 1U && report.has_world_tile == 1U);
         }
@@ -621,13 +623,13 @@ void test_ofpa_package_and_registry(bool swapped) {
                 encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
                                 {kFortniteMainGateVersion}, {0xAAU, 0xBBU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags == 0U && report.package_path_is_ofpa == 1U &&
-                  report.package_path_kind == LU_OFPA_PACKAGE_EXTERNAL_ACTORS &&
-                  report.package_path_scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED &&
+                  report.package_path_kind == UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS &&
+                  report.package_path_scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED &&
                   report.package_path_has_scheme == 1U);
             CHECK(report.has_actor_registry_metadata == 1U &&
                   report.actor_registry_object_index == 0U &&
@@ -643,12 +645,12 @@ void test_ofpa_package_and_registry(bool swapped) {
         PackageOwner package = make_package(swapped, actor_package.c_str(), {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags ==
-                      LU_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY &&
+                      UASSET_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY &&
                   report.has_actor_registry_metadata == 0U);
         }
     }
@@ -656,13 +658,13 @@ void test_ofpa_package_and_registry(bool swapped) {
         PackageOwner package = make_package(swapped, object_package.c_str(), {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags == 0U && report.package_path_is_ofpa == 1U &&
-                  report.package_path_kind == LU_OFPA_PACKAGE_EXTERNAL_OBJECTS &&
-                  report.package_path_scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+                  report.package_path_kind == UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS &&
+                  report.package_path_scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
         }
     }
     {
@@ -670,11 +672,11 @@ void test_ofpa_package_and_registry(bool swapped) {
             make_package(swapped, "/Game/__ExternalActors__/Maps/MyMap/Short", {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
-            CHECK(report.issue_flags == LU_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
+            CHECK(report.issue_flags == UASSET_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH);
         }
     }
     {
@@ -685,12 +687,12 @@ void test_ofpa_package_and_registry(bool swapped) {
                 encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
                                 {kFortniteMainHistoricalVersion}, {0xCCU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags ==
-                  LU_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE);
+                  UASSET_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE);
             CHECK(report.has_actor_registry_metadata == 1U &&
                   report.actor_metadata_historical_gate_count == 1U &&
                   report.actor_registry_opaque_required == 1U);
@@ -703,10 +705,10 @@ void test_ofpa_package_and_registry(bool swapped) {
             const libuasset::Guid unknown{1U, 2U, 3U, 4U};
             const std::string metadata = encode_metadata({unknown}, {1}, {0xDDU, 0xEEU, 0xFFU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) == LU_OK);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
+                                                            nullptr) == UASSET_OK);
             CHECK(report.issue_flags == 0U && report.actor_metadata_unknown_version_count == 1U &&
                   report.actor_registry_opaque_required == 1U && report.descriptor_size == 3U);
         }
@@ -716,21 +718,21 @@ void test_ofpa_package_and_registry(bool swapped) {
         CHECK(package != nullptr);
         if (package != nullptr) {
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", "not-base64!"));
-            lu_ofpa_package_validation report;
+            uasset_ofpa_package_validation report;
             std::memset(&report, 0x5A, sizeof(report));
-            const lu_ofpa_package_validation sentinel = report;
-            CHECK(lu_package_validate_ofpa_package_metadata(
-                      package.get(), nullptr, &report, nullptr) == LU_ERROR_MALFORMED_STRUCTURE &&
+            const uasset_ofpa_package_validation sentinel = report;
+            CHECK(uasset_package_validate_ofpa_package_metadata(
+                      package.get(), nullptr, &report, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE &&
                   std::memcmp(&report, &sentinel, sizeof(report)) == 0);
-            CHECK(lu_package_validate_ofpa_package_metadata(nullptr, nullptr, &report, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, nullptr,
-                                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
-            lu_world_partition_versions bad_versions;
+            CHECK(uasset_package_validate_ofpa_package_metadata(nullptr, nullptr, &report, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, nullptr,
+                                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            uasset_world_partition_versions bad_versions;
             std::memset(&bad_versions, 0, sizeof(bad_versions));
             bad_versions.struct_size = 4U;
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), &bad_versions, &report,
-                                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), &bad_versions, &report,
+                                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
 }

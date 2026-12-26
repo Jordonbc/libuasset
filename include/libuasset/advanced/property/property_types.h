@@ -9,84 +9,84 @@ extern "C" {
 #endif
 
 /** Canonical value encoding family for a documented property type. */
-typedef enum lu_property_type_encoding {
+typedef enum uasset_property_type_encoding {
     /** Unknown name or schema-only descriptor without a documented value encoding. */
-    LU_PROPERTY_TYPE_ENCODING_UNKNOWN = 0,
+    UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN = 0,
     /** Int8Property. */
-    LU_PROPERTY_TYPE_ENCODING_INT8 = 1,
+    UASSET_PROPERTY_TYPE_ENCODING_INT8 = 1,
     /** Int16Property. */
-    LU_PROPERTY_TYPE_ENCODING_INT16 = 2,
+    UASSET_PROPERTY_TYPE_ENCODING_INT16 = 2,
     /** IntProperty. */
-    LU_PROPERTY_TYPE_ENCODING_INT32 = 3,
+    UASSET_PROPERTY_TYPE_ENCODING_INT32 = 3,
     /** Int64Property. */
-    LU_PROPERTY_TYPE_ENCODING_INT64 = 4,
+    UASSET_PROPERTY_TYPE_ENCODING_INT64 = 4,
     /** UInt16Property. */
-    LU_PROPERTY_TYPE_ENCODING_UINT16 = 5,
+    UASSET_PROPERTY_TYPE_ENCODING_UINT16 = 5,
     /** UInt32Property. */
-    LU_PROPERTY_TYPE_ENCODING_UINT32 = 6,
+    UASSET_PROPERTY_TYPE_ENCODING_UINT32 = 6,
     /** UInt64Property. */
-    LU_PROPERTY_TYPE_ENCODING_UINT64 = 7,
+    UASSET_PROPERTY_TYPE_ENCODING_UINT64 = 7,
     /** FloatProperty. */
-    LU_PROPERTY_TYPE_ENCODING_FLOAT = 8,
+    UASSET_PROPERTY_TYPE_ENCODING_FLOAT = 8,
     /** DoubleProperty. */
-    LU_PROPERTY_TYPE_ENCODING_DOUBLE = 9,
+    UASSET_PROPERTY_TYPE_ENCODING_DOUBLE = 9,
     /** BoolProperty. */
-    LU_PROPERTY_TYPE_ENCODING_BOOL = 10,
+    UASSET_PROPERTY_TYPE_ENCODING_BOOL = 10,
     /** Plain ByteProperty without an enum child. */
-    LU_PROPERTY_TYPE_ENCODING_BYTE = 11,
+    UASSET_PROPERTY_TYPE_ENCODING_BYTE = 11,
     /** ByteProperty with an enum type-tree child (8-byte FName value). */
-    LU_PROPERTY_TYPE_ENCODING_BYTE_ENUM = 12,
+    UASSET_PROPERTY_TYPE_ENCODING_BYTE_ENUM = 12,
     /** EnumProperty (8-byte FName value). */
-    LU_PROPERTY_TYPE_ENCODING_ENUM = 13,
+    UASSET_PROPERTY_TYPE_ENCODING_ENUM = 13,
     /** NameProperty. */
-    LU_PROPERTY_TYPE_ENCODING_NAME = 14,
+    UASSET_PROPERTY_TYPE_ENCODING_NAME = 14,
     /** StrProperty. */
-    LU_PROPERTY_TYPE_ENCODING_STRING = 15,
+    UASSET_PROPERTY_TYPE_ENCODING_STRING = 15,
     /** Utf8StrProperty. */
-    LU_PROPERTY_TYPE_ENCODING_UTF8_STRING = 16,
+    UASSET_PROPERTY_TYPE_ENCODING_UTF8_STRING = 16,
     /** AnsiStrProperty. */
-    LU_PROPERTY_TYPE_ENCODING_ANSI_STRING = 17,
+    UASSET_PROPERTY_TYPE_ENCODING_ANSI_STRING = 17,
     /** TextProperty. */
-    LU_PROPERTY_TYPE_ENCODING_TEXT = 18,
+    UASSET_PROPERTY_TYPE_ENCODING_TEXT = 18,
     /** ObjectProperty. */
-    LU_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE = 19,
+    UASSET_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE = 19,
     /** ClassProperty descriptor/alias for a strong class reference. */
-    LU_PROPERTY_TYPE_ENCODING_CLASS_REFERENCE = 20,
+    UASSET_PROPERTY_TYPE_ENCODING_CLASS_REFERENCE = 20,
     /** InterfaceProperty. */
-    LU_PROPERTY_TYPE_ENCODING_INTERFACE_REFERENCE = 21,
+    UASSET_PROPERTY_TYPE_ENCODING_INTERFACE_REFERENCE = 21,
     /** WeakObjectProperty. */
-    LU_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE = 22,
+    UASSET_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE = 22,
     /** LazyObjectProperty. */
-    LU_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE = 23,
+    UASSET_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE = 23,
     /** SoftObjectProperty or its historical alias. */
-    LU_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE = 24,
+    UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE = 24,
     /** SoftClassProperty descriptor/alias for a soft class reference. */
-    LU_PROPERTY_TYPE_ENCODING_SOFT_CLASS_REFERENCE = 25,
+    UASSET_PROPERTY_TYPE_ENCODING_SOFT_CLASS_REFERENCE = 25,
     /** StructProperty. */
-    LU_PROPERTY_TYPE_ENCODING_STRUCT = 26,
+    UASSET_PROPERTY_TYPE_ENCODING_STRUCT = 26,
     /** ArrayProperty. */
-    LU_PROPERTY_TYPE_ENCODING_ARRAY = 27,
+    UASSET_PROPERTY_TYPE_ENCODING_ARRAY = 27,
     /** SetProperty. */
-    LU_PROPERTY_TYPE_ENCODING_SET = 28,
+    UASSET_PROPERTY_TYPE_ENCODING_SET = 28,
     /** MapProperty. */
-    LU_PROPERTY_TYPE_ENCODING_MAP = 29,
+    UASSET_PROPERTY_TYPE_ENCODING_MAP = 29,
     /** OptionalProperty or its legacy OptionProperty alias. */
-    LU_PROPERTY_TYPE_ENCODING_OPTIONAL = 30,
+    UASSET_PROPERTY_TYPE_ENCODING_OPTIONAL = 30,
     /** DelegateProperty. */
-    LU_PROPERTY_TYPE_ENCODING_DELEGATE = 31,
+    UASSET_PROPERTY_TYPE_ENCODING_DELEGATE = 31,
     /** MulticastInlineDelegateProperty. */
-    LU_PROPERTY_TYPE_ENCODING_MULTICAST_INLINE_DELEGATE = 32,
+    UASSET_PROPERTY_TYPE_ENCODING_MULTICAST_INLINE_DELEGATE = 32,
     /** MulticastSparseDelegateProperty. */
-    LU_PROPERTY_TYPE_ENCODING_MULTICAST_SPARSE_DELEGATE = 33,
+    UASSET_PROPERTY_TYPE_ENCODING_MULTICAST_SPARSE_DELEGATE = 33,
     /** FieldPathProperty. */
-    LU_PROPERTY_TYPE_ENCODING_FIELD_PATH = 34
-} lu_property_type_encoding;
+    UASSET_PROPERTY_TYPE_ENCODING_FIELD_PATH = 34
+} uasset_property_type_encoding;
 
 /** Classification of one stored property type name or descriptor class name. */
-typedef struct lu_property_type_name_info {
+typedef struct uasset_property_type_name_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_property_type_encoding for the stored name. */
+    /** uasset_property_type_encoding for the stored name. */
     uint32_t encoding;
     /** Static canonical tag type name, or NULL when unknown/schema-only. */
     const char* canonical_tag_name;
@@ -102,13 +102,13 @@ typedef struct lu_property_type_name_info {
     uint8_t is_schema_only;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_property_type_name_info;
+} uasset_property_type_name_info;
 
 /** Result of recursively validating one caller-supplied type descriptor tree. */
-typedef struct lu_property_type_descriptor_info {
+typedef struct uasset_property_type_descriptor_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Root lu_property_type_encoding (BYTE_ENUM when root Byte has an enum child). */
+    /** Root uasset_property_type_encoding (BYTE_ENUM when root Byte has an enum child). */
     uint32_t encoding;
     /** Total descriptor nodes including the root. */
     uint32_t node_count;
@@ -124,7 +124,7 @@ typedef struct lu_property_type_descriptor_info {
     uint8_t root_is_byte_backed_enum;
     /** Reserved padding; zero. */
     uint8_t reserved[4];
-} lu_property_type_descriptor_info;
+} uasset_property_type_descriptor_info;
 
 /**
  * Classify a stored property type name or property descriptor class name.
@@ -133,12 +133,12 @@ typedef struct lu_property_type_descriptor_info {
  * property descriptor class names (ClassProperty, SoftClassProperty and the
  * documented Verse schema-only names), and the historical aliases
  * AssetObjectProperty (soft object value encoding) and OptionProperty (legacy
- * optional alias with no specified value layout). Unknown names return LU_OK
+ * optional alias with no specified value layout). Unknown names return UASSET_OK
  * with UNKNOWN encoding and zero flags. Invalid arguments return
- * LU_ERROR_INVALID_ARGUMENT and leave out unchanged. error may be NULL.
+ * UASSET_ERROR_INVALID_ARGUMENT and leave out unchanged. error may be NULL.
  */
-LU_API lu_status lu_property_type_classify_name(const char* type_name,
-                                                lu_property_type_name_info* out, lu_error* error);
+UASSET_API uasset_status uasset_property_type_classify_name(const char* type_name,
+                                                uasset_property_type_name_info* out, uasset_error* error);
 
 /**
  * Recursively validate a caller-supplied property type descriptor tree.
@@ -152,13 +152,13 @@ LU_API lu_status lu_property_type_classify_name(const char* type_name,
  * descriptor class names and legacy aliases are accepted and reported through
  * uses_alias. Schema-only names (Verse descriptors and OptionProperty) are
  * accepted for classification with all_value_encodings_documented zero.
- * Unknown names return LU_ERROR_UNSUPPORTED_OPERATION. Invalid arguments or
- * malformed descriptor trees return LU_ERROR_INVALID_ARGUMENT. out is unchanged
+ * Unknown names return UASSET_ERROR_UNSUPPORTED_OPERATION. Invalid arguments or
+ * malformed descriptor trees return UASSET_ERROR_INVALID_ARGUMENT. out is unchanged
  * on error. error may be NULL.
  */
-LU_API lu_status lu_property_type_validate_descriptor(const lu_value_type_desc* descriptor,
-                                                      lu_property_type_descriptor_info* out,
-                                                      lu_error* error);
+UASSET_API uasset_status uasset_property_type_validate_descriptor(const uasset_value_type_desc* descriptor,
+                                                      uasset_property_type_descriptor_info* out,
+                                                      uasset_error* error);
 
 #ifdef __cplusplus
 }

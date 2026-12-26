@@ -153,139 +153,139 @@ static void test_scalar_and_reference_values(void) {
         return;
     }
 
-    lu_property_value* decoded = NULL;
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_node_count(decoded) == 1U);
-    lu_value_node_info info;
+    uasset_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_node_count(decoded) == 1U);
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.struct_size == sizeof(info) && info.kind == LU_VALUE_INT32 &&
-          info.numeric.kind == LU_NUMERIC_INT32 && info.numeric.value.i32 == 42);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(info) && info.kind == UASSET_VALUE_INT32 &&
+          info.numeric.kind == UASSET_NUMERIC_INT32 && info.numeric.value.i32 == 42);
     CHECK(info.has_property_name == 1U && info.property_name.index == (int32_t)N_COUNT &&
           info.value_offset == 0U && info.value_size == 4U);
-    lu_string text = {0};
-    CHECK(lu_property_value_get_property_name(decoded, 0U, &text, NULL) == LU_OK &&
+    uasset_string text = {0};
+    CHECK(uasset_property_value_get_property_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Count"));
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "IntProperty"));
-    lu_value_wire_view wire = {0};
-    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 4U &&
+    uasset_value_wire_view wire = {0};
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 4U &&
           wire.data != NULL && wire.swapped == 0U);
-    lu_fstring_value* wrong = NULL;
-    CHECK(lu_property_value_get_fstring(decoded, 0U, &wrong, NULL) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+    uasset_fstring_value* wrong = NULL;
+    CHECK(uasset_property_value_get_fstring(decoded, 0U, &wrong, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           wrong == NULL);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
-    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 0U &&
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 0U &&
           wire.data == NULL);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OBJECT_REF && info.has_package_index == 1U &&
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_OBJECT_REF && info.has_package_index == 1U &&
           info.package_index == 1);
-    CHECK(lu_property_value_get_reference_path(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_reference_path(decoded, 0U, &text, NULL) == UASSET_OK &&
           text.length > 0U);
-    lu_string_release(&text);
-    lu_property_value_release(decoded);
+    uasset_string_release(&text);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_NAME && info.has_name_ref == 1U && info.name_ref.index == 0);
-    CHECK(lu_property_value_get_name_text(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_NAME && info.has_name_ref == 1U && info.name_ref.index == 0);
+    CHECK(uasset_property_value_get_name_text(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "None"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_WEAK_OBJECT_REF && info.package_index == -1);
-    lu_property_value_release(decoded);
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_WEAK_OBJECT_REF && info.package_index == -1);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ENUM && info.has_name_ref == 1U &&
+    CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_ENUM && info.has_name_ref == 1U &&
           info.name_ref.index == (int32_t)N_RUNNING);
-    CHECK(lu_property_value_get_name_text(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_name_text(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Running"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 6U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UINT8 && info.byte_value == 0xFFU);
-    lu_property_value_release(decoded);
+    CHECK(pv_child(&fixture, 6U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UINT8 && info.byte_value == 0xFFU);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ENUM && info.name_ref.index == (int32_t)N_RUNNING);
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK && text.data != NULL &&
+    CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_ENUM && info.name_ref.index == (int32_t)N_RUNNING);
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK && text.data != NULL &&
           strstr(text.data, "ByteProperty") != NULL);
-    lu_string_release(&text);
-    lu_property_value_release(decoded);
+    uasset_string_release(&text);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 8U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_SOFT_OBJECT_REF && info.table_index == -1 &&
+    CHECK(pv_child(&fixture, 8U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_SOFT_OBJECT_REF && info.table_index == -1 &&
           info.has_soft_path_names == 1U && info.soft_package_name.index == (int32_t)N_PKG &&
           info.soft_asset_name.index == (int32_t)N_ASSETNAME);
-    CHECK(lu_property_value_get_reference_path(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_reference_path(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Pkg.AssetName:Sub"));
-    CHECK(lu_property_value_get_sub_path(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_sub_path(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Sub"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 9U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_FSTRING && info.string_form == LU_VALUE_STRING_FORM_ANSI &&
+    CHECK(pv_child(&fixture, 9U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_FSTRING && info.string_form == UASSET_VALUE_STRING_FORM_ANSI &&
           info.string_units == 2U && info.payload_size == 3U && info.value_size == 7U);
-    lu_fstring_value* string_value = NULL;
-    CHECK(lu_property_value_get_fstring(decoded, 0U, &string_value, NULL) == LU_OK &&
+    uasset_fstring_value* string_value = NULL;
+    CHECK(uasset_property_value_get_fstring(decoded, 0U, &string_value, NULL) == UASSET_OK &&
           string_value != NULL);
-    lu_fstring_view view = {0};
-    CHECK(lu_fstring_get_view(string_value, &view, NULL) == LU_OK && view.form == LU_FSTRING_ANSI &&
+    uasset_fstring_view view = {0};
+    CHECK(uasset_fstring_get_view(string_value, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
           view.units == 2U && view.ansi != NULL && memcmp(view.ansi, "Hi", 2U) == 0);
-    lu_fstring_release(string_value);
-    lu_property_value_release(decoded);
+    uasset_fstring_release(string_value);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 10U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UTF8_STRING && info.string_form == LU_VALUE_STRING_FORM_UTF8 &&
+    CHECK(pv_child(&fixture, 10U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UTF8_STRING && info.string_form == UASSET_VALUE_STRING_FORM_UTF8 &&
           info.string_units == 2U && info.payload_size == 2U && info.value_size == 6U);
-    lu_value_wire_view utf8_wire = {0};
-    CHECK(lu_property_value_get_wire(decoded, 0U, &utf8_wire, NULL) == LU_OK &&
+    uasset_value_wire_view utf8_wire = {0};
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &utf8_wire, NULL) == UASSET_OK &&
           utf8_wire.size == 6U && utf8_wire.data[4] == 'H' && utf8_wire.data[5] == 'i');
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 11U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ANSI_STRING &&
-          info.string_form == LU_VALUE_STRING_FORM_ANSI_COMPACT && info.string_units == 2U &&
+    CHECK(pv_child(&fixture, 11U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_ANSI_STRING &&
+          info.string_form == UASSET_VALUE_STRING_FORM_ANSI_COMPACT && info.string_units == 2U &&
           info.payload_size == 2U);
-    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 6U &&
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 6U &&
           wire.data != NULL && wire.data[4] == 0xFFU && wire.data[5] == 0x00U);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 12U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INTERFACE_REF && info.has_package_index == 1U &&
+    CHECK(pv_child(&fixture, 12U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INTERFACE_REF && info.has_package_index == 1U &&
           info.package_index == -1);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 13U, &decoded) == LU_OK && decoded != NULL);
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_SOFT_CLASS_REF && info.table_index == -1 &&
+    CHECK(pv_child(&fixture, 13U, &decoded) == UASSET_OK && decoded != NULL);
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_SOFT_CLASS_REF && info.table_index == -1 &&
           info.has_soft_path_names == 1U);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
-    lu_property_value* unchanged = NULL;
-    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 14U, &unchanged,
-                                           NULL) == LU_ERROR_INVALID_ARGUMENT &&
+    uasset_property_value* unchanged = NULL;
+    CHECK(uasset_package_decode_property_value(fixture.package, &fixture.range, 14U, &unchanged,
+                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
-    CHECK(lu_package_decode_property_value(NULL, &fixture.range, 0U, &unchanged, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_decode_property_value(NULL, &fixture.range, 0U, &unchanged, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     pv_release(&fixture);
 }
@@ -305,18 +305,18 @@ static void test_export_discovery_value(void) {
         pv_release(&fixture);
         return;
     }
-    lu_property_value* decoded = NULL;
-    CHECK(lu_package_decode_export_property_value(fixture.package, 0U, 0U, &decoded, NULL) ==
-              LU_OK &&
+    uasset_property_value* decoded = NULL;
+    CHECK(uasset_package_decode_export_property_value(fixture.package, 0U, 0U, &decoded, NULL) ==
+              UASSET_OK &&
           decoded != NULL);
-    lu_value_node_info info;
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 99 && info.modern_tag == 1U);
-    lu_property_value_release(decoded);
-    lu_property_value* unchanged = NULL;
-    CHECK(lu_package_decode_export_property_value(fixture.package, 1U, 0U, &unchanged, NULL) !=
-              LU_OK &&
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 99 && info.modern_tag == 1U);
+    uasset_property_value_release(decoded);
+    uasset_property_value* unchanged = NULL;
+    CHECK(uasset_package_decode_export_property_value(fixture.package, 1U, 0U, &unchanged, NULL) !=
+              UASSET_OK &&
           unchanged == NULL);
     pv_release(&fixture);
 }
@@ -361,54 +361,54 @@ static void test_byte_enum_value_forms(void) {
         return;
     }
 
-    lu_property_value* decoded = NULL;
-    lu_value_node_info info;
-    lu_string text = {0};
-    lu_value_wire_view wire = {0};
+    uasset_property_value* decoded = NULL;
+    uasset_value_node_info info;
+    uasset_string text = {0};
+    uasset_value_wire_view wire = {0};
 
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
-          info.kind == LU_VALUE_UINT8 && info.byte_value == 0x7FU && info.value_size == 1U);
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK &&
+          info.kind == UASSET_VALUE_UINT8 && info.byte_value == 0x7FU && info.value_size == 1U);
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "ByteProperty"));
-    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 1U &&
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 1U &&
           wire.data[0] == 0x7FU);
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
     decoded = NULL;
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
 
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
-          info.kind == LU_VALUE_ENUM && info.has_name_ref &&
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK &&
+          info.kind == UASSET_VALUE_ENUM && info.has_name_ref &&
           info.name_ref.index == (int32_t)N_RUNNING && info.value_size == 8U);
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "ByteProperty(EState)"));
-    CHECK(lu_property_value_get_name_text(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_name_text(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "Running"));
-    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 8U);
-    lu_property_value_release(decoded);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 8U);
+    uasset_property_value_release(decoded);
 
     decoded = NULL;
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
     decoded = NULL;
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
 
-    CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_OK && decoded != NULL);
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
-          info.kind == LU_VALUE_ENUM && info.has_name_ref &&
+    CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK &&
+          info.kind == UASSET_VALUE_ENUM && info.has_name_ref &&
           info.name_ref.index == (int32_t)N_RUNNING && info.value_size == 8U);
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "EnumProperty(EState,ByteProperty)"));
-    lu_property_value_release(decoded);
+    uasset_property_value_release(decoded);
 
     decoded = NULL;
-    CHECK(pv_child(&fixture, 6U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 6U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
     decoded = NULL;
-    CHECK(pv_child(&fixture, 7U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
     pv_release(&fixture);
 }
 

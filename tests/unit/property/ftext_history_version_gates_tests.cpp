@@ -43,8 +43,8 @@ const std::vector<std::string> GNames = {
     "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Field", "TextProperty"};
 
 /** Fills a gate structure with auto defaults and the current ABI size. */
-lu_ftext_decode_gates make_gates() {
-    lu_ftext_decode_gates gates{};
+uasset_ftext_decode_gates make_gates() {
+    uasset_ftext_decode_gates gates{};
     gates.struct_size = static_cast<std::uint32_t>(sizeof(gates));
     return gates;
 }
@@ -86,40 +86,40 @@ std::vector<std::uint8_t> make_text_property_stream(const std::vector<std::uint8
 }
 
 /** Copies one node's resolved field name into a string. */
-std::string property_name(const lu_property_value* value, std::uint32_t index) {
-    lu_string text{};
-    if (lu_property_value_get_property_name(value, index, &text, nullptr) != LU_OK) {
+std::string property_name(const uasset_property_value* value, std::uint32_t index) {
+    uasset_string text{};
+    if (uasset_property_value_get_property_name(value, index, &text, nullptr) != UASSET_OK) {
         return {};
     }
     std::string result(text.data, text.length);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return result;
 }
 
 /** Copies one string node's decoded text into a string. */
-std::string string_value(const lu_property_value* value, std::uint32_t index) {
-    lu_string text{};
-    if (lu_property_value_get_string(value, index, &text, nullptr) != LU_OK) {
+std::string string_value(const uasset_property_value* value, std::uint32_t index) {
+    uasset_string text{};
+    if (uasset_property_value_get_string(value, index, &text, nullptr) != UASSET_OK) {
         return {};
     }
     std::string result(text.data, text.length);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return result;
 }
 
 /** Finds a direct child by field name using the parent's first-child chain. */
-bool find_child(const lu_property_value* value, std::uint32_t parent, const char* name,
-                std::uint32_t& out_index, lu_value_node_info& out_info) {
-    lu_value_node_info parent_info{};
+bool find_child(const uasset_property_value* value, std::uint32_t parent, const char* name,
+                std::uint32_t& out_index, uasset_value_node_info& out_info) {
+    uasset_value_node_info parent_info{};
     parent_info.struct_size = static_cast<std::uint32_t>(sizeof(parent_info));
-    if (lu_property_value_get_node(value, parent, &parent_info, nullptr) != LU_OK) {
+    if (uasset_property_value_get_node(value, parent, &parent_info, nullptr) != UASSET_OK) {
         return false;
     }
     std::uint32_t child = parent_info.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info{};
+    while (child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info{};
         info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-        if (lu_property_value_get_node(value, child, &info, nullptr) != LU_OK) {
+        if (uasset_property_value_get_node(value, child, &info, nullptr) != UASSET_OK) {
             return false;
         }
         if (property_name(value, child) == name) {
@@ -133,16 +133,16 @@ bool find_child(const lu_property_value* value, std::uint32_t parent, const char
 }
 
 /** Decodes one FText buffer directly with explicit gates. */
-lu_status decode_direct(const PackageOwner& owner, const std::vector<std::uint8_t>& bytes,
-                        const lu_ftext_decode_gates& gates, lu_property_value** out,
+uasset_status decode_direct(const PackageOwner& owner, const std::vector<std::uint8_t>& bytes,
+                        const uasset_ftext_decode_gates& gates, uasset_property_value** out,
                         std::size_t* consumed) {
-    return lu_package_decode_ftext_value(owner.get(), bytes.data(), bytes.size(), &gates, out,
+    return uasset_package_decode_ftext_value(owner.get(), bytes.data(), bytes.size(), &gates, out,
                                          consumed, nullptr);
 }
 
 /** Decodes the first property of a fixture with exact Size consumption. */
-lu_status decode_property(const Fixture& fixture, lu_property_value** out) {
-    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+uasset_status decode_property(const Fixture& fixture, uasset_property_value** out) {
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
 }
 
 /** Checks the UTF-16 legacy source-only payload at UE4 367. */
@@ -155,25 +155,25 @@ void verify_pre_history_layout(bool swapped) {
     }
     std::vector<std::uint8_t> source_only;
     put_utf16_fstring(source_only, u"Hi\u03a9", swapped);
-    lu_ftext_decode_gates gates = make_gates();
-    gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
-    lu_property_value* value = nullptr;
+    uasset_ftext_decode_gates gates = make_gates();
+    gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
+    uasset_property_value* value = nullptr;
     std::size_t consumed = 0U;
-    CHECK(decode_direct(package, source_only, gates, &value, &consumed) == LU_OK &&
+    CHECK(decode_direct(package, source_only, gates, &value, &consumed) == UASSET_OK &&
           value != nullptr && consumed == source_only.size());
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-        CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-        CHECK(root.kind == LU_VALUE_TEXT && root.has_text_history == 0U && root.child_count == 1U);
-        std::uint32_t source_index = LU_VALUE_NO_INDEX;
-        lu_value_node_info source_info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history == 0U && root.child_count == 1U);
+        std::uint32_t source_index = UASSET_VALUE_NO_INDEX;
+        uasset_value_node_info source_info{};
         CHECK(find_child(value, 0U, "SourceStringToImplantIntoHistory", source_index, source_info));
-        CHECK(source_info.kind == LU_VALUE_FSTRING &&
-              source_info.string_form == LU_VALUE_STRING_FORM_UTF16 &&
+        CHECK(source_info.kind == UASSET_VALUE_FSTRING &&
+              source_info.string_form == UASSET_VALUE_STRING_FORM_UTF16 &&
               source_info.string_units == 3U);
         CHECK(string_value(value, source_index) == "Hi\xCE\xA9");
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
@@ -181,26 +181,26 @@ void verify_pre_history_layout(bool swapped) {
     put_fstring(with_keys, "Hi", swapped);
     put_fstring(with_keys, "NS", swapped);
     put_fstring(with_keys, "KEY", swapped);
-    gates.legacy_namespace_key = LU_FTEXT_GATE_PRESENT;
-    CHECK(decode_direct(package, with_keys, gates, &value, &consumed) == LU_OK &&
+    gates.legacy_namespace_key = UASSET_FTEXT_GATE_PRESENT;
+    CHECK(decode_direct(package, with_keys, gates, &value, &consumed) == UASSET_OK &&
           value != nullptr && consumed == with_keys.size());
     if (value != nullptr) {
-        std::uint32_t index = LU_VALUE_NO_INDEX;
-        lu_value_node_info info{};
+        std::uint32_t index = UASSET_VALUE_NO_INDEX;
+        uasset_value_node_info info{};
         CHECK(find_child(value, 0U, "Namespace", index, info));
         CHECK(string_value(value, index) == "NS");
         CHECK(find_child(value, 0U, "Key", index, info));
         CHECK(string_value(value, index) == "KEY");
         CHECK(find_child(value, 0U, "SourceStringToImplantIntoHistory", index, info));
         CHECK(string_value(value, index) == "Hi");
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
     std::vector<std::uint8_t> truncated = source_only;
     truncated.pop_back();
-    gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
-    const lu_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
+    gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
+    const uasset_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
     CHECK(status_is_malformed(truncated_status) && value == nullptr);
 }
 
@@ -222,19 +222,19 @@ void verify_history_layout(bool swapped) {
         version_gate_test::make_package(GNames, kPreHistoryVersion, kCurrentUe5Version, swapped);
     CHECK(old_package != nullptr);
     if (old_package != nullptr) {
-        lu_ftext_decode_gates gates = make_gates();
-        gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
-        lu_property_value* value = nullptr;
+        uasset_ftext_decode_gates gates = make_gates();
+        gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
+        uasset_property_value* value = nullptr;
         std::size_t consumed = 0U;
-        CHECK(decode_direct(old_package, modern, gates, &value, &consumed) == LU_OK &&
+        CHECK(decode_direct(old_package, modern, gates, &value, &consumed) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             CHECK(consumed < modern.size());
-            lu_value_node_info root{};
+            uasset_value_node_info root{};
             root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-            CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-            CHECK(root.kind == LU_VALUE_TEXT && root.has_text_history == 0U);
-            lu_property_value_release(value);
+            CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+            CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history == 0U);
+            uasset_property_value_release(value);
         }
     }
 
@@ -244,27 +244,27 @@ void verify_history_layout(bool swapped) {
     if (package == nullptr) {
         return;
     }
-    lu_ftext_decode_gates gates = make_gates();
-    lu_property_value* value = nullptr;
+    uasset_ftext_decode_gates gates = make_gates();
+    uasset_property_value* value = nullptr;
     std::size_t consumed = 0U;
-    CHECK(decode_direct(package, modern, gates, &value, &consumed) == LU_OK && value != nullptr &&
+    CHECK(decode_direct(package, modern, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
           consumed == modern.size());
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-        CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-        CHECK(root.kind == LU_VALUE_TEXT && root.has_text_history != 0U &&
+        CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history != 0U &&
               root.text_history == static_cast<std::int8_t>(kHistoryBase) &&
               root.child_count == 3U);
-        std::uint32_t index = LU_VALUE_NO_INDEX;
-        lu_value_node_info info{};
+        std::uint32_t index = UASSET_VALUE_NO_INDEX;
+        uasset_value_node_info info{};
         CHECK(find_child(value, 0U, "Namespace", index, info));
         CHECK(string_value(value, index) == "NS");
         CHECK(find_child(value, 0U, "Key", index, info));
         CHECK(string_value(value, index) == "KEY");
         CHECK(find_child(value, 0U, "SourceString", index, info));
         CHECK(string_value(value, index) == "Val");
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
@@ -273,21 +273,21 @@ void verify_history_layout(bool swapped) {
                                         kHistoryVersion, kCurrentUe5Version, swapped);
     CHECK(fixture.owner != nullptr);
     if (fixture.owner != nullptr) {
-        CHECK(decode_property(fixture, &value) == LU_OK && value != nullptr);
+        CHECK(decode_property(fixture, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info root{};
+            uasset_value_node_info root{};
             root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-            CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-            CHECK(root.kind == LU_VALUE_TEXT && root.has_text_history != 0U &&
+            CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+            CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history != 0U &&
                   root.text_history == static_cast<std::int8_t>(kHistoryBase));
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
     }
 
     std::vector<std::uint8_t> truncated = modern;
     truncated.pop_back();
-    const lu_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
+    const uasset_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
     CHECK(status_is_malformed(truncated_status) && value == nullptr);
 }
 
@@ -325,56 +325,56 @@ void verify_date_timezone_layout(bool swapped) {
     }
     const std::vector<std::uint8_t> without_zone = make_as_date_value(swapped, false);
     const std::vector<std::uint8_t> with_zone = make_as_date_value(swapped, true);
-    lu_ftext_decode_gates gates = make_gates();
-    lu_property_value* value = nullptr;
+    uasset_ftext_decode_gates gates = make_gates();
+    uasset_property_value* value = nullptr;
     std::size_t consumed = 0U;
 
-    CHECK(decode_direct(pre, without_zone, gates, &value, &consumed) == LU_OK && value != nullptr &&
+    CHECK(decode_direct(pre, without_zone, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
           consumed == without_zone.size());
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-        CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-        CHECK(root.kind == LU_VALUE_TEXT && root.has_text_history != 0U &&
+        CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history != 0U &&
               root.text_history == static_cast<std::int8_t>(kHistoryAsDate) &&
               root.child_count == 3U);
-        std::uint32_t index = LU_VALUE_NO_INDEX;
-        lu_value_node_info info{};
+        std::uint32_t index = UASSET_VALUE_NO_INDEX;
+        uasset_value_node_info info{};
         CHECK(find_child(value, 0U, "SourceDateTime", index, info));
-        CHECK(info.kind == LU_VALUE_INT64 && info.numeric.value.i64 == kSampleTicks);
+        CHECK(info.kind == UASSET_VALUE_INT64 && info.numeric.value.i64 == kSampleTicks);
         CHECK(find_child(value, 0U, "DateStyle", index, info));
-        CHECK(info.kind == LU_VALUE_INT8 &&
+        CHECK(info.kind == UASSET_VALUE_INT8 &&
               info.numeric.value.i8 == static_cast<std::int8_t>(kDateStyleShort));
         CHECK(find_child(value, 0U, "CultureName", index, info));
         CHECK(string_value(value, index) == "en");
         CHECK(!find_child(value, 0U, "TimeZone", index, info));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(decode_direct(at, without_zone, gates, &value, &consumed) != LU_OK && value == nullptr);
+    CHECK(decode_direct(at, without_zone, gates, &value, &consumed) != UASSET_OK && value == nullptr);
 
-    CHECK(decode_direct(at, with_zone, gates, &value, &consumed) == LU_OK && value != nullptr &&
+    CHECK(decode_direct(at, with_zone, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
           consumed == with_zone.size());
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-        CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-        CHECK(root.kind == LU_VALUE_TEXT && root.child_count == 4U);
-        std::uint32_t index = LU_VALUE_NO_INDEX;
-        lu_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.child_count == 4U);
+        std::uint32_t index = UASSET_VALUE_NO_INDEX;
+        uasset_value_node_info info{};
         CHECK(find_child(value, 0U, "TimeZone", index, info));
         CHECK(string_value(value, index) == "UTC");
         CHECK(find_child(value, 0U, "CultureName", index, info));
         CHECK(string_value(value, index) == "en");
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(decode_direct(pre, with_zone, gates, &value, &consumed) == LU_OK && value != nullptr);
+    CHECK(decode_direct(pre, with_zone, gates, &value, &consumed) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
         CHECK(consumed < with_zone.size());
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
@@ -391,27 +391,27 @@ void verify_date_timezone_layout(bool swapped) {
                                         kDateTimeZoneVersion, kCurrentUe5Version, swapped);
     CHECK(at_fixture.owner != nullptr);
     if (at_fixture.owner != nullptr) {
-        CHECK(decode_property(at_fixture, &value) == LU_OK && value != nullptr);
+        CHECK(decode_property(at_fixture, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            std::uint32_t index = LU_VALUE_NO_INDEX;
-            lu_value_node_info info{};
+            std::uint32_t index = UASSET_VALUE_NO_INDEX;
+            uasset_value_node_info info{};
             CHECK(find_child(value, 0U, "TimeZone", index, info));
             CHECK(string_value(value, index) == "UTC");
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
     }
 
     std::vector<std::uint8_t> truncated = with_zone;
     truncated.pop_back();
-    const lu_status truncated_status = decode_direct(at, truncated, gates, &value, &consumed);
+    const uasset_status truncated_status = decode_direct(at, truncated, gates, &value, &consumed);
     CHECK(status_is_malformed(truncated_status) && value == nullptr);
 
     const std::vector<std::uint8_t> empty = make_empty_history_value(swapped);
-    CHECK(decode_direct(at, empty, gates, &value, &consumed) == LU_OK && value != nullptr &&
+    CHECK(decode_direct(at, empty, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
           consumed == empty.size());
     if (value != nullptr) {
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
 }
 

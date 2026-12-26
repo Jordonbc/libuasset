@@ -44,8 +44,8 @@ constexpr std::uint32_t kArrayPropertyName = 10U;
 constexpr std::uint32_t kStructPropertyName = 11U;
 constexpr std::uint32_t kNoneName = 0U;
 
-lu_blueprint_format blueprint_format() {
-    lu_blueprint_format format{};
+uasset_blueprint_format blueprint_format() {
+    uasset_blueprint_format format{};
     format.struct_size = sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = 10;
@@ -73,25 +73,25 @@ void test_blueprint_pin_array_limits() {
     for (std::uint32_t index = 0U; index < kBlueprintEntries; ++index) {
         put32(data, kNullEntry);
     }
-    const lu_blueprint_format format = blueprint_format();
+    const uasset_blueprint_format format = blueprint_format();
 
     package->package.limits.max_section_entries = 1U;
-    lu_blueprint_pin_list* pins = reinterpret_cast<lu_blueprint_pin_list*>(0x1);
-    lu_blueprint_pin_list* const sentinel = pins;
+    uasset_blueprint_pin_list* pins = reinterpret_cast<uasset_blueprint_pin_list*>(0x1);
+    uasset_blueprint_pin_list* const sentinel = pins;
     std::size_t consumed = kSentinelConsumed;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
-                                        &consumed, &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
+                                        &consumed, &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(pins == sentinel && consumed == kSentinelConsumed);
     CHECK(std::strcmp(error.section, "blueprint") == 0);
 
     package->package.limits.max_section_entries = kBlueprintEntries;
-    CHECK(lu_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
-                                        &consumed, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
+                                        &consumed, &error) == UASSET_OK);
     CHECK(pins != nullptr && pins != sentinel && consumed == data.size());
     if (pins != nullptr && pins != sentinel) {
-        CHECK(lu_blueprint_pin_list_count(pins) == kBlueprintEntries);
-        lu_blueprint_pin_list_release(pins);
+        CHECK(uasset_blueprint_pin_list_count(pins) == kBlueprintEntries);
+        uasset_blueprint_pin_list_release(pins);
     }
 }
 
@@ -124,27 +124,27 @@ void test_blueprint_variable_metadata_limits() {
     }
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
-    const lu_blueprint_format format = blueprint_format();
+    const uasset_blueprint_format format = blueprint_format();
 
     package->package.limits.max_metadata_entries = 1U;
-    lu_blueprint_variable* value = reinterpret_cast<lu_blueprint_variable*>(0x1);
-    lu_blueprint_variable* const sentinel = value;
+    uasset_blueprint_variable* value = reinterpret_cast<uasset_blueprint_variable*>(0x1);
+    uasset_blueprint_variable* const sentinel = value;
     std::size_t consumed = kSentinelConsumed;
-    lu_error error{};
-    const lu_status bounded = lu_blueprint_decode_variable(
+    uasset_error error{};
+    const uasset_status bounded = uasset_blueprint_decode_variable(
         package.get(), variable.data(), variable.size(), &format, &value, &consumed, &error);
-    CHECK(bounded != LU_OK && value == sentinel && consumed == kSentinelConsumed);
+    CHECK(bounded != UASSET_OK && value == sentinel && consumed == kSentinelConsumed);
     CHECK(std::strcmp(error.section, "blueprint") == 0);
 
     package->package.limits.max_metadata_entries = kMetadataEntries;
-    CHECK(lu_blueprint_decode_variable(package.get(), variable.data(), variable.size(), &format,
-                                       &value, &consumed, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_variable(package.get(), variable.data(), variable.size(), &format,
+                                       &value, &consumed, &error) == UASSET_OK);
     CHECK(value != nullptr && value != sentinel && consumed == variable.size());
     if (value != nullptr && value != sentinel) {
-        lu_blueprint_variable_info info{};
-        CHECK(lu_blueprint_variable_get_info(value, &info, nullptr) == LU_OK);
+        uasset_blueprint_variable_info info{};
+        CHECK(uasset_blueprint_variable_get_info(value, &info, nullptr) == UASSET_OK);
         CHECK(info.metadata_count == kMetadataEntries);
-        lu_blueprint_variable_release(value);
+        uasset_blueprint_variable_release(value);
     }
 }
 
@@ -172,27 +172,27 @@ void test_anim_sequence_limits() {
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
 
-    lu_anim_sequence_compressed_info info{};
+    uasset_anim_sequence_compressed_info info{};
     std::memset(&info, 0xA5, sizeof(info));
-    const lu_anim_sequence_compressed_info info_sentinel = info;
-    lu_anim_compressed_data* data = reinterpret_cast<lu_anim_compressed_data*>(0x1);
-    lu_anim_compressed_data* const data_sentinel = data;
-    lu_error error{};
+    const uasset_anim_sequence_compressed_info info_sentinel = info;
+    uasset_anim_compressed_data* data = reinterpret_cast<uasset_anim_compressed_data*>(0x1);
+    uasset_anim_compressed_data* const data_sentinel = data;
+    uasset_error error{};
 
     package->package.limits.max_section_entries = 1U;
-    CHECK(lu_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
-                                                     &error) != LU_OK);
+    CHECK(uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
+                                                     &error) != UASSET_OK);
     CHECK(data == data_sentinel);
     CHECK(std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
 
     package->package.limits.max_section_entries = kTrackCount;
-    CHECK(lu_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
-                                                     &error) == LU_OK);
+    CHECK(uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
+                                                     &error) == UASSET_OK);
     CHECK(data != nullptr && data != data_sentinel);
     if (data != nullptr && data != data_sentinel) {
         CHECK(info.header.track_map_count == kTrackCount);
-        CHECK(lu_anim_compressed_data_track_count(data) == kTrackCount);
-        lu_anim_compressed_data_release(data);
+        CHECK(uasset_anim_compressed_data_track_count(data) == kTrackCount);
+        uasset_anim_compressed_data_release(data);
     }
 }
 

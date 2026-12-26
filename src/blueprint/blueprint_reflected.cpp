@@ -55,131 +55,131 @@ struct FieldSpec {
 /** Field identity table keyed by property name and expected type family. */
 const std::vector<FieldSpec>& field_specs() {
     static const std::vector<FieldSpec> specs = {
-        {"BlueprintGuid", LU_BLUEPRINT_FIELD_BLUEPRINT_GUID, ExpectedKind::guid_struct},
-        {"ParentClass", LU_BLUEPRINT_FIELD_PARENT_CLASS, ExpectedKind::object_ref},
-        {"GeneratedClass", LU_BLUEPRINT_FIELD_GENERATED_CLASS, ExpectedKind::object_ref},
-        {"SkeletonGeneratedClass", LU_BLUEPRINT_FIELD_SKELETON_GENERATED_CLASS,
+        {"BlueprintGuid", UASSET_BLUEPRINT_FIELD_BLUEPRINT_GUID, ExpectedKind::guid_struct},
+        {"ParentClass", UASSET_BLUEPRINT_FIELD_PARENT_CLASS, ExpectedKind::object_ref},
+        {"GeneratedClass", UASSET_BLUEPRINT_FIELD_GENERATED_CLASS, ExpectedKind::object_ref},
+        {"SkeletonGeneratedClass", UASSET_BLUEPRINT_FIELD_SKELETON_GENERATED_CLASS,
          ExpectedKind::object_ref},
-        {"BlueprintType", LU_BLUEPRINT_FIELD_BLUEPRINT_TYPE, ExpectedKind::byte_enum},
-        {"bRecompileOnLoad", LU_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD, ExpectedKind::boolean},
-        {"BlueprintSystemVersion", LU_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
+        {"BlueprintType", UASSET_BLUEPRINT_FIELD_BLUEPRINT_TYPE, ExpectedKind::byte_enum},
+        {"bRecompileOnLoad", UASSET_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD, ExpectedKind::boolean},
+        {"BlueprintSystemVersion", UASSET_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
          ExpectedKind::int32},
-        {"SimpleConstructionScript", LU_BLUEPRINT_FIELD_SIMPLE_CONSTRUCTION_SCRIPT,
+        {"SimpleConstructionScript", UASSET_BLUEPRINT_FIELD_SIMPLE_CONSTRUCTION_SCRIPT,
          ExpectedKind::object_ref},
-        {"UbergraphPages", LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES, ExpectedKind::array},
-        {"FunctionGraphs", LU_BLUEPRINT_FIELD_FUNCTION_GRAPHS, ExpectedKind::array},
-        {"DelegateSignatureGraphs", LU_BLUEPRINT_FIELD_DELEGATE_SIGNATURE_GRAPHS,
+        {"UbergraphPages", UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, ExpectedKind::array},
+        {"FunctionGraphs", UASSET_BLUEPRINT_FIELD_FUNCTION_GRAPHS, ExpectedKind::array},
+        {"DelegateSignatureGraphs", UASSET_BLUEPRINT_FIELD_DELEGATE_SIGNATURE_GRAPHS,
          ExpectedKind::array},
-        {"MacroGraphs", LU_BLUEPRINT_FIELD_MACRO_GRAPHS, ExpectedKind::array},
-        {"ComponentTemplates", LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATES, ExpectedKind::array},
-        {"Timelines", LU_BLUEPRINT_FIELD_TIMELINES, ExpectedKind::array},
-        {"ComponentClassOverrides", LU_BLUEPRINT_FIELD_COMPONENT_CLASS_OVERRIDES,
+        {"MacroGraphs", UASSET_BLUEPRINT_FIELD_MACRO_GRAPHS, ExpectedKind::array},
+        {"ComponentTemplates", UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATES, ExpectedKind::array},
+        {"Timelines", UASSET_BLUEPRINT_FIELD_TIMELINES, ExpectedKind::array},
+        {"ComponentClassOverrides", UASSET_BLUEPRINT_FIELD_COMPONENT_CLASS_OVERRIDES,
          ExpectedKind::array},
-        {"InheritableComponentHandler", LU_BLUEPRINT_FIELD_INHERITABLE_COMPONENT_HANDLER,
+        {"InheritableComponentHandler", UASSET_BLUEPRINT_FIELD_INHERITABLE_COMPONENT_HANDLER,
          ExpectedKind::object_ref},
-        {"NewVariables", LU_BLUEPRINT_FIELD_NEW_VARIABLES, ExpectedKind::array},
-        {"GeneratedVariables", LU_BLUEPRINT_FIELD_GENERATED_VARIABLES, ExpectedKind::array},
-        {"CategorySorting", LU_BLUEPRINT_FIELD_CATEGORY_SORTING, ExpectedKind::array},
-        {"ImportedNamespaces", LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, ExpectedKind::set},
-        {"ImplementedInterfaces", LU_BLUEPRINT_FIELD_IMPLEMENTED_INTERFACES, ExpectedKind::array},
-        {"LastEditedDocuments", LU_BLUEPRINT_FIELD_LAST_EDITED_DOCUMENTS, ExpectedKind::array},
-        {"Bookmarks", LU_BLUEPRINT_FIELD_BOOKMARKS, ExpectedKind::map},
-        {"BookmarkNodes", LU_BLUEPRINT_FIELD_BOOKMARK_NODES, ExpectedKind::any},
-        {"ComponentTemplateNameIndex", LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX,
+        {"NewVariables", UASSET_BLUEPRINT_FIELD_NEW_VARIABLES, ExpectedKind::array},
+        {"GeneratedVariables", UASSET_BLUEPRINT_FIELD_GENERATED_VARIABLES, ExpectedKind::array},
+        {"CategorySorting", UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, ExpectedKind::array},
+        {"ImportedNamespaces", UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, ExpectedKind::set},
+        {"ImplementedInterfaces", UASSET_BLUEPRINT_FIELD_IMPLEMENTED_INTERFACES, ExpectedKind::array},
+        {"LastEditedDocuments", UASSET_BLUEPRINT_FIELD_LAST_EDITED_DOCUMENTS, ExpectedKind::array},
+        {"Bookmarks", UASSET_BLUEPRINT_FIELD_BOOKMARKS, ExpectedKind::map},
+        {"BookmarkNodes", UASSET_BLUEPRINT_FIELD_BOOKMARK_NODES, ExpectedKind::any},
+        {"ComponentTemplateNameIndex", UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX,
          ExpectedKind::map},
-        {"Extensions", LU_BLUEPRINT_FIELD_EXTENSIONS, ExpectedKind::array},
-        {"Status", LU_BLUEPRINT_FIELD_BLUEPRINT_STATUS, ExpectedKind::string},
-        {"BlueprintDisplayName", LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, ExpectedKind::string},
-        {"BlueprintDescription", LU_BLUEPRINT_FIELD_BLUEPRINT_DESCRIPTION, ExpectedKind::string},
-        {"BlueprintNamespace", LU_BLUEPRINT_FIELD_BLUEPRINT_NAMESPACE, ExpectedKind::string},
-        {"BlueprintCategory", LU_BLUEPRINT_FIELD_BLUEPRINT_CATEGORY, ExpectedKind::string},
-        {"HideCategories", LU_BLUEPRINT_FIELD_HIDE_CATEGORIES, ExpectedKind::any},
-        {"bDeprecate", LU_BLUEPRINT_FIELD_B_DEPRECATE, ExpectedKind::boolean},
-        {"ShouldCookPropertyGuidsValue", LU_BLUEPRINT_FIELD_SHOULD_COOK_PROPERTY_GUIDS,
+        {"Extensions", UASSET_BLUEPRINT_FIELD_EXTENSIONS, ExpectedKind::array},
+        {"Status", UASSET_BLUEPRINT_FIELD_BLUEPRINT_STATUS, ExpectedKind::string},
+        {"BlueprintDisplayName", UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, ExpectedKind::string},
+        {"BlueprintDescription", UASSET_BLUEPRINT_FIELD_BLUEPRINT_DESCRIPTION, ExpectedKind::string},
+        {"BlueprintNamespace", UASSET_BLUEPRINT_FIELD_BLUEPRINT_NAMESPACE, ExpectedKind::string},
+        {"BlueprintCategory", UASSET_BLUEPRINT_FIELD_BLUEPRINT_CATEGORY, ExpectedKind::string},
+        {"HideCategories", UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES, ExpectedKind::any},
+        {"bDeprecate", UASSET_BLUEPRINT_FIELD_B_DEPRECATE, ExpectedKind::boolean},
+        {"ShouldCookPropertyGuidsValue", UASSET_BLUEPRINT_FIELD_SHOULD_COOK_PROPERTY_GUIDS,
          ExpectedKind::boolean},
-        {"bShouldCookPropertyGuidsValue", LU_BLUEPRINT_FIELD_SHOULD_COOK_PROPERTY_GUIDS,
+        {"bShouldCookPropertyGuidsValue", UASSET_BLUEPRINT_FIELD_SHOULD_COOK_PROPERTY_GUIDS,
          ExpectedKind::boolean},
-        {"CompileMode", LU_BLUEPRINT_FIELD_COMPILE_MODE, ExpectedKind::byte_enum},
-        {"bHasBeenRegenerated", LU_BLUEPRINT_FIELD_B_HAS_BEEN_REGENERATED, ExpectedKind::boolean},
-        {"bIsRegeneratingOnLoad", LU_BLUEPRINT_FIELD_B_IS_REGENERATING_ON_LOAD,
+        {"CompileMode", UASSET_BLUEPRINT_FIELD_COMPILE_MODE, ExpectedKind::byte_enum},
+        {"bHasBeenRegenerated", UASSET_BLUEPRINT_FIELD_B_HAS_BEEN_REGENERATED, ExpectedKind::boolean},
+        {"bIsRegeneratingOnLoad", UASSET_BLUEPRINT_FIELD_B_IS_REGENERATING_ON_LOAD,
          ExpectedKind::boolean},
-        {"bBeingCompiled", LU_BLUEPRINT_FIELD_B_BEING_COMPILED, ExpectedKind::boolean},
-        {"bQueuedForCompilation", LU_BLUEPRINT_FIELD_B_QUEUED_FOR_COMPILATION,
+        {"bBeingCompiled", UASSET_BLUEPRINT_FIELD_B_BEING_COMPILED, ExpectedKind::boolean},
+        {"bQueuedForCompilation", UASSET_BLUEPRINT_FIELD_B_QUEUED_FOR_COMPILATION,
          ExpectedKind::boolean},
-        {"IntermediateGeneratedGraphs", LU_BLUEPRINT_FIELD_INTERMEDIATE_GENERATED_GRAPHS,
+        {"IntermediateGeneratedGraphs", UASSET_BLUEPRINT_FIELD_INTERMEDIATE_GENERATED_GRAPHS,
          ExpectedKind::any},
-        {"EventGraphs", LU_BLUEPRINT_FIELD_EVENT_GRAPHS, ExpectedKind::any},
-        {"PRIVATE_CachedMacroInfo", LU_BLUEPRINT_FIELD_PRIVATE_CACHED_MACRO_INFO,
+        {"EventGraphs", UASSET_BLUEPRINT_FIELD_EVENT_GRAPHS, ExpectedKind::any},
+        {"PRIVATE_CachedMacroInfo", UASSET_BLUEPRINT_FIELD_PRIVATE_CACHED_MACRO_INFO,
          ExpectedKind::any},
-        {"OldToNewComponentTemplateNames", LU_BLUEPRINT_FIELD_OLD_TO_NEW_COMPONENT_TEMPLATE_NAMES,
+        {"OldToNewComponentTemplateNames", UASSET_BLUEPRINT_FIELD_OLD_TO_NEW_COMPONENT_TEMPLATE_NAMES,
          ExpectedKind::any},
-        {"PropertyGuids", LU_BLUEPRINT_FIELD_PROPERTY_GUIDS, ExpectedKind::map},
-        {"CookedPropertyGuids", LU_BLUEPRINT_FIELD_COOKED_PROPERTY_GUIDS, ExpectedKind::map},
-        {"NumReplicatedProperties", LU_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES,
+        {"PropertyGuids", UASSET_BLUEPRINT_FIELD_PROPERTY_GUIDS, ExpectedKind::map},
+        {"CookedPropertyGuids", UASSET_BLUEPRINT_FIELD_COOKED_PROPERTY_GUIDS, ExpectedKind::map},
+        {"NumReplicatedProperties", UASSET_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES,
          ExpectedKind::int32},
         {"bHasCookedComponentInstancingData",
-         LU_BLUEPRINT_FIELD_B_HAS_COOKED_COMPONENT_INSTANCING_DATA, ExpectedKind::boolean},
+         UASSET_BLUEPRINT_FIELD_B_HAS_COOKED_COMPONENT_INSTANCING_DATA, ExpectedKind::boolean},
         {"bSupportsDynamicInstancedReference",
-         LU_BLUEPRINT_FIELD_B_SUPPORTS_DYNAMIC_INSTANCED_REFERENCE, ExpectedKind::boolean},
-        {"bIsSparseClassDataSerializable", LU_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
+         UASSET_BLUEPRINT_FIELD_B_SUPPORTS_DYNAMIC_INSTANCED_REFERENCE, ExpectedKind::boolean},
+        {"bIsSparseClassDataSerializable", UASSET_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
          ExpectedKind::boolean},
-        {"bIsInternalClass", LU_BLUEPRINT_FIELD_B_IS_INTERNAL_CLASS, ExpectedKind::boolean},
+        {"bIsInternalClass", UASSET_BLUEPRINT_FIELD_B_IS_INTERNAL_CLASS, ExpectedKind::boolean},
         {"bIsNativePropertyInitFastPathDisabled",
-         LU_BLUEPRINT_FIELD_B_IS_NATIVE_PROPERTY_INIT_FAST_PATH_DISABLED, ExpectedKind::boolean},
-        {"DynamicBindingObjects", LU_BLUEPRINT_FIELD_DYNAMIC_BINDING_OBJECTS, ExpectedKind::array},
-        {"FieldNotifies", LU_BLUEPRINT_FIELD_FIELD_NOTIFIES, ExpectedKind::array},
-        {"UberGraphFunction", LU_BLUEPRINT_FIELD_UBER_GRAPH_FUNCTION, ExpectedKind::object_ref},
-        {"FastCallPairs_DEPRECATED", LU_BLUEPRINT_FIELD_FAST_CALL_PAIRS_DEPRECATED,
+         UASSET_BLUEPRINT_FIELD_B_IS_NATIVE_PROPERTY_INIT_FAST_PATH_DISABLED, ExpectedKind::boolean},
+        {"DynamicBindingObjects", UASSET_BLUEPRINT_FIELD_DYNAMIC_BINDING_OBJECTS, ExpectedKind::array},
+        {"FieldNotifies", UASSET_BLUEPRINT_FIELD_FIELD_NOTIFIES, ExpectedKind::array},
+        {"UberGraphFunction", UASSET_BLUEPRINT_FIELD_UBER_GRAPH_FUNCTION, ExpectedKind::object_ref},
+        {"FastCallPairs_DEPRECATED", UASSET_BLUEPRINT_FIELD_FAST_CALL_PAIRS_DEPRECATED,
          ExpectedKind::array},
-        {"OverridenArchetypeForCDO", LU_BLUEPRINT_FIELD_OVERRIDEN_ARCHETYPE_FOR_CDO,
+        {"OverridenArchetypeForCDO", UASSET_BLUEPRINT_FIELD_OVERRIDEN_ARCHETYPE_FOR_CDO,
          ExpectedKind::object_ref},
-        {"CalledFunctions", LU_BLUEPRINT_FIELD_CALLED_FUNCTIONS, ExpectedKind::array},
-        {"CookedComponentInstancingData", LU_BLUEPRINT_FIELD_COOKED_COMPONENT_INSTANCING_DATA,
+        {"CalledFunctions", UASSET_BLUEPRINT_FIELD_CALLED_FUNCTIONS, ExpectedKind::array},
+        {"CookedComponentInstancingData", UASSET_BLUEPRINT_FIELD_COOKED_COMPONENT_INSTANCING_DATA,
          ExpectedKind::map},
-        {"TargetSkeleton", LU_BLUEPRINT_FIELD_TARGET_SKELETON, ExpectedKind::object_ref},
-        {"Groups", LU_BLUEPRINT_FIELD_GROUPS, ExpectedKind::array},
-        {"bIsTemplate", LU_BLUEPRINT_FIELD_B_IS_TEMPLATE, ExpectedKind::boolean},
+        {"TargetSkeleton", UASSET_BLUEPRINT_FIELD_TARGET_SKELETON, ExpectedKind::object_ref},
+        {"Groups", UASSET_BLUEPRINT_FIELD_GROUPS, ExpectedKind::array},
+        {"bIsTemplate", UASSET_BLUEPRINT_FIELD_B_IS_TEMPLATE, ExpectedKind::boolean},
         {"bUseMultiThreadedAnimationUpdate",
-         LU_BLUEPRINT_FIELD_B_USE_MULTITHREADED_ANIMATION_UPDATE, ExpectedKind::boolean},
-        {"bWarnAboutBlueprintUsage", LU_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
+         UASSET_BLUEPRINT_FIELD_B_USE_MULTITHREADED_ANIMATION_UPDATE, ExpectedKind::boolean},
+        {"bWarnAboutBlueprintUsage", UASSET_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
          ExpectedKind::boolean},
         {"bEnableLinkedAnimLayerInstanceSharing",
-         LU_BLUEPRINT_FIELD_B_ENABLE_LINKED_ANIM_LAYER_INSTANCE_SHARING, ExpectedKind::boolean},
-        {"Bindings", LU_BLUEPRINT_FIELD_BINDINGS, ExpectedKind::array},
-        {"Animations", LU_BLUEPRINT_FIELD_ANIMATIONS, ExpectedKind::array},
-        {"WidgetVariableNameToGuidMap", LU_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP,
+         UASSET_BLUEPRINT_FIELD_B_ENABLE_LINKED_ANIM_LAYER_INSTANCE_SHARING, ExpectedKind::boolean},
+        {"Bindings", UASSET_BLUEPRINT_FIELD_BINDINGS, ExpectedKind::array},
+        {"Animations", UASSET_BLUEPRINT_FIELD_ANIMATIONS, ExpectedKind::array},
+        {"WidgetVariableNameToGuidMap", UASSET_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP,
          ExpectedKind::map},
-        {"PaletteCategory", LU_BLUEPRINT_FIELD_PALETTE_CATEGORY, ExpectedKind::string},
+        {"PaletteCategory", UASSET_BLUEPRINT_FIELD_PALETTE_CATEGORY, ExpectedKind::string},
         {"bCanCallInitializedWithoutPlayerContext",
-         LU_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT, ExpectedKind::boolean},
-        {"WidgetTree", LU_BLUEPRINT_FIELD_WIDGET_TREE, ExpectedKind::object_ref},
-        {"WidgetGeneratedClass", LU_BLUEPRINT_FIELD_WIDGET_GENERATED_CLASS,
+         UASSET_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT, ExpectedKind::boolean},
+        {"WidgetTree", UASSET_BLUEPRINT_FIELD_WIDGET_TREE, ExpectedKind::object_ref},
+        {"WidgetGeneratedClass", UASSET_BLUEPRINT_FIELD_WIDGET_GENERATED_CLASS,
          ExpectedKind::object_ref},
-        {"DisplayNameMap", LU_BLUEPRINT_FIELD_DISPLAY_NAME_MAP, ExpectedKind::map},
-        {"Guid", LU_BLUEPRINT_FIELD_USER_STRUCT_GUID, ExpectedKind::guid_struct},
-        {"Status", LU_BLUEPRINT_FIELD_USER_STRUCT_STATUS, ExpectedKind::byte_plain},
-        {"PropertyIDs", LU_BLUEPRINT_FIELD_PROPERTY_IDS, ExpectedKind::array},
-        {"EditorData", LU_BLUEPRINT_FIELD_EDITOR_DATA, ExpectedKind::object_ref},
-        {"Data", LU_BLUEPRINT_FIELD_USER_STRUCT_DATA, ExpectedKind::any},
-        {"Schema", LU_BLUEPRINT_FIELD_SCHEMA, ExpectedKind::object_ref},
-        {"Nodes", LU_BLUEPRINT_FIELD_NODES, ExpectedKind::array},
-        {"bEditable", LU_BLUEPRINT_FIELD_B_EDITABLE, ExpectedKind::boolean},
-        {"bAllowDeletion", LU_BLUEPRINT_FIELD_B_ALLOW_DELETION, ExpectedKind::boolean},
-        {"bAllowRenaming", LU_BLUEPRINT_FIELD_B_ALLOW_RENAMING, ExpectedKind::boolean},
-        {"SubGraphs", LU_BLUEPRINT_FIELD_SUBGRAPHS, ExpectedKind::array},
-        {"GraphGuid", LU_BLUEPRINT_FIELD_GRAPH_GUID, ExpectedKind::guid_struct},
-        {"InterfaceGuid", LU_BLUEPRINT_FIELD_INTERFACE_GUID, ExpectedKind::guid_struct},
-        {"DeprecatedPins", LU_BLUEPRINT_FIELD_DEPRECATED_PINS, ExpectedKind::any},
-        {"NodePosX", LU_BLUEPRINT_FIELD_NODE_POS_X, ExpectedKind::int32},
-        {"NodePosY", LU_BLUEPRINT_FIELD_NODE_POS_Y, ExpectedKind::int32},
-        {"NodeWidth", LU_BLUEPRINT_FIELD_NODE_WIDTH, ExpectedKind::int32},
-        {"NodeHeight", LU_BLUEPRINT_FIELD_NODE_HEIGHT, ExpectedKind::int32},
-        {"AdvancedPinDisplay", LU_BLUEPRINT_FIELD_ADVANCED_PIN_DISPLAY, ExpectedKind::byte_enum},
-        {"EnabledState", LU_BLUEPRINT_FIELD_ENABLED_STATE, ExpectedKind::byte_enum},
-        {"NodeComment", LU_BLUEPRINT_FIELD_NODE_COMMENT, ExpectedKind::string},
-        {"ErrorType", LU_BLUEPRINT_FIELD_ERROR_TYPE, ExpectedKind::int32},
-        {"ErrorMsg", LU_BLUEPRINT_FIELD_ERROR_MSG, ExpectedKind::string},
-        {"NodeGuid", LU_BLUEPRINT_FIELD_NODE_GUID, ExpectedKind::guid_struct}};
+        {"DisplayNameMap", UASSET_BLUEPRINT_FIELD_DISPLAY_NAME_MAP, ExpectedKind::map},
+        {"Guid", UASSET_BLUEPRINT_FIELD_USER_STRUCT_GUID, ExpectedKind::guid_struct},
+        {"Status", UASSET_BLUEPRINT_FIELD_USER_STRUCT_STATUS, ExpectedKind::byte_plain},
+        {"PropertyIDs", UASSET_BLUEPRINT_FIELD_PROPERTY_IDS, ExpectedKind::array},
+        {"EditorData", UASSET_BLUEPRINT_FIELD_EDITOR_DATA, ExpectedKind::object_ref},
+        {"Data", UASSET_BLUEPRINT_FIELD_USER_STRUCT_DATA, ExpectedKind::any},
+        {"Schema", UASSET_BLUEPRINT_FIELD_SCHEMA, ExpectedKind::object_ref},
+        {"Nodes", UASSET_BLUEPRINT_FIELD_NODES, ExpectedKind::array},
+        {"bEditable", UASSET_BLUEPRINT_FIELD_B_EDITABLE, ExpectedKind::boolean},
+        {"bAllowDeletion", UASSET_BLUEPRINT_FIELD_B_ALLOW_DELETION, ExpectedKind::boolean},
+        {"bAllowRenaming", UASSET_BLUEPRINT_FIELD_B_ALLOW_RENAMING, ExpectedKind::boolean},
+        {"SubGraphs", UASSET_BLUEPRINT_FIELD_SUBGRAPHS, ExpectedKind::array},
+        {"GraphGuid", UASSET_BLUEPRINT_FIELD_GRAPH_GUID, ExpectedKind::guid_struct},
+        {"InterfaceGuid", UASSET_BLUEPRINT_FIELD_INTERFACE_GUID, ExpectedKind::guid_struct},
+        {"DeprecatedPins", UASSET_BLUEPRINT_FIELD_DEPRECATED_PINS, ExpectedKind::any},
+        {"NodePosX", UASSET_BLUEPRINT_FIELD_NODE_POS_X, ExpectedKind::int32},
+        {"NodePosY", UASSET_BLUEPRINT_FIELD_NODE_POS_Y, ExpectedKind::int32},
+        {"NodeWidth", UASSET_BLUEPRINT_FIELD_NODE_WIDTH, ExpectedKind::int32},
+        {"NodeHeight", UASSET_BLUEPRINT_FIELD_NODE_HEIGHT, ExpectedKind::int32},
+        {"AdvancedPinDisplay", UASSET_BLUEPRINT_FIELD_ADVANCED_PIN_DISPLAY, ExpectedKind::byte_enum},
+        {"EnabledState", UASSET_BLUEPRINT_FIELD_ENABLED_STATE, ExpectedKind::byte_enum},
+        {"NodeComment", UASSET_BLUEPRINT_FIELD_NODE_COMMENT, ExpectedKind::string},
+        {"ErrorType", UASSET_BLUEPRINT_FIELD_ERROR_TYPE, ExpectedKind::int32},
+        {"ErrorMsg", UASSET_BLUEPRINT_FIELD_ERROR_MSG, ExpectedKind::string},
+        {"NodeGuid", UASSET_BLUEPRINT_FIELD_NODE_GUID, ExpectedKind::guid_struct}};
     return specs;
 }
 
@@ -231,14 +231,14 @@ bool type_matches(ExpectedKind kind, const TaggedPropertyTag& tag) {
 /** Resolves the blueprint field identity by effective name and type family. */
 std::uint32_t match_field_identity(const ReflectedTag& record) {
     if (record.tag.has_array_index && record.tag.array_index != 0) {
-        return LU_BLUEPRINT_FIELD_UNKNOWN;
+        return UASSET_BLUEPRINT_FIELD_UNKNOWN;
     }
     for (const FieldSpec& spec : field_specs()) {
         if (spec.name == record.effective_name && type_matches(spec.kind, record.tag)) {
             return spec.id;
         }
     }
-    return LU_BLUEPRINT_FIELD_UNKNOWN;
+    return UASSET_BLUEPRINT_FIELD_UNKNOWN;
 }
 
 /** Returns true for an ArrayProperty of custom BPVariableDescription structs. */
@@ -272,14 +272,14 @@ Status extract_map_entries(const DecodedPropertyValue& document,
                            std::vector<GuidMapEntry>& out_entries) {
     using namespace blueprint_value;
     const DecodedValueNode* root = node_at(document, 0U);
-    if (root == nullptr || root->kind != LU_VALUE_MAP) {
+    if (root == nullptr || root->kind != UASSET_VALUE_MAP) {
         return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                           "GUID map value is not a decoded MapProperty", GSection));
     }
     for (const std::uint32_t pair : child_nodes(document, 0U)) {
         const DecodedValueNode* pair_node = node_at(document, pair);
-        if (pair_node == nullptr || pair_node->kind != LU_VALUE_MAP_PAIR ||
-            pair_node->role != LU_VALUE_ROLE_MAP_ENTRY) {
+        if (pair_node == nullptr || pair_node->kind != UASSET_VALUE_MAP_PAIR ||
+            pair_node->role != UASSET_VALUE_ROLE_MAP_ENTRY) {
             continue;
         }
         const std::vector<std::uint32_t> parts = child_nodes(document, pair);
@@ -327,7 +327,7 @@ const GuidMapEntry* find_map_entry_by_guid(const std::vector<GuidMapEntry>& entr
 
 ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
                                                     std::uint32_t export_index,
-                                                    const lu_object_property_frame& frame,
+                                                    const uasset_object_property_frame& frame,
                                                     std::uint32_t kind, std::string class_path) {
     std::span<const std::uint8_t> payload;
     if (!package.get_export_payload(export_index, payload)) {
@@ -381,7 +381,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
         record.effective_name = record.stored_name;
 
         if (is_variable_array_tag(tag)) {
-            record.decode_state = LU_BLUEPRINT_TAG_CUSTOM;
+            record.decode_state = UASSET_BLUEPRINT_TAG_CUSTOM;
             result.tags.push_back(std::move(record));
             continue;
         }
@@ -400,14 +400,14 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
         if (decoded) {
             record.document = std::move(*decoded);
             const bool root_unknown =
-                !record.document.nodes.empty() && record.document.nodes[0].kind == LU_VALUE_UNKNOWN;
+                !record.document.nodes.empty() && record.document.nodes[0].kind == UASSET_VALUE_UNKNOWN;
             record.decode_state =
-                root_unknown ? LU_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED : LU_BLUEPRINT_TAG_DECODED;
+                root_unknown ? UASSET_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED : UASSET_BLUEPRINT_TAG_DECODED;
         } else if (decoded.error().category == ErrorCategory::malformed_property ||
                    decoded.error().category == ErrorCategory::malformed_structure) {
             return std::unexpected(decoded.error());
         } else {
-            record.decode_state = LU_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED;
+            record.decode_state = UASSET_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED;
         }
         result.tags.push_back(std::move(record));
     }
@@ -415,7 +415,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
     for (std::size_t index = 0U; index < result.tags.size(); ++index) {
         const ReflectedTag& record = result.tags[index];
         if (record.stored_name == "PropertyGuids" && (record.root_type_name == "MapProperty") &&
-            record.decode_state == LU_BLUEPRINT_TAG_DECODED) {
+            record.decode_state == UASSET_BLUEPRINT_TAG_DECODED) {
             const Status extracted = extract_map_entries(record.document, result.property_guids);
             if (!extracted) {
                 return std::unexpected(extracted.error());
@@ -423,7 +423,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
         }
         if (record.stored_name == "CookedPropertyGuids" &&
             (record.root_type_name == "MapProperty") &&
-            record.decode_state == LU_BLUEPRINT_TAG_DECODED) {
+            record.decode_state == UASSET_BLUEPRINT_TAG_DECODED) {
             const Status extracted =
                 extract_map_entries(record.document, result.cooked_property_guids);
             if (!extracted) {
@@ -484,73 +484,73 @@ bool verified_native_class_path(const Package& package, std::int32_t class_index
 
 std::uint32_t classify_object_path(const Package& package, std::int32_t class_index) {
     if (class_index == 0) {
-        return LU_BLUEPRINT_OBJECT_UNKNOWN;
+        return UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     const ValueResult<std::string> path = resolve_object_path(package, class_index, {});
     if (!path) {
-        return LU_BLUEPRINT_OBJECT_UNKNOWN;
+        return UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_BLUEPRINT
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintCorePath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_BLUEPRINT_CORE
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GAnimBlueprintPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GAnimBlueprintGeneratedClassPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GWidgetBlueprintPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GWidgetBlueprintGeneratedClassPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GUserDefinedEnumPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_USER_DEFINED_ENUM
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_USER_DEFINED_ENUM
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GUserDefinedStructPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintExtensionPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_EXTENSION
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_EXTENSION
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GEdGraphPath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_ED_GRAPH
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_ED_GRAPH
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GEdGraphNodePath)) {
         return verified_native_class_path(package, class_index, *path)
-                   ? LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE
-                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
+                   ? UASSET_BLUEPRINT_OBJECT_ED_GRAPH_NODE
+                   : UASSET_BLUEPRINT_OBJECT_UNKNOWN;
     }
-    return LU_BLUEPRINT_OBJECT_UNKNOWN;
+    return UASSET_BLUEPRINT_OBJECT_UNKNOWN;
 }
 
 } // namespace libuasset::blueprint_reflected

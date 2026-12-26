@@ -36,20 +36,20 @@ bool GRegularSparsePassed = false;
  */
 void verify_regular_large_package(const std::string& path, std::uint64_t expected_size,
                                   const std::vector<std::uint8_t>& package_prefix, bool& failed) {
-    lu_error error{};
-    lu_package* regular = lu_package_open_file(path.c_str(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* regular = uasset_package_open_file(path.c_str(), nullptr, &error);
     if (regular == nullptr) {
         std::fprintf(stderr, "[FAIL] open regular %s failed: %s\n", path.c_str(), error.message);
         failed = true;
         return;
     }
-    if (lu_package_is_memory_mapped(regular) != 0U) {
+    if (uasset_package_is_memory_mapped(regular) != 0U) {
         std::fprintf(stderr, "[FAIL] %s unexpectedly mapped\n", path.c_str());
         failed = true;
     }
     test_fixtures::verify_sparse_package_views(regular, "regular", path, expected_size,
                                                package_prefix, true, failed);
-    lu_package_release(regular);
+    uasset_package_release(regular);
 }
 
 /**

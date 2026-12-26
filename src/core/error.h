@@ -14,7 +14,7 @@ namespace libuasset {
  *
  * Error taxonomy follows Specifications/27-Validation.md section 5 and
  * Specifications/22-Unsupported-And-Cooked-Inputs.md section 5. Each value maps
- * to one public lu_status code.
+ * to one public uasset_status code.
  */
 enum class ErrorCategory {
     /** No error; succeeds and carries an empty diagnostic. */

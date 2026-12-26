@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_SCHEMA_SCHEMA_H
 #define LIBUASSET_ADVANCED_SCHEMA_SCHEMA_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -10,24 +11,24 @@ extern "C" {
 /**
  * Owned immutable snapshot of a serialized UStruct/UClass schema property list.
  */
-typedef struct lu_schema_list lu_schema_list;
+typedef struct uasset_schema_list uasset_schema_list;
 
 /**
  * Index sentinel for an absent parent, first child or next sibling.
  */
-#define LU_SCHEMA_NO_INDEX UINT32_MAX
+#define UASSET_SCHEMA_NO_INDEX UINT32_MAX
 
 /**
  * Kind of a schema tree node.
  */
-typedef enum lu_schema_node_kind {
+typedef enum uasset_schema_node_kind {
     /** Synthetic root representing the whole property list. */
-    LU_SCHEMA_ROOT = 0,
+    UASSET_SCHEMA_ROOT = 0,
     /** Concrete or nested field descriptor. */
-    LU_SCHEMA_FIELD = 1,
+    UASSET_SCHEMA_FIELD = 1,
     /** One FName/FString metadata map pair. */
-    LU_SCHEMA_METADATA = 2
-} lu_schema_node_kind;
+    UASSET_SCHEMA_METADATA = 2
+} uasset_schema_node_kind;
 
 /**
  * Role of a schema tree node within its parent.
@@ -35,7 +36,7 @@ typedef enum lu_schema_node_kind {
  * The unprefixed names match the interface description and are retained as
  * aliases of the library-prefixed spellings.
  */
-typedef enum lu_schema_node_role {
+typedef enum uasset_schema_node_role {
     /** Synthetic root node. */
     ROOT = 0,
     /** Top-level schema property entry. */
@@ -51,100 +52,100 @@ typedef enum lu_schema_node_role {
     /** Nested EnumProperty UnderlyingProp field. */
     UNDERLYING = 6,
     /** Prefixed aliases for the role values. */
-    LU_SCHEMA_ROLE_ROOT = 0,
-    LU_SCHEMA_ROLE_PROPERTY = 1,
-    LU_SCHEMA_ROLE_METADATA = 2,
-    LU_SCHEMA_ROLE_INNER = 3,
-    LU_SCHEMA_ROLE_KEY = 4,
-    LU_SCHEMA_ROLE_VALUE = 5,
-    LU_SCHEMA_ROLE_UNDERLYING = 6
-} lu_schema_node_role;
+    UASSET_SCHEMA_ROLE_ROOT = 0,
+    UASSET_SCHEMA_ROLE_PROPERTY = 1,
+    UASSET_SCHEMA_ROLE_METADATA = 2,
+    UASSET_SCHEMA_ROLE_INNER = 3,
+    UASSET_SCHEMA_ROLE_KEY = 4,
+    UASSET_SCHEMA_ROLE_VALUE = 5,
+    UASSET_SCHEMA_ROLE_UNDERLYING = 6
+} uasset_schema_node_role;
 
 /**
  * Concrete reflected property type decoded from the field type FName.
  */
-typedef enum lu_schema_property_kind {
+typedef enum uasset_schema_property_kind {
     /** Unknown, absent or null nested field type. */
-    LU_SCHEMA_PROPERTY_UNKNOWN = 0,
+    UASSET_SCHEMA_PROPERTY_UNKNOWN = 0,
     /** Int8Property. */
-    LU_SCHEMA_PROPERTY_INT8 = 1,
+    UASSET_SCHEMA_PROPERTY_INT8 = 1,
     /** Int16Property. */
-    LU_SCHEMA_PROPERTY_INT16 = 2,
+    UASSET_SCHEMA_PROPERTY_INT16 = 2,
     /** Int32Property. */
-    LU_SCHEMA_PROPERTY_INT32 = 3,
+    UASSET_SCHEMA_PROPERTY_INT32 = 3,
     /** Int64Property. */
-    LU_SCHEMA_PROPERTY_INT64 = 4,
+    UASSET_SCHEMA_PROPERTY_INT64 = 4,
     /** UInt16Property. */
-    LU_SCHEMA_PROPERTY_UINT16 = 5,
+    UASSET_SCHEMA_PROPERTY_UINT16 = 5,
     /** UInt32Property. */
-    LU_SCHEMA_PROPERTY_UINT32 = 6,
+    UASSET_SCHEMA_PROPERTY_UINT32 = 6,
     /** UInt64Property. */
-    LU_SCHEMA_PROPERTY_UINT64 = 7,
+    UASSET_SCHEMA_PROPERTY_UINT64 = 7,
     /** FloatProperty. */
-    LU_SCHEMA_PROPERTY_FLOAT = 8,
+    UASSET_SCHEMA_PROPERTY_FLOAT = 8,
     /** DoubleProperty. */
-    LU_SCHEMA_PROPERTY_DOUBLE = 9,
+    UASSET_SCHEMA_PROPERTY_DOUBLE = 9,
     /** BoolProperty. */
-    LU_SCHEMA_PROPERTY_BOOL = 10,
+    UASSET_SCHEMA_PROPERTY_BOOL = 10,
     /** ByteProperty. */
-    LU_SCHEMA_PROPERTY_BYTE = 11,
+    UASSET_SCHEMA_PROPERTY_BYTE = 11,
     /** EnumProperty. */
-    LU_SCHEMA_PROPERTY_ENUM = 12,
+    UASSET_SCHEMA_PROPERTY_ENUM = 12,
     /** NameProperty. */
-    LU_SCHEMA_PROPERTY_NAME = 13,
+    UASSET_SCHEMA_PROPERTY_NAME = 13,
     /** StrProperty. */
-    LU_SCHEMA_PROPERTY_STR = 14,
+    UASSET_SCHEMA_PROPERTY_STR = 14,
     /** Utf8StrProperty. */
-    LU_SCHEMA_PROPERTY_UTF8STR = 15,
+    UASSET_SCHEMA_PROPERTY_UTF8STR = 15,
     /** AnsiStrProperty. */
-    LU_SCHEMA_PROPERTY_ANSISTR = 16,
+    UASSET_SCHEMA_PROPERTY_ANSISTR = 16,
     /** TextProperty. */
-    LU_SCHEMA_PROPERTY_TEXT = 17,
+    UASSET_SCHEMA_PROPERTY_TEXT = 17,
     /** ObjectProperty. */
-    LU_SCHEMA_PROPERTY_OBJECT = 18,
+    UASSET_SCHEMA_PROPERTY_OBJECT = 18,
     /** WeakObjectProperty. */
-    LU_SCHEMA_PROPERTY_WEAK_OBJECT = 19,
+    UASSET_SCHEMA_PROPERTY_WEAK_OBJECT = 19,
     /** LazyObjectProperty. */
-    LU_SCHEMA_PROPERTY_LAZY_OBJECT = 20,
+    UASSET_SCHEMA_PROPERTY_LAZY_OBJECT = 20,
     /** InterfaceProperty. */
-    LU_SCHEMA_PROPERTY_INTERFACE = 21,
+    UASSET_SCHEMA_PROPERTY_INTERFACE = 21,
     /** ClassProperty. */
-    LU_SCHEMA_PROPERTY_CLASS = 22,
+    UASSET_SCHEMA_PROPERTY_CLASS = 22,
     /** SoftObjectProperty. */
-    LU_SCHEMA_PROPERTY_SOFT_OBJECT = 23,
+    UASSET_SCHEMA_PROPERTY_SOFT_OBJECT = 23,
     /** SoftClassProperty. */
-    LU_SCHEMA_PROPERTY_SOFT_CLASS = 24,
+    UASSET_SCHEMA_PROPERTY_SOFT_CLASS = 24,
     /** StructProperty. */
-    LU_SCHEMA_PROPERTY_STRUCT = 25,
+    UASSET_SCHEMA_PROPERTY_STRUCT = 25,
     /** ArrayProperty. */
-    LU_SCHEMA_PROPERTY_ARRAY = 26,
+    UASSET_SCHEMA_PROPERTY_ARRAY = 26,
     /** SetProperty. */
-    LU_SCHEMA_PROPERTY_SET = 27,
+    UASSET_SCHEMA_PROPERTY_SET = 27,
     /** OptionalProperty. */
-    LU_SCHEMA_PROPERTY_OPTIONAL = 28,
+    UASSET_SCHEMA_PROPERTY_OPTIONAL = 28,
     /** MapProperty. */
-    LU_SCHEMA_PROPERTY_MAP = 29,
+    UASSET_SCHEMA_PROPERTY_MAP = 29,
     /** DelegateProperty. */
-    LU_SCHEMA_PROPERTY_DELEGATE = 30,
+    UASSET_SCHEMA_PROPERTY_DELEGATE = 30,
     /** MulticastInlineDelegateProperty. */
-    LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE = 31,
+    UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE = 31,
     /** MulticastSparseDelegateProperty. */
-    LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE = 32,
+    UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE = 32,
     /** FieldPathProperty. */
-    LU_SCHEMA_PROPERTY_FIELDPATH = 33,
+    UASSET_SCHEMA_PROPERTY_FIELDPATH = 33,
     /** VerseClassProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_CLASS = 34,
+    UASSET_SCHEMA_PROPERTY_VERSE_CLASS = 34,
     /** VerseStringProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_STRING = 35,
+    UASSET_SCHEMA_PROPERTY_VERSE_STRING = 35,
     /** VerseDynamicProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_DYNAMIC = 36,
+    UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC = 36,
     /** VCellProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_CELL = 37,
+    UASSET_SCHEMA_PROPERTY_VERSE_CELL = 37,
     /** VValueProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_VALUE = 38,
+    UASSET_SCHEMA_PROPERTY_VERSE_VALUE = 38,
     /** VRestValueProperty. */
-    LU_SCHEMA_PROPERTY_VERSE_REST_VALUE = 39
-} lu_schema_property_kind;
+    UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE = 39
+} uasset_schema_property_kind;
 
 /**
  * Metadata and field descriptor of one schema tree node.
@@ -160,20 +161,20 @@ typedef enum lu_schema_property_kind {
  * boolean, distinguishing a present empty metadata map from an absent map.
  * Name refs refer to the source package name table.
  */
-typedef struct lu_schema_node_info {
+typedef struct uasset_schema_node_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Node kind (lu_schema_node_kind). */
+    /** Node kind (uasset_schema_node_kind). */
     uint32_t kind;
-    /** Node role (lu_schema_node_role). */
+    /** Node role (uasset_schema_node_role). */
     uint32_t role;
-    /** Decoded property kind (lu_schema_property_kind). */
+    /** Decoded property kind (uasset_schema_property_kind). */
     uint32_t property_kind;
-    /** Parent node index or LU_SCHEMA_NO_INDEX for the root. */
+    /** Parent node index or UASSET_SCHEMA_NO_INDEX for the root. */
     uint32_t parent_index;
-    /** First child node index or LU_SCHEMA_NO_INDEX. */
+    /** First child node index or UASSET_SCHEMA_NO_INDEX. */
     uint32_t first_child;
-    /** Next sibling node index or LU_SCHEMA_NO_INDEX. */
+    /** Next sibling node index or UASSET_SCHEMA_NO_INDEX. */
     uint32_t next_sibling;
     /** Number of direct children. */
     uint32_t child_count;
@@ -184,13 +185,13 @@ typedef struct lu_schema_node_info {
     /** Node byte size relative to the start of the decoded input. */
     uint64_t byte_size;
     /** Field type FName for field nodes; zero otherwise. */
-    lu_name_ref type_name;
+    uasset_name_ref type_name;
     /** Field NamePrivate FName or metadata key FName. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** RepNotifyFunc FName for field nodes; zero otherwise. */
-    lu_name_ref rep_notify_func;
+    uasset_name_ref rep_notify_func;
     /** FieldPathProperty PropertyClass FName when present. */
-    lu_name_ref field_path_property_class;
+    uasset_name_ref field_path_property_class;
     /** Static array dimension count; zero for non-field nodes. */
     int32_t array_dim;
     /** Serialized element size; zero for non-field nodes. */
@@ -237,7 +238,7 @@ typedef struct lu_schema_node_info {
     uint8_t has_secondary_object_ref;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_schema_node_info;
+} uasset_schema_node_info;
 
 /**
  * Decodes a serialized UStruct/UClass schema property list.
@@ -250,12 +251,12 @@ typedef struct lu_schema_node_info {
  * byte count.
  *
  * The package must be an unfiltered editor package with metadata compiled in;
- * editor_metadata must be 1 (0 returns LU_ERROR_UNSUPPORTED_OPERATION). Counts
+ * editor_metadata must be 1 (0 returns UASSET_ERROR_UNSUPPORTED_OPERATION). Counts
  * and reads are bounded by the input size, a 65536 node/field budget and 64
  * nesting levels. Unknown field type names, a null nested field type below a
  * top-level entry, malformed booleans, out-of-range name or package indices,
  * and truncated input fail without a partial list. On failure out_list and
- * out_consumed are unchanged. Release success with lu_schema_list_release.
+ * out_consumed are unchanged. Release success with uasset_schema_list_release.
  * The snapshot owns node metadata and metadata strings and may outlive the
  * package, but its name references require the original name table.
  *
@@ -266,19 +267,19 @@ typedef struct lu_schema_node_info {
  * @param out_list Receives the new list on success; unchanged on failure.
  * @param out_consumed Receives consumed bytes on success; unchanged on failure.
  * @param error Optional error output.
- * @return LU_OK or a public status code.
+ * @return UASSET_OK or a public status code.
  */
-LU_API lu_status lu_package_decode_schema_list(const lu_package* package, const uint8_t* data,
+UASSET_API uasset_status uasset_package_decode_schema_list(const uasset_package* package, const uint8_t* data,
                                                size_t size, uint8_t editor_metadata,
-                                               lu_schema_list** out_list, size_t* out_consumed,
-                                               lu_error* error);
+                                               uasset_schema_list** out_list, size_t* out_consumed,
+                                               uasset_error* error);
 
 /**
  * Encodes a decoded schema property list back to the package wire format.
  *
  * Emits the same signed int32 PropertyCount, field type FNames, FField base,
  * metadata maps, FProperty base and per-type/nested extras that
- * lu_package_decode_schema_list consumes. The snapshot may include registered
+ * uasset_package_decode_schema_list consumes. The snapshot may include registered
  * external field extras; they are re-encoded from the decoded extra records.
  * Metadata FStrings retain their decoded ANSI or UTF-16 encoding. Byte order
  * follows the package. Unknown property kinds, invalid node links, cycles,
@@ -289,27 +290,27 @@ LU_API lu_status lu_package_decode_schema_list(const lu_package* package, const 
  * @param list Schema list produced by decoding or schema resolution.
  * @param editor_metadata Must be 1 to emit the editor metadata block.
  * @param out_data Receives an allocated byte buffer on success; release with
- *        lu_buffer_release. Unchanged on failure.
+ *        uasset_buffer_release. Unchanged on failure.
  * @param out_size Receives the encoded byte length on success; unchanged on
  *        failure.
  * @param error Optional error output.
- * @return LU_OK or a public status code.
+ * @return UASSET_OK or a public status code.
  */
-LU_API lu_status lu_package_encode_schema_list(const lu_package* package,
-                                               const lu_schema_list* list, uint8_t editor_metadata,
+UASSET_API uasset_status uasset_package_encode_schema_list(const uasset_package* package,
+                                               const uasset_schema_list* list, uint8_t editor_metadata,
                                                uint8_t** out_data, size_t* out_size,
-                                               lu_error* error);
+                                               uasset_error* error);
 
 /**
  * Returns the total number of schema nodes including the root, or zero for NULL.
  */
-LU_API uint32_t lu_schema_list_node_count(const lu_schema_list* list);
+UASSET_API uint32_t uasset_schema_list_node_count(const uasset_schema_list* list);
 
 /**
  * Copies one node descriptor by index. Output is unchanged on error.
  */
-LU_API lu_status lu_schema_list_get_node(const lu_schema_list* list, uint32_t index,
-                                         lu_schema_node_info* out, lu_error* error);
+UASSET_API uasset_status uasset_schema_list_get_node(const uasset_schema_list* list, uint32_t index,
+                                         uasset_schema_node_info* out, uasset_error* error);
 
 /**
  * Returns an owned string copy of a metadata node's FString value.
@@ -317,15 +318,15 @@ LU_API lu_status lu_schema_list_get_node(const lu_schema_list* list, uint32_t in
  * The returned bytes are FString::to_utf8(): ANSI payload bytes are preserved
  * verbatim (including non-UTF-8 single-byte values), while UTF-16 payloads are
  * converted to UTF-8. The output is unchanged on error; release success with
- * lu_string_release.
+ * uasset_string_release.
  */
-LU_API lu_status lu_schema_list_get_metadata_value(const lu_schema_list* list, uint32_t index,
-                                                   lu_string* out, lu_error* error);
+UASSET_API uasset_status uasset_schema_list_get_metadata_value(const uasset_schema_list* list, uint32_t index,
+                                                   uasset_string* out, uasset_error* error);
 
 /**
  * Releases a schema list. NULL is accepted.
  */
-LU_API void lu_schema_list_release(lu_schema_list* list);
+UASSET_API void uasset_schema_list_release(uasset_schema_list* list);
 
 #ifdef __cplusplus
 }

@@ -17,8 +17,8 @@ static int GFailures;
         }                                                                                          \
     } while (0)
 
-static lu_blueprint_format make_format(void) {
-    lu_blueprint_format format = {0};
+static uasset_blueprint_format make_format(void) {
+    uasset_blueprint_format format = {0};
     format.struct_size = (uint32_t)sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = 10;
@@ -318,14 +318,14 @@ static void build_graph_payload(blueprint_fixture_buf* payload, const fixture_na
     blueprint_fixture_put_bool32(payload, 0);
 }
 
-static uint32_t count_kind(const lu_blueprint_graph_validation* report, uint32_t kind) {
+static uint32_t count_kind(const uasset_blueprint_graph_validation* report, uint32_t kind) {
     uint32_t count = 0U;
-    const uint32_t total = lu_blueprint_graph_validation_diagnostic_count(report);
+    const uint32_t total = uasset_blueprint_graph_validation_diagnostic_count(report);
     for (uint32_t index = 0U; index < total; ++index) {
-        lu_blueprint_validation_diagnostic diagnostic;
+        uasset_blueprint_validation_diagnostic diagnostic;
         memset(&diagnostic, 0, sizeof(diagnostic));
-        if (lu_blueprint_graph_validation_get_diagnostic(report, index, &diagnostic, NULL) ==
-                LU_OK &&
+        if (uasset_blueprint_graph_validation_get_diagnostic(report, index, &diagnostic, NULL) ==
+                UASSET_OK &&
             diagnostic.kind == kind) {
             ++count;
         }
@@ -366,21 +366,21 @@ static void test_valid_graph_and_blueprint(void) {
                                        blueprint_fixture_tag_name(&pkg, "BP"), bp_payload.data,
                                        bp_payload.size, script_end, 0U) == 3);
 
-    lu_blueprint_format format = make_format();
-    lu_blueprint_graph_validation* report = NULL;
-    lu_error error = {0};
-    CHECK(lu_blueprint_validate_package_graphs(pkg.package, &format, NULL, &report, &error) ==
-          LU_OK);
+    uasset_blueprint_format format = make_format();
+    uasset_blueprint_graph_validation* report = NULL;
+    uasset_error error = {0};
+    CHECK(uasset_blueprint_validate_package_graphs(pkg.package, &format, NULL, &report, &error) ==
+          UASSET_OK);
     CHECK(report != NULL);
-    lu_blueprint_validation_summary summary;
+    uasset_blueprint_validation_summary summary;
     memset(&summary, 0, sizeof(summary));
-    CHECK(lu_blueprint_graph_validation_get_summary(report, &summary, &error) == LU_OK);
+    CHECK(uasset_blueprint_graph_validation_get_summary(report, &summary, &error) == UASSET_OK);
     CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U && summary.node_count == 2U &&
           summary.variable_count == 2U);
     CHECK(summary.pin_count == 2U && summary.pin_reference_count == 2U);
     CHECK(summary.diagnostic_count == 0U && summary.error_count == 0U &&
           summary.warning_count == 0U && summary.info_count == 0U);
-    lu_blueprint_graph_validation_release(report);
+    uasset_blueprint_graph_validation_release(report);
     blueprint_fixture_release_package(&pkg);
 }
 
@@ -416,37 +416,37 @@ static void test_invalid_graph_and_blueprint(void) {
                                        blueprint_fixture_tag_name(&pkg, "BadBP"), bp_payload.data,
                                        bp_payload.size, script_end, 0U) == 3);
 
-    lu_blueprint_format format = make_format();
-    lu_blueprint_graph_validation* report = NULL;
-    lu_error error = {0};
-    CHECK(lu_blueprint_validate_package_graphs(pkg.package, &format, NULL, &report, &error) ==
-          LU_OK);
+    uasset_blueprint_format format = make_format();
+    uasset_blueprint_graph_validation* report = NULL;
+    uasset_error error = {0};
+    CHECK(uasset_blueprint_validate_package_graphs(pkg.package, &format, NULL, &report, &error) ==
+          UASSET_OK);
     CHECK(report != NULL);
-    CHECK(count_kind(report, LU_BP_VALIDATION_DUPLICATE_NODE_GUID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_DUPLICATE_PIN_ID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_PIN_OWNING_NODE_MISMATCH) >= 2U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_PIN_REF_MISSING_PIN) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_PIN_REF_MISSING_NODE) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_GRAPH_NODE_REF_INVALID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_GRAPH_SUBGRAPH_REF_INVALID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_DUPLICATE_PROPERTY_NAME) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_DUPLICATE_PROPERTY_GUID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_DUPLICATE_VAR_GUID) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_VAR_GUID_UNMAPPED) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_VAR_GUID_MISMATCH) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_PROPERTY_GUID_REDIRECT) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH) >= 1U);
-    CHECK(count_kind(report, LU_BP_VALIDATION_UNKNOWN_PROPERTY_GUID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_DUPLICATE_NODE_GUID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_DUPLICATE_PIN_ID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_PIN_OWNING_NODE_MISMATCH) >= 2U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_PIN_REF_MISSING_PIN) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_PIN_REF_MISSING_NODE) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_GRAPH_NODE_REF_INVALID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_GRAPH_SUBGRAPH_REF_INVALID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_NAME) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_GUID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_DUPLICATE_VAR_GUID) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_VAR_GUID_UNMAPPED) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_VAR_GUID_MISMATCH) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_PROPERTY_GUID_REDIRECT) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH) >= 1U);
+    CHECK(count_kind(report, UASSET_BP_VALIDATION_UNKNOWN_PROPERTY_GUID) >= 1U);
 
-    lu_blueprint_validation_summary summary;
+    uasset_blueprint_validation_summary summary;
     memset(&summary, 0, sizeof(summary));
-    CHECK(lu_blueprint_graph_validation_get_summary(report, &summary, &error) == LU_OK);
+    CHECK(uasset_blueprint_graph_validation_get_summary(report, &summary, &error) == UASSET_OK);
     CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U && summary.node_count == 2U &&
           summary.variable_count == 4U);
-    CHECK(summary.diagnostic_count == lu_blueprint_graph_validation_diagnostic_count(report));
+    CHECK(summary.diagnostic_count == uasset_blueprint_graph_validation_diagnostic_count(report));
     CHECK(summary.error_count > 0U && summary.warning_count > 0U && summary.info_count > 0U);
-    lu_blueprint_graph_validation_release(report);
+    uasset_blueprint_graph_validation_release(report);
     blueprint_fixture_release_package(&pkg);
 }
 

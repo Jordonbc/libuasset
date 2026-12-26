@@ -1,4 +1,5 @@
 #include <libuasset/advanced/property/property_lookup.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstring>
@@ -14,17 +15,17 @@
 #include <libuasset/advanced/objects/object_payload.h>
 
 /** Owned property lookup result. */
-struct lu_property_lookup_result {
-    lu_tagged_stream_range range{};
-    std::vector<lu_property_lookup_match> matches;
+struct uasset_property_lookup_result {
+    uasset_tagged_stream_range range{};
+    std::vector<uasset_property_lookup_match> matches;
 };
 
 namespace {
 
 constexpr const char* GSection = "property-lookup";
 constexpr std::uint32_t GAllKeyFlags =
-    LU_PROPERTY_KEY_HAS_NAME | LU_PROPERTY_KEY_HAS_PROPERTY_GUID | LU_PROPERTY_KEY_HAS_ARRAY_INDEX |
-    LU_PROPERTY_KEY_HAS_ROOT_TYPE;
+    UASSET_PROPERTY_KEY_HAS_NAME | UASSET_PROPERTY_KEY_HAS_PROPERTY_GUID | UASSET_PROPERTY_KEY_HAS_ARRAY_INDEX |
+    UASSET_PROPERTY_KEY_HAS_ROOT_TYPE;
 
 using libuasset::NameRef;
 using libuasset::Package;
@@ -34,8 +35,8 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
-lu_name_ref public_name(const NameRef& reference) noexcept {
-    lu_name_ref result{};
+uasset_name_ref public_name(const NameRef& reference) noexcept {
+    uasset_name_ref result{};
     result.index = reference.index;
     result.number = reference.number;
     return result;
@@ -58,15 +59,15 @@ NameRef tag_root_type(const TaggedPropertyTag& tag) noexcept {
     return tag.legacy_type;
 }
 
-bool key_matches(const Package& package, const lu_property_lookup_key& key,
+bool key_matches(const Package& package, const uasset_property_lookup_key& key,
                  const TaggedPropertyTag& tag) {
     (void)package;
     const std::uint32_t flags = key.flags;
-    if ((flags & LU_PROPERTY_KEY_HAS_NAME) != 0U &&
+    if ((flags & UASSET_PROPERTY_KEY_HAS_NAME) != 0U &&
         (tag.name.index != key.name.index || tag.name.number != key.name.number)) {
         return false;
     }
-    if ((flags & LU_PROPERTY_KEY_HAS_PROPERTY_GUID) != 0U) {
+    if ((flags & UASSET_PROPERTY_KEY_HAS_PROPERTY_GUID) != 0U) {
         if (!tag.has_property_guid) {
             return false;
         }
@@ -76,13 +77,13 @@ bool key_matches(const Package& package, const lu_property_lookup_key& key,
             return false;
         }
     }
-    if ((flags & LU_PROPERTY_KEY_HAS_ARRAY_INDEX) != 0U) {
+    if ((flags & UASSET_PROPERTY_KEY_HAS_ARRAY_INDEX) != 0U) {
         const std::int32_t index = tag.has_array_index ? tag.array_index : 0;
         if (index != key.array_index) {
             return false;
         }
     }
-    if ((flags & LU_PROPERTY_KEY_HAS_ROOT_TYPE) != 0U) {
+    if ((flags & UASSET_PROPERTY_KEY_HAS_ROOT_TYPE) != 0U) {
         const NameRef root = tag_root_type(tag);
         if (root.index != key.root_type.index || root.number != key.root_type.number) {
             return false;
@@ -93,29 +94,29 @@ bool key_matches(const Package& package, const lu_property_lookup_key& key,
 
 } // namespace
 
-lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_t export_index,
-                                              const lu_property_lookup_key* key,
-                                              lu_property_lookup_result** out_result,
-                                              lu_error* error) {
+uasset_status uasset_package_lookup_export_properties(const uasset_package* package, uint32_t export_index,
+                                              const uasset_property_lookup_key* key,
+                                              uasset_property_lookup_result** out_result,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || key == nullptr || out_result == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, key and output are required", GSection);
             }
             if (key->struct_size != sizeof(*key)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Lookup key struct_size is invalid", GSection);
             }
             if ((key->flags & ~GAllKeyFlags) != 0U || key->flags == 0U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Lookup key must specify between one and four valid criteria",
                                     GSection);
             }
             const std::vector<libuasset::ExportEntry>& exports = package->package.exports.entries();
             if (export_index >= exports.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
             const Package& source = package->package;
@@ -125,8 +126,8 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                 exports[export_index].has_script_offsets &&
                 exports[export_index].script_serialization_start_offset == 0 &&
                 exports[export_index].script_serialization_end_offset == 0;
-            std::unique_ptr<lu_property_lookup_result> result =
-                std::make_unique<lu_property_lookup_result>();
+            std::unique_ptr<uasset_property_lookup_result> result =
+                std::make_unique<uasset_property_lookup_result>();
             ValueResult<libuasset::ObjectPayloadSnapshot> frame =
                 libuasset::decode_object_payload(source, export_index);
             bool has_script = false;
@@ -147,7 +148,7 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                 if (!source.get_export_payload(export_index, payload) ||
                     result->range.offset > payload.size() ||
                     result->range.length > payload.size() - result->range.offset) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                         "Export payload is unavailable for script range", GSection);
                 }
                 const std::span<const std::uint8_t> script =
@@ -164,7 +165,7 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                     return set_error(error, parsed.error());
                 }
                 if (parsed->consumed_size != script.size()) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                         "Script stream does not end at None", GSection);
                 }
                 std::uint32_t property_ordinal = 0U;
@@ -176,7 +177,7 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                     if (!key_matches(source, *key, tag)) {
                         continue;
                     }
-                    lu_property_lookup_match match{};
+                    uasset_property_lookup_match match{};
                     match.struct_size = static_cast<std::uint32_t>(sizeof(match));
                     match.property_ordinal = ordinal;
                     match.match_flags = key->flags;
@@ -205,7 +206,7 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
             const bool ambiguous = result->matches.size() > 1U;
             std::set<std::tuple<std::uint32_t, std::uint32_t, std::int32_t>> seen_names;
             for (std::size_t index = 0U; index < result->matches.size(); ++index) {
-                lu_property_lookup_match& match = result->matches[index];
+                uasset_property_lookup_match& match = result->matches[index];
                 if (ambiguous) {
                     match.ambiguous = 1U;
                 }
@@ -215,51 +216,51 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                 }
             }
             *out_result = result.release();
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected property lookup failure");
 }
 
-uint32_t lu_property_lookup_result_count(const lu_property_lookup_result* result) {
+uint32_t uasset_property_lookup_result_count(const uasset_property_lookup_result* result) {
     return result == nullptr ? 0U : static_cast<uint32_t>(result->matches.size());
 }
 
-lu_status lu_property_lookup_result_get(const lu_property_lookup_result* result,
-                                        uint32_t match_index, lu_property_lookup_match* out,
-                                        lu_error* error) {
+uasset_status uasset_property_lookup_result_get(const uasset_property_lookup_result* result,
+                                        uint32_t match_index, uasset_property_lookup_match* out,
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (result == nullptr || out == nullptr || match_index >= result->matches.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid property lookup match index or output", GSection);
             }
             *out = result->matches[match_index];
             out->struct_size = sizeof(*out);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected property lookup match read failure");
 }
 
-lu_status lu_property_lookup_result_decode_value(const lu_package* package,
-                                                 const lu_property_lookup_result* result,
+uasset_status uasset_property_lookup_result_decode_value(const uasset_package* package,
+                                                 const uasset_property_lookup_result* result,
                                                  uint32_t match_index,
-                                                 lu_property_value** out_value, lu_error* error) {
+                                                 uasset_property_value** out_value, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || result == nullptr || out_value == nullptr ||
                 match_index >= result->matches.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid package, lookup result, match index or output",
                                     GSection);
             }
-            const lu_tagged_stream_range range = result->range;
-            const lu_property_lookup_match& expected = result->matches[match_index];
+            const uasset_tagged_stream_range range = result->range;
+            const uasset_property_lookup_match& expected = result->matches[match_index];
             std::span<const std::uint8_t> payload;
             if (!package->package.get_export_payload(range.export_index, payload) ||
                 range.offset > payload.size() || range.length > payload.size() - range.offset) {
-                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                     "Lookup result export range is no longer valid", GSection);
             }
             const std::span<const std::uint8_t> script = payload.subspan(
@@ -275,7 +276,7 @@ lu_status lu_property_lookup_result_decode_value(const lu_package* package,
                 return set_error(error, parsed.error());
             }
             if (parsed->consumed_size != script.size()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                     "Lookup result script stream no longer ends at None", GSection);
             }
             std::uint32_t ordinal = 0U;
@@ -308,17 +309,17 @@ lu_status lu_property_lookup_result_decode_value(const lu_package* package,
                 identity_matches = std::memcmp(bytes, expected.property_guid, sizeof(bytes)) == 0;
             }
             if (!identity_matches) {
-                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                     "Lookup result tag identity no longer matches the package "
                                     "property stream",
                                     GSection);
             }
-            return lu_package_decode_property_value(package, &range, expected.property_ordinal,
+            return uasset_package_decode_property_value(package, &range, expected.property_ordinal,
                                                     out_value, error);
         },
         GSection, "Unexpected property lookup value decode failure");
 }
 
-void lu_property_lookup_result_release(lu_property_lookup_result* result) {
+void uasset_property_lookup_result_release(uasset_property_lookup_result* result) {
     delete result;
 }

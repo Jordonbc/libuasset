@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -12,7 +14,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 
@@ -166,50 +168,50 @@ std::size_t legacy_struct_tag_prefix_size() {
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     Bytes payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 /** Creates a synthetic package wrapping one caller-verified property stream. */
 Fixture make_fixture(const Bytes& stream, bool swapped, std::int32_t ue5_version) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::size_t i = 0U; i < sizeof(GNames) / sizeof(GNames[0]); ++i) {
-        if (lu_package_add_name(fixture.owner.get(), GNames[i], &index, nullptr) != LU_OK ||
+        if (uasset_package_add_name(fixture.owner.get(), GNames[i], &index, nullptr) != UASSET_OK ||
             index != static_cast<std::uint32_t>(i)) {
             return fixture;
         }
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_CORE;
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = N_CLASS;
     import.outer_index = -1;
     import.object_name.index = N_OBJECT;
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.payload = stream;
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(GPayloadMarker);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &export_index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.byte_swapped = swapped;
@@ -221,19 +223,19 @@ Fixture make_fixture(const Bytes& stream, bool swapped, std::int32_t ue5_version
     return fixture;
 }
 
-lu_status decode_property(const Fixture& fixture, lu_property_value** out) {
+uasset_status decode_property(const Fixture& fixture, uasset_property_value** out) {
     *out = nullptr;
-    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
 }
 
-bool get_node(const lu_property_value* value, std::uint32_t index, lu_value_node_info& info) {
+bool get_node(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& info) {
     std::memset(&info, 0, sizeof(info));
-    return lu_property_value_get_node(value, index, &info, nullptr) == LU_OK;
+    return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK;
 }
 
-bool wire_equals(const lu_property_value* value, std::uint32_t index, const Bytes& expected) {
-    lu_value_wire_view wire{};
-    if (lu_property_value_get_wire(value, index, &wire, nullptr) != LU_OK ||
+bool wire_equals(const uasset_property_value* value, std::uint32_t index, const Bytes& expected) {
+    uasset_value_wire_view wire{};
+    if (uasset_property_value_get_wire(value, index, &wire, nullptr) != UASSET_OK ||
         wire.size != expected.size()) {
         return false;
     }
@@ -266,27 +268,27 @@ void test_modern_nested_struct_stream(bool swapped) {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_property_value* value = nullptr;
-    CHECK(decode_property(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_property(fixture, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
-        CHECK(lu_property_value_node_count(value) == 2U);
-        lu_value_node_info root{};
+        CHECK(uasset_property_value_node_count(value) == 2U);
+        uasset_value_node_info root{};
         CHECK(get_node(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 1U &&
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 1U &&
               root.value_size == GModernNestedStreamBytes && root.value_offset == 0U);
         CHECK(wire_equals(value, 0U, nested_stream));
         CHECK(ends_with_none(nested_stream, swapped));
-        lu_value_node_info field{};
+        uasset_value_node_info field{};
         CHECK(get_node(value, root.first_child, field));
-        CHECK(field.kind == LU_VALUE_INT32 && field.numeric.value.i32 == GIntOne &&
-              field.role == LU_VALUE_ROLE_FIELD && field.modern_tag == 1U &&
+        CHECK(field.kind == UASSET_VALUE_INT32 && field.numeric.value.i32 == GIntOne &&
+              field.role == UASSET_VALUE_ROLE_FIELD && field.modern_tag == 1U &&
               field.value_offset == modern_tag_prefix_size(1U) && field.value_size == GWordBytes);
-        lu_string name{};
-        CHECK(lu_property_value_get_property_name(value, root.first_child, &name, nullptr) ==
-                  LU_OK &&
+        uasset_string name{};
+        CHECK(uasset_property_value_get_property_name(value, root.first_child, &name, nullptr) ==
+                  UASSET_OK &&
               name.data != nullptr && name.length == GFieldNameLength && name.data[0] == 'A');
-        lu_string_release(&name);
-        lu_property_value_release(value);
+        uasset_string_release(&name);
+        uasset_property_value_release(value);
     }
 }
 
@@ -311,29 +313,29 @@ void test_recursive_modern_struct_stream(bool swapped) {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_property_value* value = nullptr;
-    CHECK(decode_property(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_property(fixture, &value) == UASSET_OK && value != nullptr);
     if (value == nullptr) {
         return;
     }
-    CHECK(lu_property_value_node_count(value) == 4U);
-    lu_value_node_info root{};
+    CHECK(uasset_property_value_node_count(value) == 4U);
+    uasset_value_node_info root{};
     CHECK(get_node(value, 0U, root));
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U &&
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U &&
           root.value_size == outer_stream.size());
     CHECK(wire_equals(value, 0U, outer_stream));
 
-    lu_value_node_info first{};
+    uasset_value_node_info first{};
     CHECK(get_node(value, root.first_child, first));
     const std::size_t first_field_size = modern_tag_prefix_size(1U) + outer_int.size();
-    CHECK(first.kind == LU_VALUE_INT32 && first.numeric.value.i32 == GIntOne &&
+    CHECK(first.kind == UASSET_VALUE_INT32 && first.numeric.value.i32 == GIntOne &&
           first.value_offset == modern_tag_prefix_size(1U) && first.value_size == GWordBytes);
 
-    lu_value_node_info nested{};
+    uasset_value_node_info nested{};
     CHECK(get_node(value, first.next_sibling, nested));
     const std::size_t nested_field_size = modern_tag_prefix_size(3U) + inner_stream.size();
     const std::size_t nested_value_offset = first_field_size + modern_tag_prefix_size(3U);
-    CHECK(nested.kind == LU_VALUE_STRUCT && nested.role == LU_VALUE_ROLE_FIELD &&
+    CHECK(nested.kind == UASSET_VALUE_STRUCT && nested.role == UASSET_VALUE_ROLE_FIELD &&
           nested.child_count == 1U);
     CHECK(nested.value_offset == nested_value_offset);
     CHECK(nested.value_size == inner_stream.size());
@@ -341,13 +343,13 @@ void test_recursive_modern_struct_stream(bool swapped) {
     CHECK(nested.property_name.index == static_cast<std::int32_t>(N_INNER));
     CHECK(wire_equals(value, first.next_sibling, inner_stream));
 
-    lu_value_node_info deepest{};
+    uasset_value_node_info deepest{};
     CHECK(get_node(value, nested.first_child, deepest));
-    CHECK(deepest.kind == LU_VALUE_INT32 && deepest.numeric.value.i32 == GIntTwo &&
-          deepest.role == LU_VALUE_ROLE_FIELD &&
+    CHECK(deepest.kind == UASSET_VALUE_INT32 && deepest.numeric.value.i32 == GIntTwo &&
+          deepest.role == UASSET_VALUE_ROLE_FIELD &&
           deepest.property_name.index == static_cast<std::int32_t>(N_A) &&
           deepest.value_size == GWordBytes);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 /** Checks an empty nested tagged struct represented only by its None terminator. */
@@ -364,15 +366,15 @@ void test_empty_modern_struct_stream(bool swapped) {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_property_value* value = nullptr;
-    CHECK(decode_property(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_property(fixture, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         CHECK(get_node(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 0U &&
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 0U &&
               root.value_size == GTerminatorBytes);
         CHECK(wire_equals(value, 0U, nested_stream));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
 }
 
@@ -394,29 +396,29 @@ void test_legacy_nested_struct_stream(bool swapped) {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_property_value* value = nullptr;
-    CHECK(decode_property(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_property(fixture, &value) == UASSET_OK && value != nullptr);
     if (value == nullptr) {
         return;
     }
-    CHECK(lu_property_value_node_count(value) == 2U);
-    lu_value_node_info root{};
+    CHECK(uasset_property_value_node_count(value) == 2U);
+    uasset_value_node_info root{};
     CHECK(get_node(value, 0U, root));
-    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 1U &&
+    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 1U &&
           root.value_size == nested_stream.size() &&
-          (root.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U && root.modern_tag == 0U);
+          (root.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U && root.modern_tag == 0U);
     CHECK(wire_equals(value, 0U, nested_stream));
     CHECK(legacy_struct_tag_prefix_size() + nested_stream.size() + GTerminatorBytes ==
           stream.size());
 
-    lu_value_node_info field{};
+    uasset_value_node_info field{};
     CHECK(get_node(value, root.first_child, field));
-    CHECK(field.kind == LU_VALUE_INT32 && field.numeric.value.i32 == GIntTwo &&
-          field.role == LU_VALUE_ROLE_FIELD && field.modern_tag == 0U &&
-          (field.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U && field.has_array_index == 1U &&
+    CHECK(field.kind == UASSET_VALUE_INT32 && field.numeric.value.i32 == GIntTwo &&
+          field.role == UASSET_VALUE_ROLE_FIELD && field.modern_tag == 0U &&
+          (field.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U && field.has_array_index == 1U &&
           field.array_index == GArrayIndexZero &&
           field.value_offset == legacy_leaf_tag_prefix_size() && field.value_size == GWordBytes);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 }
 
 /** Rejects missing terminators, trailing bytes and a prepended class-control byte. */
@@ -446,9 +448,9 @@ void test_rejected_nested_stream_framing(bool swapped) {
         if (fixture.owner == nullptr) {
             return;
         }
-        lu_property_value* value = nullptr;
-        const lu_status status = decode_property(fixture, &value);
-        CHECK(status == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+        uasset_property_value* value = nullptr;
+        const uasset_status status = decode_property(fixture, &value);
+        CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
     }
 }
 

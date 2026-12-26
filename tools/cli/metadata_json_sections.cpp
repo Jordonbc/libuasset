@@ -156,7 +156,7 @@ void write_json_world_tile(JsonWriter& writer, const WorldTileMetadata& world_ti
         writer.key("lods");
         writer.begin_array();
         for (const WorldTileLodMetadata& lod_entry : world_tile.lods) {
-            const lu_world_tile_lod_info& lod = lod_entry.info;
+            const uasset_world_tile_lod_info& lod = lod_entry.info;
             writer.begin_object();
             writer.key("relative_streaming_distance");
             writer.signed_number(lod.relative_streaming_distance);

@@ -17,11 +17,11 @@ extern "C" {
  * enum-backed ByteProperty, EnumProperty, NameProperty, StrProperty,
  * Utf8StrProperty and AnsiStrProperty. Source values are converted using the
  * same documented load-time conversion rules as
- * lu_package_decode_property_value_as_with_options, including caller enum
+ * uasset_package_decode_property_value_as_with_options, including caller enum
  * schemas via options. The destination type's complete type tree (or legacy
  * type/enum names) is emitted with the stored property name, array index and
  * property GUID preserved. Conversion warnings are reported on out_converted
- * when non-NULL; release it with lu_property_value_release.
+ * when non-NULL; release it with uasset_property_value_release.
  *
  * A no-op conversion preserves the exact original tag and value bytes and does
  * not mutate the package. Variable-length rewrites use the proved ordinary
@@ -32,10 +32,10 @@ extern "C" {
  * mutation is never performed; required destination FNames must already exist.
  * error may be NULL.
  */
-LU_API lu_status lu_package_convert_property_value(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    const lu_value_type_desc* destination_type, const lu_value_decode_options* options,
-    lu_property_value** out_converted, lu_error* error);
+UASSET_API uasset_status uasset_package_convert_property_value(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_value_type_desc* destination_type, const uasset_value_decode_options* options,
+    uasset_property_value** out_converted, uasset_error* error);
 
 #ifdef __cplusplus
 }

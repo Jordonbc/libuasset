@@ -1,6 +1,8 @@
 #pragma once
 
 #include <libuasset/advanced/assets/data_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/schema/external_schema.h>
 
@@ -20,17 +22,17 @@ namespace external_schema_fixture {
 /** Byte buffer used for synthetic package payloads and tagged streams. */
 using Bytes = std::vector<std::uint8_t>;
 /** Owned package handle used to keep a fixture package alive. */
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 /** Maps fixture name text to its package name-table index. */
 using NameMap = std::map<std::string, std::uint32_t>;
 
 /** Owns a public external schema context for one fixture test. */
 struct ContextOwner {
     /** Registered context handle released when the owner is destroyed. */
-    lu_external_schema_context* context = nullptr;
+    uasset_external_schema_context* context = nullptr;
 
     ~ContextOwner() {
-        lu_external_schema_context_release(context);
+        uasset_external_schema_context_release(context);
     }
 };
 
@@ -43,7 +45,7 @@ inline constexpr std::uint32_t GIntElementSize = 4U;
 inline constexpr std::uint32_t GStructElementSize = 0U;
 inline constexpr std::int32_t GDataTableClassRef = -3;
 inline constexpr std::int32_t GScriptStructImportRef = -2;
-inline const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+inline const uasset_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 
 /** Ordered name table for synthetic external schema packages. */
 inline const std::vector<std::string> GExternalNames{
@@ -70,7 +72,7 @@ inline const std::vector<std::string> GPayloadNames{
 /** Creates a synthetic package with the supplied ordered UTF-8 names. */
 inline PackageOwner create_package(const std::vector<std::string>& ordered_names, bool swapped,
                                    NameMap& names) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -78,16 +80,16 @@ inline PackageOwner create_package(const std::vector<std::string>& ordered_names
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
+                                          nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::size_t index = 0U; index < ordered_names.size(); ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), ordered_names[index].c_str(), &added, nullptr) !=
-                LU_OK ||
+        if (uasset_package_add_name(package.get(), ordered_names[index].c_str(), &added, nullptr) !=
+                UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
         names[ordered_names[index]] = added;
     }
@@ -95,7 +97,7 @@ inline PackageOwner create_package(const std::vector<std::string>& ordered_names
 }
 
 /** Returns the index for name text, adding it to the package when absent. */
-inline std::uint32_t ensure_name(lu_package* package, NameMap& names, const std::string& text) {
+inline std::uint32_t ensure_name(uasset_package* package, NameMap& names, const std::string& text) {
     const NameMap::const_iterator found = names.find(text);
     if (found != names.end()) {
         return found->second;
@@ -104,7 +106,7 @@ inline std::uint32_t ensure_name(lu_package* package, NameMap& names, const std:
         return UINT32_MAX;
     }
     std::uint32_t added = 0U;
-    if (lu_package_add_name(package, text.c_str(), &added, nullptr) != LU_OK) {
+    if (uasset_package_add_name(package, text.c_str(), &added, nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     names[text] = added;
@@ -112,7 +114,7 @@ inline std::uint32_t ensure_name(lu_package* package, NameMap& names, const std:
 }
 
 /** Adds one import entry to a synthetic package. */
-inline bool add_import(lu_package* package, NameMap& names, const std::string& class_package,
+inline bool add_import(uasset_package* package, NameMap& names, const std::string& class_package,
                        const std::string& class_name, const std::string& object_name,
                        std::int32_t outer_index, const std::optional<std::string>& package_name) {
     const std::uint32_t cp = ensure_name(package, names, class_package);
@@ -121,7 +123,7 @@ inline bool add_import(lu_package* package, NameMap& names, const std::string& c
     if (cp == UINT32_MAX || cn == UINT32_MAX || obj == UINT32_MAX) {
         return false;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(cp);
     import.class_name.index = static_cast<std::int32_t>(cn);
@@ -136,11 +138,11 @@ inline bool add_import(lu_package* package, NameMap& names, const std::string& c
         import.has_package_name = 1U;
     }
     std::uint32_t added = 0U;
-    return lu_package_add_import(package, &import, &added, nullptr) == LU_OK;
+    return uasset_package_add_import(package, &import, &added, nullptr) == UASSET_OK;
 }
 
 /** Adds the Package and ScriptStruct imports required by struct fixtures. */
-inline bool add_core_imports(lu_package* package, NameMap& names) {
+inline bool add_core_imports(uasset_package* package, NameMap& names) {
     return add_import(package, names, "/Script/CoreUObject", "Package", "/Script/CoreUObject", 0,
                       std::nullopt) &&
            add_import(package, names, "/Script/CoreUObject", "Class", "ScriptStruct", -1,
@@ -148,22 +150,22 @@ inline bool add_core_imports(lu_package* package, NameMap& names) {
 }
 
 /** Adds core imports plus the DataTable class imports for payload fixtures. */
-inline bool add_datatable_imports(lu_package* package, NameMap& names) {
+inline bool add_datatable_imports(uasset_package* package, NameMap& names) {
     return add_core_imports(package, names) &&
            add_import(package, names, "/Script/CoreUObject", "Class", "DataTable", 0,
                       std::string("/Script/Engine"));
 }
 
 /** Adds a package import and outer object import for one external schema export. */
-inline bool add_imported_object(lu_package* package, NameMap& names,
+inline bool add_imported_object(uasset_package* package, NameMap& names,
                                 const std::string& package_path, const std::string& object_name,
                                 std::int32_t& out_object_reference) {
-    const std::uint32_t package_import_index = lu_package_import_count(package);
+    const std::uint32_t package_import_index = uasset_package_import_count(package);
     if (!add_import(package, names, "/Script/CoreUObject", "Package", package_path, 0,
                     std::nullopt)) {
         return false;
     }
-    const std::uint32_t object_import_index = lu_package_import_count(package);
+    const std::uint32_t object_import_index = uasset_package_import_count(package);
     if (!add_import(package, names, "/Script/CoreUObject", "Class", object_name,
                     -static_cast<std::int32_t>(package_import_index) - 1, std::nullopt)) {
         return false;
@@ -173,7 +175,7 @@ inline bool add_imported_object(lu_package* package, NameMap& names,
 }
 
 /** Adds one export with raw payload bytes and optional script end offset and outer index. */
-inline bool add_export(lu_package* package, NameMap& names, std::int32_t class_index,
+inline bool add_export(uasset_package* package, NameMap& names, std::int32_t class_index,
                        const std::string& object_name, const Bytes& payload,
                        std::int64_t script_end, std::uint32_t* out_index,
                        std::int32_t outer_index = 0) {
@@ -181,7 +183,7 @@ inline bool add_export(lu_package* package, NameMap& names, std::int32_t class_i
     if (object_name_index == UINT32_MAX) {
         return false;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name_index);
@@ -189,8 +191,8 @@ inline bool add_export(lu_package* package, NameMap& names, std::int32_t class_i
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
+                                 nullptr) == UASSET_OK;
 }
 
 /** Appends a 16-bit value in little- or big-endian order. */
@@ -255,7 +257,7 @@ struct FieldSpec {
 };
 
 /** Builds one synthetic UScriptStruct export payload with optional inheritance. */
-inline Bytes make_struct_payload(bool swapped, lu_package* package, NameMap& names,
+inline Bytes make_struct_payload(bool swapped, uasset_package* package, NameMap& names,
                                  std::int32_t super_reference,
                                  const std::vector<FieldSpec>& fields) {
     const std::uint32_t none_name = ensure_name(package, names, "None");
@@ -290,7 +292,7 @@ inline Bytes make_struct_payload(bool swapped, lu_package* package, NameMap& nam
 }
 
 /** Adds one UScriptStruct export whose payload describes the supplied fields. */
-inline bool add_struct_export(lu_package* package, NameMap& names, bool swapped,
+inline bool add_struct_export(uasset_package* package, NameMap& names, bool swapped,
                               const std::string& object_name, std::int32_t super_reference,
                               const std::vector<FieldSpec>& fields, std::uint32_t* out_index,
                               std::int32_t outer_index = 0) {
@@ -356,7 +358,7 @@ struct DataTablePayload {
 };
 
 /** Builds a synthetic single-row DataTable export payload. */
-inline DataTablePayload make_datatable_payload(bool swapped, lu_package* package, NameMap& names,
+inline DataTablePayload make_datatable_payload(bool swapped, uasset_package* package, NameMap& names,
                                                std::int32_t row_struct_reference,
                                                const Bytes& row_stream) {
     DataTablePayload result;
@@ -377,31 +379,31 @@ inline DataTablePayload make_datatable_payload(bool swapped, lu_package* package
 }
 
 /** Decodes row values through either the local-only or context-aware resolved API. */
-inline lu_status decode_datatable_row(const lu_package* package,
-                                      lu_external_schema_context* context, bool local_only_api,
-                                      lu_data_table_row_values** out_values, lu_error* error) {
-    lu_data_table_rows* rows = nullptr;
-    lu_error rows_error;
+inline uasset_status decode_datatable_row(const uasset_package* package,
+                                      uasset_external_schema_context* context, bool local_only_api,
+                                      uasset_data_table_row_values** out_values, uasset_error* error) {
+    uasset_data_table_rows* rows = nullptr;
+    uasset_error rows_error;
     std::memset(&rows_error, 0, sizeof(rows_error));
-    const lu_status rows_status =
-        lu_package_decode_data_table_rows(package, 0U, &rows, &rows_error);
-    if (rows_status != LU_OK) {
+    const uasset_status rows_status =
+        uasset_package_decode_data_table_rows(package, 0U, &rows, &rows_error);
+    if (rows_status != UASSET_OK) {
         if (error != nullptr) {
             *error = rows_error;
         }
         return rows_status;
     }
-    const lu_status value_status =
+    const uasset_status value_status =
         local_only_api
-            ? lu_package_decode_data_table_row_values_resolved(package, rows, 0U, out_values, error)
-            : lu_package_decode_data_table_row_values_resolved_with_context(
+            ? uasset_package_decode_data_table_row_values_resolved(package, rows, 0U, out_values, error)
+            : uasset_package_decode_data_table_row_values_resolved_with_context(
                   package, rows, 0U, context, out_values, error);
-    lu_data_table_rows_release(rows);
+    uasset_data_table_rows_release(rows);
     return value_status;
 }
 
 /** Builds a tagged property stream containing only the None terminator. */
-inline Bytes make_terminator_stream(bool swapped, lu_package* package, NameMap& names) {
+inline Bytes make_terminator_stream(bool swapped, uasset_package* package, NameMap& names) {
     Bytes stream;
     const std::uint32_t none_name = ensure_name(package, names, "None");
     append_terminator(stream, swapped, none_name);

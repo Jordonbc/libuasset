@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_PROPERTY_STRUCT_SERIALIZATION_H
 
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -16,40 +17,40 @@ extern "C" {
  * only from the stored tag, package versions and recognized stock struct
  * identity; payload bytes are never guessed or decoded by this API.
  */
-typedef enum lu_struct_serialization_mode {
+typedef enum uasset_struct_serialization_mode {
     /** The stored tag and recognized identity do not determine a single form. */
-    LU_STRUCT_SERIALIZATION_UNKNOWN = 0,
+    UASSET_STRUCT_SERIALIZATION_UNKNOWN = 0,
     /** A recognized native or direct stock serializer writes the value bytes. */
-    LU_STRUCT_SERIALIZATION_NATIVE = 1,
+    UASSET_STRUCT_SERIALIZATION_NATIVE = 1,
     /** The value is a nested tagged property stream terminated by None. */
-    LU_STRUCT_SERIALIZATION_TAGGED = 2,
+    UASSET_STRUCT_SERIALIZATION_TAGGED = 2,
     /** A caller-declared immutable schema selects untagged binary values. */
-    LU_STRUCT_SERIALIZATION_BINARY = 3,
+    UASSET_STRUCT_SERIALIZATION_BINARY = 3,
     /**
      * The modern binary/native flag is set, but the stored identity is not a
      * recognized native serializer. Custom native serializers and immutable
      * untagged binary values are indistinguishable from the tag alone.
      */
-    LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY = 4
-} lu_struct_serialization_mode;
+    UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY = 4
+} uasset_struct_serialization_mode;
 
 /**
  * Read-only classification snapshot for one StructProperty tag.
  *
  * Offsets are relative to the export payload, matching
- * lu_tagged_property_info. When has_value_bytes is zero, value_offset and
+ * uasset_tagged_property_info. When has_value_bytes is zero, value_offset and
  * value_size are zero. Stored tag bytes, including unknown flag bits, are
  * reported without modification and no native layout is decoded.
  */
-typedef struct lu_struct_serialization_info {
+typedef struct uasset_struct_serialization_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_struct_serialization_mode value. */
+    /** uasset_struct_serialization_mode value. */
     uint32_t mode;
     /** Stored struct name reference when has_struct_name is nonzero. */
-    lu_name_ref struct_name;
+    uasset_name_ref struct_name;
     /** Stored modern StructProperty type-tree GUID child reference. */
-    lu_name_ref modern_guid_name;
+    uasset_name_ref modern_guid_name;
     /** Export payload offset of the StructProperty tag. */
     uint64_t tag_offset;
     /** Serialized tag header byte count. */
@@ -101,7 +102,7 @@ typedef struct lu_struct_serialization_info {
     uint8_t schema_required;
     /** Nonzero when mode BINARY was selected from the caller's immutable declaration. */
     uint8_t selected_from_caller_schema;
-} lu_struct_serialization_info;
+} uasset_struct_serialization_info;
 
 /**
  * Classifies one StructProperty tag without decoding its value bytes.
@@ -110,17 +111,17 @@ typedef struct lu_struct_serialization_info {
  * selected ordinal must be a non-terminator StructProperty. A recognized
  * modern core stock native serializer selected by HasBinaryOrNativeSerialize,
  * or a recognized legacy native stock identity, yields
- * LU_STRUCT_SERIALIZATION_NATIVE. A modern tag without the flag yields
- * LU_STRUCT_SERIALIZATION_TAGGED. A legacy recognized tagged-only stock
- * identity also yields LU_STRUCT_SERIALIZATION_TAGGED.
+ * UASSET_STRUCT_SERIALIZATION_NATIVE. A modern tag without the flag yields
+ * UASSET_STRUCT_SERIALIZATION_TAGGED. A legacy recognized tagged-only stock
+ * identity also yields UASSET_STRUCT_SERIALIZATION_TAGGED.
  *
  * When caller_declares_immutable_schema is nonzero, an otherwise unresolved
- * untagged struct is classified as LU_STRUCT_SERIALIZATION_BINARY only when
+ * untagged struct is classified as UASSET_STRUCT_SERIALIZATION_BINARY only when
  * the immutable tag gate is open. Recognized native serializers take
  * precedence over immutable binary values. Unknown modern binary/native
  * tags without a caller immutable declaration yield
- * LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY; legacy unresolved identities
- * yield LU_STRUCT_SERIALIZATION_UNKNOWN. No custom native layout, immutable
+ * UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY; legacy unresolved identities
+ * yield UASSET_STRUCT_SERIALIZATION_UNKNOWN. No custom native layout, immutable
  * field order, or unknown payload is inferred.
  *
  * @param package Non-NULL package handle supplying names and versions.
@@ -129,11 +130,11 @@ typedef struct lu_struct_serialization_info {
  * @param caller_declares_immutable_schema Nonzero when a resolved immutable schema is available.
  * @param out Destination classification; unchanged on error.
  * @param error Optional structured error output.
- * @return LU_OK or an argument, malformed or unresolved-schema error.
+ * @return UASSET_OK or an argument, malformed or unresolved-schema error.
  */
-LU_API lu_status lu_package_classify_struct_property(
-    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    uint8_t caller_declares_immutable_schema, lu_struct_serialization_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_classify_struct_property(
+    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    uint8_t caller_declares_immutable_schema, uasset_struct_serialization_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

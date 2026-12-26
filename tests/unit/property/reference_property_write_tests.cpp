@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/reference_values.h>
 
@@ -11,7 +14,7 @@
 #include "core/versioning.h"
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 unsigned GFailures = 0;
 #define CHECK(e)                                                                                   \
@@ -85,7 +88,7 @@ std::vector<uint8_t> target_payload(bool swapped) {
 }
 
 Owner make_package(bool swapped, uint32_t type_index) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (p == nullptr)
         return p;
@@ -95,50 +98,50 @@ Owner make_package(bool swapped, uint32_t type_index) {
     p->package.byte_swapped = swapped;
     uint32_t index = 0U;
     for (const char* text : GNames)
-        CHECK(lu_package_add_name(p.get(), text, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), text, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
 
     const std::vector<uint8_t> holder = holder_payload(swapped, type_index, 0U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_HOLDER;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<int64_t>(holder.size() - 4U);
     uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(p.get(), &entry, holder.data(), holder.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, holder.data(), holder.size(), &export_index,
+                                nullptr) == UASSET_OK);
     const std::vector<uint8_t> target = target_payload(swapped);
     entry.object_name.index = N_TARGET;
     entry.script_serialization_end_offset = 9; /* root control + None */
-    CHECK(lu_package_add_export(p.get(), &entry, target.data(), target.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, target.data(), target.size(), &export_index,
+                                nullptr) == UASSET_OK);
     return p;
 }
 
-lu_object_property_frame discover_frame(const Owner& p) {
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_export_properties(const_cast<lu_package*>(p.get()), 0U, &frame, &list,
-                                            nullptr) == LU_OK);
+uasset_object_property_frame discover_frame(const Owner& p) {
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_export_properties(const_cast<uasset_package*>(p.get()), 0U, &frame, &list,
+                                            nullptr) == UASSET_OK);
     if (list != nullptr)
-        lu_tagged_property_list_release(list);
+        uasset_tagged_property_list_release(list);
     return frame;
 }
 
 int32_t read_property_index(const Owner& p, uint32_t expected_kind) {
-    const lu_object_property_frame frame = discover_frame(p);
-    lu_reference_property_value value{};
-    CHECK(lu_package_get_reference_property_value(p.get(), &frame.stream, 0U, &value, nullptr) ==
-          LU_OK);
+    const uasset_object_property_frame frame = discover_frame(p);
+    uasset_reference_property_value value{};
+    CHECK(uasset_package_get_reference_property_value(p.get(), &frame.stream, 0U, &value, nullptr) ==
+          UASSET_OK);
     CHECK(value.property_kind == expected_kind);
     return value.package_index;
 }
@@ -146,8 +149,8 @@ int32_t read_property_index(const Owner& p, uint32_t expected_kind) {
 std::vector<uint8_t> export_bytes(const Owner& p, uint32_t index) {
     const uint8_t* data = nullptr;
     size_t size = 0U;
-    CHECK(lu_package_get_export_payload(const_cast<lu_package*>(p.get()), index, &data, &size,
-                                        nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(const_cast<uasset_package*>(p.get()), index, &data, &size,
+                                        nullptr) == UASSET_OK);
     std::vector<uint8_t> out;
     if (data != nullptr)
         out.assign(data, data + size);
@@ -160,34 +163,34 @@ void test_lazy_guid_proof_retarget() {
         if (!p)
             continue;
         const std::vector<uint8_t> target_before = export_bytes(p, 1U);
-        const lu_object_property_frame frame = discover_frame(p);
+        const uasset_object_property_frame frame = discover_frame(p);
         // The unrestricted setter still refuses non-null lazy retargets.
-        CHECK(lu_package_set_reference_property_value(p.get(), &frame.stream, 0U,
-                                                      LU_REFERENCE_PROPERTY_LAZY, 1,
-                                                      nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(read_property_index(p, LU_REFERENCE_PROPERTY_LAZY) == 0);
-        CHECK(lu_package_set_lazy_reference_property_value_with_guid_proof(
-                  p.get(), &frame.stream, 0U, 2, GGuidWords, nullptr) == LU_OK);
-        CHECK(read_property_index(p, LU_REFERENCE_PROPERTY_LAZY) == 2);
+        CHECK(uasset_package_set_reference_property_value(p.get(), &frame.stream, 0U,
+                                                      UASSET_REFERENCE_PROPERTY_LAZY, 1,
+                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(read_property_index(p, UASSET_REFERENCE_PROPERTY_LAZY) == 0);
+        CHECK(uasset_package_set_lazy_reference_property_value_with_guid_proof(
+                  p.get(), &frame.stream, 0U, 2, GGuidWords, nullptr) == UASSET_OK);
+        CHECK(read_property_index(p, UASSET_REFERENCE_PROPERTY_LAZY) == 2);
         CHECK(export_bytes(p, 1U) == target_before);
 
         // Wrong proof fails atomically.
         const uint32_t wrong[4]{GGuidWords[0] ^ 1U, GGuidWords[1], GGuidWords[2], GGuidWords[3]};
-        CHECK(lu_package_set_lazy_reference_property_value_with_guid_proof(
-                  p.get(), &frame.stream, 0U, 2, wrong, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(read_property_index(p, LU_REFERENCE_PROPERTY_LAZY) == 2);
+        CHECK(uasset_package_set_lazy_reference_property_value_with_guid_proof(
+                  p.get(), &frame.stream, 0U, 2, wrong, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(read_property_index(p, UASSET_REFERENCE_PROPERTY_LAZY) == 2);
         // Imported target cannot carry a local GUID annotation.
-        CHECK(lu_package_set_lazy_reference_property_value_with_guid_proof(
+        CHECK(uasset_package_set_lazy_reference_property_value_with_guid_proof(
                   p.get(), &frame.stream, 0U, -1, GGuidWords, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+              UASSET_ERROR_INVALID_ARGUMENT);
         // Clearing requires zero proof words and leaves target annotation intact.
         const uint32_t zero[4]{0U, 0U, 0U, 0U};
-        CHECK(lu_package_set_lazy_reference_property_value_with_guid_proof(
-                  p.get(), &frame.stream, 0U, 0, zero, nullptr) == LU_OK);
-        CHECK(read_property_index(p, LU_REFERENCE_PROPERTY_LAZY) == 0);
+        CHECK(uasset_package_set_lazy_reference_property_value_with_guid_proof(
+                  p.get(), &frame.stream, 0U, 0, zero, nullptr) == UASSET_OK);
+        CHECK(read_property_index(p, UASSET_REFERENCE_PROPERTY_LAZY) == 0);
         CHECK(export_bytes(p, 1U) == target_before);
-        CHECK(lu_package_set_lazy_reference_property_value_with_guid_proof(
-                  p.get(), &frame.stream, 0U, 0, GGuidWords, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_set_lazy_reference_property_value_with_guid_proof(
+                  p.get(), &frame.stream, 0U, 0, GGuidWords, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -195,24 +198,24 @@ void test_class_and_interface_reference_writers() {
     for (const bool swapped : {false, true}) {
         for (const uint32_t type_index : {N_CLASS_PROP, N_INTERFACE_PROP}) {
             const uint32_t expected_kind = type_index == N_CLASS_PROP
-                                               ? LU_REFERENCE_PROPERTY_CLASS
-                                               : LU_REFERENCE_PROPERTY_INTERFACE;
+                                               ? UASSET_REFERENCE_PROPERTY_CLASS
+                                               : UASSET_REFERENCE_PROPERTY_INTERFACE;
             Owner p = make_package(swapped, type_index);
             if (!p)
                 continue;
-            const lu_object_property_frame frame = discover_frame(p);
-            CHECK(lu_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
-                                                          2, nullptr) == LU_OK);
+            const uasset_object_property_frame frame = discover_frame(p);
+            CHECK(uasset_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
+                                                          2, nullptr) == UASSET_OK);
             CHECK(read_property_index(p, expected_kind) == 2);
-            CHECK(lu_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
-                                                          0, nullptr) == LU_OK);
+            CHECK(uasset_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
+                                                          0, nullptr) == UASSET_OK);
             CHECK(read_property_index(p, expected_kind) == 0);
-            CHECK(lu_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
+            CHECK(uasset_package_set_reference_property_value(p.get(), &frame.stream, 0U, expected_kind,
                                                           -99,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_set_reference_property_value(
-                      p.get(), &frame.stream, 0U, LU_REFERENCE_PROPERTY_OBJECT, 2, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_set_reference_property_value(
+                      p.get(), &frame.stream, 0U, UASSET_REFERENCE_PROPERTY_OBJECT, 2, nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
 }

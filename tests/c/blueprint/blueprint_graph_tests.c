@@ -16,10 +16,10 @@ static int GFailures;
         }                                                                                          \
     } while (0)
 
-static int string_is(lu_string* value, const char* expected) {
+static int string_is(uasset_string* value, const char* expected) {
     const int equal = value->data != NULL && value->length == strlen(expected) &&
                       memcmp(value->data, expected, value->length) == 0;
-    lu_string_release(value);
+    uasset_string_release(value);
     return equal;
 }
 
@@ -35,8 +35,8 @@ static int guid_is(const uint8_t actual[16], uint32_t a, uint32_t b, uint32_t c,
     return 1;
 }
 
-static lu_blueprint_format make_format(int32_t blueprints) {
-    lu_blueprint_format format = {0};
+static uasset_blueprint_format make_format(int32_t blueprints) {
+    uasset_blueprint_format format = {0};
     format.struct_size = (uint32_t)sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = blueprints;
@@ -232,14 +232,14 @@ static void test_graph_and_node_reflected(void) {
               &pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeAsset"),
               node_payload.data, node_payload_size, node_script_end, 0U) == 1);
 
-    lu_blueprint_format format = make_format(10);
-    lu_error error = {0};
-    lu_blueprint_graph* graph = NULL;
-    CHECK(lu_blueprint_decode_graph(pkg.package, 0U, &format, &graph, &error) == LU_OK);
-    lu_blueprint_graph_info ginfo;
+    uasset_blueprint_format format = make_format(10);
+    uasset_error error = {0};
+    uasset_blueprint_graph* graph = NULL;
+    CHECK(uasset_blueprint_decode_graph(pkg.package, 0U, &format, &graph, &error) == UASSET_OK);
+    uasset_blueprint_graph_info ginfo;
     memset(&ginfo, 0, sizeof(ginfo));
-    CHECK(lu_blueprint_graph_get_info(graph, &ginfo, &error) == LU_OK);
-    CHECK(ginfo.kind == LU_BLUEPRINT_GRAPH_ED_GRAPH);
+    CHECK(uasset_blueprint_graph_get_info(graph, &ginfo, &error) == UASSET_OK);
+    CHECK(ginfo.kind == UASSET_BLUEPRINT_GRAPH_ED_GRAPH);
     CHECK(ginfo.has_schema == 1U && ginfo.schema_ref == pkg.obj_ed_graph_schema_ref);
     CHECK(ginfo.node_ref_count == 2U && ginfo.subgraph_ref_count == 1U);
     CHECK(ginfo.has_editable == 1U && ginfo.editable == 1U && ginfo.has_allow_deletion == 1U &&
@@ -251,27 +251,27 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.unknown_field_count == 1U && ginfo.has_lazy_guid_marker == 1U &&
           ginfo.trailing_size == 0U);
     uint32_t count = 0U;
-    CHECK(lu_blueprint_graph_ref_array_count(graph, LU_BLUEPRINT_FIELD_NODES, &count, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_graph_ref_array_count(graph, UASSET_BLUEPRINT_FIELD_NODES, &count, &error) ==
+              UASSET_OK &&
           count == 2U);
     int32_t ref = 0;
-    CHECK(lu_blueprint_graph_ref_array_get(graph, LU_BLUEPRINT_FIELD_NODES, 0U, &ref, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_graph_ref_array_get(graph, UASSET_BLUEPRINT_FIELD_NODES, 0U, &ref, &error) ==
+              UASSET_OK &&
           ref == pkg.class_ed_graph_node_ref);
-    lu_string text = {0};
-    CHECK(lu_blueprint_graph_get_class_path(graph, &text, &error) == LU_OK);
+    uasset_string text = {0};
+    CHECK(uasset_blueprint_graph_get_class_path(graph, &text, &error) == UASSET_OK);
     CHECK(string_is(&text, "/Script/Engine.EdGraph"));
     const uint8_t* raw_stream = NULL;
     size_t raw_stream_size = 0U;
-    CHECK(lu_blueprint_graph_get_raw_stream(graph, &raw_stream, &raw_stream_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_graph_get_raw_stream(graph, &raw_stream, &raw_stream_size, &error) ==
+              UASSET_OK &&
           raw_stream != NULL && raw_stream_size > 8U);
-    lu_blueprint_graph_release(graph);
+    uasset_blueprint_graph_release(graph);
 
     graph = NULL;
-    CHECK(lu_blueprint_decode_graph(pkg.package, 1U, &format, &graph, &error) == LU_OK);
-    CHECK(lu_blueprint_graph_get_info(graph, &ginfo, &error) == LU_OK);
-    CHECK(ginfo.kind == LU_BLUEPRINT_GRAPH_ED_GRAPH_NODE);
+    CHECK(uasset_blueprint_decode_graph(pkg.package, 1U, &format, &graph, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_graph_get_info(graph, &ginfo, &error) == UASSET_OK);
+    CHECK(ginfo.kind == UASSET_BLUEPRINT_GRAPH_ED_GRAPH_NODE);
     CHECK(ginfo.has_node_pos_x == 1U && ginfo.node_pos_x == -120);
     CHECK(ginfo.has_node_pos_y == 1U && ginfo.node_pos_y == 45);
     CHECK(ginfo.has_node_width == 1U && ginfo.node_width == 200);
@@ -280,22 +280,22 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.has_enabled_state == 1U && ginfo.enabled_state == 2U);
     CHECK(ginfo.has_error_type == 1U && ginfo.error_type == 3);
     CHECK(ginfo.has_node_guid == 1U && guid_is(ginfo.node_guid, 0xDEU, 0xADU, 0xBEU, 0xEFU));
-    CHECK(lu_blueprint_graph_get_string(graph, LU_BLUEPRINT_FIELD_NODE_COMMENT, &text, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT, &text, &error) ==
+              UASSET_OK &&
           string_is(&text, "Node Comment"));
-    CHECK(lu_blueprint_graph_get_string(graph, LU_BLUEPRINT_FIELD_ERROR_MSG, &text, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_ERROR_MSG, &text, &error) ==
+              UASSET_OK &&
           string_is(&text, "Error Text"));
-    lu_blueprint_graph_release(graph);
+    uasset_blueprint_graph_release(graph);
 
-    lu_blueprint_pin_list* list = NULL;
+    uasset_blueprint_pin_list* list = NULL;
     uint64_t pins_offset = 0U;
-    CHECK(lu_blueprint_decode_node_pins_auto(pkg.package, 1U, &format, &list, &pins_offset,
-                                             &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &format, &list, &pins_offset,
+                                             &error) == UASSET_OK);
     CHECK(list != NULL && pins_offset == expected_pins_offset);
-    CHECK(lu_blueprint_pin_list_count(list) == 2U);
-    const lu_blueprint_pin* null_pin = lu_blueprint_pin_list_get(list, 0U);
-    const lu_blueprint_pin* real_pin = lu_blueprint_pin_list_get(list, 1U);
+    CHECK(uasset_blueprint_pin_list_count(list) == 2U);
+    const uasset_blueprint_pin* null_pin = uasset_blueprint_pin_list_get(list, 0U);
+    const uasset_blueprint_pin* real_pin = uasset_blueprint_pin_list_get(list, 1U);
     CHECK(null_pin != NULL && null_pin->is_null == 1U);
     CHECK(real_pin != NULL && real_pin->is_null == 0U && real_pin->owning_node == owning_node_ref &&
           guid_is(real_pin->pin_id, 0x21U, 0x22U, 0x23U, 0x24U));
@@ -306,27 +306,27 @@ static void test_graph_and_node_reflected(void) {
           real_pin->is_default_value_ignored == 0U && real_pin->is_advanced_view == 0U &&
           real_pin->is_orphaned_pin == 1U && real_pin->has_snapped_child == 0U &&
           real_pin->has_snapped_parent == 1U);
-    lu_blueprint_pin_list_release(list);
+    uasset_blueprint_pin_list_release(list);
 
     list = NULL;
     size_t consumed = 0U;
-    CHECK(lu_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &format,
-                                                 &list, &consumed, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &format,
+                                                 &list, &consumed, &error) == UASSET_OK);
     CHECK(list != NULL && consumed == node_payload_size - (size_t)expected_pins_offset);
-    lu_blueprint_pin_list_release(list);
+    uasset_blueprint_pin_list_release(list);
 
-    lu_blueprint_format old_format = make_format(3);
+    uasset_blueprint_format old_format = make_format(3);
     list = NULL;
     consumed = 777U;
-    CHECK(lu_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &old_format,
+    CHECK(uasset_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &old_format,
                                                  &list, &consumed,
-                                                 &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                 &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(list == NULL && consumed == 777U);
-    lu_blueprint_pin_list* unchanged = (lu_blueprint_pin_list*)(uintptr_t)0x55U;
-    lu_blueprint_pin_list* sentinel = unchanged;
+    uasset_blueprint_pin_list* unchanged = (uasset_blueprint_pin_list*)(uintptr_t)0x55U;
+    uasset_blueprint_pin_list* sentinel = unchanged;
     pins_offset = 999U;
-    CHECK(lu_blueprint_decode_node_pins_auto(pkg.package, 1U, &old_format, &unchanged, &pins_offset,
-                                             &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &old_format, &unchanged, &pins_offset,
+                                             &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unchanged == sentinel && pins_offset == 999U);
 
     /* Exact-frame refusal: one extra byte after a complete Pins array. */
@@ -343,8 +343,8 @@ static void test_graph_and_node_reflected(void) {
               extra_payload.data, extra_payload.size, extra_script_end, 0U) == 2);
     unchanged = sentinel;
     pins_offset = 999U;
-    CHECK(lu_blueprint_decode_node_pins_auto(pkg.package, 2U, &format, &unchanged, &pins_offset,
-                                             &error) == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 2U, &format, &unchanged, &pins_offset,
+                                             &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel && pins_offset == 999U);
 
     blueprint_fixture_release_package(&pkg);

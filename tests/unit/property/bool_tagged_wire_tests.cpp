@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/bool.h>
 
 #include <algorithm>
@@ -7,7 +10,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -23,7 +26,7 @@ void put32(std::vector<uint8_t>& bytes, uint32_t n, bool swapped) {
 }
 
 Owner setup(int32_t version, bool swapped, const std::vector<uint8_t>& wire) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return p;
@@ -36,21 +39,21 @@ Owner setup(int32_t version, bool swapped, const std::vector<uint8_t>& wire) {
                         "Object", "BoolAsset",           "bEnabled", "BoolProperty"};
     uint32_t index = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(p.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = 1;
     imp.class_name.index = 2;
     imp.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = 3;
     imp.outer_index = -1;
     imp.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
-    lu_export_info exp{};
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
+    uasset_export_info exp{};
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    CHECK(lu_package_add_export(p.get(), &exp, wire.data(), wire.size(), &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &index, nullptr) == UASSET_OK);
     return p;
 }
 
@@ -75,39 +78,39 @@ void roundtrip(int32_t version, bool swapped, bool malformed) {
     }
     word(0);
     word(0);
-    const lu_tagged_stream_range range{2, wire.size() - 2, 0, 0};
+    const uasset_tagged_stream_range range{2, wire.size() - 2, 0, 0};
     wire.push_back(0x80);
     Owner p = setup(version, swapped, wire);
     if (!p)
         return;
     uint8_t v = 89;
     if (malformed) {
-        CHECK(lu_package_get_bool_property(p.get(), &range, 0, &v, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(uasset_package_get_bool_property(p.get(), &range, 0, &v, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               v == 89);
-        CHECK(lu_package_set_bool_property(p.get(), &range, 0, 0, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_set_bool_property(p.get(), &range, 0, 0, nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY);
         const uint8_t* after = nullptr;
         size_t actual_n = 0;
-        CHECK(lu_package_get_export_payload(p.get(), 0, &after, &actual_n, nullptr) == LU_OK &&
+        CHECK(uasset_package_get_export_payload(p.get(), 0, &after, &actual_n, nullptr) == UASSET_OK &&
               after && actual_n == wire.size() && std::equal(wire.begin(), wire.end(), after));
         return;
     }
-    CHECK(lu_package_get_bool_property(p.get(), &range, 0, &v, nullptr) == LU_OK && v == 1);
-    CHECK(lu_package_set_bool_property(p.get(), &range, 0, 0, nullptr) == LU_OK);
+    CHECK(uasset_package_get_bool_property(p.get(), &range, 0, &v, nullptr) == UASSET_OK && v == 1);
+    CHECK(uasset_package_set_bool_property(p.get(), &range, 0, 0, nullptr) == UASSET_OK);
     size_t n = 0;
     uint8_t* saved = nullptr;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &saved, &n, nullptr) == LU_OK);
-    Owner loaded(lu_package_open_memory(saved, n, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(saved);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &saved, &n, nullptr) == UASSET_OK);
+    Owner loaded(uasset_package_open_memory(saved, n, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(saved);
     CHECK(loaded);
     if (!loaded)
         return;
-    CHECK(lu_package_get_bool_property(loaded.get(), &range, 0, &v, nullptr) == LU_OK && v == 0);
+    CHECK(uasset_package_get_bool_property(loaded.get(), &range, 0, &v, nullptr) == UASSET_OK && v == 0);
     const uint8_t* after = nullptr;
     size_t actual_n = 0;
     wire[field] = 0;
-    CHECK(lu_package_get_export_payload(loaded.get(), 0, &after, &actual_n, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &after, &actual_n, nullptr) == UASSET_OK &&
           after && actual_n == wire.size() && std::equal(wire.begin(), wire.end(), after));
 }
 } // namespace

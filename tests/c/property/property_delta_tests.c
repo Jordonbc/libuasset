@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/property_delta.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/schema/schema.h>
 
 #include <stdint.h>
@@ -101,22 +103,22 @@ static int test_delta(void) {
                                   "FieldF"};
     uint32_t ni[N_COUNT];
     size_t i = 0U;
-    lu_error error;
-    lu_package* package = NULL;
+    uasset_error error;
+    uasset_package* package = NULL;
     uint32_t index = 0U;
-    lu_import_info import;
+    uasset_import_info import;
     wire schema_wire;
-    lu_schema_list* schema = NULL;
+    uasset_schema_list* schema = NULL;
     size_t consumed = 0U;
     wire stream;
-    lu_export_info entry;
-    lu_property_delta_field fields[9];
-    lu_property_delta_context context;
-    lu_property_delta_result* result = NULL;
-    lu_property_delta_summary summary;
-    lu_property_delta_field_result field_result;
-    const lu_property_value* value = NULL;
-    lu_value_node_info node;
+    uasset_export_info entry;
+    uasset_property_delta_field fields[9];
+    uasset_property_delta_context context;
+    uasset_property_delta_result* result = NULL;
+    uasset_property_delta_summary summary;
+    uasset_property_delta_field_result field_result;
+    const uasset_property_value* value = NULL;
+    uasset_value_node_info node;
     uint8_t value_changed[16];
     wire changed_wire;
     uint8_t value_old[4];
@@ -126,12 +128,12 @@ static int test_delta(void) {
     uint8_t default_d[4];
     uint8_t default_s[4];
     memset(&error, 0, sizeof(error));
-    package = lu_package_create(&error);
+    package = uasset_package_create(&error);
     if (package == NULL) {
         return 0;
     }
     for (i = 0U; i < N_COUNT; ++i) {
-        if (lu_package_add_name(package, names[i], &ni[i], &error) != LU_OK) {
+        if (uasset_package_add_name(package, names[i], &ni[i], &error) != UASSET_OK) {
             goto fail;
         }
     }
@@ -139,13 +141,13 @@ static int test_delta(void) {
     import.class_package.index = ni[N_CORE];
     import.class_name.index = ni[N_PACKAGE];
     import.object_name.index = ni[N_CORE];
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK) {
         goto fail;
     }
     import.class_name.index = ni[N_CLASS];
     import.object_name.index = ni[N_OBJECT];
     import.outer_index = -1;
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK) {
         goto fail;
     }
     /* Schema list with one IntProperty field FieldS at node index 1. */
@@ -161,8 +163,8 @@ static int test_delta(void) {
     put_u16(&schema_wire, 0U);
     put_name(&schema_wire, ni[N_NONE]);
     put_u8(&schema_wire, 0U);
-    if (lu_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
-                                      &consumed, &error) != LU_OK) {
+    if (uasset_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
+                                      &consumed, &error) != UASSET_OK) {
         fprintf(stderr, "schema decode failed: %s\n", error.message);
         goto fail;
     }
@@ -195,7 +197,7 @@ static int test_delta(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK) {
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK) {
         goto fail;
     }
 
@@ -203,46 +205,46 @@ static int test_delta(void) {
     for (i = 0U; i < 9U; ++i) {
         fields[i].struct_size = sizeof(fields[i]);
     }
-    fields[0].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[0].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[0].name.index = ni[N_FIELDA];
     fields[0].root_type.index = ni[N_INT];
     fields[0].default_value = default_a;
     fields[0].default_value_size = 4U;
-    fields[1].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[1].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[1].name.index = ni[N_FIELDB];
     fields[1].root_type.index = ni[N_STR];
     fields[1].default_value = default_a;
     fields[1].default_value_size = 4U;
-    fields[2].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_PROPERTY_GUID;
+    fields[2].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_PROPERTY_GUID;
     fields[2].name.index = ni[N_NEW];
     fields[2].root_type.index = ni[N_INT];
     memcpy(fields[2].property_guid, GGuid2, 16U);
-    fields[3].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fields[3].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fields[3].name.index = ni[N_FIELDC];
     fields[3].root_type.index = ni[N_INT];
-    fields[4].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[4].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[4].name.index = ni[N_FIELDD];
     fields[4].root_type.index = ni[N_INT];
     fields[4].default_value = default_d;
     fields[4].default_value_size = 4U;
-    fields[5].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fields[5].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fields[5].name.index = ni[N_FIELDE];
     fields[5].root_type.index = ni[N_INT];
-    fields[6].flags = LU_PROPERTY_DELTA_HAS_SCHEMA_NODE | LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[6].flags = UASSET_PROPERTY_DELTA_HAS_SCHEMA_NODE | UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[6].schema_node_index = 1U;
     fields[6].default_value = default_s;
     fields[6].default_value_size = 4U;
-    fields[7].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_ARRAY_INDEX;
+    fields[7].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_ARRAY_INDEX;
     fields[7].name.index = ni[N_FIELDF];
     fields[7].root_type.index = ni[N_INT];
     fields[7].array_index = 3;
-    fields[8].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_ARRAY_INDEX;
+    fields[8].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_ARRAY_INDEX;
     fields[8].name.index = ni[N_FIELDF];
     fields[8].root_type.index = ni[N_INT];
     fields[8].array_index = 4;
@@ -250,14 +252,14 @@ static int test_delta(void) {
     context.struct_size = sizeof(context);
     context.field_count = 9U;
     context.fields = fields;
-    if (lu_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
-            LU_OK ||
+    if (uasset_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
+            UASSET_OK ||
         result == NULL) {
         fprintf(stderr, "delta resolve failed: %s\n", error.message);
         goto fail;
     }
     memset(&summary, 0, sizeof(summary));
-    if (lu_property_delta_result_get_summary(result, &summary, &error) != LU_OK ||
+    if (uasset_property_delta_result_get_summary(result, &summary, &error) != UASSET_OK ||
         summary.field_count != 9U || summary.present_count != 4U ||
         summary.reconstructed_default_count != 3U || summary.guid_redirected_count != 1U ||
         summary.duplicate_tag_count != 1U || summary.skipped_tag_count != 1U ||
@@ -272,137 +274,137 @@ static int test_delta(void) {
                 summary.unmatched_tag_count);
         goto fail;
     }
-    if (lu_property_delta_result_field_count(result) != 9U) {
+    if (uasset_property_delta_result_field_count(result) != 9U) {
         goto fail;
     }
     /* Field 0: absent, default reconstructed int32 5. */
     memset(&field_result, 0, sizeof(field_result));
-    if (lu_property_delta_result_get_field(result, 0U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
-        field_result.flags & LU_PROPERTY_DELTA_PRESENT || field_result.has_tag_identity ||
-        lu_property_delta_result_get_value(result, 0U, &value, &error) != LU_OK || value == NULL) {
+    if (uasset_property_delta_result_get_field(result, 0U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
+        field_result.flags & UASSET_PROPERTY_DELTA_PRESENT || field_result.has_tag_identity ||
+        uasset_property_delta_result_get_value(result, 0U, &value, &error) != UASSET_OK || value == NULL) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
-    if (lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 5) {
+    if (uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 5) {
         fprintf(stderr, "default field A mismatch\n");
         goto fail;
     }
     /* Field 1: present string value. */
-    if (lu_property_delta_result_get_field(result, 1U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) || field_result.tag_ordinal != 0U ||
-        lu_property_delta_result_get_value(result, 1U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_FSTRING) {
+    if (uasset_property_delta_result_get_field(result, 1U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) || field_result.tag_ordinal != 0U ||
+        uasset_property_delta_result_get_value(result, 1U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_FSTRING) {
         fprintf(stderr, "present field B mismatch\n");
         goto fail;
     }
     /* Field 2: GUID redirected tag OldName -> NewName, value 42. */
-    if (lu_property_delta_result_get_field(result, 2U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) ||
-        !(field_result.flags & LU_PROPERTY_DELTA_GUID_REDIRECTED) ||
+    if (uasset_property_delta_result_get_field(result, 2U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_GUID_REDIRECTED) ||
         field_result.tag_ordinal != 1U || !field_result.has_tag_identity ||
         field_result.tag_name.index != ni[N_OLD] || field_result.tag_root_type.index != ni[N_INT] ||
         !field_result.tag_has_property_guid ||
         memcmp(field_result.tag_property_guid, GGuid2, 16U) != 0 ||
         field_result.tag_array_index != 0 || field_result.tag_has_array_index ||
-        lu_property_delta_result_get_value(result, 2U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 42) {
+        uasset_property_delta_result_get_value(result, 2U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 42) {
         fprintf(stderr, "guid redirect field mismatch flags=%u tag=%u\n", field_result.flags,
                 field_result.tag_ordinal);
         goto fail;
     }
     /* Field 3: absent no default -> unresolved, no value. */
-    if (lu_property_delta_result_get_field(result, 3U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) ||
-        lu_property_delta_result_get_value(result, 3U, &value, &error) != LU_OK || value != NULL) {
+    if (uasset_property_delta_result_get_field(result, 3U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) ||
+        uasset_property_delta_result_get_value(result, 3U, &value, &error) != UASSET_OK || value != NULL) {
         goto fail;
     }
     /* Field 4: skipped tag + default 7. */
-    if (lu_property_delta_result_get_field(result, 4U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_SKIPPED_SERIALIZE) ||
-        !(field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
+    if (uasset_property_delta_result_get_field(result, 4U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE) ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
         !field_result.has_tag_identity || field_result.tag_name.index != ni[N_FIELDD] ||
         field_result.tag_root_type.index != ni[N_INT] || field_result.tag_has_property_guid ||
-        lu_property_delta_result_get_value(result, 4U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 7) {
+        uasset_property_delta_result_get_value(result, 4U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 7) {
         goto fail;
     }
     /* Field 5: duplicate tags; first tag value 10 used. */
-    if (lu_property_delta_result_get_field(result, 5U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_DUPLICATE_TAGS) ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) || field_result.matched_tag_count != 2U ||
+    if (uasset_property_delta_result_get_field(result, 5U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_DUPLICATE_TAGS) ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) || field_result.matched_tag_count != 2U ||
         field_result.tag_ordinal != 3U ||
-        lu_property_delta_result_get_value(result, 5U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 10) {
+        uasset_property_delta_result_get_value(result, 5U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 10) {
         goto fail;
     }
     /* Field 6: schema-node default reconstructed 77. */
-    if (lu_property_delta_result_get_field(result, 6U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
+    if (uasset_property_delta_result_get_field(result, 6U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
         field_result.schema_node_index != 1U || field_result.has_tag_identity ||
-        lu_property_delta_result_get_value(result, 6U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 77) {
+        uasset_property_delta_result_get_value(result, 6U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 77) {
         fprintf(stderr, "schema default field mismatch\n");
         goto fail;
     }
     /* Field 7: ArrayIndex 3 matches only the tag with stored index 3. */
-    if (lu_property_delta_result_get_field(result, 7U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) || !field_result.has_tag_identity ||
+    if (uasset_property_delta_result_get_field(result, 7U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) || !field_result.has_tag_identity ||
         field_result.tag_name.index != ni[N_FIELDF] || field_result.tag_array_index != 3 ||
         !field_result.tag_has_array_index || field_result.array_index != 3 ||
-        lu_property_delta_result_get_value(result, 7U, &value, &error) != LU_OK || value == NULL ||
-        lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 11) {
+        uasset_property_delta_result_get_value(result, 7U, &value, &error) != UASSET_OK || value == NULL ||
+        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 11) {
         fprintf(stderr, "array-index delta field mismatch\n");
         goto fail;
     }
     /* Field 8: same name but ArrayIndex 4 has no matching tag or default. */
-    if (lu_property_delta_result_get_field(result, 8U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) || field_result.has_tag_identity ||
-        lu_property_delta_result_get_value(result, 8U, &value, &error) != LU_OK || value != NULL) {
+    if (uasset_property_delta_result_get_field(result, 8U, &field_result, &error) != UASSET_OK ||
+        !(field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) || field_result.has_tag_identity ||
+        uasset_property_delta_result_get_value(result, 8U, &value, &error) != UASSET_OK || value != NULL) {
         goto fail;
     }
-    lu_property_delta_result_release(result);
+    uasset_property_delta_result_release(result);
     result = NULL;
 
     /* Malformed context shapes are rejected without output. */
     context.struct_size = 0U;
-    result = (lu_property_delta_result*)(uintptr_t)1U;
-    if (lu_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
-            LU_ERROR_INVALID_ARGUMENT ||
-        result != (lu_property_delta_result*)(uintptr_t)1U) {
+    result = (uasset_property_delta_result*)(uintptr_t)1U;
+    if (uasset_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT ||
+        result != (uasset_property_delta_result*)(uintptr_t)1U) {
         goto fail;
     }
     context.struct_size = sizeof(context);
     const uint8_t malformed_bytes[3] = {1U, 2U, 3U};
     fields[0].default_value = malformed_bytes;
     fields[0].default_value_size = 3U;
-    result = (lu_property_delta_result*)(uintptr_t)1U;
-    if (lu_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) ==
-            LU_OK ||
-        result != (lu_property_delta_result*)(uintptr_t)1U) {
+    result = (uasset_property_delta_result*)(uintptr_t)1U;
+    if (uasset_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) ==
+            UASSET_OK ||
+        result != (uasset_property_delta_result*)(uintptr_t)1U) {
         fprintf(stderr, "malformed default did not fail cleanly\n");
         goto fail;
     }
     fields[0].default_value = NULL;
     fields[0].default_value_size = 4U;
-    if (lu_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
-        LU_ERROR_INVALID_ARGUMENT) {
+    if (uasset_package_resolve_property_delta(package, 0U, schema, &context, &result, &error) !=
+        UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
-    lu_schema_list_release(schema);
-    lu_package_release(package);
+    uasset_schema_list_release(schema);
+    uasset_package_release(package);
     return 1;
 fail:
-    lu_property_delta_result_release(result);
-    lu_schema_list_release(schema);
-    lu_package_release(package);
+    uasset_property_delta_result_release(result);
+    uasset_schema_list_release(schema);
+    uasset_package_release(package);
     return 0;
 }
 

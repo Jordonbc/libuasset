@@ -67,22 +67,22 @@ static const char* const GNames[] = {"IntProperty",
                                      "UnknownFlag2",
                                      "BoolProperty"};
 
-static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
-    lu_value_node_info info;
+static uasset_value_node_info node_at(const uasset_property_value* value, uint32_t index) {
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(value, index, &info, NULL) == LU_OK);
+    CHECK(uasset_property_value_get_node(value, index, &info, NULL) == UASSET_OK);
     return info;
 }
 
-static int has_warning_containing(const lu_property_value* value, const char* needle) {
-    const uint32_t count = lu_property_value_diagnostic_count(value);
+static int has_warning_containing(const uasset_property_value* value, const char* needle) {
+    const uint32_t count = uasset_property_value_diagnostic_count(value);
     for (uint32_t index = 0; index < count; ++index) {
-        lu_severity severity = LU_SEVERITY_INFO;
-        lu_string message = {0};
-        if (lu_property_value_get_diagnostic(value, index, &severity, &message, NULL) == LU_OK) {
-            const int match = severity == LU_SEVERITY_WARNING && message.data != NULL &&
+        uasset_severity severity = UASSET_SEVERITY_INFO;
+        uasset_string message = {0};
+        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, NULL) == UASSET_OK) {
+            const int match = severity == UASSET_SEVERITY_WARNING && message.data != NULL &&
                               strstr(message.data, needle) != NULL;
-            lu_string_release(&message);
+            uasset_string_release(&message);
             if (match)
                 return 1;
         }
@@ -90,16 +90,16 @@ static int has_warning_containing(const lu_property_value* value, const char* ne
     return 0;
 }
 
-static int list_has_warning_containing(const lu_tagged_property_list* list, const char* needle) {
-    const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+static int list_has_warning_containing(const uasset_tagged_property_list* list, const char* needle) {
+    const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0; index < count; ++index) {
-        lu_severity severity = LU_SEVERITY_INFO;
-        lu_string message = {0};
-        if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
-            LU_OK) {
-            const int match = severity == LU_SEVERITY_WARNING && message.data != NULL &&
+        uasset_severity severity = UASSET_SEVERITY_INFO;
+        uasset_string message = {0};
+        if (uasset_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
+            UASSET_OK) {
+            const int match = severity == UASSET_SEVERITY_WARNING && message.data != NULL &&
                               strstr(message.data, needle) != NULL;
-            lu_string_release(&message);
+            uasset_string_release(&message);
             if (match)
                 return 1;
         }
@@ -107,17 +107,17 @@ static int list_has_warning_containing(const lu_tagged_property_list* list, cons
     return 0;
 }
 
-static int list_has_diagnostic_containing(const lu_tagged_property_list* list, lu_severity wanted,
+static int list_has_diagnostic_containing(const uasset_tagged_property_list* list, uasset_severity wanted,
                                           const char* needle) {
-    const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+    const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0; index < count; ++index) {
-        lu_severity severity = LU_SEVERITY_INFO;
-        lu_string message = {0};
-        if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
-            LU_OK) {
+        uasset_severity severity = UASSET_SEVERITY_INFO;
+        uasset_string message = {0};
+        if (uasset_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
+            UASSET_OK) {
             const int match =
                 severity == wanted && message.data != NULL && strstr(message.data, needle) != NULL;
-            lu_string_release(&message);
+            uasset_string_release(&message);
             if (match)
                 return 1;
         }
@@ -192,50 +192,50 @@ static void test_duplicate_and_malformed_values(void) {
         pv_release(&fixture);
         return;
     }
-    lu_property_value* decoded = NULL;
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    uasset_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         CHECK(has_warning_containing(decoded, "Duplicate map key"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         CHECK(has_warning_containing(decoded, "Duplicate set element"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == 2U);
-        CHECK(lu_property_value_diagnostic_count(decoded) == 0U);
-        lu_property_value_release(decoded);
+        uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 2U);
+        CHECK(uasset_property_value_diagnostic_count(decoded) == 0U);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 3U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 3U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U);
+        uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U);
         CHECK(has_warning_containing(decoded, "Duplicate struct field"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
-    CHECK(pv_child(&fixture, 5U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
-    CHECK(pv_child(&fixture, 6U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
-    CHECK(pv_child(&fixture, 7U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
-    CHECK(pv_child(&fixture, 8U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 6U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 8U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
 
-    lu_tagged_property_list* list = NULL;
-    CHECK(lu_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
-              LU_OK &&
+    uasset_tagged_property_list* list = NULL;
+    CHECK(uasset_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
+              UASSET_OK &&
           list != NULL);
     if (list != NULL) {
-        CHECK(lu_tagged_property_list_count(list) == 12U);
+        CHECK(uasset_tagged_property_list_count(list) == 12U);
         CHECK(list_has_warning_containing(list, "Duplicate property tag identity"));
         CHECK(list_has_warning_containing(list, "unknown flag bits"));
-        lu_tagged_property_list_release(list);
+        uasset_tagged_property_list_release(list);
     }
     pv_release(&fixture);
 }
@@ -276,35 +276,35 @@ static void test_skipped_and_bool_type_validation(void) {
         return;
     }
 
-    lu_property_value* decoded = NULL;
-    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    uasset_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        const lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_NONE && (root.flags & LU_VALUE_FLAG_SKIPPED) != 0U);
+        const uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_NONE && (root.flags & UASSET_VALUE_FLAG_SKIPPED) != 0U);
         CHECK(has_warning_containing(decoded, "SkippedSerialize tag has nonzero Size"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
-    CHECK(pv_child(&fixture, 1U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
-    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         CHECK(has_warning_containing(decoded, "unknown flag bits"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
 
-    lu_tagged_property_list* list = NULL;
-    CHECK(lu_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
-              LU_OK &&
+    uasset_tagged_property_list* list = NULL;
+    CHECK(uasset_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
+              UASSET_OK &&
           list != NULL);
     if (list != NULL) {
-        CHECK(lu_tagged_property_list_count(list) == 3U);
-        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_WARNING,
+        CHECK(uasset_tagged_property_list_count(list) == 3U);
+        CHECK(list_has_diagnostic_containing(list, UASSET_SEVERITY_WARNING,
                                              "SkippedSerialize tag has nonzero Size"));
-        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_ERROR,
+        CHECK(list_has_diagnostic_containing(list, UASSET_SEVERITY_ERROR,
                                              "BoolProperty type tree has unexpected child types"));
         CHECK(list_has_warning_containing(list, "unknown flag bits"));
-        lu_tagged_property_list_release(list);
+        uasset_tagged_property_list_release(list);
     }
     pv_release(&fixture);
 }

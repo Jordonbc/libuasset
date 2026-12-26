@@ -233,7 +233,7 @@ Status validate_tagged_source_value(const Package& package, const TaggedProperty
             "Property type and value are not fully proved by the canonical decoder"));
     }
     for (const DecodedValueNode& node : decoded->nodes) {
-        if (node.kind == LU_VALUE_UNKNOWN) {
+        if (node.kind == UASSET_VALUE_UNKNOWN) {
             return std::unexpected(stream_encode_error(
                 ErrorCategory::unsupported_operation,
                 "Property type and value are not fully proved by the canonical decoder"));

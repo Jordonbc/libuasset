@@ -1,3 +1,4 @@
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -19,13 +20,13 @@ namespace {
 
 constexpr const char* GSection = "package-properties";
 
-lu_status invalid(lu_error* error, const char* message) {
-    return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+uasset_status invalid(uasset_error* error, const char* message) {
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                              message, GSection);
 }
 
-lu_status missing_property(lu_error* error, uint32_t ordinal) {
-    return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+uasset_status missing_property(uasset_error* error, uint32_t ordinal) {
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                              "Property ordinal " + std::to_string(ordinal) + " is out of range",
                              GSection);
 }
@@ -34,10 +35,10 @@ lu_status missing_property(lu_error* error, uint32_t ordinal) {
 
 extern "C" {
 
-lu_status lu_package_property_count(lu_package* package, uint32_t export_index, uint32_t* out_count,
-                                    lu_error* error) {
+uasset_status uasset_package_property_count(uasset_package* package, uint32_t export_index, uint32_t* out_count,
+                                            uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected package property count failure", [&]() -> lu_status {
+        error, GSection, "Unexpected package property count failure", [&]() -> uasset_status {
             if (package == nullptr || out_count == nullptr) {
                 return invalid(error, "Package and count output must be non-NULL");
             }
@@ -48,19 +49,19 @@ lu_status lu_package_property_count(lu_package* package, uint32_t export_index, 
                 return status_from_category(frame.error().category);
             }
             if (frame->parsed.properties.empty()) {
-                return make_error_status(error, LU_ERROR_MALFORMED_PROPERTY,
+                return make_error_status(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                          ErrorCategory::malformed_property,
                                          "Parsed property stream has no terminator", GSection);
             }
             *out_count = static_cast<uint32_t>(frame->parsed.properties.size() - 1U);
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_property_name(lu_package* package, uint32_t export_index, uint32_t ordinal,
-                                       lu_string* out_name, lu_error* error) {
+uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t export_index, uint32_t ordinal,
+                                               uasset_string* out_name, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected property name query failure", [&]() -> lu_status {
+        error, GSection, "Unexpected property name query failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
                 return invalid(error, "Package and output string must be non-NULL");
             }
@@ -74,14 +75,14 @@ lu_status lu_package_get_property_name(lu_package* package, uint32_t export_inde
             if (ordinal >= tags.size() || tags[ordinal].terminator) {
                 return missing_property(error, ordinal);
             }
-            return make_lu_string(tags[ordinal].name_text, out_name, error);
+            return make_uasset_string(tags[ordinal].name_text, out_name, error);
         });
 }
 
-lu_status lu_package_get_property_bool(lu_package* package, uint32_t export_index, uint32_t ordinal,
-                                       uint8_t* out_value, lu_error* error) {
+uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t export_index, uint32_t ordinal,
+                                               uint8_t* out_value, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected bool property query failure", [&]() -> lu_status {
+        error, GSection, "Unexpected bool property query failure", [&]() -> uasset_status {
             if (package == nullptr || out_value == nullptr) {
                 return invalid(error, "Package and bool output must be non-NULL");
             }
@@ -92,14 +93,14 @@ lu_status lu_package_get_property_bool(lu_package* package, uint32_t export_inde
                 return status_from_category(field.error().category);
             }
             *out_value = (field->export_bytes[field->offset] & field->mask) ? 1U : 0U;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_set_property_bool(lu_package* package, uint32_t export_index, uint32_t ordinal,
-                                       uint8_t value, lu_error* error) {
+uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t export_index, uint32_t ordinal,
+                                               uint8_t value, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected bool property mutation failure", [&]() -> lu_status {
+        error, GSection, "Unexpected bool property mutation failure", [&]() -> uasset_status {
             if (package == nullptr || value > 1U) {
                 return invalid(error, "Package must be non-NULL and bool value 0 or 1");
             }
@@ -111,7 +112,7 @@ lu_status lu_package_set_property_bool(lu_package* package, uint32_t export_inde
             }
             const uint8_t current = (field->export_bytes[field->offset] & field->mask) ? 1U : 0U;
             if (current == value) {
-                return LU_OK;
+                return UASSET_OK;
             }
             std::vector<uint8_t> replacement = libuasset::copy_export_payload(field->export_bytes);
             uint8_t& byte = replacement[field->offset];
@@ -122,14 +123,14 @@ lu_status lu_package_set_property_bool(lu_package* package, uint32_t export_inde
                 set_error(error, result.error());
                 return status_from_category(result.error().category);
             }
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_property_int32(lu_package* package, uint32_t export_index,
-                                        uint32_t ordinal, int32_t* out_value, lu_error* error) {
+uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_t export_index,
+                                                uint32_t ordinal, int32_t* out_value, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected int32 property query failure", [&]() -> lu_status {
+        error, GSection, "Unexpected int32 property query failure", [&]() -> uasset_status {
             if (package == nullptr || out_value == nullptr) {
                 return invalid(error, "Package and int32 output must be non-NULL");
             }
@@ -139,7 +140,7 @@ lu_status lu_package_get_property_int32(lu_package* package, uint32_t export_ind
                 set_error(error, field.error());
                 return status_from_category(field.error().category);
             }
-            if (field->type->kind != LU_NUMERIC_INT32) {
+            if (field->type->kind != UASSET_NUMERIC_INT32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
             const auto decoded = libuasset::decode_numeric_scalar(
@@ -150,14 +151,14 @@ lu_status lu_package_get_property_int32(lu_package* package, uint32_t export_ind
                 return status_from_category(decoded.error().category);
             }
             *out_value = decoded->value.i32;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_index,
-                                        uint32_t ordinal, int32_t value, lu_error* error) {
+uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_t export_index,
+                                                uint32_t ordinal, int32_t value, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected int32 property mutation failure", [&]() -> lu_status {
+        error, GSection, "Unexpected int32 property mutation failure", [&]() -> uasset_status {
             if (package == nullptr) {
                 return invalid(error, "Package must be non-NULL");
             }
@@ -167,7 +168,7 @@ lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_ind
                 set_error(error, field.error());
                 return status_from_category(field.error().category);
             }
-            if (field->type->kind != LU_NUMERIC_INT32) {
+            if (field->type->kind != UASSET_NUMERIC_INT32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
             const auto current = libuasset::decode_numeric_scalar(
@@ -178,10 +179,10 @@ lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_ind
                 return status_from_category(current.error().category);
             }
             if (current->value.i32 == value) {
-                return LU_OK;
+                return UASSET_OK;
             }
-            lu_numeric_value replacement_value{};
-            replacement_value.kind = static_cast<uint32_t>(LU_NUMERIC_INT32);
+            uasset_numeric_value replacement_value{};
+            replacement_value.kind = static_cast<uint32_t>(UASSET_NUMERIC_INT32);
             replacement_value.value.i32 = value;
             std::vector<uint8_t> replacement = libuasset::copy_export_payload(field->export_bytes);
             const libuasset::Status encoded = libuasset::encode_numeric_scalar(
@@ -197,7 +198,7 @@ lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_ind
                 set_error(error, result.error());
                 return status_from_category(result.error().category);
             }
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 

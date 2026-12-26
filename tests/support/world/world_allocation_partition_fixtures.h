@@ -41,9 +41,9 @@ inline void put_relative_bounds(std::vector<uint8_t>& out, double base, bool val
 
 /** Synthetic descriptor package plus payload and gate values. */
 struct WpDescriptorFixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
     std::vector<uint8_t> payload;
-    lu_world_partition_versions versions{};
+    uasset_world_partition_versions versions{};
 };
 
 /** Adds unique placeholder names so descriptor fixture name indices 0..16 exist. */
@@ -221,7 +221,7 @@ inline WpDescriptorFixture make_wp_descriptor_modern_fixture() {
 inline PackageOwner make_registry_metadata_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package.set_package_name("/Game/Map");
     add_registry_object(*package.get(),
@@ -231,18 +231,18 @@ inline PackageOwner make_registry_metadata_package() {
 }
 
 /** External package probe reporting every path as missing. */
-inline lu_status missing_package_probe(void*, const char*, uint8_t* out_exists, lu_error*) {
+inline uasset_status missing_package_probe(void*, const char*, uint8_t* out_exists, uasset_error*) {
     if (out_exists != nullptr) {
         *out_exists = 0U;
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Builds a synthetic package referencing one missing OFPA external actor package. */
 inline PackageOwner make_ofpa_external_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package.set_package_name("/Game/Maps/MyMap");
     const uint32_t external =
@@ -255,7 +255,7 @@ inline PackageOwner make_ofpa_external_package() {
 inline PackageOwner make_wp_mapping_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package.name("PkgName");
     package.name("PathName");
@@ -301,7 +301,7 @@ inline std::vector<uint8_t> make_wp_mapping_bytes() {
 inline PackageOwner make_consistency_report_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package.set_package_name("/Game/Map");
     const uint32_t wdl_class = package.add_class_import("WorldDataLayers");
@@ -322,13 +322,13 @@ inline PackageOwner make_consistency_report_package() {
     const std::vector<uint8_t> wdl_payload = build_payload(tags, tail, &script_end);
     if (package.add_export(wdl_class, nWdl, wdl_payload, 0, static_cast<int64_t>(script_end)) ==
         UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::vector<uint8_t> empty_tags;
     std::vector<uint8_t> dli_payload = build_payload(empty_tags, tail, &script_end);
     if (package.add_export(dli_class, nDli, dli_payload, 0, static_cast<int64_t>(script_end)) ==
         UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }
@@ -346,7 +346,7 @@ inline PackageOwner make_level_instance_report_package() {
 inline PackageOwner make_ownership_report_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package.set_package_name("/Game/Maps/Map");
     const uint32_t world_class = package.add_class_import("World");
@@ -355,7 +355,7 @@ inline PackageOwner make_ownership_report_package() {
     put32(payload, static_cast<uint32_t>(-1));
     payload.push_back(0U);
     if (package.add_export(world_class, world_name, payload, 4, 5) == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }
@@ -364,7 +364,7 @@ inline PackageOwner make_ownership_report_package() {
 inline PackageOwner make_world_partition_class_package() {
     SyntheticPackage package;
     if (!package.valid()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     const uint32_t level_class = package.add_class_import("Level");
     const uint32_t settings_class = package.add_class_import("WorldSettings");
@@ -381,7 +381,7 @@ inline PackageOwner make_world_partition_class_package() {
     const std::vector<uint8_t> level_payload = build_payload(level_tags, tail, &level_end);
     if (package.add_export(level_class, nLevel, level_payload, 0,
                            static_cast<int64_t>(level_end)) == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::vector<uint8_t> settings_tags;
     world_asset_fixture::tag_object(settings_tags, nWorldPartition, nObject,
@@ -390,7 +390,7 @@ inline PackageOwner make_world_partition_class_package() {
     const std::vector<uint8_t> settings_payload = build_payload(settings_tags, tail, &settings_end);
     if (package.add_export(settings_class, nSettings, settings_payload, 0,
                            static_cast<int64_t>(settings_end)) == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package.release();
 }

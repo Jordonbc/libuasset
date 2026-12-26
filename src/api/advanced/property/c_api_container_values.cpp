@@ -1,4 +1,4 @@
-#include <libuasset/advanced/property/container_values.h>
+#include <libuasset/advanced/property/container_semantics.h>
 
 #include <cstdint>
 #include <memory>
@@ -87,20 +87,20 @@ Status resolve_legacy_type(PropertyTypeSpec& stored, const PropertyTypeSpec& sch
 
 } // namespace
 
-lu_status lu_package_decode_container_value_with_schema(
-    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    const lu_value_type_desc* stored_schema, lu_property_value** out_value, lu_error* error) {
+uasset_status uasset_package_decode_container_value_with_schema(
+    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    const uasset_value_type_desc* stored_schema, uasset_property_value** out_value, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || range == nullptr || stored_schema == nullptr ||
                 out_value == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, tagged range, stored schema and output are required",
                                     GSection);
             }
             if (range->length > GMaxStreamBytes) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Tagged stream exceeds the bounded decode stream size",
                                     GSection);
             }
@@ -116,7 +116,7 @@ lu_status lu_package_decode_container_value_with_schema(
             }
             const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
             if (property_ordinal >= tags.size() || tags[property_ordinal].terminator) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Property ordinal is outside the tagged stream", GSection);
             }
             const TaggedPropertyTag& tag = tags[property_ordinal];
@@ -126,7 +126,7 @@ lu_status lu_package_decode_container_value_with_schema(
                     static_cast<std::uint64_t>(range->offset) + tag.value_offset;
                 if (value_offset > parsed->payload.size() ||
                     tag.value_size > parsed->payload.size() - value_offset) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                         "Selected property value exceeds its export payload",
                                         GSection);
                 }
@@ -138,7 +138,7 @@ lu_status lu_package_decode_container_value_with_schema(
                 return set_error(error, stored.error());
             }
             if (!is_container_type(stored->name)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Selected property is not a container or optional", GSection);
             }
             const Status resolved = resolve_legacy_type(*stored, *schema);
@@ -146,7 +146,7 @@ lu_status lu_package_decode_container_value_with_schema(
                 return set_error(error, resolved.error());
             }
             if (value_bytes.size() > GValueMaxBytes) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Property value exceeds the decoded byte budget", GSection);
             }
             DecodeState state(package->package, package->package.limits);
@@ -154,16 +154,16 @@ lu_status lu_package_decode_container_value_with_schema(
             state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
             const ValueResult<std::uint32_t> root =
                 decode_tagged_field(state, tag, *stored, 0U, state.doc.value_bytes.size(),
-                                    LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, true, 0U);
+                                    UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, true, 0U);
             if (!root) {
                 return set_error(error, root.error());
             }
             validate_decoded_value(state, *root);
             state.doc.diagnostics = state.diagnostics.items();
-            std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
+            std::unique_ptr<uasset_property_value> result = std::make_unique<uasset_property_value>();
             result->document = std::move(state.doc);
             *out_value = result.release();
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected container schema decoding failure");
 }

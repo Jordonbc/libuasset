@@ -10,54 +10,54 @@ extern "C" {
 #endif
 
 /** Read-side graph/Blueprint identity and reference validation issue kinds. */
-typedef enum lu_blueprint_validation_issue {
+typedef enum uasset_blueprint_validation_issue {
     /** A pin's stored OwningNode does not identify its containing node export. */
-    LU_BP_VALIDATION_PIN_OWNING_NODE_MISMATCH = 1,
+    UASSET_BP_VALIDATION_PIN_OWNING_NODE_MISMATCH = 1,
     /** A decoded pin or non-null pin reference carries an all-zero GUID. */
-    LU_BP_VALIDATION_PIN_GUID_ZERO = 2,
+    UASSET_BP_VALIDATION_PIN_GUID_ZERO = 2,
     /** A pin reference's OwningNode does not resolve to a decoded UEdGraphNode. */
-    LU_BP_VALIDATION_PIN_REF_MISSING_NODE = 3,
+    UASSET_BP_VALIDATION_PIN_REF_MISSING_NODE = 3,
     /** A pin reference's owning node exists but has no pin with that GUID. */
-    LU_BP_VALIDATION_PIN_REF_MISSING_PIN = 4,
+    UASSET_BP_VALIDATION_PIN_REF_MISSING_PIN = 4,
     /** Duplicate NodeGuid across decoded UEdGraphNode exports. */
-    LU_BP_VALIDATION_DUPLICATE_NODE_GUID = 5,
+    UASSET_BP_VALIDATION_DUPLICATE_NODE_GUID = 5,
     /** Duplicate PinId within one decoded UEdGraphNode. */
-    LU_BP_VALIDATION_DUPLICATE_PIN_ID = 6,
+    UASSET_BP_VALIDATION_DUPLICATE_PIN_ID = 6,
     /** Duplicate VarGuid across decoded Blueprint variables. */
-    LU_BP_VALIDATION_DUPLICATE_VAR_GUID = 7,
+    UASSET_BP_VALIDATION_DUPLICATE_VAR_GUID = 7,
     /** All-zero decoded Blueprint variable VarGuid. */
-    LU_BP_VALIDATION_VAR_GUID_ZERO = 8,
+    UASSET_BP_VALIDATION_VAR_GUID_ZERO = 8,
     /** Duplicate PropertyGuids map GUID value. */
-    LU_BP_VALIDATION_DUPLICATE_PROPERTY_GUID = 9,
+    UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_GUID = 9,
     /** Duplicate PropertyGuids map property name. */
-    LU_BP_VALIDATION_DUPLICATE_PROPERTY_NAME = 10,
+    UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_NAME = 10,
     /** A reflected tag PropertyGuid was absent from the authoritative map. */
-    LU_BP_VALIDATION_UNKNOWN_PROPERTY_GUID = 11,
+    UASSET_BP_VALIDATION_UNKNOWN_PROPERTY_GUID = 11,
     /** A reflected tag PropertyGuid redirects to a different mapped name. */
-    LU_BP_VALIDATION_PROPERTY_GUID_REDIRECT = 12,
+    UASSET_BP_VALIDATION_PROPERTY_GUID_REDIRECT = 12,
     /** A tag name matches a PropertyGuids map name but carries a different GUID. */
-    LU_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH = 13,
+    UASSET_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH = 13,
     /** A variable VarGuid was not present in the authoritative PropertyGuids map. */
-    LU_BP_VALIDATION_VAR_GUID_UNMAPPED = 14,
+    UASSET_BP_VALIDATION_VAR_GUID_UNMAPPED = 14,
     /** A variable VarGuid disagrees with its PropertyGuids name/guid alignment. */
-    LU_BP_VALIDATION_VAR_GUID_MISMATCH = 15,
+    UASSET_BP_VALIDATION_VAR_GUID_MISMATCH = 15,
     /** A UEdGraph Nodes entry is null/out-of-range/non-export. */
-    LU_BP_VALIDATION_GRAPH_NODE_REF_INVALID = 16,
+    UASSET_BP_VALIDATION_GRAPH_NODE_REF_INVALID = 16,
     /** A UEdGraph Nodes entry resolves to an export that is not a node. */
-    LU_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE = 17,
+    UASSET_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE = 17,
     /** A UEdGraph SubGraphs entry does not resolve to a decoded UEdGraph. */
-    LU_BP_VALIDATION_GRAPH_SUBGRAPH_REF_INVALID = 18,
+    UASSET_BP_VALIDATION_GRAPH_SUBGRAPH_REF_INVALID = 18,
     /** A decoded node export did not expose a decodable native Pins array. */
-    LU_BP_VALIDATION_NODE_PINS_UNAVAILABLE = 19
-} lu_blueprint_validation_issue;
+    UASSET_BP_VALIDATION_NODE_PINS_UNAVAILABLE = 19
+} uasset_blueprint_validation_issue;
 
 /** One read-side validation diagnostic. */
-typedef struct lu_blueprint_validation_diagnostic {
+typedef struct uasset_blueprint_validation_diagnostic {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_blueprint_validation_issue value. */
+    /** uasset_blueprint_validation_issue value. */
     uint32_t kind;
-    /** lu_severity value (informational/warning/error). */
+    /** uasset_severity value (informational/warning/error). */
     uint32_t severity;
     /** Primary export table index (or UINT32_MAX when package-level). */
     uint32_t export_index;
@@ -71,10 +71,10 @@ typedef struct lu_blueprint_validation_diagnostic {
     uint8_t guid[16];
     /** Related GUID bytes when relevant. */
     uint8_t related_guid[16];
-} lu_blueprint_validation_diagnostic;
+} uasset_blueprint_validation_diagnostic;
 
 /** Summary counters of a read-side validation pass. */
-typedef struct lu_blueprint_validation_summary {
+typedef struct uasset_blueprint_validation_summary {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of decoded Blueprint-family exports. */
@@ -97,10 +97,10 @@ typedef struct lu_blueprint_validation_summary {
     uint32_t warning_count;
     /** Informational diagnostics. */
     uint32_t info_count;
-} lu_blueprint_validation_summary;
+} uasset_blueprint_validation_summary;
 
 /** Opaque validation report. */
-typedef struct lu_blueprint_graph_validation lu_blueprint_graph_validation;
+typedef struct uasset_blueprint_graph_validation uasset_blueprint_graph_validation;
 
 /**
  * Validates Blueprint, graph, node, pin and property-GUID identities/links
@@ -114,30 +114,30 @@ typedef struct lu_blueprint_graph_validation lu_blueprint_graph_validation;
  * node or GUID mismatches, unresolved pin references, graph node/subgraph
  * references, and variable VarGuid/PropertyGuids alignment. Ordering and bytes
  * are never modified. On success release the report with
- * lu_blueprint_graph_validation_release.
+ * uasset_blueprint_graph_validation_release.
  */
-LU_API lu_status lu_blueprint_validate_package_graphs(lu_package* package,
-                                                      const lu_blueprint_format* format,
-                                                      const lu_blueprint_object_context* context,
-                                                      lu_blueprint_graph_validation** out,
-                                                      lu_error* error);
+UASSET_API uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
+                                                      const uasset_blueprint_format* format,
+                                                      const uasset_blueprint_object_context* context,
+                                                      uasset_blueprint_graph_validation** out,
+                                                      uasset_error* error);
 
 /** Copies validation summary counters. */
-LU_API lu_status
-lu_blueprint_graph_validation_get_summary(const lu_blueprint_graph_validation* validation,
-                                          lu_blueprint_validation_summary* out, lu_error* error);
+UASSET_API uasset_status
+uasset_blueprint_graph_validation_get_summary(const uasset_blueprint_graph_validation* validation,
+                                          uasset_blueprint_validation_summary* out, uasset_error* error);
 
 /** Number of diagnostics in the report. */
-LU_API uint32_t
-lu_blueprint_graph_validation_diagnostic_count(const lu_blueprint_graph_validation* validation);
+UASSET_API uint32_t
+uasset_blueprint_graph_validation_diagnostic_count(const uasset_blueprint_graph_validation* validation);
 
 /** Copies one diagnostic by zero-based index. */
-LU_API lu_status lu_blueprint_graph_validation_get_diagnostic(
-    const lu_blueprint_graph_validation* validation, uint32_t index,
-    lu_blueprint_validation_diagnostic* out, lu_error* error);
+UASSET_API uasset_status uasset_blueprint_graph_validation_get_diagnostic(
+    const uasset_blueprint_graph_validation* validation, uint32_t index,
+    uasset_blueprint_validation_diagnostic* out, uasset_error* error);
 
 /** Releases a validation report. NULL is accepted. */
-LU_API void lu_blueprint_graph_validation_release(lu_blueprint_graph_validation* validation);
+UASSET_API void uasset_blueprint_graph_validation_release(uasset_blueprint_graph_validation* validation);
 
 #ifdef __cplusplus
 }

@@ -18,6 +18,6 @@ namespace libuasset {
  * @param out Receives validated internal limits.
  * @return True when limits are valid or absent, false when malformed.
  */
-bool parse_public_parse_limits(const lu_parse_limits* limits, ParseLimits& out) noexcept;
+bool parse_public_parse_limits(const uasset_parse_limits* limits, ParseLimits& out) noexcept;
 
 } // namespace libuasset

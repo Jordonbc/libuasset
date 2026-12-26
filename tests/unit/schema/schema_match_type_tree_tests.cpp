@@ -1,4 +1,6 @@
 #include <libuasset/advanced/schema/schema.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/schema/schema_match.h>
 
 #include <cstdint>
@@ -14,7 +16,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 #define CHECK(condition)                                                                           \
@@ -224,8 +226,8 @@ void append_terminator(Bytes& out, bool swapped) {
     put_name_order(out, N_NONE, swapped);
 }
 
-bool add_import(lu_package* package, std::uint32_t object_name, std::uint32_t package_name) {
-    lu_import_info import;
+bool add_import(uasset_package* package, std::uint32_t object_name, std::uint32_t package_name) {
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
@@ -233,11 +235,11 @@ bool add_import(lu_package* package, std::uint32_t object_name, std::uint32_t pa
     import.package_name.index = static_cast<std::int32_t>(package_name);
     import.has_package_name = 1U;
     std::uint32_t index = 0U;
-    return lu_package_add_import(package, &import, &index, nullptr) == LU_OK;
+    return uasset_package_add_import(package, &import, &index, nullptr) == UASSET_OK;
 }
 
 PackageOwner make_package(bool swapped, const Bytes& stream) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -247,21 +249,21 @@ PackageOwner make_package(bool swapped, const Bytes& stream) {
     package->package.summary.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), GNames[index], &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), GNames[index], &added, nullptr) != UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (!add_import(package.get(), N_ESTATE, N_SCRIPT_GAME_A) ||
         !add_import(package.get(), N_ESTATE, N_SCRIPT_GAME_B) ||
         !add_import(package.get(), N_MYSTRUCT, N_SCRIPT_GAME_A)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::int32_t class_index = 0;
-    if (lu_test_add_object_class_import(package.get(), &class_index, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_test_add_object_class_import(package.get(), &class_index, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
@@ -269,10 +271,10 @@ PackageOwner make_package(bool swapped, const Bytes& stream) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
-                              nullptr) != LU_OK ||
+    if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
+                              nullptr) != UASSET_OK ||
         export_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -284,40 +286,40 @@ bool run_case(const char* label, bool swapped, const Bytes& schema_wire, const B
     if (!package) {
         return false;
     }
-    lu_schema_list* schema = nullptr;
+    uasset_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(), 1U,
-                                        &schema, &consumed, &error) == LU_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(), 1U,
+                                        &schema, &consumed, &error) == UASSET_OK);
     CHECK(schema != nullptr && consumed == schema_wire.size());
     if (schema == nullptr) {
         return false;
     }
-    const lu_tagged_stream_range range{0U, stream.size(), 0U, 0U};
-    lu_schema_match_report* report = nullptr;
-    const lu_status status =
-        lu_package_match_schema_properties(package.get(), schema, &range, &report, &error);
-    if (status != LU_OK) {
+    const uasset_tagged_stream_range range{0U, stream.size(), 0U, 0U};
+    uasset_schema_match_report* report = nullptr;
+    const uasset_status status =
+        uasset_package_match_schema_properties(package.get(), schema, &range, &report, &error);
+    if (status != UASSET_OK) {
         std::fprintf(stderr, "%s: match failed: %s\n", label, error.message);
     }
-    CHECK(status == LU_OK && report != nullptr);
+    CHECK(status == UASSET_OK && report != nullptr);
     if (report == nullptr) {
-        lu_schema_list_release(schema);
+        uasset_schema_list_release(schema);
         return false;
     }
-    lu_schema_match_tag_info tag;
+    uasset_schema_match_tag_info tag;
     std::memset(&tag, 0, sizeof(tag));
-    CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
-    const bool has_type_tree = (tag.match_flags & LU_SCHEMA_MATCH_TYPE_TREE) != 0U;
+    CHECK(uasset_schema_match_report_get_tag(report, 0U, &tag, nullptr) == UASSET_OK);
+    const bool has_type_tree = (tag.match_flags & UASSET_SCHEMA_MATCH_TYPE_TREE) != 0U;
     if (has_type_tree != expect_type_tree) {
         std::fprintf(stderr, "%s swapped=%d: flags=%u tree=%d expected=%d\n", label, swapped,
                      tag.match_flags, has_type_tree ? 1 : 0, expect_type_tree ? 1 : 0);
     }
     CHECK(has_type_tree == expect_type_tree);
     CHECK(tag.schema_node_index == GTopLevelNodeIndex);
-    lu_schema_match_report_release(report);
-    lu_schema_list_release(schema);
+    uasset_schema_match_report_release(report);
+    uasset_schema_list_release(schema);
     return true;
 }
 

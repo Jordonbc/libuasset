@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/compact_string.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -22,7 +24,7 @@ void check(bool condition, const char* expression, int line) {
 }
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t kNoneIndex = 0U;
 constexpr std::uint32_t kCoreIndex = 1U;
@@ -31,8 +33,8 @@ constexpr std::uint32_t kClassIndex = 3U;
 constexpr std::uint32_t kObjectIndex = 4U;
 constexpr std::uint32_t kAssetIndex = 5U;
 
-const lu_custom_version_key kFortniteKey = {0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
-const lu_custom_version_key kEditorKey = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
+const uasset_custom_version_key kFortniteKey = {0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+const uasset_custom_version_key kEditorKey = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word) {
     for (std::uint32_t index = 0; index < 4U; ++index) {
@@ -120,14 +122,14 @@ void put_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uin
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
-    lu_tagged_stream_range range{};
+    PackageOwner owner{nullptr, uasset_package_release};
+    uasset_tagged_stream_range range{};
 };
 
 Fixture make_fixture(const std::vector<std::uint8_t>& stream,
                      const std::vector<std::string>& name_pool) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
@@ -135,46 +137,46 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream,
                                  "Asset"};
     std::uint32_t index = 0U;
     for (const char* name : fixed) {
-        if (lu_package_add_name(fixture.owner.get(), name, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), name, &index, nullptr) != UASSET_OK) {
             return fixture;
         }
     }
     for (const std::string& name : name_pool) {
-        if (lu_package_add_name(fixture.owner.get(), name.c_str(), &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), name.c_str(), &index, nullptr) != UASSET_OK) {
             return fixture;
         }
     }
-    if (lu_package_declare_custom_version(fixture.owner.get(), kFortniteKey, 273, nullptr) !=
-            LU_OK ||
-        lu_package_declare_custom_version(fixture.owner.get(), kEditorKey, 64, nullptr) != LU_OK) {
+    if (uasset_package_declare_custom_version(fixture.owner.get(), kFortniteKey, 273, nullptr) !=
+            UASSET_OK ||
+        uasset_package_declare_custom_version(fixture.owner.get(), kEditorKey, 64, nullptr) != UASSET_OK) {
         return fixture;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(kCoreIndex);
     import.class_name.index = static_cast<std::int32_t>(kPackageIndex);
     import.object_name.index = static_cast<std::int32_t>(kCoreIndex);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = static_cast<std::int32_t>(kClassIndex);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(kObjectIndex);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     std::vector<std::uint8_t> payload = stream;
     const std::size_t stream_length = payload.size();
     payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(kAssetIndex);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, payload.data(), payload.size(), &index,
+                              nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;
@@ -184,25 +186,25 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream,
     return fixture;
 }
 
-bool node_info(const lu_property_value* value, std::uint32_t index, lu_value_node_info& out) {
+bool node_info(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
-    return lu_property_value_get_node(value, index, &out, nullptr) == LU_OK;
+    return uasset_property_value_get_node(value, index, &out, nullptr) == UASSET_OK;
 }
 
-bool text_equals(lu_string& text, const char* expected) {
+bool text_equals(uasset_string& text, const char* expected) {
     const bool equal = text.data != nullptr && text.length == std::strlen(expected) &&
                        std::memcmp(text.data, expected, text.length) == 0;
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return equal;
 }
 
-std::uint32_t child_ordinal(const lu_property_value* value, const lu_value_node_info& parent,
+std::uint32_t child_ordinal(const uasset_property_value* value, const uasset_value_node_info& parent,
                             std::uint32_t ordinal) {
     std::uint32_t child = parent.first_child;
-    while (ordinal != 0U && child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info;
+    while (ordinal != 0U && child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info;
         if (!node_info(value, child, info)) {
-            return LU_VALUE_NO_INDEX;
+            return UASSET_VALUE_NO_INDEX;
         }
         child = info.next_sibling;
         --ordinal;
@@ -210,24 +212,24 @@ std::uint32_t child_ordinal(const lu_property_value* value, const lu_value_node_
     return child;
 }
 
-std::uint32_t named_child(const lu_property_value* value, const lu_value_node_info& parent,
+std::uint32_t named_child(const uasset_property_value* value, const uasset_value_node_info& parent,
                           const char* name) {
     std::uint32_t child = parent.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info;
+    while (child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info;
         if (!node_info(value, child, info)) {
-            return LU_VALUE_NO_INDEX;
+            return UASSET_VALUE_NO_INDEX;
         }
-        lu_string text{};
-        if (lu_property_value_get_property_name(value, child, &text, nullptr) == LU_OK &&
+        uasset_string text{};
+        if (uasset_property_value_get_property_name(value, child, &text, nullptr) == UASSET_OK &&
             text.data != nullptr && std::strcmp(text.data, name) == 0) {
-            lu_string_release(&text);
+            uasset_string_release(&text);
             return child;
         }
-        lu_string_release(&text);
+        uasset_string_release(&text);
         child = info.next_sibling;
     }
-    return LU_VALUE_NO_INDEX;
+    return UASSET_VALUE_NO_INDEX;
 }
 
 // Names: 0 None, 1 Core, 2 Package, 3 Class, 4 Object, 5 Asset.
@@ -347,74 +349,74 @@ bool test_tv08_tv11_struct_vectors() {
     if (fixture.owner == nullptr) {
         return false;
     }
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 1U && root.value_size == 37U);
-        lu_value_node_info field;
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 1U && root.value_size == 37U);
+        uasset_value_node_info field;
         CHECK(node_info(value, child_ordinal(value, root, 0U), field));
-        CHECK(field.kind == LU_VALUE_INT32 && field.numeric.value.i32 == 5);
-        lu_string name{};
-        CHECK(lu_property_value_get_property_name(value, child_ordinal(value, root, 0U), &name,
-                                                  nullptr) == LU_OK &&
+        CHECK(field.kind == UASSET_VALUE_INT32 && field.numeric.value.i32 == 5);
+        uasset_string name{};
+        CHECK(uasset_property_value_get_property_name(value, child_ordinal(value, root, 0U), &name,
+                                                  nullptr) == UASSET_OK &&
               text_equals(name, "Field"));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == 24U);
-        lu_value_node_info component;
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == 24U);
+        uasset_value_node_info component;
         CHECK(node_info(value, child_ordinal(value, root, 0U), component));
-        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 1.0);
+        CHECK(component.kind == UASSET_VALUE_DOUBLE && component.numeric.value.f64 == 1.0);
         CHECK(node_info(value, child_ordinal(value, root, 1U), component));
-        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 2.0);
+        CHECK(component.kind == UASSET_VALUE_DOUBLE && component.numeric.value.f64 == 2.0);
         CHECK(node_info(value, child_ordinal(value, root, 2U), component));
-        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 3.0);
-        lu_property_value_release(value);
+        CHECK(component.kind == UASSET_VALUE_DOUBLE && component.numeric.value.f64 == 3.0);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == 12U);
-        lu_value_node_info component;
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == 12U);
+        uasset_value_node_info component;
         CHECK(node_info(value, child_ordinal(value, root, 0U), component));
-        CHECK(component.kind == LU_VALUE_FLOAT && component.numeric.value.f32 == 1.0F);
-        lu_property_value_release(value);
+        CHECK(component.kind == UASSET_VALUE_FLOAT && component.numeric.value.f32 == 1.0F);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == 49U);
-        lu_value_node_info min_vector;
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == 49U);
+        uasset_value_node_info min_vector;
         CHECK(node_info(value, child_ordinal(value, root, 0U), min_vector));
-        CHECK(min_vector.kind == LU_VALUE_STRUCT && min_vector.child_count == 3U);
-        lu_value_node_info max_vector;
+        CHECK(min_vector.kind == UASSET_VALUE_STRUCT && min_vector.child_count == 3U);
+        uasset_value_node_info max_vector;
         CHECK(node_info(value, child_ordinal(value, root, 1U), max_vector));
-        CHECK(max_vector.kind == LU_VALUE_STRUCT && max_vector.child_count == 3U);
-        lu_value_node_info component;
+        CHECK(max_vector.kind == UASSET_VALUE_STRUCT && max_vector.child_count == 3U);
+        uasset_value_node_info component;
         CHECK(node_info(value, child_ordinal(value, max_vector, 2U), component));
-        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 3.0);
-        lu_value_node_info is_valid;
+        CHECK(component.kind == UASSET_VALUE_DOUBLE && component.numeric.value.f64 == 3.0);
+        uasset_value_node_info is_valid;
         CHECK(node_info(value, child_ordinal(value, root, 2U), is_valid));
-        CHECK(is_valid.kind == LU_VALUE_UINT8 && is_valid.byte_value == 1U);
-        lu_property_value_release(value);
+        CHECK(is_valid.kind == UASSET_VALUE_UINT8 && is_valid.byte_value == 1U);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -447,71 +449,71 @@ bool test_tv12_text_delegate_fieldpath_vectors() {
     if (fixture.owner == nullptr) {
         return false;
     }
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_FIELD_PATH && root.child_count == 0U &&
-              (root.flags & LU_VALUE_FLAG_OWNER_SERIALIZED) != 0U && root.has_package_index == 1U &&
+        CHECK(root.kind == UASSET_VALUE_FIELD_PATH && root.child_count == 0U &&
+              (root.flags & UASSET_VALUE_FLAG_OWNER_SERIALIZED) != 0U && root.has_package_index == 1U &&
               root.package_index == 0);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_FIELD_PATH && root.child_count == 1U &&
+        CHECK(root.kind == UASSET_VALUE_FIELD_PATH && root.child_count == 1U &&
               root.package_index == 1 && root.has_package_index == 1U);
-        lu_value_node_info segment;
+        uasset_value_node_info segment;
         CHECK(node_info(value, child_ordinal(value, root, 0U), segment));
-        CHECK(segment.kind == LU_VALUE_NAME && segment.role == LU_VALUE_ROLE_PATH_SEGMENT);
-        lu_string text{};
-        CHECK(lu_property_value_get_name_text(value, child_ordinal(value, root, 0U), &text,
-                                              nullptr) == LU_OK &&
+        CHECK(segment.kind == UASSET_VALUE_NAME && segment.role == UASSET_VALUE_ROLE_PATH_SEGMENT);
+        uasset_string text{};
+        CHECK(uasset_property_value_get_name_text(value, child_ordinal(value, root, 0U), &text,
+                                              nullptr) == UASSET_OK &&
               text_equals(text, "Object"));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_DELEGATE && root.package_index == 0 && root.value_size == 12U);
-        lu_property_value_release(value);
+        CHECK(root.kind == UASSET_VALUE_DELEGATE && root.package_index == 0 && root.value_size == 12U);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_MULTICAST_INLINE_DELEGATE && root.element_count == 0U &&
+        CHECK(root.kind == UASSET_VALUE_MULTICAST_INLINE_DELEGATE && root.element_count == 0U &&
               root.child_count == 0U && root.value_size == 4U);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 4U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 4U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_TEXT && root.text_history == 0 && root.child_count == 4U);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.text_history == 0 && root.child_count == 4U);
         const std::uint32_t source = named_child(value, root, "SourceString");
-        CHECK(source != LU_VALUE_NO_INDEX);
-        lu_string text{};
-        CHECK(lu_property_value_get_string(value, source, &text, nullptr) == LU_OK &&
+        CHECK(source != UASSET_VALUE_NO_INDEX);
+        uasset_string text{};
+        CHECK(uasset_property_value_get_string(value, source, &text, nullptr) == UASSET_OK &&
               text_equals(text, "Hi"));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -547,44 +549,44 @@ bool test_override_map_record() {
     if (fixture.owner == nullptr) {
         return false;
     }
-    lu_property_value* decoded = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &decoded,
-                                           nullptr) == LU_OK &&
+    uasset_property_value* decoded = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &decoded,
+                                           nullptr) == UASSET_OK &&
           decoded != nullptr);
     if (decoded != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(decoded, 0U, root));
-        CHECK(root.kind == LU_VALUE_MAP && (root.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+        CHECK(root.kind == UASSET_VALUE_MAP && (root.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
               root.child_count == 4U);
-        lu_value_node_info removed;
+        uasset_value_node_info removed;
         CHECK(node_info(decoded, child_ordinal(decoded, root, 0U), removed));
-        CHECK(removed.kind == LU_VALUE_ARRAY && removed.role == LU_VALUE_ROLE_OVERRIDE_REMOVED &&
+        CHECK(removed.kind == UASSET_VALUE_ARRAY && removed.role == UASSET_VALUE_ROLE_OVERRIDE_REMOVED &&
               removed.element_count == 1U);
-        lu_value_node_info key;
+        uasset_value_node_info key;
         CHECK(node_info(decoded, child_ordinal(decoded, removed, 0U), key));
-        CHECK(key.kind == LU_VALUE_INT32 && key.role == LU_VALUE_ROLE_ELEMENT &&
+        CHECK(key.kind == UASSET_VALUE_INT32 && key.role == UASSET_VALUE_ROLE_ELEMENT &&
               key.numeric.value.i32 == 5);
-        lu_value_node_info modified;
+        uasset_value_node_info modified;
         CHECK(node_info(decoded, child_ordinal(decoded, root, 1U), modified));
-        CHECK(modified.kind == LU_VALUE_MAP && modified.role == LU_VALUE_ROLE_OVERRIDE_MODIFIED &&
+        CHECK(modified.kind == UASSET_VALUE_MAP && modified.role == UASSET_VALUE_ROLE_OVERRIDE_MODIFIED &&
               modified.element_count == 0U);
-        lu_value_node_info shadowed;
+        uasset_value_node_info shadowed;
         CHECK(node_info(decoded, child_ordinal(decoded, root, 2U), shadowed));
-        CHECK(shadowed.kind == LU_VALUE_MAP && shadowed.role == LU_VALUE_ROLE_OVERRIDE_SHADOWED);
-        lu_value_node_info added;
+        CHECK(shadowed.kind == UASSET_VALUE_MAP && shadowed.role == UASSET_VALUE_ROLE_OVERRIDE_SHADOWED);
+        uasset_value_node_info added;
         CHECK(node_info(decoded, child_ordinal(decoded, root, 3U), added));
-        CHECK(added.kind == LU_VALUE_MAP && added.role == LU_VALUE_ROLE_OVERRIDE_ADDED &&
+        CHECK(added.kind == UASSET_VALUE_MAP && added.role == UASSET_VALUE_ROLE_OVERRIDE_ADDED &&
               added.element_count == 1U);
-        lu_value_node_info pair;
+        uasset_value_node_info pair;
         CHECK(node_info(decoded, child_ordinal(decoded, added, 0U), pair));
-        CHECK(pair.kind == LU_VALUE_MAP_PAIR && pair.role == LU_VALUE_ROLE_MAP_ENTRY);
-        lu_value_node_info added_key;
+        CHECK(pair.kind == UASSET_VALUE_MAP_PAIR && pair.role == UASSET_VALUE_ROLE_MAP_ENTRY);
+        uasset_value_node_info added_key;
         CHECK(node_info(decoded, child_ordinal(decoded, pair, 0U), added_key));
-        CHECK(added_key.kind == LU_VALUE_INT32 && added_key.numeric.value.i32 == 6);
-        lu_value_node_info added_value;
+        CHECK(added_key.kind == UASSET_VALUE_INT32 && added_key.numeric.value.i32 == 6);
+        uasset_value_node_info added_value;
         CHECK(node_info(decoded, child_ordinal(decoded, pair, 1U), added_value));
-        CHECK(added_value.kind == LU_VALUE_INT32 && added_value.numeric.value.i32 == 7);
-        lu_property_value_release(decoded);
+        CHECK(added_value.kind == UASSET_VALUE_INT32 && added_value.numeric.value.i32 == 7);
+        uasset_property_value_release(decoded);
     }
     return true;
 }
@@ -608,49 +610,49 @@ bool test_legacy_compact_strings() {
         uint32_t encoding = 0U;
         std::uint8_t* bytes = nullptr;
         std::size_t size = 0U;
-        CHECK(lu_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &encoding, &bytes, &size, nullptr) == LU_OK &&
-              encoding == LU_COMPACT_STRING_UTF8 && size == 2U && bytes != nullptr &&
+        CHECK(uasset_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
+                                                     &encoding, &bytes, &size, nullptr) == UASSET_OK &&
+              encoding == UASSET_COMPACT_STRING_UTF8 && size == 2U && bytes != nullptr &&
               bytes[0] == 'H' && bytes[1] == 'i');
-        lu_buffer_release(bytes);
+        uasset_buffer_release(bytes);
         const std::uint8_t replacement[2] = {'H', 'o'};
-        CHECK(lu_package_set_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     LU_COMPACT_STRING_UTF8, replacement, 2U,
-                                                     nullptr) == LU_OK);
-        CHECK(lu_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &encoding, &bytes, &size, nullptr) == LU_OK &&
+        CHECK(uasset_package_set_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
+                                                     UASSET_COMPACT_STRING_UTF8, replacement, 2U,
+                                                     nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
+                                                     &encoding, &bytes, &size, nullptr) == UASSET_OK &&
               size == 2U && bytes != nullptr && bytes[1] == 'o');
-        lu_buffer_release(bytes);
+        uasset_buffer_release(bytes);
     }
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info info;
+        uasset_value_node_info info;
         CHECK(node_info(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_UTF8_STRING && info.value_size == 6U &&
-              info.string_units == 2U && (info.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
-        lu_string text{};
-        CHECK(lu_property_value_get_string(value, 0U, &text, nullptr) == LU_OK &&
+        CHECK(info.kind == UASSET_VALUE_UTF8_STRING && info.value_size == 6U &&
+              info.string_units == 2U && (info.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U);
+        uasset_string text{};
+        CHECK(uasset_property_value_get_string(value, 0U, &text, nullptr) == UASSET_OK &&
               text_equals(text, "Ho"));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info info;
+        uasset_value_node_info info;
         CHECK(node_info(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ANSI_STRING && info.value_size == 6U &&
+        CHECK(info.kind == UASSET_VALUE_ANSI_STRING && info.value_size == 6U &&
               info.string_units == 2U);
-        lu_string text{};
-        CHECK(lu_property_value_get_string(value, 0U, &text, nullptr) == LU_OK &&
+        uasset_string text{};
+        CHECK(uasset_property_value_get_string(value, 0U, &text, nullptr) == UASSET_OK &&
               text.length == 2U && text.data[0] == 'O' &&
               static_cast<unsigned char>(text.data[1]) == 0xFFU);
-        lu_string_release(&text);
-        lu_property_value_release(value);
+        uasset_string_release(&text);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -668,22 +670,22 @@ bool test_invalid_container_values() {
     if (fixture.owner == nullptr) {
         return false;
     }
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                           nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
+                                           nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 2U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info info;
+        uasset_value_node_info info;
         CHECK(node_info(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_FLOAT && info.numeric.value.f32 == 2.0F &&
+        CHECK(info.kind == UASSET_VALUE_FLOAT && info.numeric.value.f32 == 2.0F &&
               info.value_size == 4U && info.raw_tag_flags == 0x10U);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -702,22 +704,22 @@ bool test_legacy_struct_guid_and_optional_skip() {
     }
     fixture.owner->package.summary.versions.ue4 = 522;
     fixture.owner->package.summary.versions.ue5 = 1011;
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root;
+        uasset_value_node_info root;
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_STRUCT && (root.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
-        lu_value_struct_identity identity;
+        CHECK(root.kind == UASSET_VALUE_STRUCT && (root.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U);
+        uasset_value_struct_identity identity;
         std::memset(&identity, 0, sizeof(identity));
-        CHECK(lu_property_value_get_struct_identity(value, 0U, &identity, nullptr) == LU_OK);
+        CHECK(uasset_property_value_get_struct_identity(value, 0U, &identity, nullptr) == UASSET_OK);
         CHECK(identity.has_legacy_struct_guid == 1U && identity.has_type_tree_guid == 0U);
         CHECK(identity.legacy_struct_guid[0] == 0x44U && identity.legacy_struct_guid[3] == 0x11U &&
               identity.legacy_struct_guid[4] == 0x88U && identity.legacy_struct_guid[12] == 0x00U &&
               identity.legacy_struct_guid[13] == 0xFFU);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
@@ -739,26 +741,26 @@ bool test_legacy_struct_guid_and_optional_skip() {
         optional_fixture.owner->package.summary.versions.ue4 = 522;
         optional_fixture.owner->package.summary.versions.ue5 = 1011;
         value = nullptr;
-        CHECK(lu_package_decode_property_value(optional_fixture.owner.get(),
+        CHECK(uasset_package_decode_property_value(optional_fixture.owner.get(),
                                                &optional_fixture.range, 0U, &value,
-                                               nullptr) == LU_OK &&
+                                               nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info root;
+            uasset_value_node_info root;
             CHECK(node_info(value, 0U, root));
-            CHECK(root.kind == LU_VALUE_OPTIONAL && root.child_count == 1U &&
-                  (root.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U);
-            lu_value_node_info child;
+            CHECK(root.kind == UASSET_VALUE_OPTIONAL && root.child_count == 1U &&
+                  (root.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U);
+            uasset_value_node_info child;
             CHECK(node_info(value, child_ordinal(value, root, 0U), child));
-            CHECK(child.kind == LU_VALUE_UNKNOWN && child.value_size == 3U);
-            CHECK(lu_property_value_diagnostic_count(value) >= 1U);
-            lu_severity severity = LU_SEVERITY_INFO;
-            lu_string message{};
-            CHECK(lu_property_value_get_diagnostic(value, 0U, &severity, &message, nullptr) ==
-                      LU_OK &&
-                  severity == LU_SEVERITY_WARNING && message.length > 0U);
-            lu_string_release(&message);
-            lu_property_value_release(value);
+            CHECK(child.kind == UASSET_VALUE_UNKNOWN && child.value_size == 3U);
+            CHECK(uasset_property_value_diagnostic_count(value) >= 1U);
+            uasset_severity severity = UASSET_SEVERITY_INFO;
+            uasset_string message{};
+            CHECK(uasset_property_value_get_diagnostic(value, 0U, &severity, &message, nullptr) ==
+                      UASSET_OK &&
+                  severity == UASSET_SEVERITY_WARNING && message.length > 0U);
+            uasset_string_release(&message);
+            uasset_property_value_release(value);
         }
     }
     return true;

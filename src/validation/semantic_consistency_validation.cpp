@@ -455,9 +455,9 @@ bool is_generated_class_export(const Package& package, std::size_t export_index)
     }
     const std::uint32_t kind = blueprint_reflected::classify_object_path(
         package, package.exports.entries()[export_index].class_index);
-    return kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
-           kind == LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
-           kind == LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
+    return kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
+           kind == UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
+           kind == UASSET_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
 }
 
 } // namespace

@@ -24,11 +24,11 @@ constexpr const char* GSection = "blueprint";
 /** Selects one GUID map vector by public map kind. */
 const std::vector<GuidMapEntry>* select_guid_map(const DecodedObject& object, uint32_t map_kind) {
     switch (map_kind) {
-    case LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS:
+    case UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS:
         return &object.reflected.property_guids;
-    case LU_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS:
+    case UASSET_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS:
         return &object.reflected.cooked_property_guids;
-    case LU_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES:
+    case UASSET_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES:
         return &object.widget_variable_guids;
     default:
         return nullptr;
@@ -42,7 +42,7 @@ bool guid_equal(const libuasset::Guid& left, const libuasset::Guid& right) {
 
 } // namespace
 
-uint32_t lu_blueprint_object_guid_map_count(const lu_blueprint_object* object, uint32_t map_kind) {
+uint32_t uasset_blueprint_object_guid_map_count(const uasset_blueprint_object* object, uint32_t map_kind) {
     if (object == nullptr) {
         return 0U;
     }
@@ -53,118 +53,118 @@ uint32_t lu_blueprint_object_guid_map_count(const lu_blueprint_object* object, u
     return static_cast<uint32_t>(entries->size());
 }
 
-lu_status lu_blueprint_object_get_guid_map_entry(const lu_blueprint_object* object,
+uasset_status uasset_blueprint_object_get_guid_map_entry(const uasset_blueprint_object* object,
                                                  uint32_t map_kind, uint32_t index,
-                                                 lu_blueprint_guid_entry* out, lu_error* error) {
+                                                 uasset_blueprint_guid_entry* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (object == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and output are required");
             }
             const std::vector<GuidMapEntry>* entries = select_guid_map(object->data, map_kind);
             if (entries == nullptr || static_cast<std::size_t>(index) >= entries->size()) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "GUID map kind or entry index is invalid");
             }
             const GuidMapEntry& entry = (*entries)[index];
-            lu_blueprint_guid_entry result{};
+            uasset_blueprint_guid_entry result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.name.index = entry.name.index;
             result.name.number = entry.name.number;
             store_guid_bytes(entry.guid, result.guid);
-            const lu_status status = copy_string(entry.name_text, &result.name_text, error);
-            if (status != LU_OK) {
+            const uasset_status status = copy_string(entry.name_text, &result.name_text, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected Blueprint GUID map entry failure");
 }
 
-void lu_blueprint_guid_entry_release(lu_blueprint_guid_entry* value) {
+void uasset_blueprint_guid_entry_release(uasset_blueprint_guid_entry* value) {
     if (value == nullptr) {
         return;
     }
-    lu_string_release(&value->name_text);
+    uasset_string_release(&value->name_text);
     std::memset(value, 0, sizeof(*value));
 }
 
-lu_status lu_blueprint_object_find_name_by_guid(const lu_blueprint_object* object,
+uasset_status uasset_blueprint_object_find_name_by_guid(const uasset_blueprint_object* object,
                                                 uint32_t map_kind, const uint8_t guid[16],
-                                                lu_string* out_name, uint8_t* out_found,
-                                                lu_error* error) {
+                                                uasset_string* out_name, uint8_t* out_found,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (object == nullptr || guid == nullptr || out_name == nullptr ||
                 out_found == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
             }
             const std::vector<GuidMapEntry>* entries = select_guid_map(object->data, map_kind);
             if (entries == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "GUID map kind is invalid");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "GUID map kind is invalid");
             }
             const libuasset::Guid wanted = load_guid_bytes(guid);
             *out_found = 0U;
             for (const GuidMapEntry& entry : *entries) {
                 if (guid_equal(entry.guid, wanted)) {
-                    lu_string result{};
-                    const lu_status status = copy_string(entry.name_text, &result, error);
-                    if (status != LU_OK) {
+                    uasset_string result{};
+                    const uasset_status status = copy_string(entry.name_text, &result, error);
+                    if (status != UASSET_OK) {
                         return status;
                     }
                     *out_name = result;
                     *out_found = 1U;
-                    return LU_OK;
+                    return UASSET_OK;
                 }
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected Blueprint GUID lookup failure");
 }
 
-lu_status lu_blueprint_object_find_guid_by_name(const lu_blueprint_object* object,
+uasset_status uasset_blueprint_object_find_guid_by_name(const uasset_blueprint_object* object,
                                                 uint32_t map_kind, const char* name_utf8,
                                                 uint8_t out_guid[16], uint8_t* out_found,
-                                                lu_error* error) {
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (object == nullptr || name_utf8 == nullptr || out_guid == nullptr ||
                 out_found == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
             }
             const std::vector<GuidMapEntry>* entries = select_guid_map(object->data, map_kind);
             if (entries == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "GUID map kind is invalid");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "GUID map kind is invalid");
             }
             *out_found = 0U;
             for (const GuidMapEntry& entry : *entries) {
                 if (entry.name_text == name_utf8) {
                     store_guid_bytes(entry.guid, out_guid);
                     *out_found = 1U;
-                    return LU_OK;
+                    return UASSET_OK;
                 }
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected Blueprint name lookup failure");
 }
 
-lu_status lu_blueprint_object_validate_property_guids(const lu_blueprint_object* object,
-                                                      lu_blueprint_guid_validation* out,
-                                                      lu_error* error) {
+uasset_status uasset_blueprint_object_validate_property_guids(const uasset_blueprint_object* object,
+                                                      uasset_blueprint_guid_validation* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (object == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and output are required");
             }
             const ReflectedObject& reflected = object->data.reflected;
             const std::vector<GuidMapEntry>& map = reflected.property_guids;
-            lu_blueprint_guid_validation result{};
+            uasset_blueprint_guid_validation result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.map_entry_count = static_cast<std::uint32_t>(map.size());
             for (std::size_t left = 0; left < map.size(); ++left) {
@@ -207,7 +207,7 @@ lu_status lu_blueprint_object_validate_property_guids(const lu_blueprint_object*
                 }
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected Blueprint PropertyGuids validation failure");
 }

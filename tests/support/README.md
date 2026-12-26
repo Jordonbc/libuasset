@@ -29,7 +29,7 @@ tests, global allocation and deallocation for the whole process are routed
 through this tracked `malloc`/`free` harness; global operators are centralized
 in that runtime.
 
-`api/public_export_manifest.h` classifies public `LU_API` exports as
+`api/public_export_manifest.h` classifies public `UASSET_API` exports as
 allocation-swept or allocation-free with justification. The
 `unit.api.public_export_allocation_coverage` test recursively scans the public
 headers and fails when an export is unclassified or a manifest entry is stale;

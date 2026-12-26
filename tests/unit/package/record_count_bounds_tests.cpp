@@ -28,7 +28,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::int32_t kUe4Version = 522;
 constexpr std::int32_t kUe5Version = 1018;
@@ -47,8 +47,8 @@ constexpr std::uint8_t kNamedFormatHistory = 1U;
 constexpr std::uint8_t kBaseTextHistory = 0U;
 
 /** Builds a Blueprint format snapshot accepted by decode entry points. */
-lu_blueprint_format make_blueprint_format() {
-    lu_blueprint_format format{};
+uasset_blueprint_format make_blueprint_format() {
+    uasset_blueprint_format format{};
     format.struct_size = sizeof(format);
     format.file_version_ue4 = kUe4Version;
     format.blueprints_object_version = 10;
@@ -104,13 +104,13 @@ void check_property_ids_case(std::int32_t count, std::size_t tail_bytes, std::si
     if (max_entries != 0U) {
         pkg.package->package.limits.max_section_entries = max_entries;
     }
-    const lu_blueprint_format format = make_blueprint_format();
-    lu_blueprint_object* object = reinterpret_cast<lu_blueprint_object*>(0x1);
-    lu_blueprint_object* const sentinel = object;
-    lu_error error{};
-    const lu_status status =
-        lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error);
-    CHECK(status == LU_ERROR_MALFORMED_PROPERTY);
+    const uasset_blueprint_format format = make_blueprint_format();
+    uasset_blueprint_object* object = reinterpret_cast<uasset_blueprint_object*>(0x1);
+    uasset_blueprint_object* const sentinel = object;
+    uasset_error error{};
+    const uasset_status status =
+        uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error);
+    CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(object == sentinel);
     CHECK(error.message[0] != '\0');
     if (expected_message_fragment != nullptr) {
@@ -148,14 +148,14 @@ void check_metadata_array_case(std::int32_t count, std::size_t tail_bytes,
         pkg.package->package.limits.max_metadata_entries =
             static_cast<std::uint64_t>(max_metadata_entries);
     }
-    const lu_blueprint_format format = make_blueprint_format();
-    lu_blueprint_variable* decoded = reinterpret_cast<lu_blueprint_variable*>(0x1);
-    lu_blueprint_variable* const sentinel = decoded;
+    const uasset_blueprint_format format = make_blueprint_format();
+    uasset_blueprint_variable* decoded = reinterpret_cast<uasset_blueprint_variable*>(0x1);
+    uasset_blueprint_variable* const sentinel = decoded;
     std::size_t consumed = kSentinelValue;
-    lu_error error{};
-    const lu_status status = lu_blueprint_decode_variable(pkg.package, variable.data, variable.size,
+    uasset_error error{};
+    const uasset_status status = uasset_blueprint_decode_variable(pkg.package, variable.data, variable.size,
                                                           &format, &decoded, &consumed, &error);
-    CHECK(status == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(decoded == sentinel);
     CHECK(consumed == kSentinelValue);
     CHECK(error.message[0] != '\0');
@@ -174,7 +174,7 @@ void test_metadata_array_count_bounds() {
 
 /** Creates a package with UE5 versions suitable for standalone FText decoding. */
 PackageOwner make_ftext_package(std::size_t max_container_elements) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (package == nullptr) {
         return package;
     }
@@ -204,9 +204,9 @@ blueprint_fixture_buf make_named_format_value(std::int32_t count, std::size_t ta
 }
 
 /** Dummy NamedFormat key callback that must not be reached by count bounds. */
-lu_status dummy_named_key_decode(void*, const std::uint8_t*, std::size_t, std::size_t*, lu_string*,
-                                 lu_error*) {
-    return LU_ERROR_MALFORMED_PROPERTY;
+uasset_status dummy_named_key_decode(void*, const std::uint8_t*, std::size_t, std::size_t*, uasset_string*,
+                                 uasset_error*) {
+    return UASSET_ERROR_MALFORMED_PROPERTY;
 }
 
 /** Runs one NamedFormat malformed-count case and checks transactional output. */
@@ -219,21 +219,21 @@ void check_named_format_case(std::int32_t count, std::size_t tail_bytes,
         return;
     }
     const blueprint_fixture_buf value = make_named_format_value(count, tail_bytes);
-    lu_ftext_named_format_hook hook{};
+    uasset_ftext_named_format_hook hook{};
     hook.struct_size = sizeof(hook);
     hook.decode = &dummy_named_key_decode;
-    lu_ftext_decode_gates gates{};
+    uasset_ftext_decode_gates gates{};
     gates.struct_size = sizeof(gates);
     if (provide_hook) {
         gates.named_format_hook = &hook;
     }
-    lu_property_value* decoded = reinterpret_cast<lu_property_value*>(0x1);
-    lu_property_value* const sentinel = decoded;
+    uasset_property_value* decoded = reinterpret_cast<uasset_property_value*>(0x1);
+    uasset_property_value* const sentinel = decoded;
     std::size_t consumed = kSentinelValue;
-    lu_error error{};
-    const lu_status status = lu_package_decode_ftext_value(package.get(), value.data, value.size,
+    uasset_error error{};
+    const uasset_status status = uasset_package_decode_ftext_value(package.get(), value.data, value.size,
                                                            &gates, &decoded, &consumed, &error);
-    CHECK(status == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(decoded == sentinel);
     CHECK(consumed == kSentinelValue);
     CHECK(error.message[0] != '\0');
@@ -254,14 +254,14 @@ void test_named_format_count_bounds() {
         return;
     }
     const blueprint_fixture_buf value = make_named_format_value(kZeroCount, 0U);
-    lu_property_value* decoded = nullptr;
+    uasset_property_value* decoded = nullptr;
     std::size_t consumed = 0U;
-    lu_error error{};
-    CHECK(lu_package_decode_ftext_value(package.get(), value.data, value.size, nullptr, &decoded,
-                                        &consumed, &error) == LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_decode_ftext_value(package.get(), value.data, value.size, nullptr, &decoded,
+                                        &consumed, &error) == UASSET_OK);
     CHECK(decoded != nullptr && consumed == value.size);
     if (decoded != nullptr) {
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
     }
 }
 
@@ -282,13 +282,13 @@ void test_field_path_count_bounds() {
     libuasset::BinaryReader null_owner_reader(null_owner_value, false);
     libuasset::ValueResult<std::uint32_t> null_owner =
         libuasset::value_detail::decode_field_path_value(null_owner_state, null_owner_reader, 0U,
-                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+                                                         UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT);
     CHECK(null_owner.has_value());
     if (null_owner) {
         CHECK(*null_owner == 0U);
         CHECK(null_owner_state.doc.nodes.size() == 1U);
         CHECK(null_owner_state.doc.nodes[0].element_count == 0U);
-        CHECK((null_owner_state.doc.nodes[0].flags & LU_VALUE_FLAG_NORMALIZED_EMPTY) != 0U);
+        CHECK((null_owner_state.doc.nodes[0].flags & UASSET_VALUE_FLAG_NORMALIZED_EMPTY) != 0U);
     }
 
     std::vector<std::uint8_t> bounded_value;
@@ -301,7 +301,7 @@ void test_field_path_count_bounds() {
     libuasset::BinaryReader bounded_reader(bounded_value, false);
     libuasset::ValueResult<std::uint32_t> bounded =
         libuasset::value_detail::decode_field_path_value(bounded_state, bounded_reader, 0U,
-                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+                                                         UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT);
     CHECK(!bounded.has_value());
     if (!bounded) {
         CHECK(bounded.error().category == libuasset::ErrorCategory::unsupported_operation);
@@ -316,7 +316,7 @@ void test_field_path_count_bounds() {
     libuasset::BinaryReader truncated_reader(truncated_value, false);
     libuasset::ValueResult<std::uint32_t> truncated =
         libuasset::value_detail::decode_field_path_value(truncated_state, truncated_reader, 0U,
-                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+                                                         UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT);
     CHECK(!truncated.has_value());
     if (!truncated) {
         CHECK(truncated.error().category == libuasset::ErrorCategory::malformed_property);
@@ -328,7 +328,7 @@ void test_field_path_count_bounds() {
     libuasset::BinaryReader negative_reader(negative_value, false);
     libuasset::ValueResult<std::uint32_t> negative =
         libuasset::value_detail::decode_field_path_value(negative_state, negative_reader, 0U,
-                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+                                                         UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT);
     CHECK(!negative.has_value());
     if (!negative) {
         CHECK(negative.error().category == libuasset::ErrorCategory::malformed_property);
@@ -346,15 +346,15 @@ void test_shader_map_count_bounds() {
     short_count.push_back(0U);
     short_count.push_back(0U);
     short_count.push_back(0U);
-    lu_byte_range blocks[2] = {{kSentinelOffset, kSentinelSize}, {kSentinelOffset, kSentinelSize}};
-    const lu_byte_range first_sentinel = blocks[0];
-    const lu_byte_range second_sentinel = blocks[1];
+    uasset_byte_range blocks[2] = {{kSentinelOffset, kSentinelSize}, {kSentinelOffset, kSentinelSize}};
+    const uasset_byte_range first_sentinel = blocks[0];
+    const uasset_byte_range second_sentinel = blocks[1];
     std::uint32_t count = kSentinelValue;
     std::uint64_t consumed = kSentinelValue;
-    lu_error error{};
-    CHECK(lu_material_shader_maps_decode(0U, short_count.data(), short_count.size(), blocks, 2U,
+    uasset_error error{};
+    CHECK(uasset_material_shader_maps_decode(0U, short_count.data(), short_count.size(), blocks, 2U,
                                          &count, &consumed,
-                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(count == kSentinelValue && consumed == kSentinelValue);
     CHECK(blocks[0].offset == first_sentinel.offset && blocks[0].size == first_sentinel.size);
     CHECK(blocks[1].offset == second_sentinel.offset && blocks[1].size == second_sentinel.size);
@@ -375,9 +375,9 @@ void test_shader_map_count_bounds() {
     incomplete_entries.push_back(0U);
     blocks[0] = first_sentinel;
     blocks[1] = second_sentinel;
-    CHECK(lu_material_shader_maps_decode(0U, incomplete_entries.data(), incomplete_entries.size(),
+    CHECK(uasset_material_shader_maps_decode(0U, incomplete_entries.data(), incomplete_entries.size(),
                                          blocks, 2U, &count, &consumed,
-                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(count == kSentinelValue && consumed == kSentinelValue);
     CHECK(blocks[0].offset == first_sentinel.offset && blocks[0].size == first_sentinel.size);
     CHECK(blocks[1].offset == second_sentinel.offset && blocks[1].size == second_sentinel.size);
@@ -387,9 +387,9 @@ void test_shader_map_count_bounds() {
     negative_count.push_back(0xFFU);
     negative_count.push_back(0xFFU);
     negative_count.push_back(0xFFU);
-    CHECK(lu_material_shader_maps_decode(0U, negative_count.data(), negative_count.size(), blocks,
+    CHECK(uasset_material_shader_maps_decode(0U, negative_count.data(), negative_count.size(), blocks,
                                          2U, &count, &consumed,
-                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(count == kSentinelValue && consumed == kSentinelValue);
 }
 

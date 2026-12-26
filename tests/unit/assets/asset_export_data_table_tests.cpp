@@ -1,4 +1,5 @@
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -24,7 +25,7 @@ int GFailures = 0;
 /** Builds one /Script/Engine.DataAsset export with caller-chosen script bounds. */
 PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64_t script_start,
                                       int64_t script_end) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -32,10 +33,10 @@ PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64
                                  "DataAsset"};
     for (const char* name : names) {
         if (add_name(package.get(), name) == 0xFFFFFFFFU) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1;
     import.class_name.index = 2;
@@ -43,10 +44,10 @@ PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64
     import.package_name.index = 3;
     import.has_package_name = 1U;
     uint32_t import_index = 0U;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<int32_t>(import_index) - 1;
     entry.object_name.index = 4;
@@ -55,9 +56,9 @@ PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -74,17 +75,17 @@ void test_asset_export_ordering_regions() {
     PackageOwner package = make_prefixed_data_asset(prefixed, stream_start, stream_end);
     CHECK(package != nullptr);
     if (package) {
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info));
-        CHECK(info.family == LU_ASSET_FAMILY_DATA_ASSET && info.has_property_frame == 1U);
+        CHECK(info.family == UASSET_ASSET_FAMILY_DATA_ASSET && info.has_property_frame == 1U);
         CHECK(info.has_native_prefix == 1U && info.native_prefix_size == 4U);
         CHECK(info.tagged_stream_offset == 4U && info.tagged_stream_length == 9U);
         CHECK(info.native_tail_offset == native_tail_offset);
         CHECK(info.has_opaque_native_block == 1U &&
               info.opaque_native_offset == native_tail_offset && info.opaque_native_size == 3U);
-        CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_OK);
     }
 
     std::vector<uint8_t> plain;
@@ -95,9 +96,9 @@ void test_asset_export_ordering_regions() {
     PackageOwner plain_package = make_prefixed_data_asset(plain, 0, plain_end);
     CHECK(plain_package != nullptr);
     if (plain_package) {
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_native_prefix == 0U && info.native_prefix_size == 0U);
         CHECK(info.tagged_stream_offset == 0U && info.tagged_stream_length == 9U);
         CHECK(info.has_opaque_native_block == 0U);
@@ -113,12 +114,12 @@ void test_asset_export_cooked_rejection() {
         make_class_package("/Script/Engine", "Texture2D", cooked_payload, script_end);
     CHECK(cooked_package != nullptr);
     if (cooked_package) {
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(cooked_package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_asset_export(cooked_package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 1U &&
               info.opaque_is_cooked_only == 1U);
-        CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     std::vector<uint8_t> uncooked_tail = {0x00U, 0x00U};
@@ -129,13 +130,13 @@ void test_asset_export_cooked_rejection() {
         make_class_package("/Script/Engine", "Texture2D", uncooked_payload, script_end);
     CHECK(uncooked_package != nullptr);
     if (uncooked_package) {
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 0U);
-        CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_OK);
     }
-    CHECK(lu_asset_export_validate_uncooked(nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_asset_export_validate_uncooked(nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_data_table_row_struct() {
@@ -163,21 +164,21 @@ void test_data_table_row_struct() {
         make_class_package("/Script/Engine", "DataTable", payload, script_end, extra);
     CHECK(package != nullptr);
     if (package) {
-        lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
-        CHECK(rows != nullptr && lu_data_table_rows_count(rows) == 1U);
+        uasset_data_table_rows* rows = nullptr;
+        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
+        CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
         if (rows != nullptr) {
-            lu_data_table_row_struct_info info;
+            uasset_data_table_row_struct_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_data_table_rows_get_row_struct(rows, &info, nullptr) == LU_OK);
+            CHECK(uasset_data_table_rows_get_row_struct(rows, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_property == 1U &&
                   info.is_null == 0U && info.package_index == -1 && info.property_ordinal == 0U);
-            CHECK(lu_data_table_rows_get_row_struct(rows, nullptr, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            lu_data_table_rows_release(rows);
+            CHECK(uasset_data_table_rows_get_row_struct(rows, nullptr, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            uasset_data_table_rows_release(rows);
         }
-        CHECK(lu_data_table_rows_get_row_struct(nullptr, nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_data_table_rows_get_row_struct(nullptr, nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     tags.clear();
@@ -188,14 +189,14 @@ void test_data_table_row_struct() {
         make_class_package("/Script/Engine", "DataTable", null_payload, script_end, extra);
     CHECK(null_package != nullptr);
     if (null_package) {
-        lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) == LU_OK);
+        uasset_data_table_rows* rows = nullptr;
+        CHECK(uasset_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) == UASSET_OK);
         if (rows != nullptr) {
-            lu_data_table_row_struct_info info;
+            uasset_data_table_row_struct_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_data_table_rows_get_row_struct(rows, &info, nullptr) == LU_OK);
+            CHECK(uasset_data_table_rows_get_row_struct(rows, &info, nullptr) == UASSET_OK);
             CHECK(info.has_property == 1U && info.is_null == 1U && info.package_index == 0);
-            lu_data_table_rows_release(rows);
+            uasset_data_table_rows_release(rows);
         }
     }
 
@@ -206,16 +207,16 @@ void test_data_table_row_struct() {
         make_class_package("/Script/Engine", "DataTable", missing_payload, script_end, extra);
     CHECK(missing_package != nullptr);
     if (missing_package) {
-        lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(missing_package.get(), 0U, &rows, nullptr) ==
-              LU_OK);
+        uasset_data_table_rows* rows = nullptr;
+        CHECK(uasset_package_decode_data_table_rows(missing_package.get(), 0U, &rows, nullptr) ==
+              UASSET_OK);
         if (rows != nullptr) {
-            lu_data_table_row_struct_info info;
+            uasset_data_table_row_struct_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_data_table_rows_get_row_struct(rows, &info, nullptr) == LU_OK);
+            CHECK(uasset_data_table_rows_get_row_struct(rows, &info, nullptr) == UASSET_OK);
             CHECK(info.has_property == 0U && info.is_null == 0U && info.package_index == 0 &&
                   info.property_ordinal == 0U);
-            lu_data_table_rows_release(rows);
+            uasset_data_table_rows_release(rows);
         }
     }
 
@@ -227,9 +228,9 @@ void test_data_table_row_struct() {
         make_class_package("/Script/Engine", "DataTable", invalid_payload, script_end, extra);
     CHECK(invalid_package != nullptr);
     if (invalid_package) {
-        lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(invalid_package.get(), 0U, &rows, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_data_table_rows* rows = nullptr;
+        CHECK(uasset_package_decode_data_table_rows(invalid_package.get(), 0U, &rows, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(rows == nullptr);
     }
 }

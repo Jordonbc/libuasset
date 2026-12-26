@@ -1,4 +1,5 @@
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdio>
 #include <limits>
@@ -190,7 +191,7 @@ std::vector<uint8_t> nested_empty(uint32_t depth) {
 }
 
 /** Test both definitive proof and unchanged tolerant canonical read semantics. */
-void run(lu_package* package) {
+void run(uasset_package* package) {
     const std::vector<uint8_t> old = body(0U, GInitialNumber);
     const std::vector<uint8_t> updated = body(GBoolTrue, GChangedNumber);
     const ValueResult<KnownTaggedStructShape> first = prove(package->package, old);
@@ -199,10 +200,10 @@ void run(lu_package* package) {
     CHECK(first && first->ordered_records.back().terminator);
 
     const ValueResult<DecodedPropertyValue> ordinary = canonical(package->package, updated);
-    CHECK(ordinary && ordinary->nodes.size() == 3 && ordinary->nodes[0].kind == LU_VALUE_STRUCT &&
-          ordinary->nodes[1].kind == LU_VALUE_BOOL && ordinary->nodes[1].boolean == 1 &&
+    CHECK(ordinary && ordinary->nodes.size() == 3 && ordinary->nodes[0].kind == UASSET_VALUE_STRUCT &&
+          ordinary->nodes[1].kind == UASSET_VALUE_BOOL && ordinary->nodes[1].boolean == 1 &&
           ordinary->nodes[1].modern_tag != 0 && ordinary->nodes[1].raw_tag_flags == GBoolTrue &&
-          ordinary->nodes[1].has_tag_extensions == 0 && ordinary->nodes[2].kind == LU_VALUE_INT32 &&
+          ordinary->nodes[1].has_tag_extensions == 0 && ordinary->nodes[2].kind == UASSET_VALUE_INT32 &&
           ordinary->nodes[2].numeric.value.i32 == -42 && ordinary->value_bytes == updated);
 
     const ValueResult<KnownTaggedStructShape> different_outer =
@@ -227,14 +228,14 @@ void run(lu_package* package) {
     const std::vector<uint8_t> unknown = body(0U, GInitialNumber, NUnknown);
     const ValueResult<DecodedPropertyValue> tolerated = canonical(package->package, unknown);
     CHECK(tolerated && tolerated->nodes.size() == 3 &&
-          tolerated->nodes[2].kind == LU_VALUE_UNKNOWN && tolerated->value_bytes == unknown);
+          tolerated->nodes[2].kind == UASSET_VALUE_UNKNOWN && tolerated->value_bytes == unknown);
     const ValueResult<KnownTaggedStructShape> refused = prove(package->package, unknown);
     CHECK(!refused && refused.error().category == ErrorCategory::unsupported_operation);
 
     const std::vector<uint8_t> skipped = body(GSkip, GInitialNumber);
     const ValueResult<DecodedPropertyValue> read_skip = canonical(package->package, skipped);
     CHECK(read_skip && read_skip->nodes.size() == 3 &&
-          (read_skip->nodes[1].flags & LU_VALUE_FLAG_SKIPPED) != 0 &&
+          (read_skip->nodes[1].flags & UASSET_VALUE_FLAG_SKIPPED) != 0 &&
           read_skip->nodes[1].raw_tag_flags == GSkip);
     const ValueResult<KnownTaggedStructShape> refused_skip = prove(package->package, skipped);
     CHECK(!refused_skip && refused_skip.error().category == ErrorCategory::unsupported_operation);
@@ -246,8 +247,8 @@ void run(lu_package* package) {
         native[GNestedFlagsOffset] = GNative;
     const ValueResult<DecodedPropertyValue> opaque_native = canonical(package->package, native);
     CHECK(opaque_native && opaque_native->nodes.size() == 2 &&
-          opaque_native->nodes[1].kind == LU_VALUE_UNKNOWN &&
-          (opaque_native->nodes[1].flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0 &&
+          opaque_native->nodes[1].kind == UASSET_VALUE_UNKNOWN &&
+          (opaque_native->nodes[1].flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0 &&
           opaque_native->nodes[1].raw_tag_flags == GNative);
     const ValueResult<KnownTaggedStructShape> refused_native = prove(package->package, native);
     CHECK(!refused_native &&
@@ -316,8 +317,8 @@ void run(lu_package* package) {
 } // namespace
 
 int main() {
-    std::unique_ptr<lu_package, decltype(&lu_package_release)> package(lu_package_create(nullptr),
-                                                                       lu_package_release);
+    std::unique_ptr<uasset_package, decltype(&uasset_package_release)> package(uasset_package_create(nullptr),
+                                                                       uasset_package_release);
     if (!package)
         return 1;
     constexpr const char* GNames[]{
@@ -326,7 +327,7 @@ int main() {
         "NameProperty"};
     for (uint32_t i = 0; i < sizeof(GNames) / sizeof(GNames[0]); ++i) {
         uint32_t index = UINT32_MAX;
-        CHECK(lu_package_add_name(package.get(), GNames[i], &index, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[i], &index, nullptr) == UASSET_OK &&
               index == i);
     }
     package->package.byte_swapped = true;

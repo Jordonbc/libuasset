@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/fstring.h>
 
 #include <algorithm>
@@ -8,8 +11,8 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using String = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using String = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -25,7 +28,7 @@ void word(std::vector<uint8_t>& bytes, uint32_t n, bool swapped) {
 }
 
 Owner create(int32_t version, bool swapped, const std::vector<uint8_t>& payload) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return p;
@@ -37,21 +40,21 @@ Owner create(int32_t version, bool swapped, const std::vector<uint8_t>& payload)
                         "Caption", "StrProperty"};
     uint32_t i = 0;
     for (const auto* s : names)
-        CHECK(lu_package_add_name(p.get(), s, &i, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), s, &i, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = 1;
     imp.class_name.index = 2;
     imp.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &imp, &i, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &i, nullptr) == UASSET_OK);
     imp.class_name.index = 3;
     imp.outer_index = -1;
     imp.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &imp, &i, nullptr) == LU_OK);
-    lu_export_info e{};
+    CHECK(uasset_package_add_import(p.get(), &imp, &i, nullptr) == UASSET_OK);
+    uasset_export_info e{};
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(lu_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) == UASSET_OK);
     return p;
 }
 
@@ -77,47 +80,47 @@ void verify(int32_t version, bool swapped) {
     payload.insert(payload.end(), original.begin(), original.end());
     word(payload, 0, swapped);
     word(payload, 0, swapped); // None.
-    const lu_tagged_stream_range range{2, payload.size() - 2, 0, 0};
+    const uasset_tagged_stream_range range{2, payload.size() - 2, 0, 0};
     payload.push_back(0xcc);
     Owner p = create(version, swapped, payload);
     if (!p)
         return;
-    lu_fstring_value* raw = nullptr;
-    CHECK(lu_package_get_fstring_property(p.get(), &range, 0, &raw, nullptr) == LU_OK);
-    String old(raw, lu_fstring_release);
-    lu_fstring_view view{};
-    CHECK(lu_fstring_get_view(old.get(), &view, nullptr) == LU_OK &&
-          view.form == LU_FSTRING_UTF16 && view.units == 1 && view.utf16 &&
+    uasset_fstring_value* raw = nullptr;
+    CHECK(uasset_package_get_fstring_property(p.get(), &range, 0, &raw, nullptr) == UASSET_OK);
+    String old(raw, uasset_fstring_release);
+    uasset_fstring_view view{};
+    CHECK(uasset_fstring_get_view(old.get(), &view, nullptr) == UASSET_OK &&
+          view.form == UASSET_FSTRING_UTF16 && view.units == 1 && view.utf16 &&
           view.utf16[0] == 0x03a9);
     const uint16_t unit = 0x03b2;
-    const lu_fstring_view input{LU_FSTRING_UTF16, 1, nullptr, &unit};
+    const uasset_fstring_view input{UASSET_FSTRING_UTF16, 1, nullptr, &unit};
     raw = nullptr;
-    CHECK(lu_fstring_create(&input, &raw, nullptr) == LU_OK);
-    String replacement(raw, lu_fstring_release);
-    CHECK(lu_package_set_fstring_property(p.get(), &range, 0, replacement.get(), nullptr) == LU_OK);
+    CHECK(uasset_fstring_create(&input, &raw, nullptr) == UASSET_OK);
+    String replacement(raw, uasset_fstring_release);
+    CHECK(uasset_package_set_fstring_property(p.get(), &range, 0, replacement.get(), nullptr) == UASSET_OK);
     const std::array<uint8_t, 8> expected =
         swapped ? std::array<uint8_t, 8>{0xff, 0xff, 0xff, 0xfe, 0x03, 0xb2, 0, 0}
                 : std::array<uint8_t, 8>{0xfe, 0xff, 0xff, 0xff, 0xb2, 0x03, 0, 0};
     std::copy(expected.begin(), expected.end(), payload.begin() + static_cast<ptrdiff_t>(offset));
     uint8_t* saved = nullptr;
     size_t size = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &saved, &size, nullptr) == LU_OK);
-    Owner reloaded(lu_package_open_memory(saved, size, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(saved);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &saved, &size, nullptr) == UASSET_OK);
+    Owner reloaded(uasset_package_open_memory(saved, size, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(saved);
     CHECK(reloaded);
     if (!reloaded)
         return;
     const uint8_t* export_bytes = nullptr;
     size_t export_size = 0;
-    CHECK(lu_package_get_export_payload(reloaded.get(), 0, &export_bytes, &export_size, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_package_get_export_payload(reloaded.get(), 0, &export_bytes, &export_size, nullptr) ==
+              UASSET_OK &&
           export_bytes && export_size == payload.size() &&
           std::equal(payload.begin(), payload.end(), export_bytes));
     raw = nullptr;
-    CHECK(lu_package_get_fstring_property(reloaded.get(), &range, 0, &raw, nullptr) == LU_OK);
-    String changed(raw, lu_fstring_release);
-    CHECK(lu_fstring_get_view(changed.get(), &view, nullptr) == LU_OK &&
-          view.form == LU_FSTRING_UTF16 && view.units == 1 && view.utf16 && view.utf16[0] == unit);
+    CHECK(uasset_package_get_fstring_property(reloaded.get(), &range, 0, &raw, nullptr) == UASSET_OK);
+    String changed(raw, uasset_fstring_release);
+    CHECK(uasset_fstring_get_view(changed.get(), &view, nullptr) == UASSET_OK &&
+          view.form == UASSET_FSTRING_UTF16 && view.units == 1 && view.utf16 && view.utf16[0] == unit);
 }
 } // namespace
 

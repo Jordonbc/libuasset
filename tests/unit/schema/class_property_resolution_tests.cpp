@@ -35,9 +35,9 @@ int GFailures = 0;
     } while (false)
 
 struct DeltaOwner {
-    lu_property_delta_result* result = nullptr;
+    uasset_property_delta_result* result = nullptr;
     ~DeltaOwner() {
-        lu_property_delta_result_release(result);
+        uasset_property_delta_result_release(result);
     }
 };
 
@@ -47,7 +47,7 @@ Bytes int_bytes(std::int32_t value, bool swapped) {
     return bytes;
 }
 
-Bytes build_tags(bool swapped, lu_package* package, NameMap& names,
+Bytes build_tags(bool swapped, uasset_package* package, NameMap& names,
                  const std::vector<std::pair<std::string, std::int32_t>>& values,
                  std::int32_t skipped_field = -1) {
     const std::uint32_t int_type = ensure_name(package, names, "IntProperty");
@@ -64,7 +64,7 @@ Bytes build_tags(bool swapped, lu_package* package, NameMap& names,
     return tags;
 }
 
-bool add_object_export(lu_package* package, NameMap& names, std::int32_t class_reference,
+bool add_object_export(uasset_package* package, NameMap& names, std::int32_t class_reference,
                        const std::string& object_name, const TaggedStream& stream, bool cdo,
                        std::uint32_t& out_index) {
     return add_export_with_flags(package, names, class_reference, object_name, stream.payload,
@@ -72,16 +72,16 @@ bool add_object_export(lu_package* package, NameMap& names, std::int32_t class_r
                                  cdo ? class_res_fixture::GClassDefaultObjectFlag : 0U, &out_index);
 }
 
-std::int32_t property_int(const lu_property_delta_result* result, std::uint32_t field,
-                          lu_error* error) {
-    const lu_property_value* value = nullptr;
-    if (lu_property_delta_result_get_value(result, field, &value, error) != LU_OK ||
+std::int32_t property_int(const uasset_property_delta_result* result, std::uint32_t field,
+                          uasset_error* error) {
+    const uasset_property_value* value = nullptr;
+    if (uasset_property_delta_result_get_value(result, field, &value, error) != UASSET_OK ||
         value == nullptr) {
         return 0;
     }
-    lu_value_node_info node{};
-    if (lu_property_value_get_node(value, 0U, &node, error) != LU_OK ||
-        node.kind != LU_VALUE_INT32) {
+    uasset_value_node_info node{};
+    if (uasset_property_value_get_node(value, 0U, &node, error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32) {
         return 0;
     }
     return node.numeric.value.i32;
@@ -109,25 +109,25 @@ void test_automatic_and_cdo(bool swapped) {
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(derived_index + 1U),
                             "Object", stream, false, object_index));
 
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
     DeltaOwner result;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
-          LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
+          UASSET_OK);
     CHECK(result.result != nullptr);
     if (result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.field_count == 2U && summary.present_count == 2U &&
               summary.unresolved_count == 0U && summary.export_index == object_index &&
               summary.has_script_block == 1U);
         CHECK(property_int(result.result, 0U, &error) == 11);
         CHECK(property_int(result.result, 1U, &error) == 22);
-        lu_property_delta_field_result field{};
-        CHECK(lu_property_delta_result_get_field(result.result, 1U, &field, &error) == LU_OK);
-        CHECK((field.flags & LU_PROPERTY_DELTA_PRESENT) != 0U && field.has_schema_identity == 1U);
+        uasset_property_delta_field_result field{};
+        CHECK(uasset_property_delta_result_get_field(result.result, 1U, &field, &error) == UASSET_OK);
+        CHECK((field.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U && field.has_schema_identity == 1U);
     }
 
     /* Explicit class reference override selects a different class. */
@@ -136,18 +136,18 @@ void test_automatic_and_cdo(bool swapped) {
     std::uint32_t override_index = 0U;
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(base_index + 1U),
                             "OverrideObject", override_stream, false, override_index));
-    lu_class_property_resolution_request override_request{};
+    uasset_class_property_resolution_request override_request{};
     override_request.struct_size = sizeof(override_request);
     override_request.export_index = override_index;
-    override_request.flags = LU_CLASS_PROPERTY_USE_CLASS_REFERENCE;
+    override_request.flags = UASSET_CLASS_PROPERTY_USE_CLASS_REFERENCE;
     override_request.class_reference = static_cast<std::int32_t>(derived_index + 1U);
     DeltaOwner override_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &override_request,
-                                              &override_result.result, &error) == LU_OK);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &override_request,
+                                              &override_result.result, &error) == UASSET_OK);
     if (override_result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(override_result.result, &summary, &error) ==
-              LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(override_result.result, &summary, &error) ==
+              UASSET_OK);
         CHECK(summary.field_count == 2U && summary.present_count == 2U);
     }
 
@@ -157,23 +157,23 @@ void test_automatic_and_cdo(bool swapped) {
     std::uint32_t cdo_index = 0U;
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(derived_index + 1U),
                             "DerivedCDO", cdo_stream, true, cdo_index));
-    lu_class_property_resolution_request cdo_request{};
+    uasset_class_property_resolution_request cdo_request{};
     cdo_request.struct_size = sizeof(cdo_request);
     cdo_request.export_index = cdo_index;
-    cdo_request.flags = LU_CLASS_PROPERTY_CDO_EXPORT;
+    cdo_request.flags = UASSET_CLASS_PROPERTY_CDO_EXPORT;
     DeltaOwner cdo_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &cdo_request, &cdo_result.result,
-                                              &error) == LU_OK);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &cdo_request, &cdo_result.result,
+                                              &error) == UASSET_OK);
     if (cdo_result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(cdo_result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(cdo_result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.present_count == 2U);
     }
-    lu_class_property_resolution_request wrong_cdo = cdo_request;
+    uasset_class_property_resolution_request wrong_cdo = cdo_request;
     wrong_cdo.export_index = object_index;
     DeltaOwner wrong_cdo_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &wrong_cdo, &wrong_cdo_result.result,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &wrong_cdo, &wrong_cdo_result.result,
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_external_field_name_matching(bool swapped) {
@@ -189,10 +189,10 @@ void test_external_field_name_matching(bool swapped) {
     CHECK(add_class_export(external.get(), external_names, "ExtClass", 0,
                            {FieldSpec{"ExtField", "IntProperty"}}, external_base_index));
     ContextOwner context_owner;
-    lu_error error{};
-    CHECK(lu_external_schema_context_create(nullptr, &context_owner.context, &error) == LU_OK);
-    CHECK(lu_external_schema_context_add_package(context_owner.context, "/Game/Ext", external.get(),
-                                                 &error) == LU_OK);
+    uasset_error error{};
+    CHECK(uasset_external_schema_context_create(nullptr, &context_owner.context, &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context_owner.context, "/Game/Ext", external.get(),
+                                                 &error) == UASSET_OK);
 
     NameMap local_names;
     PackageOwner local = create_package(swapped, local_names);
@@ -214,26 +214,26 @@ void test_external_field_name_matching(bool swapped) {
     std::uint32_t object_index = 0U;
     CHECK(add_object_export(local.get(), local_names, static_cast<std::int32_t>(derived_index + 1U),
                             "Object", stream, false, object_index));
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
     request.context = context_owner.context;
     DeltaOwner result;
-    CHECK(lu_package_resolve_class_properties(local.get(), &request, &result.result, &error) ==
-          LU_OK);
+    CHECK(uasset_package_resolve_class_properties(local.get(), &request, &result.result, &error) ==
+          UASSET_OK);
     if (result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.field_count == 2U && summary.present_count == 2U);
         CHECK(property_int(result.result, 0U, &error) == 55);
         CHECK(property_int(result.result, 1U, &error) == 66);
     }
 
     request.context = nullptr;
-    lu_property_delta_result* unchanged = reinterpret_cast<lu_property_delta_result*>(1);
-    CHECK(lu_package_resolve_class_properties(local.get(), &request, &unchanged, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(unchanged == reinterpret_cast<lu_property_delta_result*>(1) && error.no_output == 1U);
+    uasset_property_delta_result* unchanged = reinterpret_cast<uasset_property_delta_result*>(1);
+    CHECK(uasset_package_resolve_class_properties(local.get(), &request, &unchanged, &error) ==
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(unchanged == reinterpret_cast<uasset_property_delta_result*>(1) && error.no_output == 1U);
 }
 
 void test_defaults_and_skipped(bool swapped) {
@@ -259,48 +259,48 @@ void test_defaults_and_skipped(bool swapped) {
                             "Object", stream, false, object_index));
     const Bytes default_one = int_bytes(77, swapped);
     const Bytes default_skipped = int_bytes(88, swapped);
-    lu_class_property_field_override overrides[2]{};
+    uasset_class_property_field_override overrides[2]{};
     overrides[0].struct_size = sizeof(overrides[0]);
-    overrides[0].flags = LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE;
+    overrides[0].flags = UASSET_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE;
     overrides[0].field_index = 1U;
     overrides[0].default_value = default_one.data();
     overrides[0].default_value_size = default_one.size();
     overrides[1].struct_size = sizeof(overrides[1]);
-    overrides[1].flags = LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE;
+    overrides[1].flags = UASSET_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE;
     overrides[1].field_index = 3U;
     overrides[1].default_value = default_skipped.data();
     overrides[1].default_value_size = default_skipped.size();
 
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
     request.field_override_count = 2U;
     request.field_overrides = overrides;
     DeltaOwner result;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
-          LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
+          UASSET_OK);
     if (result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.field_count == 4U && summary.present_count == 1U &&
               summary.reconstructed_default_count == 2U && summary.unresolved_count == 1U &&
               summary.skipped_tag_count == 1U);
-        lu_property_delta_field_result field{};
-        CHECK(lu_property_delta_result_get_field(result.result, 0U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_PRESENT) != 0U);
-        CHECK(lu_property_delta_result_get_field(result.result, 1U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
-        CHECK(lu_property_delta_result_get_field(result.result, 2U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_UNRESOLVED) != 0U);
-        CHECK(lu_property_delta_result_get_field(result.result, 3U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_SKIPPED_SERIALIZE) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
+        uasset_property_delta_field_result field{};
+        CHECK(uasset_property_delta_result_get_field(result.result, 0U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
+        CHECK(uasset_property_delta_result_get_field(result.result, 1U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
+        CHECK(uasset_property_delta_result_get_field(result.result, 2U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) != 0U);
+        CHECK(uasset_property_delta_result_get_field(result.result, 3U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
         CHECK(property_int(result.result, 0U, &error) == 1);
         CHECK(property_int(result.result, 1U, &error) == 77);
         CHECK(property_int(result.result, 3U, &error) == 88);
-        const lu_property_value* missing = nullptr;
-        CHECK(lu_property_delta_result_get_value(result.result, 2U, &missing, &error) == LU_OK &&
+        const uasset_property_value* missing = nullptr;
+        CHECK(uasset_property_delta_result_get_value(result.result, 2U, &missing, &error) == UASSET_OK &&
               missing == nullptr);
     }
 
@@ -315,10 +315,10 @@ void test_defaults_and_skipped(bool swapped) {
     request.export_index = skipped_index;
     request.field_override_count = 0U;
     request.field_overrides = nullptr;
-    lu_property_delta_result* unchanged = reinterpret_cast<lu_property_delta_result*>(1);
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &unchanged, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(unchanged == reinterpret_cast<lu_property_delta_result*>(1) && error.no_output == 1U);
+    uasset_property_delta_result* unchanged = reinterpret_cast<uasset_property_delta_result*>(1);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &unchanged, &error) ==
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(unchanged == reinterpret_cast<uasset_property_delta_result*>(1) && error.no_output == 1U);
 }
 
 void test_default_source(bool swapped) {
@@ -352,22 +352,22 @@ void test_default_source(bool swapped) {
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
                             source_stream, true, source_export));
 
-    lu_class_property_default_source default_source{};
+    uasset_class_property_default_source default_source{};
     default_source.struct_size = sizeof(default_source);
     default_source.package = source.get();
     default_source.export_index = source_export;
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
-    request.flags = LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+    request.flags = UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
     request.default_source = &default_source;
     DeltaOwner result;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(target.get(), &request, &result.result, &error) ==
-          LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(target.get(), &request, &result.result, &error) ==
+          UASSET_OK);
     if (result.result) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.present_count == 0U && summary.reconstructed_default_count == 1U &&
               summary.unresolved_count == 0U);
         CHECK(property_int(result.result, 0U, &error) == 123);
@@ -405,21 +405,21 @@ void test_default_source_endian_mismatch(bool target_swapped, bool source_swappe
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
                             source_stream, true, source_export));
 
-    lu_class_property_default_source default_source{};
+    uasset_class_property_default_source default_source{};
     default_source.struct_size = sizeof(default_source);
     default_source.package = source.get();
     default_source.export_index = source_export;
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
-    request.flags = LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+    request.flags = UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
     request.default_source = &default_source;
-    lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(target.get(), &request, &sentinel, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION && error.no_output != 0U &&
+    uasset_property_delta_result* sentinel = reinterpret_cast<uasset_property_delta_result*>(1);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(target.get(), &request, &sentinel, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION && error.no_output != 0U &&
           std::strcmp(error.category, "unsupported-operation") == 0);
 }
 
@@ -472,23 +472,23 @@ void test_default_source_rejection(bool swapped, DefaultSourceRejection scenario
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
                             source_stream, true, source_export));
 
-    lu_class_property_default_source default_source{};
+    uasset_class_property_default_source default_source{};
     default_source.struct_size = sizeof(default_source);
     default_source.package = source.get();
     default_source.export_index = source_export;
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
-    request.flags = LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+    request.flags = UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
     request.default_source = &default_source;
-    lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
-    lu_error error{};
-    const lu_status expected = scenario == DefaultSourceRejection::class_mismatch
-                                   ? LU_ERROR_INVALID_ARGUMENT
-                                   : LU_ERROR_UNSUPPORTED_OPERATION;
-    CHECK(lu_package_resolve_class_properties(target.get(), &request, &sentinel, &error) ==
+    uasset_property_delta_result* sentinel = reinterpret_cast<uasset_property_delta_result*>(1);
+    uasset_error error{};
+    const uasset_status expected = scenario == DefaultSourceRejection::class_mismatch
+                                   ? UASSET_ERROR_INVALID_ARGUMENT
+                                   : UASSET_ERROR_UNSUPPORTED_OPERATION;
+    CHECK(uasset_package_resolve_class_properties(target.get(), &request, &sentinel, &error) ==
           expected);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
     CHECK(error.code == expected && error.no_output != 0U);
     if (scenario == DefaultSourceRejection::class_mismatch) {
         CHECK(std::strstr(error.message, "does not match") != nullptr);
@@ -521,58 +521,58 @@ void test_filter_policy_and_classification(bool swapped) {
     std::uint32_t object_index = 0U;
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
                             "Object", stream, false, object_index));
-    lu_property_delta_flag_policy policy{};
+    uasset_property_delta_flag_policy policy{};
     policy.struct_size = sizeof(policy);
     policy.transient_mask = 0x1U;
     policy.editor_only_mask = 0x2U;
     policy.deprecated_mask = 0x4U;
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
     request.flag_policy = &policy;
-    request.save_context_flags = LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER |
-                                 LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING;
+    request.save_context_flags = UASSET_PROPERTY_DELTA_SAVE_CONTEXT_FILTER |
+                                 UASSET_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING;
     DeltaOwner result;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
-          LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &result.result, &error) ==
+          UASSET_OK);
     if (result.result) {
-        lu_property_delta_filter_summary summary{};
-        CHECK(lu_property_delta_result_get_filter_summary(result.result, &summary, &error) ==
-              LU_OK);
+        uasset_property_delta_filter_summary summary{};
+        CHECK(uasset_property_delta_result_get_filter_summary(result.result, &summary, &error) ==
+              UASSET_OK);
         CHECK(summary.classified_count == 3U && summary.filtered_count == 2U &&
               summary.filtered_tag_present_count == 2U && summary.transient_count == 1U &&
               summary.editor_only_count == 1U && summary.deprecated_count == 1U);
-        lu_property_delta_field_result field{};
-        CHECK(lu_property_delta_result_get_field(result.result, 0U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_FILTERED) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_CLASSIFIED_TRANSIENT) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_PRESENT) == 0U);
-        CHECK(lu_property_delta_result_get_field(result.result, 1U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_FILTERED) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT) != 0U);
-        CHECK(lu_property_delta_result_get_field(result.result, 2U, &field, &error) == LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_FILTERED) == 0U &&
-              (field.flags & LU_PROPERTY_DELTA_CLASSIFIED_DEPRECATED) != 0U &&
-              (field.flags & LU_PROPERTY_DELTA_PRESENT) != 0U);
+        uasset_property_delta_field_result field{};
+        CHECK(uasset_property_delta_result_get_field(result.result, 0U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_FILTERED) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_CLASSIFIED_TRANSIENT) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_FILTERED_TAG_PRESENT) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_PRESENT) == 0U);
+        CHECK(uasset_property_delta_result_get_field(result.result, 1U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_FILTERED) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_FILTERED_TAG_PRESENT) != 0U);
+        CHECK(uasset_property_delta_result_get_field(result.result, 2U, &field, &error) == UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_FILTERED) == 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_CLASSIFIED_DEPRECATED) != 0U &&
+              (field.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
         CHECK(property_int(result.result, 2U, &error) == 3);
     }
 
-    request.save_context_flags |= LU_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS;
+    request.save_context_flags |= UASSET_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS;
     DeltaOwner default_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &default_result.result,
-                                              &error) == LU_OK);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &default_result.result,
+                                              &error) == UASSET_OK);
     if (default_result.result) {
-        lu_property_delta_filter_summary summary{};
-        CHECK(lu_property_delta_result_get_filter_summary(default_result.result, &summary,
-                                                          &error) == LU_OK);
+        uasset_property_delta_filter_summary summary{};
+        CHECK(uasset_property_delta_result_get_filter_summary(default_result.result, &summary,
+                                                          &error) == UASSET_OK);
         CHECK(summary.filtered_count == 1U);
-        lu_property_delta_field_result field{};
-        CHECK(lu_property_delta_result_get_field(default_result.result, 0U, &field, &error) ==
-                  LU_OK &&
-              (field.flags & LU_PROPERTY_DELTA_PRESENT) != 0U);
+        uasset_property_delta_field_result field{};
+        CHECK(uasset_property_delta_result_get_field(default_result.result, 0U, &field, &error) ==
+                  UASSET_OK &&
+              (field.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
     }
 }
 
@@ -597,13 +597,13 @@ void test_array_index_bounds(bool swapped) {
     std::uint32_t bad_index = 0U;
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
                             "BadArray", bad_stream, false, bad_index));
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = bad_index;
     DeltaOwner bad_result;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &bad_result.result,
-                                              &error) == LU_ERROR_MALFORMED_PROPERTY);
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &bad_result.result,
+                                              &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(bad_result.result == nullptr && error.no_output == 1U);
 
     Bytes good_tags;
@@ -615,26 +615,26 @@ void test_array_index_bounds(bool swapped) {
                             "GoodArray", good_stream, false, good_index));
     request.export_index = good_index;
     DeltaOwner good_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &request, &good_result.result,
-                                              &error) == LU_OK);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &request, &good_result.result,
+                                              &error) == UASSET_OK);
     if (good_result.result) {
-        lu_property_delta_field_result field{};
-        CHECK(lu_property_delta_result_get_field(good_result.result, 0U, &field, &error) == LU_OK);
-        CHECK(field.array_index == 1 && (field.flags & LU_PROPERTY_DELTA_PRESENT) != 0U);
+        uasset_property_delta_field_result field{};
+        CHECK(uasset_property_delta_result_get_field(good_result.result, 0U, &field, &error) == UASSET_OK);
+        CHECK(field.array_index == 1 && (field.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
     }
 
-    lu_class_property_field_override override{};
+    uasset_class_property_field_override override{};
     override.struct_size = sizeof(override);
-    override.flags = LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX;
+    override.flags = UASSET_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX;
     override.field_index = 0U;
     override.array_index = 2;
-    lu_class_property_resolution_request bad_override = request;
+    uasset_class_property_resolution_request bad_override = request;
     bad_override.field_override_count = 1U;
     bad_override.field_overrides = &override;
     DeltaOwner bad_override_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad_override,
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad_override,
                                               &bad_override_result.result,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_override_result.result == nullptr);
 }
 
@@ -654,42 +654,42 @@ void test_request_validation(bool swapped) {
     std::uint32_t object_index = 0U;
     CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
                             "Object", stream, false, object_index));
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
-    lu_error error{};
-    lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
-    CHECK(lu_package_resolve_class_properties(nullptr, &request, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
-    lu_class_property_resolution_request bad = request;
+    uasset_error error{};
+    uasset_property_delta_result* sentinel = reinterpret_cast<uasset_property_delta_result*>(1);
+    CHECK(uasset_package_resolve_class_properties(nullptr, &request, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
+    uasset_class_property_resolution_request bad = request;
     bad.struct_size = sizeof(bad) - 1U;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = request;
     bad.flags = 0x80000000U;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = request;
     bad.export_index = 99U;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = request;
     bad.field_override_count = 1U;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_class_property_field_override override{};
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_class_property_field_override override{};
     override.struct_size = sizeof(override);
     override.field_index = 5U;
     bad.field_overrides = &override;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = request;
-    bad.flags = LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
-    CHECK(lu_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
-    lu_property_delta_result_release(nullptr);
+    bad.flags = UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+    CHECK(uasset_package_resolve_class_properties(package.get(), &bad, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
+    uasset_property_delta_result_release(nullptr);
 }
 
 } // namespace

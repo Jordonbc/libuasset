@@ -1,4 +1,5 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/audio_assets.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
@@ -15,8 +16,8 @@
 #include "core/versioning.h"
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Buffer = std::unique_ptr<uint8_t, decltype(&lu_buffer_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Buffer = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>;
 
 unsigned GFailures = 0;
 #define CHECK(e)                                                                                   \
@@ -37,7 +38,7 @@ enum NameIndex : uint32_t {
 const char* const GNames[] = {"None", "IntProperty", "TopValue", "LegacyCompression"};
 
 Owner make_package(bool swapped, uint32_t ue5) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (p == nullptr)
         return p;
@@ -47,7 +48,7 @@ Owner make_package(bool swapped, uint32_t ue5) {
     p->package.byte_swapped = swapped;
     uint32_t index = 0U;
     for (const char* text : GNames)
-        CHECK(lu_package_add_name(p.get(), text, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(p.get(), text, &index, nullptr) == UASSET_OK);
     return p;
 }
 
@@ -95,7 +96,7 @@ bool equal_bytes(const std::vector<uint8_t>& actual, const std::vector<uint8_t>&
 }
 
 std::vector<uint8_t> take_bytes(uint8_t*& data, size_t& size) {
-    Buffer owner(data, lu_buffer_release);
+    Buffer owner(data, uasset_buffer_release);
     std::vector<uint8_t> result;
     if (data != nullptr)
         result.assign(data, data + size);
@@ -116,7 +117,7 @@ void test_texture_export_writer() {
         CHECK(p != nullptr);
         if (!p)
             continue;
-        lu_texture_export_write_desc desc{};
+        uasset_texture_export_write_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.is_texture2d = 1U;
         desc.global_strip_flags = 0x85U;
@@ -125,8 +126,8 @@ void test_texture_export_writer() {
         desc.opaque_tail_size = sizeof(opaque);
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         append_native_prefix_no_marker(expected, swapped, 1018U);
         append_marker(expected, false, nullptr, swapped);
@@ -141,8 +142,8 @@ void test_texture_export_writer() {
         desc.is_class_default_object = 1U;
         desc.opaque_tail_size = 0U;
         desc.opaque_tail = nullptr;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -153,13 +154,13 @@ void test_texture_export_writer() {
     // UE5 1010 omits root class-control byte.
     Owner old = make_package(false, 1010U);
     if (old) {
-        lu_texture_export_write_desc desc{};
+        uasset_texture_export_write_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.is_texture2d = 1U;
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_texture_export_payload(old.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_texture_export_payload(old.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         append_none(expected, false);
         append_marker(expected, false, nullptr, false);
@@ -170,33 +171,33 @@ void test_texture_export_writer() {
     }
     Owner p = make_package(false, 1018U);
     if (p) {
-        lu_texture_export_write_desc desc{};
+        uasset_texture_export_write_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.is_texture2d = 1U;
         desc.exposed_to_cooked_path = 1U;
         uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
         size_t size = 77U;
-        lu_error error{};
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
-                  LU_ERROR_UNSUPPORTED_COOKED &&
+        uasset_error error{};
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
+                  UASSET_ERROR_UNSUPPORTED_COOKED &&
               raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
         desc.exposed_to_cooked_path = 0U;
         desc.opaque_tail_size = 1U;
         desc.opaque_tail = nullptr;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         desc.opaque_tail_size = 0U;
         desc.is_texture2d = 2U;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         desc.is_texture2d = 1U;
         desc.struct_size = 1U;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         desc.struct_size = sizeof(desc);
         p->package.summary.package_flags |= libuasset::package_flags::kCooked;
-        CHECK(lu_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_encode_texture_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 
@@ -209,7 +210,7 @@ void test_static_mesh_export_writer() {
         if (!p)
             continue;
         for (const uint8_t has_nav : {0U, 1U}) {
-            lu_static_mesh_export_write_desc desc{};
+            uasset_static_mesh_export_write_desc desc{};
             desc.struct_size = sizeof(desc);
             desc.body_setup_ref = -3;
             desc.nav_collision_ref = has_nav ? -7 : 0;
@@ -222,8 +223,8 @@ void test_static_mesh_export_writer() {
             desc.opaque_tail_size = sizeof(opaque);
             uint8_t* raw = nullptr;
             size_t size = 0U;
-            CHECK(lu_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size,
-                                                               nullptr) == LU_OK);
+            CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size,
+                                                               nullptr) == UASSET_OK);
             std::vector<uint8_t> expected;
             append_root(expected, swapped, 1018U);
             append_none(expected, swapped);
@@ -241,23 +242,23 @@ void test_static_mesh_export_writer() {
     }
     Owner p = make_package(false, 1018U);
     if (p) {
-        lu_static_mesh_export_write_desc desc{};
+        uasset_static_mesh_export_write_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.nav_collision_ref = 1;
         uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
         size_t size = 77U;
-        lu_error error{};
-        CHECK(lu_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+        uasset_error error{};
+        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
         desc.nav_collision_ref = 0;
         desc.opaque_tail_size = 1U;
-        CHECK(lu_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         desc.opaque_tail_size = 0U;
         desc.has_nav_collision_ref = 2U;
-        CHECK(lu_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -271,7 +272,7 @@ void test_audio_export_writer() {
             continue;
         // USoundWave with unknown high flag bits and no legacy FName.
         const uint32_t flags = 0x8000001AU;
-        lu_sound_wave_export_write_desc wave{};
+        uasset_sound_wave_export_write_desc wave{};
         wave.struct_size = sizeof(wave);
         wave.flags = flags;
         for (size_t i = 0; i < 4U; ++i)
@@ -280,8 +281,8 @@ void test_audio_export_writer() {
         wave.opaque_payload_size = sizeof(payload);
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -295,8 +296,8 @@ void test_audio_export_writer() {
         wave.has_legacy_compression_name = 1U;
         wave.legacy_compression_name = {N_LEGACY_COMPRESSION, 1};
         wave.is_class_default_object = 1U;
-        CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -308,12 +309,12 @@ void test_audio_export_writer() {
         CHECK(equal_bytes(take_bytes(raw, size), expected));
 
         // USoundCue without and with strip/graph prefix.
-        lu_sound_cue_export_write_desc cue{};
+        uasset_sound_cue_export_write_desc cue{};
         cue.struct_size = sizeof(cue);
         cue.opaque_tail = payload;
         cue.opaque_tail_size = sizeof(payload);
-        CHECK(lu_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -324,8 +325,8 @@ void test_audio_export_writer() {
         cue.global_strip_flags = 0x05U;
         cue.class_strip_flags = 0xA5U;
         cue.sound_cue_graph_ref = -2;
-        CHECK(lu_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -341,38 +342,38 @@ void test_audio_export_writer() {
         return;
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
-    lu_error error{};
-    lu_sound_wave_export_write_desc wave{};
+    uasset_error error{};
+    uasset_sound_wave_export_write_desc wave{};
     wave.struct_size = sizeof(wave);
     wave.flags = 1U; /* cooked bit */
-    CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
-              LU_ERROR_UNSUPPORTED_COOKED &&
+    CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED &&
           raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     wave.flags = 0U;
     wave.legacy_compression_name = {N_LEGACY_COMPRESSION, 0};
-    CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     wave.legacy_compression_name = {999, 0};
     wave.has_legacy_compression_name = 1U;
-    CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     wave.has_legacy_compression_name = 0U;
     wave.legacy_compression_name = {0, 0};
     wave.opaque_payload = nullptr;
     wave.opaque_payload_size = 1U;
-    CHECK(lu_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_sound_cue_export_write_desc cue{};
+    CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_sound_cue_export_write_desc cue{};
     cue.struct_size = sizeof(cue);
     cue.sound_cue_graph_ref = 1;
-    CHECK(lu_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     cue.sound_cue_graph_ref = 0;
     cue.has_strip_and_graph_gate = 1U;
     cue.opaque_tail = nullptr;
     cue.opaque_tail_size = 1U;
-    CHECK(lu_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_sound_cue_export_payload(p.get(), &cue, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_material_record_codecs() {
@@ -383,8 +384,8 @@ void test_material_record_codecs() {
     for (const bool swapped : {false, true}) {
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_material_shader_maps_encode(swapped ? 1U : 0U, blocks, sizes, 3U, &raw, &size,
-                                             nullptr) == LU_OK);
+        CHECK(uasset_material_shader_maps_encode(swapped ? 1U : 0U, blocks, sizes, 3U, &raw, &size,
+                                             nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         i32(expected, 3, swapped);
         i32(expected, 3, swapped);
@@ -394,7 +395,7 @@ void test_material_record_codecs() {
         expected.insert(expected.end(), block2, block2 + sizeof(block2));
         CHECK(equal_bytes(take_bytes(raw, size), expected));
 
-        lu_expression_input_write_desc desc{};
+        uasset_expression_input_write_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.expression_ref = -3;
         desc.output_index = 2;
@@ -405,8 +406,8 @@ void test_material_record_codecs() {
         desc.mask_b = 4;
         desc.mask_a = 5;
         desc.pins_store_fname = 1U;
-        CHECK(lu_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         i32(expected, -3, swapped);
         i32(expected, 2, swapped);
@@ -425,8 +426,8 @@ void test_material_record_codecs() {
         desc.use_constant = 1U;
         desc.opaque_tail = tail;
         desc.opaque_tail_size = sizeof(tail);
-        CHECK(lu_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         i32(expected, 7, swapped);
         i32(expected, -1, swapped);
@@ -438,33 +439,33 @@ void test_material_record_codecs() {
     }
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
-    lu_error error{};
-    CHECK(lu_material_shader_maps_encode(2U, blocks, sizes, 3U, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    uasset_error error{};
+    CHECK(uasset_material_shader_maps_encode(2U, blocks, sizes, 3U, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
-    CHECK(lu_material_shader_maps_encode(0U, nullptr, sizes, 1U, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_material_shader_maps_encode(0U, nullptr, sizes, 1U, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     const size_t huge[1]{static_cast<size_t>(std::numeric_limits<int32_t>::max()) + 1U};
     const uint8_t* huge_blocks[1]{block0};
-    CHECK(lu_material_shader_maps_encode(0U, huge_blocks, huge, 1U, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_material_shader_maps_encode(0U, nullptr, nullptr, (1U << 20) + 1U, &raw, &size,
-                                         &error) == LU_ERROR_INVALID_ARGUMENT);
-    lu_expression_input_write_desc expr{};
+    CHECK(uasset_material_shader_maps_encode(0U, huge_blocks, huge, 1U, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_material_shader_maps_encode(0U, nullptr, nullptr, (1U << 20) + 1U, &raw, &size,
+                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_expression_input_write_desc expr{};
     expr.struct_size = sizeof(expr);
     expr.opaque_tail_size = 1U;
-    CHECK(lu_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     expr.opaque_tail_size = 0U;
     expr.material_input = 1U;
     expr.opaque_tail_size = 1U;
     expr.opaque_tail = nullptr;
-    CHECK(lu_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     expr.opaque_tail_size = 0U;
     expr.use_constant = 2U;
-    CHECK(lu_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_expression_input_prefix_encode(0U, &expr, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
 }
 
@@ -479,22 +480,22 @@ void test_material_cached_and_bool_records() {
         // Gate clear emits no bytes but succeeds with released-safe allocation.
         uint8_t* raw = nullptr;
         size_t size = 99U;
-        CHECK(lu_package_encode_material_cached_stream(p.get(), 0U, 0U, nullptr, 0U, &raw, &size,
-                                                       nullptr) == LU_OK);
+        CHECK(uasset_package_encode_material_cached_stream(p.get(), 0U, 0U, nullptr, 0U, &raw, &size,
+                                                       nullptr) == UASSET_OK);
         CHECK(size == 0U);
-        Buffer empty_owner(raw, lu_buffer_release);
+        Buffer empty_owner(raw, uasset_buffer_release);
         raw = nullptr;
         size = 0U;
-        CHECK(lu_package_encode_material_cached_stream(p.get(), 1U, 0U, nullptr, 0U, &raw, &size,
-                                                       nullptr) == LU_OK);
+        CHECK(uasset_package_encode_material_cached_stream(p.get(), 1U, 0U, nullptr, 0U, &raw, &size,
+                                                       nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         i32(expected, 0, swapped);
         CHECK(equal_bytes(take_bytes(raw, size), expected));
         raw = nullptr;
         size = 0U;
-        CHECK(lu_package_encode_material_cached_stream(p.get(), 1U, 1U, cached_none.data(),
+        CHECK(uasset_package_encode_material_cached_stream(p.get(), 1U, 1U, cached_none.data(),
                                                        cached_none.size(), &raw, &size,
-                                                       nullptr) == LU_OK);
+                                                       nullptr) == UASSET_OK);
         expected.clear();
         i32(expected, 1, swapped);
         append_none(expected, swapped);
@@ -508,41 +509,41 @@ void test_material_cached_and_bool_records() {
     append_none(cached_none, false);
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
-    lu_error error{};
-    CHECK(lu_package_encode_material_cached_stream(error_package.get(), 0U, 1U, nullptr, 0U, &raw,
-                                                   &size, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_encode_material_cached_stream(error_package.get(), 1U, 1U, nullptr, 0U, &raw,
-                                                   &size, &error) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_error error{};
+    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 0U, 1U, nullptr, 0U, &raw,
+                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 1U, 1U, nullptr, 0U, &raw,
+                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     std::vector<uint8_t> trailing = cached_none;
     trailing.push_back(0U);
-    CHECK(lu_package_encode_material_cached_stream(error_package.get(), 1U, 1U, trailing.data(),
+    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 1U, 1U, trailing.data(),
                                                    trailing.size(), &raw, &size,
-                                                   &error) == LU_ERROR_MALFORMED_PROPERTY);
+                                                   &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     // Standalone bForceNaniteUsage bool and legacy FColor word encoders.
     for (uint8_t swapped = 0U; swapped <= 1U; ++swapped) {
         uint8_t out[4]{0xEEU, 0xEEU, 0xEEU, 0xEEU};
-        CHECK(lu_material_force_nanite_usage_encode(swapped, 1U, out, sizeof(out), nullptr) ==
-              LU_OK);
+        CHECK(uasset_material_force_nanite_usage_encode(swapped, 1U, out, sizeof(out), nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         i32(expected, 1, swapped != 0U);
         CHECK(std::memcmp(out, expected.data(), 4U) == 0);
-        CHECK(lu_material_expression_legacy_color_encode(swapped, 0x11223344U, out, sizeof(out),
-                                                         nullptr) == LU_OK);
+        CHECK(uasset_material_expression_legacy_color_encode(swapped, 0x11223344U, out, sizeof(out),
+                                                         nullptr) == UASSET_OK);
         expected.clear();
         word(expected, 0x11223344U, swapped != 0U);
         CHECK(std::memcmp(out, expected.data(), 4U) == 0);
         out[0] = 0xAAU;
-        CHECK(lu_material_force_nanite_usage_encode(swapped, 2U, out, sizeof(out), nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(uasset_material_force_nanite_usage_encode(swapped, 2U, out, sizeof(out), nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               out[0] == 0xAAU);
     }
     uint8_t untouched[4]{1U, 2U, 3U, 4U};
-    CHECK(lu_material_force_nanite_usage_encode(2U, 1U, untouched, sizeof(untouched), &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_material_force_nanite_usage_encode(2U, 1U, untouched, sizeof(untouched), &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           untouched[0] == 1U);
-    CHECK(lu_material_expression_legacy_color_encode(0U, 7U, untouched, 3U, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_material_expression_legacy_color_encode(0U, 7U, untouched, 3U, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           untouched[0] == 1U);
 }
 } // namespace

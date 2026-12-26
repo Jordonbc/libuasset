@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_RUNTIME_H
 
 #include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -9,7 +10,7 @@ extern "C" {
 #endif
 
 /** Decoded UWorldPartitionRuntimeCellData native prefix (DebugName FString). */
-typedef struct lu_wp_cell_data_info {
+typedef struct uasset_wp_cell_data_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Reserved padding; zero. */
@@ -18,7 +19,7 @@ typedef struct lu_wp_cell_data_info {
     uint64_t debug_name_length;
     /** Offset where the cell data tagged property stream begins. */
     uint64_t opaque_tail_offset;
-} lu_wp_cell_data_info;
+} uasset_wp_cell_data_info;
 
 /**
  * Decodes UWorldPartitionRuntimeCellData::Serialize native prefix.
@@ -27,10 +28,10 @@ typedef struct lu_wp_cell_data_info {
  * UTF-8. Bounds, GridName, priority and hierarchical level are tagged
  * properties reachable through the generic tagged/property APIs.
  */
-LU_API lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                lu_wp_cell_data_info* out,
-                                                lu_string* out_debug_name, size_t* out_consumed,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                uasset_wp_cell_data_info* out,
+                                                uasset_string* out_debug_name, size_t* out_consumed,
+                                                uasset_error* error);
 
 /**
  * Encodes the UWorldPartitionRuntimeCellData DebugName FString prefix.
@@ -40,12 +41,12 @@ LU_API lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* 
  * caller's responsibility. ANSI/UTF-16 and legacy empty FString forms are
  * preserved. Outputs remain unchanged on failure.
  */
-LU_API lu_status lu_wp_runtime_cell_data_encode(uint8_t swapped, const lu_fstring_value* debug_name,
+UASSET_API uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped, const uasset_fstring_value* debug_name,
                                                 uint8_t** out_data, size_t* out_size,
-                                                lu_error* error);
+                                                uasset_error* error);
 
 /** Opaque decoded FDataLayerInstanceNames record. */
-typedef struct lu_wp_data_layer_names lu_wp_data_layer_names;
+typedef struct uasset_wp_data_layer_names uasset_wp_data_layer_names;
 
 /**
  * Decodes FDataLayerInstanceNames: 4-byte generic bool + TArray<FName>.
@@ -53,26 +54,26 @@ typedef struct lu_wp_data_layer_names lu_wp_data_layer_names;
  * If has_names is false, the array is still read according to the documented
  * record shape (4-byte bool + array count + names). Names are raw FName refs.
  */
-LU_API lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                               lu_wp_data_layer_names** out_names,
-                                               size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                               uasset_wp_data_layer_names** out_names,
+                                               size_t* out_consumed, uasset_error* error);
 
 /** Returns the 4-byte bool field stored in the record. */
-LU_API lu_status lu_wp_data_layer_names_flag(const lu_wp_data_layer_names* names, uint8_t* out_flag,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names, uint8_t* out_flag,
+                                             uasset_error* error);
 
 /** Returns the number of FName entries. */
-LU_API uint32_t lu_wp_data_layer_names_count(const lu_wp_data_layer_names* names);
+UASSET_API uint32_t uasset_wp_data_layer_names_count(const uasset_wp_data_layer_names* names);
 
 /** Copies one FName reference. */
-LU_API lu_status lu_wp_data_layer_names_get(const lu_wp_data_layer_names* names, uint32_t index,
-                                            lu_name_ref* out_name, lu_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names, uint32_t index,
+                                            uasset_name_ref* out_name, uasset_error* error);
 
 /** Releases an FDataLayerInstanceNames handle. NULL is accepted. */
-LU_API void lu_wp_data_layer_names_release(lu_wp_data_layer_names* names);
+UASSET_API void uasset_wp_data_layer_names_release(uasset_wp_data_layer_names* names);
 
 /** Decoded FWorldPartitionRuntimeCellObjectMapping fields. */
-typedef struct lu_wp_cell_mapping_info {
+typedef struct uasset_wp_cell_mapping_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when ContainerTransform was decoded. */
@@ -94,17 +95,17 @@ typedef struct lu_wp_cell_mapping_info {
     /** Reserved padding; zero. */
     uint8_t reserved[2];
     /** Package FName. */
-    lu_name_ref package;
+    uasset_name_ref package;
     /** Path FName. */
-    lu_name_ref path;
+    uasset_name_ref path;
     /** BaseClass names. */
-    lu_name_ref base_class_package_name;
+    uasset_name_ref base_class_package_name;
     /** BaseClass asset/name. */
-    lu_name_ref base_class_name;
+    uasset_name_ref base_class_name;
     /** NativeClass package name. */
-    lu_name_ref native_class_package_name;
+    uasset_name_ref native_class_package_name;
     /** NativeClass asset/name. */
-    lu_name_ref native_class_name;
+    uasset_name_ref native_class_name;
     /** ContainerID words A..D. */
     uint32_t container_id_words[4];
     /** ContainerTransform value. */
@@ -120,18 +121,18 @@ typedef struct lu_wp_cell_mapping_info {
     /** EditorOnlyParentTransform scale. */
     double editor_parent_scale[3];
     /** ContainerPackage FName. */
-    lu_name_ref container_package;
+    uasset_name_ref container_package;
     /** WorldPackage FName. */
-    lu_name_ref world_package;
+    uasset_name_ref world_package;
     /** ActorInstanceGuid words A..D. */
     uint32_t actor_instance_guid_words[4];
     /** LoadedPath FName. */
-    lu_name_ref loaded_path;
+    uasset_name_ref loaded_path;
     /** Offset where opaque PropertyOverrides tail starts. */
     uint64_t opaque_tail_offset;
     /** Length of opaque PropertyOverrides/trailing tail. */
     uint64_t opaque_tail_size;
-} lu_wp_cell_mapping_info;
+} uasset_wp_cell_mapping_info;
 
 /**
  * Decodes one FWorldPartitionRuntimeCellObjectMapping record.
@@ -142,10 +143,10 @@ typedef struct lu_wp_cell_mapping_info {
  * Package provides byte order, name validation and the FileVersionUE5 LWC
  * gate for transforms.
  */
-LU_API lu_status lu_package_decode_wp_runtime_cell_object_mapping(
-    const lu_package* package, const uint8_t* data, size_t size, lu_wp_cell_mapping_info* out_info,
+UASSET_API uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
+    const uasset_package* package, const uint8_t* data, size_t size, uasset_wp_cell_mapping_info* out_info,
     size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
-    lu_error* error);
+    uasset_error* error);
 
 /**
  * Caller-owned field values for FWorldPartitionRuntimeCellObjectMapping.
@@ -156,21 +157,21 @@ LU_API lu_status lu_package_decode_wp_runtime_cell_object_mapping(
  * are appended verbatim after PropertyOverrides count, which must be set by
  * the caller to the number of entries represented by those bytes.
  */
-typedef struct lu_wp_cell_mapping_encode_input {
+typedef struct uasset_wp_cell_mapping_encode_input {
     /** Size of this structure in bytes, or zero. */
     uint32_t struct_size;
     /** Reserved padding; zero. */
     uint32_t reserved;
     /** Package FName. */
-    lu_name_ref package;
+    uasset_name_ref package;
     /** Path FName. */
-    lu_name_ref path;
+    uasset_name_ref path;
     /** BaseClass top-level path package/asset FNames. */
-    lu_name_ref base_class_package_name;
-    lu_name_ref base_class_name;
+    uasset_name_ref base_class_package_name;
+    uasset_name_ref base_class_name;
     /** NativeClass top-level path package/asset FNames. */
-    lu_name_ref native_class_package_name;
-    lu_name_ref native_class_name;
+    uasset_name_ref native_class_package_name;
+    uasset_name_ref native_class_name;
     /** ContainerID words A..D. */
     uint32_t container_id_words[4];
     /** ContainerTransform rotation/translation/scale. */
@@ -182,12 +183,12 @@ typedef struct lu_wp_cell_mapping_encode_input {
     double editor_parent_translation[3];
     double editor_parent_scale[3];
     /** ContainerPackage and WorldPackage FNames. */
-    lu_name_ref container_package;
-    lu_name_ref world_package;
+    uasset_name_ref container_package;
+    uasset_name_ref world_package;
     /** ActorInstanceGuid words A..D. */
     uint32_t actor_instance_guid_words[4];
     /** LoadedPath FName. */
-    lu_name_ref loaded_path;
+    uasset_name_ref loaded_path;
     /** bIsEditorOnly. */
     uint8_t is_editor_only;
     /** Reserved padding; zero. */
@@ -197,7 +198,7 @@ typedef struct lu_wp_cell_mapping_encode_input {
     /** Exact stored PropertyOverrides/trailing bytes. */
     const uint8_t* opaque_override_bytes;
     size_t opaque_override_size;
-} lu_wp_cell_mapping_encode_input;
+} uasset_wp_cell_mapping_encode_input;
 
 /**
  * Encodes FWorldPartitionRuntimeCellObjectMapping through PropertyOverrides.
@@ -207,12 +208,12 @@ typedef struct lu_wp_cell_mapping_encode_input {
  * synthesized; opaque_override_bytes are copied verbatim after the declared
  * count. Outputs remain unchanged on failure.
  */
-LU_API lu_status lu_package_encode_wp_runtime_cell_object_mapping(
-    const lu_package* package, const lu_wp_cell_mapping_encode_input* input, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
+    const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /** Decoded persisted UPROPERTY fields of one World Partition runtime cell. */
-typedef struct lu_wp_runtime_cell_info {
+typedef struct uasset_wp_runtime_cell_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Reserved padding; zero. */
@@ -269,10 +270,10 @@ typedef struct lu_wp_runtime_cell_info {
     uint32_t cell_guid_words[4];
     /** SourceCellGuid FGuid words A..D when decoded. */
     uint32_t source_cell_guid_words[4];
-} lu_wp_runtime_cell_info;
+} uasset_wp_runtime_cell_info;
 
 /** Opaque decoded World Partition runtime cell tagged properties. */
-typedef struct lu_wp_runtime_cell lu_wp_runtime_cell;
+typedef struct uasset_wp_runtime_cell uasset_wp_runtime_cell;
 
 /**
  * Decodes named spec 20.1 section 4.3 runtime cell UPROPERTY fields.
@@ -284,37 +285,37 @@ typedef struct lu_wp_runtime_cell lu_wp_runtime_cell;
  * and SourceCellGuid (FGuid gated by caller-supplied FMB version >= 83).
  * Missing properties succeed with has flags clear. The unnamed editor
  * external-data-layer asset property is not guessed. Outputs unchanged on
- * failure. Release success with lu_wp_runtime_cell_release.
+ * failure. Release success with uasset_wp_runtime_cell_release.
  */
-LU_API lu_status lu_package_decode_world_partition_runtime_cell(
-    const lu_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
-    int32_t fortnite_main_version, lu_wp_runtime_cell** out_cell, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_partition_runtime_cell(
+    const uasset_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
+    int32_t fortnite_main_version, uasset_wp_runtime_cell** out_cell, uasset_error* error);
 
 /** Copies the fixed runtime cell summary. */
-LU_API lu_status lu_wp_runtime_cell_get_info(const lu_wp_runtime_cell* cell,
-                                             lu_wp_runtime_cell_info* out, lu_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell,
+                                             uasset_wp_runtime_cell_info* out, uasset_error* error);
 
 /** Copies the DataLayers FDataLayerInstanceNames 4-byte bool value. */
-LU_API lu_status lu_wp_runtime_cell_get_data_layers_flag(const lu_wp_runtime_cell* cell,
-                                                         uint8_t* out_flag, lu_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtime_cell* cell,
+                                                         uint8_t* out_flag, uasset_error* error);
 
 /** Returns the DataLayers FName count (0 for NULL). */
-LU_API uint32_t lu_wp_runtime_cell_data_layer_count(const lu_wp_runtime_cell* cell);
+UASSET_API uint32_t uasset_wp_runtime_cell_data_layer_count(const uasset_wp_runtime_cell* cell);
 
 /** Copies one DataLayers FName reference. Out unchanged on error. */
-LU_API lu_status lu_wp_runtime_cell_get_data_layer(const lu_wp_runtime_cell* cell, uint32_t index,
-                                                   lu_name_ref* out_name, lu_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell, uint32_t index,
+                                                   uasset_name_ref* out_name, uasset_error* error);
 
 /** Borrows the raw CellDebugColor wire bytes until the handle is released. */
-LU_API lu_status lu_wp_runtime_cell_get_debug_color_raw(const lu_wp_runtime_cell* cell,
+UASSET_API uasset_status uasset_wp_runtime_cell_get_debug_color_raw(const uasset_wp_runtime_cell* cell,
                                                         const uint8_t** out_data, size_t* out_size,
-                                                        lu_error* error);
+                                                        uasset_error* error);
 
 /** Releases a runtime cell handle. NULL is accepted. */
-LU_API void lu_wp_runtime_cell_release(lu_wp_runtime_cell* cell);
+UASSET_API void uasset_wp_runtime_cell_release(uasset_wp_runtime_cell* cell);
 
 /** Decoded typed spatial-hash grid configuration fields. */
-typedef struct lu_wp_spatial_hash_grid_info {
+typedef struct uasset_wp_spatial_hash_grid_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of unclassified top-level tagged properties preserved opaque. */
@@ -336,7 +337,7 @@ typedef struct lu_wp_spatial_hash_grid_info {
     /** Reserved padding; zero. */
     uint8_t reserved[2];
     /** GridName FName reference. */
-    lu_name_ref grid_name;
+    uasset_name_ref grid_name;
     /** CellSize int32 value. */
     int32_t cell_size;
     /** LoadingRange numeric value (stored float precision). */
@@ -345,7 +346,7 @@ typedef struct lu_wp_spatial_hash_grid_info {
     uint8_t block_on_slow_streaming;
     /** Reserved padding; zero. */
     uint8_t reserved2[7];
-} lu_wp_spatial_hash_grid_info;
+} uasset_wp_spatial_hash_grid_info;
 
 /**
  * Decodes named tagged fields of a spatial-hash grid configuration.
@@ -358,9 +359,9 @@ typedef struct lu_wp_spatial_hash_grid_info {
  * not guessed; their count and total value bytes are reported as preserved
  * unknown tagged data. Outputs unchanged on failure.
  */
-LU_API lu_status lu_package_decode_world_partition_spatial_hash_grid(
-    const lu_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
-    int32_t fortnite_main_version, lu_wp_spatial_hash_grid_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
+    const uasset_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
+    int32_t fortnite_main_version, uasset_wp_spatial_hash_grid_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

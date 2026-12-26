@@ -61,12 +61,12 @@ static void expected_wire(uint8_t* out, const uint64_t* bits, size_t lanes, size
 }
 
 /** Exact, independently specified golden matrix/box shape per case. */
-static void check_layout(lu_native_geometry_format format, size_t width, size_t length,
+static void check_layout(uasset_native_geometry_format format, size_t width, size_t length,
                          const uint64_t* bits, int is_box, uint8_t validity) {
     for (format.swapped = 0; format.swapped <= 1; ++format.swapped) {
         uint8_t wire[BUFFER_BYTES], written[BUFFER_BYTES];
-        lu_native_geometry_value decoded, input = {0};
-        lu_error error;
+        uasset_native_geometry_value decoded, input = {0};
+        uasset_error error;
         size_t count = 0;
         memset(wire, SENTINEL, sizeof(wire));
         memset(written, SENTINEL, sizeof(written));
@@ -74,11 +74,11 @@ static void check_layout(lu_native_geometry_format format, size_t width, size_t 
         if (is_box)
             wire[length] = validity; /* one byte at offset 24/48 in the value */
 
-        CHECK(lu_native_geometry_wire_size(&format, &count, &error) == LU_OK && count == length);
+        CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_OK && count == length);
         memset(&decoded, SENTINEL, sizeof(decoded));
-        CHECK(lu_native_geometry_decode(&format, wire + 1, length, &decoded, &error) == LU_OK);
+        CHECK(uasset_native_geometry_decode(&format, wire + 1, length, &decoded, &error) == UASSET_OK);
         CHECK(decoded.kind == format.kind && decoded.component_width == width &&
-              error.code == LU_OK);
+              error.code == UASSET_OK);
         input.kind = format.kind;
         input.component_width = (uint32_t)width;
         if (is_box) {
@@ -97,81 +97,81 @@ static void check_layout(lu_native_geometry_format format, size_t width, size_t 
                           sizeof(decoded.value.matrix_row_major)));
             memcpy(input.value.matrix_row_major, bits, sizeof(input.value.matrix_row_major));
         }
-        CHECK(lu_native_geometry_encode(&format, &input, written + 1, length, &error) == LU_OK);
+        CHECK(uasset_native_geometry_encode(&format, &input, written + 1, length, &error) == UASSET_OK);
         CHECK(!memcmp(written, wire, sizeof(wire)));
 
         for (size_t wrong = 0; wrong <= length + 1; ++wrong) {
             if (wrong == length)
                 continue;
-            lu_native_geometry_value before;
+            uasset_native_geometry_value before;
             memcpy(&before, &decoded, sizeof(before));
-            CHECK(lu_native_geometry_decode(&format, wire + 1, wrong, &decoded, &error) ==
-                  LU_ERROR_MALFORMED_PROPERTY);
+            CHECK(uasset_native_geometry_decode(&format, wire + 1, wrong, &decoded, &error) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(!memcmp(&decoded, &before, sizeof(decoded)));
-            CHECK(lu_native_geometry_encode(&format, &input, written + 1, wrong, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_native_geometry_encode(&format, &input, written + 1, wrong, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(!memcmp(written, wire, sizeof(written)));
         }
     }
 }
 
 static void golden_layouts(void) {
-    lu_native_geometry_format format = {LU_NATIVE_MATRIX, UE4_CURRENT, UE5_PRE_LWC, 0};
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
+    uasset_native_geometry_format format = {UASSET_NATIVE_MATRIX, UE4_CURRENT, UE5_PRE_LWC, 0};
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
     format.file_version_ue5 = UE5_LWC;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY64, MATRIX64_BYTES, GMatrix64, 0, 0);
-    format.kind = LU_NATIVE_MATRIX44F;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY64, MATRIX64_BYTES, GMatrix64, 0, 0);
+    format.kind = UASSET_NATIVE_MATRIX44F;
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
     format.file_version_ue5 = UE5_PRE_LWC;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
-    format.kind = LU_NATIVE_BOX;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, 0);
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, MATRIX32_BYTES, GMatrix32, 0, 0);
+    format.kind = UASSET_NATIVE_BOX;
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, 0);
     format.file_version_ue5 = UE5_LWC;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY64, BOX64_BYTES, GBox64, 1, RAW_BOX_VALIDITY);
-    format.kind = LU_NATIVE_BOX3F;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, RAW_BOX_VALIDITY);
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY64, BOX64_BYTES, GBox64, 1, RAW_BOX_VALIDITY);
+    format.kind = UASSET_NATIVE_BOX3F;
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, RAW_BOX_VALIDITY);
     format.file_version_ue5 = UE5_PRE_LWC;
-    check_layout(format, LU_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, 1);
+    check_layout(format, UASSET_FLOAT_STRUCT_BINARY32, BOX32_BYTES, GBox32, 1, 1);
 }
 
 /** Decode or encode nothing on a context failure, including local scalar
  * failures after staging several rows. */
 static void refusal_cases(void) {
     uint8_t wire[BUFFER_BYTES] = {0};
-    lu_native_geometry_format format = {LU_NATIVE_MATRIX, UE4_CURRENT, UE5_CURRENT + 1, 0};
-    lu_native_geometry_value value = {0}, before;
-    lu_error error;
+    uasset_native_geometry_format format = {UASSET_NATIVE_MATRIX, UE4_CURRENT, UE5_CURRENT + 1, 0};
+    uasset_native_geometry_value value = {0}, before;
+    uasset_error error;
     size_t count = 999;
     memcpy(&before, &value, sizeof(value));
-    CHECK(lu_native_geometry_wire_size(&format, &count, &error) == LU_ERROR_UNSUPPORTED_VERSION &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_UNSUPPORTED_VERSION &&
           count == 999);
-    CHECK(lu_native_geometry_decode(&format, wire, MATRIX64_BYTES, &value, &error) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_native_geometry_decode(&format, wire, MATRIX64_BYTES, &value, &error) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(!memcmp(&value, &before, sizeof(value)));
-    CHECK(lu_native_geometry_encode(&format, &value, wire, MATRIX64_BYTES, &error) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_native_geometry_encode(&format, &value, wire, MATRIX64_BYTES, &error) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     format.file_version_ue5 = UE5_LWC;
     format.swapped = 2;
-    CHECK(lu_native_geometry_wire_size(&format, &count, &error) == LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
           count == 999);
     format.swapped = 0;
     format.kind = UINT32_MAX;
-    CHECK(lu_native_geometry_wire_size(&format, &count, &error) == LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
           count == 999);
 
-    format.kind = LU_NATIVE_MATRIX44F;
-    value.kind = LU_NATIVE_MATRIX44F;
-    value.component_width = LU_FLOAT_STRUCT_BINARY64;
-    CHECK(lu_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    value.component_width = LU_FLOAT_STRUCT_BINARY32;
+    format.kind = UASSET_NATIVE_MATRIX44F;
+    value.kind = UASSET_NATIVE_MATRIX44F;
+    value.component_width = UASSET_FLOAT_STRUCT_BINARY64;
+    CHECK(uasset_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    value.component_width = UASSET_FLOAT_STRUCT_BINARY32;
     value.value.matrix_row_major[MATRIX_LANES - 1] = UINT64_C(0x100000000);
-    CHECK(lu_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     value.value.matrix_row_major[MATRIX_LANES - 1] = 0;
-    value.kind = LU_NATIVE_MATRIX;
-    CHECK(lu_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    value.kind = UASSET_NATIVE_MATRIX;
+    CHECK(uasset_native_geometry_encode(&format, &value, wire, MATRIX32_BYTES, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     for (size_t i = 0; i < sizeof(wire); ++i)
         CHECK(wire[i] == 0);
 }

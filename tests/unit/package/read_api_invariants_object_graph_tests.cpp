@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +13,7 @@
 
 namespace {
 
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 
@@ -64,10 +66,10 @@ const char* const GNames[N_COUNT] = {"None",
                                      "TableAsset",
                                      "LegacyPath"};
 
-void set_stale_error(lu_error& error) {
-    lu_error_clear(&error);
-    error.code = LU_ERROR_IO;
-    error.severity = LU_SEVERITY_ERROR;
+void set_stale_error(uasset_error& error) {
+    uasset_error_clear(&error);
+    error.code = UASSET_ERROR_IO;
+    error.severity = UASSET_SEVERITY_ERROR;
     std::strcpy(error.category, "stale-category");
     std::strcpy(error.message, "stale error");
     std::strcpy(error.section, "stale-section");
@@ -76,15 +78,15 @@ void set_stale_error(lu_error& error) {
     error.no_output = 0U;
 }
 
-void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+void check_error_cleared(const uasset_error& error) {
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
           error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
           error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
           error.no_output == 0U);
 }
 
-void check_failure(const lu_error& error, lu_status expected) {
-    CHECK(error.code == expected && error.severity == LU_SEVERITY_ERROR &&
+void check_failure(const uasset_error& error, uasset_status expected) {
+    CHECK(error.code == expected && error.severity == UASSET_SEVERITY_ERROR &&
           error.category[0] != '\0' && error.message[0] != '\0' && error.no_output == 1U);
 }
 
@@ -111,7 +113,7 @@ void put_value_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
 
 /** Builds a synthetic package whose export carries modern soft-property edges. */
 Owner make_soft_path_package() {
-    Owner package(lu_package_create(nullptr), lu_package_release);
+    Owner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -121,20 +123,20 @@ Owner make_soft_path_package() {
     package->package.byte_swapped = false;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[index], &added, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK);
         CHECK(added == index);
     }
 
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
 
     libuasset::SoftObjectPath modern;
     modern.variant = libuasset::SoftObjectPath::Variant::modern_direct;
@@ -156,15 +158,15 @@ Owner make_soft_path_package() {
     put_name(payload, N_NONE);
     const std::size_t script_end = payload.size();
     put_word(payload, 0U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = kNoExportDependency;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK);
     CHECK(export_index == 0U);
     return package;
 }
@@ -175,59 +177,59 @@ void test_edge_reference_path_invariants() {
     if (!package) {
         return;
     }
-    lu_error error{};
-    lu_object_graph* graph = nullptr;
+    uasset_error error{};
+    uasset_object_graph* graph = nullptr;
     set_stale_error(error);
-    CHECK(lu_package_build_object_graph(package.get(), &graph, &error) == LU_OK &&
+    CHECK(uasset_package_build_object_graph(package.get(), &graph, &error) == UASSET_OK &&
           graph != nullptr);
     check_error_cleared(error);
     if (graph == nullptr) {
         return;
     }
-    CHECK(lu_object_graph_edge_count(graph) == kExpectedEdgeCount);
+    CHECK(uasset_object_graph_edge_count(graph) == kExpectedEdgeCount);
 
-    lu_string path{};
+    uasset_string path{};
     set_stale_error(error);
-    CHECK(lu_object_graph_get_edge_reference_path(graph, 0U, &path, &error) == LU_OK);
+    CHECK(uasset_object_graph_get_edge_reference_path(graph, 0U, &path, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(path.data != nullptr && path.length == std::strlen(kExpectedSoftObjectPath) &&
           std::memcmp(path.data, kExpectedSoftObjectPath, path.length) == 0);
-    lu_string_release(&path);
+    uasset_string_release(&path);
 
     set_stale_error(error);
-    CHECK(lu_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &path, &error) == LU_OK);
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &path, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(path.data != nullptr && path.length == std::strlen(kExpectedLegacyPath) &&
           std::memcmp(path.data, kExpectedLegacyPath, path.length) == 0);
-    lu_string_release(&path);
+    uasset_string_release(&path);
 
-    lu_string sentinel{reinterpret_cast<char*>(kSentinelPointer), kSentinelLength};
+    uasset_string sentinel{reinterpret_cast<char*>(kSentinelPointer), kSentinelLength};
     set_stale_error(error);
-    CHECK(lu_object_graph_get_edge_reference_path(graph, kInvalidEdgeIndex, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_edge_reference_path(graph, kInvalidEdgeIndex, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
           sentinel.length == kSentinelLength);
 
     set_stale_error(error);
-    CHECK(lu_object_graph_get_export_edge_reference_path(graph, 0U, kInvalidOrdinal, &sentinel,
-                                                         &error) == LU_ERROR_INVALID_ARGUMENT);
-    check_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, kInvalidOrdinal, &sentinel,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
           sentinel.length == kSentinelLength);
 
     set_stale_error(error);
-    CHECK(lu_object_graph_get_edge_reference_path(nullptr, 0U, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_edge_reference_path(nullptr, 0U, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
           sentinel.length == kSentinelLength);
 
     set_stale_error(error);
-    CHECK(lu_object_graph_get_export_edge_reference_path(graph, 0U, 0U, nullptr, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    check_failure(error, LU_ERROR_INVALID_ARGUMENT);
-    lu_object_graph_release(graph);
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 0U, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_object_graph_release(graph);
 }
 
 } // namespace

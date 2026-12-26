@@ -69,12 +69,12 @@ template <typename Word> void write_wire_word(std::uint8_t* out, Word word, bool
  * @param input Caller-supplied binary32 bits in the low 32 bits.
  * @param out Receives the binary64 bit pattern on success.
  * @param error Optional diagnostics output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for nonzero high bits, or
- * LU_ERROR_UNSUPPORTED_OPERATION for NaN payloads.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for nonzero high bits, or
+ * UASSET_ERROR_UNSUPPORTED_OPERATION for NaN payloads.
  */
-inline lu_status widen_binary64(std::uint64_t input, std::uint64_t& out, lu_error* error) noexcept {
+inline uasset_status widen_binary64(std::uint64_t input, std::uint64_t& out, uasset_error* error) noexcept {
     if (input > std::numeric_limits<std::uint32_t>::max()) {
-        return c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                "Binary32 component has nonzero high bits",
                                                "lwc-promotion");
     }
@@ -86,7 +86,7 @@ inline lu_status widen_binary64(std::uint64_t input, std::uint64_t& out, lu_erro
     if (exponent == GSingleExponentMask) {
         if (fraction != 0U) {
             return c_api_detail::set_bounded_error(
-                error, LU_ERROR_UNSUPPORTED_OPERATION,
+                error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                 "NaN promotion is unsupported; retain the source raw bits", "lwc-promotion");
         }
         out = sign | (GDoubleAllOnesExponent << GDoubleFractionBits);
@@ -101,19 +101,19 @@ inline lu_status widen_binary64(std::uint64_t input, std::uint64_t& out, lu_erro
     } else {
         out = sign;
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Widens a bounded run of binary32 component words, staging in the output. */
-inline lu_status widen_binary64_lanes(const std::uint64_t* src, std::uint64_t* dst,
-                                      std::size_t lanes, lu_error* error) noexcept {
+inline uasset_status widen_binary64_lanes(const std::uint64_t* src, std::uint64_t* dst,
+                                      std::size_t lanes, uasset_error* error) noexcept {
     for (std::size_t index = 0U; index < lanes; ++index) {
-        const lu_status status = widen_binary64(src[index], dst[index], error);
-        if (status != LU_OK) {
+        const uasset_status status = widen_binary64(src[index], dst[index], error);
+        if (status != UASSET_OK) {
             return status;
         }
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace libuasset::c_api_detail

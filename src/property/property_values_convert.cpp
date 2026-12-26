@@ -30,15 +30,15 @@ bool numeric_spec_for_name(std::string_view name, NumericSpec& out) noexcept {
         NumericSpec spec;
     };
     static constexpr Entry GEntries[] = {
-        {"Int8Property", {LU_NUMERIC_INT8, LU_VALUE_INT8, GByteBytes, true, false}},
-        {"Int16Property", {LU_NUMERIC_INT16, LU_VALUE_INT16, GShortBytes, true, false}},
-        {"IntProperty", {LU_NUMERIC_INT32, LU_VALUE_INT32, GWordBytes, true, false}},
-        {"Int64Property", {LU_NUMERIC_INT64, LU_VALUE_INT64, GWideBytes, true, false}},
-        {"UInt16Property", {LU_NUMERIC_UINT16, LU_VALUE_UINT16, GShortBytes, false, false}},
-        {"UInt32Property", {LU_NUMERIC_UINT32, LU_VALUE_UINT32, GWordBytes, false, false}},
-        {"UInt64Property", {LU_NUMERIC_UINT64, LU_VALUE_UINT64, GWideBytes, false, false}},
-        {"FloatProperty", {LU_NUMERIC_FLOAT, LU_VALUE_FLOAT, GWordBytes, true, true}},
-        {"DoubleProperty", {LU_NUMERIC_DOUBLE, LU_VALUE_DOUBLE, GWideBytes, true, true}}};
+        {"Int8Property", {UASSET_NUMERIC_INT8, UASSET_VALUE_INT8, GByteBytes, true, false}},
+        {"Int16Property", {UASSET_NUMERIC_INT16, UASSET_VALUE_INT16, GShortBytes, true, false}},
+        {"IntProperty", {UASSET_NUMERIC_INT32, UASSET_VALUE_INT32, GWordBytes, true, false}},
+        {"Int64Property", {UASSET_NUMERIC_INT64, UASSET_VALUE_INT64, GWideBytes, true, false}},
+        {"UInt16Property", {UASSET_NUMERIC_UINT16, UASSET_VALUE_UINT16, GShortBytes, false, false}},
+        {"UInt32Property", {UASSET_NUMERIC_UINT32, UASSET_VALUE_UINT32, GWordBytes, false, false}},
+        {"UInt64Property", {UASSET_NUMERIC_UINT64, UASSET_VALUE_UINT64, GWideBytes, false, false}},
+        {"FloatProperty", {UASSET_NUMERIC_FLOAT, UASSET_VALUE_FLOAT, GWordBytes, true, true}},
+        {"DoubleProperty", {UASSET_NUMERIC_DOUBLE, UASSET_VALUE_DOUBLE, GWideBytes, true, true}}};
     for (const Entry& entry : GEntries) {
         if (entry.name == name) {
             out = entry.spec;
@@ -128,21 +128,21 @@ int odd_significant_bits(std::uint64_t magnitude) noexcept {
 
 /** Assigns an integer result to a numeric union member. */
 void assign_signed(NumericSpec const& spec, std::uint64_t magnitude, bool negative,
-                   lu_numeric_value& out) noexcept {
+                   uasset_numeric_value& out) noexcept {
     const std::uint64_t mask = width_mask(spec.width);
     const std::uint64_t bits = negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
     out.kind = spec.kind;
     switch (spec.kind) {
-    case LU_NUMERIC_INT8:
+    case UASSET_NUMERIC_INT8:
         out.value.i8 = static_cast<std::int8_t>(bits);
         break;
-    case LU_NUMERIC_INT16:
+    case UASSET_NUMERIC_INT16:
         out.value.i16 = static_cast<std::int16_t>(bits);
         break;
-    case LU_NUMERIC_INT32:
+    case UASSET_NUMERIC_INT32:
         out.value.i32 = static_cast<std::int32_t>(bits);
         break;
-    case LU_NUMERIC_INT64:
+    case UASSET_NUMERIC_INT64:
         out.value.i64 = static_cast<std::int64_t>(bits);
         break;
     default:
@@ -152,18 +152,18 @@ void assign_signed(NumericSpec const& spec, std::uint64_t magnitude, bool negati
 
 /** Assigns an unsigned integer result to a numeric union member. */
 void assign_unsigned(ConvertContext const& context, NumericSpec const& spec,
-                     std::uint64_t magnitude, bool negative, lu_numeric_value& out) noexcept {
+                     std::uint64_t magnitude, bool negative, uasset_numeric_value& out) noexcept {
     const std::uint64_t mask = width_mask(spec.width);
     const std::uint64_t bits = negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
     out.kind = spec.kind;
     switch (spec.kind) {
-    case LU_NUMERIC_UINT16:
+    case UASSET_NUMERIC_UINT16:
         out.value.u16 = static_cast<std::uint16_t>(bits);
         break;
-    case LU_NUMERIC_UINT32:
+    case UASSET_NUMERIC_UINT32:
         out.value.u32 = static_cast<std::uint32_t>(bits);
         break;
-    case LU_NUMERIC_UINT64:
+    case UASSET_NUMERIC_UINT64:
         out.value.u64 = bits;
         break;
     default:
@@ -185,45 +185,45 @@ struct NumberSource {
 /** Extracts a scalar source value from a numeric or plain-byte node. */
 bool extract_number(const DecodedValueNode& node, NumberSource& out) noexcept {
     out = {};
-    if (node.kind == LU_VALUE_UINT8) {
+    if (node.kind == UASSET_VALUE_UINT8) {
         out.unsigned_integer = true;
         out.unsigned_value = node.byte_value;
         return true;
     }
     switch (node.numeric.kind) {
-    case LU_NUMERIC_INT8:
+    case UASSET_NUMERIC_INT8:
         out.signed_integer = true;
         out.signed_value = node.numeric.value.i8;
         return true;
-    case LU_NUMERIC_INT16:
+    case UASSET_NUMERIC_INT16:
         out.signed_integer = true;
         out.signed_value = node.numeric.value.i16;
         return true;
-    case LU_NUMERIC_INT32:
+    case UASSET_NUMERIC_INT32:
         out.signed_integer = true;
         out.signed_value = node.numeric.value.i32;
         return true;
-    case LU_NUMERIC_INT64:
+    case UASSET_NUMERIC_INT64:
         out.signed_integer = true;
         out.signed_value = node.numeric.value.i64;
         return true;
-    case LU_NUMERIC_UINT16:
+    case UASSET_NUMERIC_UINT16:
         out.unsigned_integer = true;
         out.unsigned_value = node.numeric.value.u16;
         return true;
-    case LU_NUMERIC_UINT32:
+    case UASSET_NUMERIC_UINT32:
         out.unsigned_integer = true;
         out.unsigned_value = node.numeric.value.u32;
         return true;
-    case LU_NUMERIC_UINT64:
+    case UASSET_NUMERIC_UINT64:
         out.unsigned_integer = true;
         out.unsigned_value = node.numeric.value.u64;
         return true;
-    case LU_NUMERIC_FLOAT:
+    case UASSET_NUMERIC_FLOAT:
         out.floating = true;
         out.floating_value = static_cast<double>(node.numeric.value.f32);
         return true;
-    case LU_NUMERIC_DOUBLE:
+    case UASSET_NUMERIC_DOUBLE:
         out.floating = true;
         out.floating_value = node.numeric.value.f64;
         return true;
@@ -247,7 +247,7 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
     if (destination.is_floating) {
         if (source.floating) {
             const double value = source.floating_value;
-            if (destination.kind == LU_NUMERIC_FLOAT) {
+            if (destination.kind == UASSET_NUMERIC_FLOAT) {
                 const float narrowed = static_cast<float>(value);
                 if (std::isnan(value)) {
                     context.warn_lossy("NaN payload mapping during floating conversion",
@@ -255,14 +255,14 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
                 } else if (std::isfinite(value) && static_cast<double>(narrowed) != value) {
                     context.warn_lossy("Floating conversion loses precision", node.value_offset);
                 }
-                node.numeric.kind = LU_NUMERIC_FLOAT;
+                node.numeric.kind = UASSET_NUMERIC_FLOAT;
                 node.numeric.value.f32 = narrowed;
             } else {
                 if (std::isnan(value)) {
                     context.warn_lossy("NaN payload mapping during floating conversion",
                                        node.value_offset);
                 }
-                node.numeric.kind = LU_NUMERIC_DOUBLE;
+                node.numeric.kind = UASSET_NUMERIC_DOUBLE;
                 node.numeric.value.f64 = value;
             }
             node.kind = destination.node_kind;
@@ -272,7 +272,7 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
         const std::uint64_t magnitude =
             source.signed_integer ? signed_magnitude(source.signed_value) : source.unsigned_value;
         const int precision =
-            destination.kind == LU_NUMERIC_FLOAT ? GFloatPrecisionBits : GDoublePrecisionBits;
+            destination.kind == UASSET_NUMERIC_FLOAT ? GFloatPrecisionBits : GDoublePrecisionBits;
         if (odd_significant_bits(magnitude) > precision) {
             context.warn_lossy("Integer conversion to floating type loses precision",
                                node.value_offset);
@@ -280,11 +280,11 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
         const double converted = source.signed_integer ? static_cast<double>(source.signed_value)
                                                        : static_cast<double>(source.unsigned_value);
         (void)negative;
-        if (destination.kind == LU_NUMERIC_FLOAT) {
-            node.numeric.kind = LU_NUMERIC_FLOAT;
+        if (destination.kind == UASSET_NUMERIC_FLOAT) {
+            node.numeric.kind = UASSET_NUMERIC_FLOAT;
             node.numeric.value.f32 = static_cast<float>(converted);
         } else {
-            node.numeric.kind = LU_NUMERIC_DOUBLE;
+            node.numeric.kind = UASSET_NUMERIC_DOUBLE;
             node.numeric.value.f64 = converted;
         }
         node.kind = destination.node_kind;
@@ -401,8 +401,8 @@ Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& no
         const std::uint64_t bits = negative ? ((~magnitude + 1U) & 0xFFU) : (magnitude & 0xFFU);
         node.byte_value = static_cast<std::uint8_t>(bits);
     }
-    node.kind = LU_VALUE_UINT8;
-    node.flags |= LU_VALUE_FLAG_CONVERTED;
+    node.kind = UASSET_VALUE_UINT8;
+    node.flags |= UASSET_VALUE_FLAG_CONVERTED;
     return {};
 }
 
@@ -411,24 +411,24 @@ namespace {
 /** Extracts the source text of a string/name/text node. */
 Status extract_node_text(ConvertContext const& context, const DecodedValueNode& node,
                          std::string& out) {
-    if (node.kind == LU_VALUE_FSTRING || node.kind == LU_VALUE_UTF8_STRING ||
-        node.kind == LU_VALUE_ANSI_STRING) {
+    if (node.kind == UASSET_VALUE_FSTRING || node.kind == UASSET_VALUE_UTF8_STRING ||
+        node.kind == UASSET_VALUE_ANSI_STRING) {
         if (!read_span(context.document, node.string_text, out)) {
             return std::unexpected(make_error(ErrorCategory::internal_error,
                                               "String node text span is invalid", GConvertSection));
         }
         return {};
     }
-    if (node.kind == LU_VALUE_NAME || node.kind == LU_VALUE_ENUM) {
+    if (node.kind == UASSET_VALUE_NAME || node.kind == UASSET_VALUE_ENUM) {
         if (!read_span(context.document, node.name_text, out)) {
             return std::unexpected(make_error(ErrorCategory::internal_error,
                                               "Name node text span is invalid", GConvertSection));
         }
         return {};
     }
-    if (node.kind == LU_VALUE_TEXT) {
+    if (node.kind == UASSET_VALUE_TEXT) {
         std::uint32_t child = node.first_child;
-        while (child != LU_VALUE_NO_INDEX) {
+        while (child != UASSET_VALUE_NO_INDEX) {
             const DecodedValueNode& field = context.document.nodes[child];
             if (span_equals(context.document, field.property_name_text, "SourceString") ||
                 span_equals(context.document, field.property_name_text, "CultureInvariantString")) {
@@ -479,15 +479,15 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
         return extracted;
     }
     changed = true;
-    node.flags |= LU_VALUE_FLAG_CONVERTED;
+    node.flags |= UASSET_VALUE_FLAG_CONVERTED;
     if (destination.name == "StrProperty") {
         const bool raw_ansi_source =
             stored.name == "AnsiStrProperty" ||
-            (node.kind == LU_VALUE_FSTRING && node.string_form == LU_VALUE_STRING_FORM_ANSI);
-        node.kind = LU_VALUE_FSTRING;
-        node.string_form = raw_ansi_source       ? LU_VALUE_STRING_FORM_ANSI
-                           : is_ascii_text(text) ? LU_VALUE_STRING_FORM_ANSI
-                                                 : LU_VALUE_STRING_FORM_UTF16;
+            (node.kind == UASSET_VALUE_FSTRING && node.string_form == UASSET_VALUE_STRING_FORM_ANSI);
+        node.kind = UASSET_VALUE_FSTRING;
+        node.string_form = raw_ansi_source       ? UASSET_VALUE_STRING_FORM_ANSI
+                           : is_ascii_text(text) ? UASSET_VALUE_STRING_FORM_ANSI
+                                                 : UASSET_VALUE_STRING_FORM_UTF16;
         node.string_units = text.size();
         node.string_swapped = 0U;
         return context.set_text(node.string_text, text);
@@ -500,8 +500,8 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
                            "String bytes are not valid UTF-8 for Utf8StrProperty conversion",
                            GConvertSection, node.value_offset));
         }
-        node.kind = LU_VALUE_UTF8_STRING;
-        node.string_form = LU_VALUE_STRING_FORM_UTF8;
+        node.kind = UASSET_VALUE_UTF8_STRING;
+        node.string_form = UASSET_VALUE_STRING_FORM_UTF8;
         node.string_units = text.size();
         node.string_swapped = 0U;
         return context.set_text(node.string_text, text);
@@ -509,31 +509,31 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
     if (destination.name == "AnsiStrProperty") {
         const bool raw_ansi_source =
             stored.name == "AnsiStrProperty" ||
-            (node.kind == LU_VALUE_FSTRING && node.string_form == LU_VALUE_STRING_FORM_ANSI);
+            (node.kind == UASSET_VALUE_FSTRING && node.string_form == UASSET_VALUE_STRING_FORM_ANSI);
         if (!raw_ansi_source && !is_ascii_text(text)) {
             return std::unexpected(
                 make_error(ErrorCategory::unsupported_operation,
                            "ANSI conversion of non-ASCII text requires a codepage", GConvertSection,
                            node.value_offset));
         }
-        node.kind = LU_VALUE_ANSI_STRING;
-        node.string_form = LU_VALUE_STRING_FORM_ANSI_COMPACT;
+        node.kind = UASSET_VALUE_ANSI_STRING;
+        node.string_form = UASSET_VALUE_STRING_FORM_ANSI_COMPACT;
         node.string_units = text.size();
         node.string_swapped = 0U;
         return context.set_text(node.string_text, text);
     }
     if (destination.name == "NameProperty") {
-        node.kind = LU_VALUE_NAME;
+        node.kind = UASSET_VALUE_NAME;
         node.has_name_ref = false;
         node.name_ref = {};
         return context.set_text(node.name_text, text);
     }
     if (destination.name == "TextProperty") {
-        node.kind = LU_VALUE_TEXT;
+        node.kind = UASSET_VALUE_TEXT;
         node.has_text_history = 1U;
         node.text_history = -1;
         node.text_flags = 0U;
-        node.first_child = LU_VALUE_NO_INDEX;
+        node.first_child = UASSET_VALUE_NO_INDEX;
         return context.set_text(node.string_text, text);
     }
     return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -619,7 +619,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
             return type_status;
         }
         if (children_changed) {
-            node.flags |= LU_VALUE_FLAG_CONVERTED;
+            node.flags |= UASSET_VALUE_FLAG_CONVERTED;
         }
         changed = children_changed;
         return {};
@@ -641,7 +641,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
         }
         std::string struct_name;
         if (struct_type_name(stored, struct_name) &&
-            (struct_name == "Text" || struct_name == "FText") && node.kind == LU_VALUE_TEXT &&
+            (struct_name == "Text" || struct_name == "FText") && node.kind == UASSET_VALUE_TEXT &&
             is_string_destination_type(destination.name)) {
             const Status status = convert_string(context, node, stored, destination, changed);
             if (!status) {
@@ -670,7 +670,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
                 return status;
             }
             if (numeric_changed) {
-                node.flags |= LU_VALUE_FLAG_CONVERTED;
+                node.flags |= UASSET_VALUE_FLAG_CONVERTED;
             }
             const Status type_status = context.set_type_text(node, destination);
             if (!type_status) {
@@ -721,7 +721,7 @@ Status convert_decoded_value(const Package& package, DecodedPropertyValue& docum
         return status;
     }
     if (changed) {
-        document.nodes[0].flags |= LU_VALUE_FLAG_CONVERTED;
+        document.nodes[0].flags |= UASSET_VALUE_FLAG_CONVERTED;
     }
     return {};
 }

@@ -10,6 +10,8 @@
  */
 
 #include <cstddef>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -49,15 +51,15 @@ inline Bytes build_saved_stream(std::uint32_t property_name, std::uint32_t type_
 
 /** Builds a minimal package carrying cached-stream property names. */
 inline PackageOwner make_cached_stream_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
     const char* const names[] = {"None", "CachedValue", "IntProperty"};
     for (const char* name : names) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), name, &added, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_name(package.get(), name, &added, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     return package;
@@ -108,23 +110,23 @@ inline PackageOwner make_shader_maps_package() {
 }
 
 /** Adds one minimal child export to a material fixture package. */
-inline bool add_material_export(lu_package* package, std::int32_t class_index,
+inline bool add_material_export(uasset_package* package, std::int32_t class_index,
                                 std::uint32_t object_name, std::int32_t outer_index,
                                 std::uint32_t* out_index) {
     const std::uint8_t payload[1] = {0U};
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.outer_index = outer_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name);
     entry.first_export_dependency = -1;
-    return lu_package_add_export(package, &entry, payload, sizeof(payload), out_index, nullptr) ==
-           LU_OK;
+    return uasset_package_add_export(package, &entry, payload, sizeof(payload), out_index, nullptr) ==
+           UASSET_OK;
 }
 
 /** Builds a Material package with EditorOnlyData and expression subobjects. */
 inline PackageOwner make_material_subobject_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -140,11 +142,11 @@ inline PackageOwner make_material_subobject_package() {
                                  "OtherAsset"};
     for (const char* name : names) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), name, &added, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_name(package.get(), name, &added, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1;
     import.class_name.index = 2;
@@ -153,21 +155,21 @@ inline PackageOwner make_material_subobject_package() {
     import.has_package_name = 1U;
     import.outer_index = 0;
     std::uint32_t import_index = 0U;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK ||
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK ||
         import_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     import.object_name.index = 7;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK ||
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK ||
         import_index != 1U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::uint32_t export_index = 0U;
     if (!add_material_export(package.get(), -1, 5U, 0, &export_index) || export_index != 0U ||
         !add_material_export(package.get(), -1, 6U, 1, &export_index) || export_index != 1U ||
         !add_material_export(package.get(), -2, 8U, 1, &export_index) || export_index != 2U ||
         !add_material_export(package.get(), -1, 9U, 0, &export_index) || export_index != 3U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }

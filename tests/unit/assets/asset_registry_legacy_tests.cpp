@@ -114,35 +114,35 @@ void check_parsed_section(const libuasset::AssetRegistrySection& section, bool e
 }
 
 void check_effective_defaults(const libuasset::AssetRegistrySection& section) {
-    lu_package handle;
+    uasset_package handle;
     handle.package.asset_registry = section;
     handle.package.imports.entries().resize(2U);
     handle.package.soft_package_references.references.resize(1U);
     handle.package.summary.package_flags = libuasset::package_flags::kFilterEditorOnly;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
     std::uint8_t used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              &handle, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == LU_OK &&
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == UASSET_OK &&
           used == 1U);
     used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              &handle, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == LU_OK &&
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == UASSET_OK &&
           used == 1U);
     used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              &handle, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &used, &error) ==
-              LU_OK &&
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              &handle, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &used, &error) ==
+              UASSET_OK &&
           used == 1U);
     used = 77U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              &handle, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 2U, &used, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 2U, &used, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           used == 77U);
     used = 77U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              &handle, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 1U, &used, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              &handle, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 1U, &used, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           used == 77U);
 }
 

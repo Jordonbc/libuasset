@@ -17,27 +17,27 @@
 #include "property/property_delta_internal.h"
 #include "property/property_delta_result.h"
 #include "schema/class_resolution_internal.h"
-#include "schema/schema_c_internal.h"
+#include "api/advanced/schema/c_api_schema_internal.h"
 
 namespace {
 
 constexpr const char* GSection = "class-property-resolution";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 constexpr std::size_t GMaxSchemaCompareDepth = 256U;
-constexpr std::uint32_t GResolutionAllFlags = LU_CLASS_PROPERTY_USE_CLASS_REFERENCE |
-                                              LU_CLASS_PROPERTY_CDO_EXPORT |
-                                              LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
-constexpr std::uint32_t GOverrideAllFlags = LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE |
-                                            LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX |
-                                            LU_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID;
+constexpr std::uint32_t GResolutionAllFlags = UASSET_CLASS_PROPERTY_USE_CLASS_REFERENCE |
+                                              UASSET_CLASS_PROPERTY_CDO_EXPORT |
+                                              UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+constexpr std::uint32_t GOverrideAllFlags = UASSET_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE |
+                                            UASSET_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX |
+                                            UASSET_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID;
 constexpr std::uint32_t GSavePropertyAllFlags =
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED | LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION |
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED | UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
@@ -48,7 +48,7 @@ using libuasset::property_delta_detail::PropertyDeltaInternalOptions;
 using libuasset::property_delta_detail::resolve_property_delta_internal;
 
 /** Builds a structured error for this API with no output committed. */
-lu_status request_error(lu_error* error, libuasset::ErrorCategory category, std::string message,
+uasset_status request_error(uasset_error* error, libuasset::ErrorCategory category, std::string message,
                         std::string path = {}) {
     libuasset::Error source;
     source.category = category;
@@ -70,14 +70,14 @@ bool collect_fields(const libuasset::ParsedSchemaList& schema, std::vector<std::
     }
     std::uint32_t child = schema.nodes[0].info.first_child;
     std::size_t visited = 0U;
-    while (child != LU_SCHEMA_NO_INDEX) {
+    while (child != UASSET_SCHEMA_NO_INDEX) {
         if (child >= schema.nodes.size() || visited >= schema.nodes.size()) {
             error = libuasset::make_error(libuasset::ErrorCategory::malformed_property,
                                           "Schema list tree links are malformed", GSection);
             return false;
         }
         ++visited;
-        if (schema.nodes[child].info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD)) {
+        if (schema.nodes[child].info.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_FIELD)) {
             out.push_back(child);
         }
         child = schema.nodes[child].info.next_sibling;
@@ -156,8 +156,8 @@ bool schema_nodes_compatible(
     if (left_package == nullptr || right_package == nullptr) {
         return false;
     }
-    const lu_schema_node_info& left_info = left.nodes[left_index].info;
-    const lu_schema_node_info& right_info = right.nodes[right_index].info;
+    const uasset_schema_node_info& left_info = left.nodes[left_index].info;
+    const uasset_schema_node_info& right_info = right.nodes[right_index].info;
     const std::string left_name =
         resolved_name_text(*left_package, left_info.name.index, left_info.name.number);
     const std::string right_name =
@@ -185,8 +185,8 @@ bool schema_nodes_compatible(
     std::uint32_t left_child = left_info.first_child;
     std::uint32_t right_child = right_info.first_child;
     std::size_t visited = 0U;
-    while (left_child != LU_SCHEMA_NO_INDEX || right_child != LU_SCHEMA_NO_INDEX) {
-        if (left_child == LU_SCHEMA_NO_INDEX || right_child == LU_SCHEMA_NO_INDEX ||
+    while (left_child != UASSET_SCHEMA_NO_INDEX || right_child != UASSET_SCHEMA_NO_INDEX) {
+        if (left_child == UASSET_SCHEMA_NO_INDEX || right_child == UASSET_SCHEMA_NO_INDEX ||
             visited > left.nodes.size() + right.nodes.size()) {
             return false;
         }
@@ -240,39 +240,39 @@ bool class_schemas_compatible(const ClassResolutionResult& target,
 
 /** Builds property delta fields for the automatic class schema. */
 void build_fields(const std::vector<std::uint32_t>& field_nodes,
-                  const std::vector<const lu_class_property_field_override*>& overrides,
+                  const std::vector<const uasset_class_property_field_override*>& overrides,
                   const std::vector<std::vector<std::uint8_t>>& derived_defaults,
                   const std::vector<std::uint8_t>& derived_present, bool include_caller_defaults,
-                  bool include_derived_defaults, std::vector<lu_property_delta_field>& out) {
+                  bool include_derived_defaults, std::vector<uasset_property_delta_field>& out) {
     const std::size_t count = field_nodes.size();
-    out.assign(count, lu_property_delta_field{});
+    out.assign(count, uasset_property_delta_field{});
     for (std::size_t index = 0U; index < count; ++index) {
-        lu_property_delta_field& field = out[index];
+        uasset_property_delta_field& field = out[index];
         field.struct_size = sizeof(field);
-        field.flags = LU_PROPERTY_DELTA_HAS_SCHEMA_NODE;
+        field.flags = UASSET_PROPERTY_DELTA_HAS_SCHEMA_NODE;
         field.schema_node_index = field_nodes[index];
-        const lu_class_property_field_override* override = overrides[index];
+        const uasset_class_property_field_override* override = overrides[index];
         if (override != nullptr) {
             field.save_property_flags = override->save_property_flags;
-            if ((override->flags & LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX) != 0U) {
-                field.flags |= LU_PROPERTY_DELTA_HAS_ARRAY_INDEX;
+            if ((override->flags & UASSET_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX) != 0U) {
+                field.flags |= UASSET_PROPERTY_DELTA_HAS_ARRAY_INDEX;
                 field.array_index = override->array_index;
             }
-            if ((override->flags & LU_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID) != 0U) {
-                field.flags |= LU_PROPERTY_DELTA_HAS_PROPERTY_GUID;
+            if ((override->flags & UASSET_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID) != 0U) {
+                field.flags |= UASSET_PROPERTY_DELTA_HAS_PROPERTY_GUID;
                 std::memcpy(field.property_guid, override->property_guid,
                             sizeof(field.property_guid));
             }
             if (include_caller_defaults &&
-                (override->flags & LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE) != 0U) {
-                field.flags |= LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+                (override->flags & UASSET_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE) != 0U) {
+                field.flags |= UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
                 field.default_value = override->default_value;
                 field.default_value_size = override->default_value_size;
             }
         }
-        if ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U && include_derived_defaults &&
+        if ((field.flags & UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U && include_derived_defaults &&
             derived_present[index] != 0U) {
-            field.flags |= LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+            field.flags |= UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
             field.default_value = derived_defaults[index].data();
             field.default_value_size = derived_defaults[index].size();
         }
@@ -281,54 +281,54 @@ void build_fields(const std::vector<std::uint32_t>& field_nodes,
 
 } // namespace
 
-lu_status lu_package_resolve_class_properties(const lu_package* package,
-                                              const lu_class_property_resolution_request* request,
-                                              lu_property_delta_result** out_result,
-                                              lu_error* error) {
+uasset_status uasset_package_resolve_class_properties(const uasset_package* package,
+                                              const uasset_class_property_resolution_request* request,
+                                              uasset_property_delta_result** out_result,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || request == nullptr || out_result == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, request and output are required", GSection);
             }
             if (request->struct_size != sizeof(*request) ||
                 (request->flags & ~GResolutionAllFlags) != 0U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid class property resolution request", GSection);
             }
             if (request->field_override_count != 0U && request->field_overrides == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Field override records are required", GSection);
             }
             const libuasset::Package& source = package->package;
             if (request->export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
-            if ((request->flags & LU_CLASS_PROPERTY_CDO_EXPORT) != 0U &&
+            if ((request->flags & UASSET_CLASS_PROPERTY_CDO_EXPORT) != 0U &&
                 (source.exports.entries()[request->export_index].object_flags &
                  GClassDefaultObjectFlag) == 0U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export is not flagged as a class default object", GSection);
             }
-            const lu_class_property_default_source* default_source = request->default_source;
-            if ((request->flags & LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
+            const uasset_class_property_default_source* default_source = request->default_source;
+            if ((request->flags & UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
                 if (default_source == nullptr ||
                     default_source->struct_size != sizeof(*default_source) ||
                     default_source->reserved0 != 0U || default_source->reserved1 != 0U) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Invalid default source record", GSection);
                 }
                 const libuasset::Package& default_package =
                     default_source->package != nullptr ? default_source->package->package : source;
                 if (default_source->export_index >= default_package.exports.entries().size()) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Default source export index is out of range", GSection);
                 }
                 if (default_package.byte_swapped != source.byte_swapped) {
                     return tagged_error(
-                        error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                         "Default source and target packages have different byte orders; "
                         "cross-endian default derivation is unsupported",
                         GSection);
@@ -337,7 +337,7 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                     version_context_difference(default_package, source);
                 if (version_difference != VersionContextDifference::none) {
                     return tagged_error(
-                        error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                         version_difference == VersionContextDifference::file_versions
                             ? "Default source and target packages have different stored file "
                               "versions; cross-version default derivation is unsupported"
@@ -347,19 +347,19 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 }
             }
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const lu_class_property_field_override& override = request->field_overrides[index];
+                const uasset_class_property_field_override& override = request->field_overrides[index];
                 if (override.struct_size != sizeof(override) ||
                     (override.flags & ~GOverrideAllFlags) != 0U || override.reserved0 != 0U ||
                     (override.save_property_flags & ~GSavePropertyAllFlags) != 0U ||
-                    ((override.flags & LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE) != 0U &&
+                    ((override.flags & UASSET_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE) != 0U &&
                      override.default_value == nullptr && override.default_value_size != 0U)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Invalid field override record", GSection);
                 }
             }
 
             std::int32_t class_reference = request->class_reference;
-            if ((request->flags & LU_CLASS_PROPERTY_USE_CLASS_REFERENCE) == 0U) {
+            if ((request->flags & UASSET_CLASS_PROPERTY_USE_CLASS_REFERENCE) == 0U) {
                 class_reference = source.exports.entries()[request->export_index].class_index;
             }
             ClassResolutionResult resolution =
@@ -373,8 +373,8 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 failure.no_output = true;
                 return set_error(error, failure);
             }
-            if ((request->flags & LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
-                const lu_package* default_handle =
+            if ((request->flags & UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
+                const uasset_package* default_handle =
                     default_source->package != nullptr ? default_source->package : package;
                 const libuasset::Package& default_package = default_handle->package;
                 const std::int32_t default_class_reference =
@@ -416,28 +416,28 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 tree_error.section = GSection;
                 return set_error(error, tree_error);
             }
-            lu_schema_list local_schema;
+            uasset_schema_list local_schema;
             local_schema.nodes = std::move(resolution.schema.nodes);
 
             const std::size_t field_count = field_nodes.size();
-            std::vector<const lu_class_property_field_override*> overrides(field_count, nullptr);
+            std::vector<const uasset_class_property_field_override*> overrides(field_count, nullptr);
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const lu_class_property_field_override& override = request->field_overrides[index];
+                const uasset_class_property_field_override& override = request->field_overrides[index];
                 if (override.field_index >= field_count) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Field override index is out of range", GSection);
                 }
                 if (overrides[override.field_index] != nullptr) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Duplicate field override record", GSection);
                 }
-                if ((override.flags & LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX) != 0U) {
+                if ((override.flags & UASSET_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX) != 0U) {
                     const std::int32_t array_dim =
                         local_schema.nodes[field_nodes[override.field_index]].info.array_dim;
                     if (override.array_index < 0 ||
                         (array_dim > 0 && override.array_index >= array_dim)) {
                         return tagged_error(
-                            error, LU_ERROR_INVALID_ARGUMENT,
+                            error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Field override ArrayIndex is outside the schema ArrayDim", GSection);
                     }
                 }
@@ -446,13 +446,13 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
 
             std::vector<std::vector<std::uint8_t>> derived_defaults(field_count);
             std::vector<std::uint8_t> derived_present(field_count, 0U);
-            if ((request->flags & LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
+            if ((request->flags & UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE) != 0U) {
                 const libuasset::Package& default_package =
                     default_source->package != nullptr ? default_source->package->package : source;
-                std::vector<lu_property_delta_field> source_fields;
+                std::vector<uasset_property_delta_field> source_fields;
                 build_fields(field_nodes, overrides, derived_defaults, derived_present, false,
                              false, source_fields);
-                lu_property_delta_context source_context{};
+                uasset_property_delta_context source_context{};
                 source_context.struct_size = sizeof(source_context);
                 source_context.field_count = static_cast<std::uint32_t>(field_count);
                 source_context.fields = source_fields.empty() ? nullptr : source_fields.data();
@@ -463,14 +463,14 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 source_options.allow_skipped_without_default = true;
                 std::vector<std::optional<std::vector<std::uint8_t>>> source_matched;
                 source_options.matched_tag_bytes = &source_matched;
-                lu_property_delta_result* source_result = nullptr;
-                const lu_status source_status = resolve_property_delta_internal(
+                uasset_property_delta_result* source_result = nullptr;
+                const uasset_status source_status = resolve_property_delta_internal(
                     default_package, default_source->export_index, &local_schema, &source_context,
                     source_options, &source_result, error);
                 if (source_result != nullptr) {
-                    lu_property_delta_result_release(source_result);
+                    uasset_property_delta_result_release(source_result);
                 }
-                if (source_status != LU_OK) {
+                if (source_status != UASSET_OK) {
                     return source_status;
                 }
                 for (std::size_t index = 0U; index < field_count && index < source_matched.size();
@@ -482,10 +482,10 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 }
             }
 
-            std::vector<lu_property_delta_field> target_fields;
+            std::vector<uasset_property_delta_field> target_fields;
             build_fields(field_nodes, overrides, derived_defaults, derived_present, true, true,
                          target_fields);
-            lu_property_delta_context target_context{};
+            uasset_property_delta_context target_context{};
             target_context.struct_size = sizeof(target_context);
             target_context.field_count = static_cast<std::uint32_t>(field_count);
             target_context.fields = target_fields.empty() ? nullptr : target_fields.data();

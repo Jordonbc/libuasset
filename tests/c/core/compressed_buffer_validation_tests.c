@@ -51,48 +51,48 @@ static const uint8_t GBLAKE3_ABC[32] = {
 
 static void test_raw_hash_and_blocks(void) {
     uint8_t buffer[96] = {0};
-    put_header(buffer, LU_COMPRESSED_METHOD_NONE, 0U, 3U, 67U, GBLAKE3_ABC);
+    put_header(buffer, UASSET_COMPRESSED_METHOD_NONE, 0U, 3U, 67U, GBLAKE3_ABC);
     buffer[64] = 'a';
     buffer[65] = 'b';
     buffer[66] = 'c';
     size_t consumed = 0U;
     uint8_t matches = 0U;
-    CHECK(lu_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &matches, NULL) == LU_OK);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &matches, NULL) == UASSET_OK);
     CHECK(consumed == 67U && matches == 1U);
     buffer[65] = 'X';
-    CHECK(lu_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, &matches, NULL) == LU_OK &&
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, &matches, NULL) == UASSET_OK &&
           matches == 0U);
     uint8_t unchanged = 9U;
-    CHECK(lu_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &unchanged, NULL) == LU_OK);
-    CHECK(lu_compressed_buffer_verify_raw_hash(NULL, 67U, &consumed, &matches, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, NULL, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &unchanged, NULL) == UASSET_OK);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(NULL, 67U, &consumed, &matches, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     uint64_t offset = 99U;
     uint64_t size = 99U;
-    CHECK(lu_compressed_buffer_get_block(buffer, 67U, 0U, &offset, &size, NULL) == LU_OK);
+    CHECK(uasset_compressed_buffer_get_block(buffer, 67U, 0U, &offset, &size, NULL) == UASSET_OK);
     CHECK(offset == 64U && size == 3U);
-    CHECK(lu_compressed_buffer_get_block(buffer, 67U, 1U, &offset, &size, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_compressed_buffer_get_block(buffer, 67U, 1U, &offset, &size, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     uint8_t hash[32] = {0};
     uint8_t lz4[96] = {0};
-    put_header(lz4, LU_COMPRESSED_METHOD_LZ4, 2U, 5U, 75U, hash);
+    put_header(lz4, UASSET_COMPRESSED_METHOD_LZ4, 2U, 5U, 75U, hash);
     be32(lz4 + 64U, 2U);
     be32(lz4 + 68U, 1U);
     patch_crc(lz4, 56U + 8U);
     lz4[72] = 1U;
     lz4[73] = 2U;
     lz4[74] = 3U;
-    CHECK(lu_compressed_buffer_get_block(lz4, 75U, 0U, &offset, &size, NULL) == LU_OK);
+    CHECK(uasset_compressed_buffer_get_block(lz4, 75U, 0U, &offset, &size, NULL) == UASSET_OK);
     CHECK(offset == 72U && size == 2U);
-    CHECK(lu_compressed_buffer_get_block(lz4, 75U, 1U, &offset, &size, NULL) == LU_OK);
+    CHECK(uasset_compressed_buffer_get_block(lz4, 75U, 1U, &offset, &size, NULL) == UASSET_OK);
     CHECK(offset == 74U && size == 1U);
-    CHECK(lu_compressed_buffer_get_block(lz4, 75U, 2U, &offset, &size, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_compressed_buffer_verify_raw_hash(lz4, 75U, NULL, &matches, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_compressed_buffer_get_block(lz4, 75U, 2U, &offset, &size, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(lz4, 75U, NULL, &matches, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
 }
 
 int main(int argc, char** argv) {

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -15,7 +17,7 @@
 
 namespace version_gate_test {
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 inline constexpr std::uint32_t kWordBytes = 4U;
 inline constexpr std::uint32_t kGuidWords = 4U;
@@ -85,8 +87,8 @@ inline void put_fstring_ansi(std::vector<std::uint8_t>& out, const std::string& 
 }
 
 /** True for statuses reported for truncated or malformed wire fields. */
-inline bool status_is_malformed(lu_status status) {
-    return status == LU_ERROR_MALFORMED_STRUCTURE || status == LU_ERROR_MALFORMED_PROPERTY;
+inline bool status_is_malformed(uasset_status status) {
+    return status == UASSET_ERROR_MALFORMED_STRUCTURE || status == UASSET_ERROR_MALFORMED_PROPERTY;
 }
 
 /**
@@ -97,7 +99,7 @@ inline bool status_is_malformed(lu_status status) {
  */
 inline PackageOwner make_package(const std::vector<std::string>& names, std::int32_t ue4,
                                  std::int32_t ue5, bool swapped) {
-    PackageOwner owner(lu_package_create(nullptr), lu_package_release);
+    PackageOwner owner(uasset_package_create(nullptr), uasset_package_release);
     if (owner == nullptr) {
         return owner;
     }
@@ -107,7 +109,7 @@ inline PackageOwner make_package(const std::vector<std::string>& names, std::int
     owner->package.byte_swapped = swapped;
     std::uint32_t index = 0U;
     for (const std::string& name : names) {
-        if (lu_package_add_name(owner.get(), name.c_str(), &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(owner.get(), name.c_str(), &index, nullptr) != UASSET_OK) {
             owner.reset();
             return owner;
         }
@@ -116,19 +118,19 @@ inline PackageOwner make_package(const std::vector<std::string>& names, std::int
         owner.reset();
         return owner;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(kCoreNameIndex);
     import.class_name.index = static_cast<std::int32_t>(kPackageNameIndex);
     import.object_name.index = static_cast<std::int32_t>(kCoreNameIndex);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
     import.class_name.index = static_cast<std::int32_t>(kClassNameIndex);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(kObjectNameIndex);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
@@ -137,9 +139,9 @@ inline PackageOwner make_package(const std::vector<std::string>& names, std::int
 
 /** A package with one export whose script range encloses the supplied stream. */
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 /**
@@ -159,7 +161,7 @@ inline Fixture make_fixture(const std::vector<std::string>& names,
     fixture.payload = stream;
     const std::int64_t stream_length = static_cast<std::int64_t>(stream.size());
     fixture.payload.push_back(kPayloadSentinelByte);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(kAssetNameIndex);
@@ -169,8 +171,8 @@ inline Fixture make_fixture(const std::vector<std::string>& names,
         entry.script_serialization_end_offset = stream_length;
     }
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &export_index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
         fixture.owner.reset();
         return fixture;
     }

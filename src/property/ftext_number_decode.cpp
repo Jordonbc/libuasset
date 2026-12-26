@@ -7,7 +7,7 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
                              std::uint32_t parent, std::size_t depth, const DecodeGates& gates) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        create_named_node(state, parent, LU_VALUE_STRUCT, LU_VALUE_ROLE_TEXT_FIELD, "Options",
+        create_named_node(state, parent, UASSET_VALUE_STRUCT, UASSET_VALUE_ROLE_TEXT_FIELD, "Options",
                           "NumberFormattingOptions");
     if (!created)
         return std::unexpected(created.error());
@@ -32,7 +32,7 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
     if (!grouping)
         return std::unexpected(grouping.error());
     const ValueResult<std::uint32_t> rounding =
-        decode_typed_field(state, reader, base_offset, options, LU_VALUE_ROLE_TEXT_FIELD,
+        decode_typed_field(state, reader, base_offset, options, UASSET_VALUE_ROLE_TEXT_FIELD,
                            "RoundingMode", leaf_type("Int8Property"), depth, gates);
     if (!rounding)
         return std::unexpected(rounding.error());
@@ -44,7 +44,7 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
                                   "MinimumFractionalDigits", "MaximumFractionalDigits"};
     for (const char* field : limits) {
         const ValueResult<std::uint32_t> node =
-            decode_typed_field(state, reader, base_offset, options, LU_VALUE_ROLE_TEXT_FIELD, field,
+            decode_typed_field(state, reader, base_offset, options, UASSET_VALUE_ROLE_TEXT_FIELD, field,
                                leaf_type("IntProperty"), depth, gates);
         if (!node)
             return std::unexpected(node.error());
@@ -57,7 +57,7 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
 Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                             std::uint32_t root, std::size_t depth, const DecodeGates& gates) {
     const ValueResult<std::uint32_t> source = decode_format_argument_value(
-        state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, depth, gates);
+        state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD, depth, gates);
     if (!source)
         return std::unexpected(source.error());
     const Status source_name =
@@ -70,7 +70,7 @@ Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint6
     if (!read_bool)
         return std::unexpected(normalized(read_bool.error()));
     const ValueResult<std::uint32_t> options_marker = create_named_node(
-        state, root, LU_VALUE_BOOL, LU_VALUE_ROLE_TEXT_FIELD, "HasFormatOptions", "bool");
+        state, root, UASSET_VALUE_BOOL, UASSET_VALUE_ROLE_TEXT_FIELD, "HasFormatOptions", "bool");
     if (!options_marker)
         return std::unexpected(options_marker.error());
     state.doc.nodes[*options_marker].boolean = has_options ? 1U : 0U;
@@ -83,7 +83,7 @@ Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint6
             return std::unexpected(options.error());
     }
     const ValueResult<std::uint32_t> culture =
-        decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+        decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                            "CultureName", leaf_type("StrProperty"), depth, gates);
     if (!culture)
         return std::unexpected(culture.error());

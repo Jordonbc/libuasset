@@ -12,6 +12,6 @@ namespace cli {
  * @param error Error record to print.
  * @param out Destination stream, normally std::cerr.
  */
-void print_lu_error(const lu_error& error, std::ostream& out);
+void print_uasset_error(const uasset_error& error, std::ostream& out);
 
 } // namespace cli

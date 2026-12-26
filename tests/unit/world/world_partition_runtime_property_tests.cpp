@@ -1,4 +1,5 @@
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
 
@@ -121,10 +122,10 @@ void test_world_partition_reflected_properties() {
         make_class_package("/Script/Engine", "WorldPartition", payload, script_end, extra);
     CHECK(package != nullptr);
     if (package != nullptr) {
-        lu_world_partition_reflected_info info;
+        uasset_world_partition_reflected_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_runtime_hash == 1U &&
               info.runtime_hash_ref == -1 && info.has_enable_streaming == 1U &&
               info.enable_streaming == 1U && info.has_data_layers_logic_operator == 1U &&
@@ -158,10 +159,10 @@ void test_world_partition_reflected_properties() {
         CHECK(be_package != nullptr);
         if (be_package != nullptr) {
             be_package->package.byte_swapped = true;
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(be_package.get(), 0U, &info,
-                                                              nullptr) == LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(be_package.get(), 0U, &info,
+                                                              nullptr) == UASSET_OK);
             CHECK(info.has_runtime_hash == 1U && info.runtime_hash_ref == -1 &&
                   info.has_enable_streaming == 1U && info.enable_streaming == 1U &&
                   info.has_data_layers_logic_operator == 1U &&
@@ -183,11 +184,11 @@ void test_world_partition_reflected_properties() {
                                                             duplicate_payload, script_end, extra);
         CHECK(duplicate_package != nullptr);
         if (duplicate_package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            const lu_world_partition_reflected_info sentinel = info;
-            CHECK(lu_package_decode_world_partition_reflected(
-                      duplicate_package.get(), 0U, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+            const uasset_world_partition_reflected_info sentinel = info;
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      duplicate_package.get(), 0U, &info, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
         }
     }
@@ -199,11 +200,11 @@ void test_world_partition_reflected_properties() {
                                                           bad_ref_payload, script_end, extra);
         CHECK(bad_ref_package != nullptr);
         if (bad_ref_package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            const lu_world_partition_reflected_info sentinel = info;
-            CHECK(lu_package_decode_world_partition_reflected(
-                      bad_ref_package.get(), 0U, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+            const uasset_world_partition_reflected_info sentinel = info;
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      bad_ref_package.get(), 0U, &info, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
         }
     }
@@ -214,10 +215,10 @@ void test_world_partition_reflected_properties() {
             make_class_package("/Script/Engine", "Actor", empty_payload, script_end, extra);
         CHECK(other_package != nullptr);
         if (other_package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(
-                      other_package.get(), 0U, &info, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      other_package.get(), 0U, &info, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
     {
@@ -227,10 +228,10 @@ void test_world_partition_reflected_properties() {
                                                         empty_payload, script_end, extra);
         CHECK(empty_package != nullptr);
         if (empty_package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(empty_package.get(), 0U, &info,
-                                                              nullptr) == LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(empty_package.get(), 0U, &info,
+                                                              nullptr) == UASSET_OK);
             CHECK(info.has_runtime_hash == 0U && info.has_enable_streaming == 0U &&
                   info.has_data_layers_logic_operator == 0U && info.has_has_standalone_hlod == 0U &&
                   info.has_externalize_hlod_assets == 0U &&
@@ -314,14 +315,14 @@ void test_runtime_cell_properties() {
                                               payload, script_end, extra);
     CHECK(package != nullptr);
     if (package != nullptr) {
-        lu_wp_runtime_cell* cell = nullptr;
-        CHECK(lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83, &cell,
-                                                             nullptr) == LU_OK);
+        uasset_wp_runtime_cell* cell = nullptr;
+        CHECK(uasset_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83, &cell,
+                                                             nullptr) == UASSET_OK);
         CHECK(cell != nullptr);
         if (cell != nullptr) {
-            lu_wp_runtime_cell_info info;
+            uasset_wp_runtime_cell_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_wp_runtime_cell_get_info(cell, &info, nullptr) == LU_OK);
+            CHECK(uasset_wp_runtime_cell_get_info(cell, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_is_always_loaded == 1U &&
                   info.is_always_loaded == 1U && info.has_is_spatially_loaded == 1U &&
                   info.is_spatially_loaded == 0U && info.has_data_layers == 1U &&
@@ -338,29 +339,29 @@ void test_runtime_cell_properties() {
                   info.source_cell_guid_gate_active == 1U && info.has_source_cell_guid == 1U &&
                   info.source_cell_guid_words[3] == 0x64U);
             uint8_t flag = 0U;
-            CHECK(lu_wp_runtime_cell_get_data_layers_flag(cell, &flag, nullptr) == LU_OK &&
+            CHECK(uasset_wp_runtime_cell_get_data_layers_flag(cell, &flag, nullptr) == UASSET_OK &&
                   flag == 1U);
-            CHECK(lu_wp_runtime_cell_data_layer_count(cell) == 2U);
-            lu_name_ref name{};
-            CHECK(lu_wp_runtime_cell_get_data_layer(cell, 1U, &name, nullptr) == LU_OK &&
+            CHECK(uasset_wp_runtime_cell_data_layer_count(cell) == 2U);
+            uasset_name_ref name{};
+            CHECK(uasset_wp_runtime_cell_get_data_layer(cell, 1U, &name, nullptr) == UASSET_OK &&
                   name.index == 32);
             const uint8_t* raw = nullptr;
             size_t raw_size = 0U;
-            CHECK(lu_wp_runtime_cell_get_debug_color_raw(cell, &raw, &raw_size, nullptr) == LU_OK &&
+            CHECK(uasset_wp_runtime_cell_get_debug_color_raw(cell, &raw, &raw_size, nullptr) == UASSET_OK &&
                   raw_size == 4U && raw[0] == 0x10U && raw[3] == 0x40U);
-            lu_wp_runtime_cell_release(cell);
+            uasset_wp_runtime_cell_release(cell);
         }
         cell = nullptr;
-        CHECK(lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 82, &cell,
-                                                             nullptr) == LU_OK);
+        CHECK(uasset_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 82, &cell,
+                                                             nullptr) == UASSET_OK);
         CHECK(cell != nullptr);
         if (cell != nullptr) {
-            lu_wp_runtime_cell_info info;
+            uasset_wp_runtime_cell_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_wp_runtime_cell_get_info(cell, &info, nullptr) == LU_OK);
+            CHECK(uasset_wp_runtime_cell_get_info(cell, &info, nullptr) == UASSET_OK);
             CHECK(info.source_cell_guid_gate_active == 0U &&
                   info.has_source_cell_guid_property == 1U && info.has_source_cell_guid == 0U);
-            lu_wp_runtime_cell_release(cell);
+            uasset_wp_runtime_cell_release(cell);
         }
     }
     {
@@ -381,18 +382,18 @@ void test_runtime_cell_properties() {
                                grid_end, grid_extra);
         CHECK(grid_package != nullptr);
         if (grid_package != nullptr) {
-            lu_wp_spatial_hash_grid_info info;
+            uasset_wp_spatial_hash_grid_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_spatial_hash_grid(
-                      grid_package.get(), 0U, 1U, 103, &info, nullptr) == LU_OK);
+            CHECK(uasset_package_decode_world_partition_spatial_hash_grid(
+                      grid_package.get(), 0U, 1U, 103, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_grid_name == 1U &&
                   info.grid_name.index == 9 && info.has_cell_size == 1U &&
                   info.cell_size == 25600 && info.has_loading_range == 1U &&
                   info.loading_range == 12800.5 && info.has_block_on_slow_streaming == 1U &&
                   info.block_on_slow_streaming == 1U && info.cvar_overrides_gate_active == 0U &&
                   info.unknown_property_count == 1U && info.unknown_value_size == 4U);
-            CHECK(lu_package_decode_world_partition_spatial_hash_grid(
-                      grid_package.get(), 0U, 1U, 104, &info, nullptr) == LU_OK &&
+            CHECK(uasset_package_decode_world_partition_spatial_hash_grid(
+                      grid_package.get(), 0U, 1U, 104, &info, nullptr) == UASSET_OK &&
                   info.cvar_overrides_gate_active == 1U);
         }
     }
@@ -410,10 +411,10 @@ void test_runtime_cell_properties() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             package->package.byte_swapped = true;
-            lu_wp_spatial_hash_grid_info info;
+            uasset_wp_spatial_hash_grid_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104,
-                                                                      &info, nullptr) == LU_OK);
+            CHECK(uasset_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104,
+                                                                      &info, nullptr) == UASSET_OK);
             CHECK(info.has_grid_name == 1U && info.grid_name.index == 13 &&
                   info.cell_size == 6400 && info.loading_range == 3200.25 &&
                   info.block_on_slow_streaming == 1U && info.cvar_overrides_gate_active == 1U);
@@ -456,10 +457,10 @@ void check_grid_cell_valid(int32_t value, bool swapped) {
     if (!package) {
         return;
     }
-    lu_wp_spatial_hash_grid_info info;
+    uasset_wp_spatial_hash_grid_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104, &info,
-                                                              nullptr) == LU_OK);
+    CHECK(uasset_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104, &info,
+                                                              nullptr) == UASSET_OK);
     CHECK(info.has_cell_size == 1U && info.cell_size == value);
 }
 
@@ -469,11 +470,11 @@ void check_grid_cell_rejected(uint32_t type_index, const std::vector<uint8_t>& b
     if (!package) {
         return;
     }
-    lu_wp_spatial_hash_grid_info info;
+    uasset_wp_spatial_hash_grid_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    const lu_wp_spatial_hash_grid_info before = info;
-    CHECK(lu_package_decode_world_partition_spatial_hash_grid(
-              package.get(), 0U, 1U, 104, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+    const uasset_wp_spatial_hash_grid_info before = info;
+    CHECK(uasset_package_decode_world_partition_spatial_hash_grid(
+              package.get(), 0U, 1U, 104, &info, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(std::memcmp(&info, &before, sizeof(info)) == 0);
 }
 

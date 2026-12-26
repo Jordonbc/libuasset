@@ -24,8 +24,8 @@ namespace {
 
 constexpr const char* GSection = "data-table-write";
 
-lu_status invalid(lu_error* error, const char* message) {
-    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, message, GSection);
+uasset_status invalid(uasset_error* error, const char* message) {
+    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, message, GSection);
 }
 
 /** Rejects non-zero reserved descriptor padding. */
@@ -38,8 +38,8 @@ bool reserved_zero(const std::uint8_t* reserved, std::size_t count) noexcept {
 }
 
 /** Validates one pre-encoded RowStruct tagged stream and its exact extent. */
-lu_status validate_encoded_row_stream(const Package& package, std::span<const std::uint8_t> bytes,
-                                      lu_error* error) {
+uasset_status validate_encoded_row_stream(const Package& package, std::span<const std::uint8_t> bytes,
+                                      uasset_error* error) {
     if (bytes.empty()) {
         return invalid(error, "Encoded DataTable row stream is empty");
     }
@@ -52,29 +52,29 @@ lu_status validate_encoded_row_stream(const Package& package, std::span<const st
         return set_error(error, parsed.error());
     }
     if (parsed->consumed_size != bytes.size()) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Encoded DataTable row stream has trailing bytes", GSection);
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Encodes one row value through the shared tagged struct writer. */
-lu_status encode_generated_row_value(const lu_package* package, const NameRef& none_name,
-                                     const lu_data_table_row_write_desc& row, uint8_t** out_data,
-                                     std::size_t* out_size, lu_error* error) {
+uasset_status encode_generated_row_value(const uasset_package* package, const NameRef& none_name,
+                                     const uasset_data_table_row_write_desc& row, uint8_t** out_data,
+                                     std::size_t* out_size, uasset_error* error) {
     if (row.field_count != 0U && row.fields == nullptr) {
         return invalid(error, "DataTable row field descriptions are missing");
     }
-    return lu_package_encode_tagged_struct_value(package, {none_name.index, none_name.number},
+    return uasset_package_encode_tagged_struct_value(package, {none_name.index, none_name.number},
                                                  row.fields, row.field_count, out_data, out_size,
                                                  error);
 }
 
 /** Validates one row descriptor and appends its exact FName + value bytes. */
-lu_status append_row(const lu_package* package, const Package& source, const NameRef& none_name,
-                     const lu_data_table_row_write_desc& row, BinaryWriter& writer,
-                     lu_error* error) {
-    if (row.struct_size != sizeof(lu_data_table_row_write_desc) ||
+uasset_status append_row(const uasset_package* package, const Package& source, const NameRef& none_name,
+                     const uasset_data_table_row_write_desc& row, BinaryWriter& writer,
+                     uasset_error* error) {
+    if (row.struct_size != sizeof(uasset_data_table_row_write_desc) ||
         !reserved_zero(row.reserved, sizeof(row.reserved)) || row.has_encoded_value > 1U) {
         return invalid(error, "Invalid DataTable row descriptor size or flags");
     }
@@ -91,55 +91,55 @@ lu_status append_row(const lu_package* package, const Package& source, const Nam
             return invalid(error, "Encoded DataTable row bytes are missing");
         }
         const std::span<const std::uint8_t> bytes(row.encoded_value, row.encoded_size);
-        const lu_status valid = validate_encoded_row_stream(source, bytes, error);
-        if (valid != LU_OK) {
+        const uasset_status valid = validate_encoded_row_stream(source, bytes, error);
+        if (valid != UASSET_OK) {
             return valid;
         }
         writer.write_bytes(bytes);
-        return LU_OK;
+        return UASSET_OK;
     }
     if (row.encoded_value != nullptr || row.encoded_size != 0U) {
         return invalid(error, "Generated DataTable row cannot also supply encoded bytes");
     }
     std::uint8_t* raw = nullptr;
     std::size_t raw_size = 0U;
-    const lu_status encoded =
+    const uasset_status encoded =
         encode_generated_row_value(package, none_name, row, &raw, &raw_size, error);
-    if (encoded != LU_OK) {
+    if (encoded != UASSET_OK) {
         return encoded;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> owner(raw, lu_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> owner(raw, uasset_buffer_release);
     if (raw == nullptr || raw_size == 0U) {
-        return tagged_error(error, LU_ERROR_INTERNAL,
+        return tagged_error(error, UASSET_ERROR_INTERNAL,
                             "Tagged struct writer returned an empty row stream", GSection);
     }
     writer.write_bytes(std::span<const std::uint8_t>(raw, raw_size));
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_encode_data_table_payload(const lu_package* package,
-                                               const lu_data_table_payload_desc* desc,
+uasset_status uasset_package_encode_data_table_payload(const uasset_package* package,
+                                               const uasset_data_table_payload_desc* desc,
                                                std::uint8_t** out_data, std::size_t* out_size,
-                                               lu_error* error) {
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
                 return invalid(error, "Package, DataTable description and outputs are required");
             }
-            if (desc->struct_size != sizeof(lu_data_table_payload_desc) ||
+            if (desc->struct_size != sizeof(uasset_data_table_payload_desc) ||
                 !reserved_zero(desc->reserved, sizeof(desc->reserved))) {
                 return invalid(error, "Invalid DataTable payload descriptor size or padding");
             }
             if (desc->is_class_default_object > 1U || desc->has_lazy_guid > 1U) {
                 return invalid(error, "DataTable payload flags must be 0 or 1");
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK) {
+            if (marker != UASSET_OK) {
                 return marker;
             }
             if (desc->row_count != 0U && desc->rows == nullptr) {
@@ -162,9 +162,9 @@ lu_status lu_package_encode_data_table_payload(const lu_package* package,
             BinaryWriter row_writer(source.byte_swapped);
             row_writer.write_i32(static_cast<std::int32_t>(desc->row_count));
             for (std::size_t index = 0U; index < desc->row_count; ++index) {
-                const lu_status appended =
+                const uasset_status appended =
                     append_row(package, source, none_name, desc->rows[index], row_writer, error);
-                if (appended != LU_OK) {
+                if (appended != UASSET_OK) {
                     return appended;
                 }
             }

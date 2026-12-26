@@ -1,5 +1,6 @@
-#include <libuasset/advanced/blueprint/blueprint_write.h>
-#include <libuasset/advanced/objects/object_payload_write.h>
+#include <libuasset/advanced/blueprint/blueprint.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/objects/object_payload.h>
 #include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/libuasset.h>
 
@@ -19,23 +20,23 @@ struct BufferOutput {
     std::size_t size = 0U;
 };
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 template <typename Operation> void sweep_blueprint_buffer(const char* label, Operation operation) {
     sweep_core_operation<BufferOutput>(
         label, BufferOutput{nullptr, 777U},
-        [&](BufferOutput& output, lu_error* error) -> lu_status {
+        [&](BufferOutput& output, uasset_error* error) -> uasset_status {
             return operation(&output.data, &output.size, error);
         },
         [](BufferOutput& output) {
             if (output.data != nullptr) {
-                lu_buffer_release(output.data);
+                uasset_buffer_release(output.data);
             }
         });
 }
 
 PackageOwner make_write_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return package;
@@ -43,7 +44,7 @@ PackageOwner make_write_package() {
     const char* const names[] = {"A", "B", "Member", "TermCat", "TermSub", "IntProperty", "Value"};
     for (const char* text : names) {
         std::uint32_t index = 0U;
-        CHECK(lu_package_add_name(package.get(), text, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), text, &index, nullptr) == UASSET_OK);
     }
     return package;
 }
@@ -57,7 +58,7 @@ int main() {
         return 1;
     }
 
-    lu_blueprint_format format{};
+    uasset_blueprint_format format{};
     format.struct_size = sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = 10;
@@ -67,40 +68,40 @@ int main() {
     format.ue5_release_stream_version = 36;
     format.has_editor_only_data = 1U;
 
-    lu_blueprint_terminal_type_desc terminal{};
+    uasset_blueprint_terminal_type_desc terminal{};
     terminal.category = {1, 0};
     terminal.sub_category = {2, 0};
-    sweep_blueprint_buffer("lu_blueprint_encode_terminal_type",
-                           [&](std::uint8_t** data, std::size_t* size, lu_error* error) {
-                               return lu_blueprint_encode_terminal_type(package.get(), &terminal,
+    sweep_blueprint_buffer("uasset_blueprint_encode_terminal_type",
+                           [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                               return uasset_blueprint_encode_terminal_type(package.get(), &terminal,
                                                                         &format, data, size, error);
                            });
 
-    lu_blueprint_pin_type_desc pin_type{};
+    uasset_blueprint_pin_type_desc pin_type{};
     pin_type.struct_size = sizeof(pin_type);
     pin_type.pin_category = {1, 0};
     pin_type.pin_sub_category = {2, 0};
-    sweep_blueprint_buffer("lu_blueprint_encode_pin_type", [&](std::uint8_t** data,
-                                                               std::size_t* size, lu_error* error) {
-        return lu_blueprint_encode_pin_type(package.get(), &pin_type, &format, data, size, error);
+    sweep_blueprint_buffer("uasset_blueprint_encode_pin_type", [&](std::uint8_t** data,
+                                                               std::size_t* size, uasset_error* error) {
+        return uasset_blueprint_encode_pin_type(package.get(), &pin_type, &format, data, size, error);
     });
 
-    lu_blueprint_pin_ref reference{};
+    uasset_blueprint_pin_ref reference{};
     reference.struct_size = sizeof(reference);
-    reference.kind = LU_BLUEPRINT_PIN_REF_RECORD;
+    reference.kind = UASSET_BLUEPRINT_PIN_REF_RECORD;
     reference.owning_node = 0;
-    sweep_blueprint_buffer("lu_blueprint_encode_pin_ref", [&](std::uint8_t** data,
-                                                              std::size_t* size, lu_error* error) {
-        return lu_blueprint_encode_pin_ref(package.get(), &reference, &format, data, size, error);
+    sweep_blueprint_buffer("uasset_blueprint_encode_pin_ref", [&](std::uint8_t** data,
+                                                              std::size_t* size, uasset_error* error) {
+        return uasset_blueprint_encode_pin_ref(package.get(), &reference, &format, data, size, error);
     });
-    sweep_blueprint_buffer("lu_blueprint_encode_pin_ref_array",
-                           [&](std::uint8_t** data, std::size_t* size, lu_error* error) {
-                               return lu_blueprint_encode_pin_ref_array(
+    sweep_blueprint_buffer("uasset_blueprint_encode_pin_ref_array",
+                           [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                               return uasset_blueprint_encode_pin_ref_array(
                                    package.get(), &reference, 1U, &format, data, size, error);
                            });
 
     const std::uint8_t ftext[5] = {0U, 0U, 0U, 0U, 0xFFU};
-    lu_blueprint_pin_desc pin{};
+    uasset_blueprint_pin_desc pin{};
     pin.struct_size = sizeof(pin);
     pin.pin_name = {1, 0};
     pin.friendly_name = ftext;
@@ -116,24 +117,24 @@ int main() {
     pin.default_text_value = ftext;
     pin.default_text_value_size = sizeof(ftext);
     sweep_blueprint_buffer(
-        "lu_blueprint_encode_pin", [&](std::uint8_t** data, std::size_t* size, lu_error* error) {
-            return lu_blueprint_encode_pin(package.get(), &pin, &format, data, size, error);
+        "uasset_blueprint_encode_pin", [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+            return uasset_blueprint_encode_pin(package.get(), &pin, &format, data, size, error);
         });
 
-    lu_blueprint_pin_array_entry entry{};
+    uasset_blueprint_pin_array_entry entry{};
     entry.pin = &pin;
-    sweep_blueprint_buffer("lu_blueprint_encode_pin_array",
-                           [&](std::uint8_t** data, std::size_t* size, lu_error* error) {
-                               return lu_blueprint_encode_pin_array(package.get(), &entry, 1U,
+    sweep_blueprint_buffer("uasset_blueprint_encode_pin_array",
+                           [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                               return uasset_blueprint_encode_pin_array(package.get(), &entry, 1U,
                                                                     &format, data, size, error);
                            });
 
-    lu_object_payload_compose_desc desc{};
+    uasset_object_payload_compose_desc desc{};
     desc.struct_size = sizeof(desc);
     desc.include_marker = 1U;
-    sweep_blueprint_buffer("lu_package_encode_object_payload",
-                           [&](std::uint8_t** data, std::size_t* size, lu_error* error) {
-                               return lu_package_encode_object_payload(package.get(), &desc, data,
+    sweep_blueprint_buffer("uasset_package_encode_object_payload",
+                           [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                               return uasset_package_encode_object_payload(package.get(), &desc, data,
                                                                        size, error);
                            });
 

@@ -1,3 +1,6 @@
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <cstddef>
@@ -65,8 +68,8 @@ std::size_t count_unique_temp_files(const std::filesystem::path& directory,
     return count;
 }
 
-bool create_package(lu_package** out_package, lu_error* error) {
-    lu_package* package = lu_package_create(error);
+bool create_package(uasset_package** out_package, uasset_error* error) {
+    uasset_package* package = uasset_package_create(error);
     if (package == nullptr) {
         return false;
     }
@@ -74,37 +77,37 @@ bool create_package(lu_package** out_package, lu_error* error) {
                                      "Object", "TestAsset",           "TestProp"};
     std::uint32_t name_indexes[kNameCount] = {0};
     for (std::uint32_t index = 0; index < kNameCount; ++index) {
-        if (lu_package_add_name(package, names[index], &name_indexes[index], error) != LU_OK) {
-            lu_package_release(package);
+        if (uasset_package_add_name(package, names[index], &name_indexes[index], error) != UASSET_OK) {
+            uasset_package_release(package);
             return false;
         }
     }
-    lu_import_info package_import{};
+    uasset_import_info package_import{};
     package_import.class_package.index = static_cast<std::int32_t>(name_indexes[1]);
     package_import.class_name.index = static_cast<std::int32_t>(name_indexes[2]);
     package_import.outer_index = 0;
     package_import.object_name.index = static_cast<std::int32_t>(name_indexes[1]);
     package_import.package_name.index = 0;
     std::uint32_t import_index = 0;
-    if (lu_package_add_import(package, &package_import, &import_index, error) != LU_OK ||
+    if (uasset_package_add_import(package, &package_import, &import_index, error) != UASSET_OK ||
         import_index != 0U) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return false;
     }
-    lu_import_info object_import{};
+    uasset_import_info object_import{};
     object_import.class_package.index = static_cast<std::int32_t>(name_indexes[1]);
     object_import.class_name.index = static_cast<std::int32_t>(name_indexes[3]);
     object_import.outer_index = -1;
     object_import.object_name.index = static_cast<std::int32_t>(name_indexes[4]);
     object_import.package_name.index = 0;
-    if (lu_package_add_import(package, &object_import, &import_index, error) != LU_OK ||
+    if (uasset_package_add_import(package, &object_import, &import_index, error) != UASSET_OK ||
         import_index != 1U) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return false;
     }
     const std::uint8_t payload[1] = {0x11U};
     for (std::uint32_t index = 0; index < kExportCount; ++index) {
-        lu_export_info export_info{};
+        uasset_export_info export_info{};
         export_info.class_index = -2;
         export_info.super_index = 0;
         export_info.template_index = 0;
@@ -114,10 +117,10 @@ bool create_package(lu_package** out_package, lu_error* error) {
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 1;
         std::uint32_t export_index = 0;
-        if (lu_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
-                                  error) != LU_OK ||
+        if (uasset_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
+                                  error) != UASSET_OK ||
             export_index != index) {
-            lu_package_release(package);
+            uasset_package_release(package);
             return false;
         }
     }
@@ -125,17 +128,17 @@ bool create_package(lu_package** out_package, lu_error* error) {
     return true;
 }
 
-std::vector<std::uint8_t> serialize_to_memory(lu_package* package, lu_error* error) {
+std::vector<std::uint8_t> serialize_to_memory(uasset_package* package, uasset_error* error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    if (lu_package_write_memory(package, nullptr, &data, &size, error) != LU_OK) {
+    if (uasset_package_write_memory(package, nullptr, &data, &size, error) != UASSET_OK) {
         return {};
     }
     std::vector<std::uint8_t> bytes;
     if (data != nullptr && size != 0) {
         bytes.assign(data, data + size);
     }
-    lu_buffer_release(data);
+    uasset_buffer_release(data);
     return bytes;
 }
 
@@ -152,15 +155,15 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
     CHECK(write_text_file(destination, kStaleDestinationText));
     CHECK(write_text_file(sentinel, kSentinelText));
 
-    lu_error error;
-    lu_package* package = nullptr;
+    uasset_error error;
+    uasset_package* package = nullptr;
     CHECK(create_package(&package, &error));
     if (package == nullptr) {
         return;
     }
 
-    CHECK(lu_package_write_file(package, destination.string().c_str(), nullptr, &error) == LU_OK);
-    CHECK(error.code == LU_OK);
+    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
 
     const std::vector<std::uint8_t> sentinel_bytes = read_file_bytes(sentinel);
     const std::string sentinel_text(sentinel_bytes.begin(), sentinel_bytes.end());
@@ -175,10 +178,10 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
 
     /* A second write with different payload content atomically replaces the file. */
     const std::uint8_t modified_payload[1] = {0x7EU};
-    CHECK(lu_package_set_export_payload(package, 0U, modified_payload, sizeof(modified_payload), 0,
-                                        1, &error) == LU_OK);
-    CHECK(lu_package_write_file(package, destination.string().c_str(), nullptr, &error) == LU_OK);
-    CHECK(error.code == LU_OK);
+    CHECK(uasset_package_set_export_payload(package, 0U, modified_payload, sizeof(modified_payload), 0,
+                                        1, &error) == UASSET_OK);
+    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
     const std::vector<std::uint8_t> expected_second = serialize_to_memory(package, &error);
     const std::vector<std::uint8_t> written_second = read_file_bytes(destination);
     CHECK(expected_second != expected_first);
@@ -188,14 +191,14 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
     const std::vector<std::uint8_t> sentinel_final = read_file_bytes(sentinel);
     CHECK(std::string(sentinel_final.begin(), sentinel_final.end()) == kSentinelText);
 
-    lu_package_release(package);
+    uasset_package_release(package);
     std::filesystem::remove(destination, remove_error);
     std::filesystem::remove(sentinel, remove_error);
 }
 
 void test_failed_writes_leave_no_unique_temp_files(const std::filesystem::path& work_directory) {
-    lu_error error;
-    lu_package* package = nullptr;
+    uasset_error error;
+    uasset_package* package = nullptr;
     CHECK(create_package(&package, &error));
     if (package == nullptr) {
         return;
@@ -206,9 +209,9 @@ void test_failed_writes_leave_no_unique_temp_files(const std::filesystem::path& 
     const std::filesystem::path missing_destination = missing_directory / "out.uasset";
     std::error_code remove_error;
     std::filesystem::remove_all(missing_directory, remove_error);
-    CHECK(lu_package_write_file(package, missing_destination.string().c_str(), nullptr, &error) ==
-          LU_ERROR_IO);
-    CHECK(error.code == LU_ERROR_IO);
+    CHECK(uasset_package_write_file(package, missing_destination.string().c_str(), nullptr, &error) ==
+          UASSET_ERROR_IO);
+    CHECK(error.code == UASSET_ERROR_IO);
     CHECK(error.message[0] != '\0');
     CHECK(!std::filesystem::exists(missing_destination));
     CHECK(count_unique_temp_files(work_directory, missing_destination) == 0U);
@@ -219,15 +222,15 @@ void test_failed_writes_leave_no_unique_temp_files(const std::filesystem::path& 
     std::filesystem::create_directories(directory_target);
     const std::size_t temp_before = count_unique_temp_files(work_directory, directory_target);
     CHECK(temp_before == 0U);
-    CHECK(lu_package_write_file(package, directory_target.string().c_str(), nullptr, &error) ==
-          LU_ERROR_IO);
-    CHECK(error.code == LU_ERROR_IO);
+    CHECK(uasset_package_write_file(package, directory_target.string().c_str(), nullptr, &error) ==
+          UASSET_ERROR_IO);
+    CHECK(error.code == UASSET_ERROR_IO);
     CHECK(error.message[0] != '\0');
     CHECK(count_unique_temp_files(work_directory, directory_target) == 0U);
     CHECK(std::filesystem::is_directory(directory_target));
     std::filesystem::remove_all(directory_target, remove_error);
 
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 } // namespace

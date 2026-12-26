@@ -1,3 +1,5 @@
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <algorithm>
@@ -16,8 +18,8 @@
 
 namespace {
 
-using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using CPackage = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using CBuffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 
 constexpr std::uint32_t kFirstExport = 0;
 constexpr std::uint32_t kSecondExport = 1;
@@ -46,12 +48,12 @@ void check(bool passed, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 /** Reopens actual bytes; the input synthetic fixture has only a placeholder hash. */
-CPackage open_package(std::span<const std::uint8_t> bytes, bool verify_hash, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_package(std::span<const std::uint8_t> bytes, bool verify_hash, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = verify_hash ? 1U : 0U;
-    return CPackage(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    return CPackage(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
 }
 
 /** Uses the public writer to establish a hash-valid independent F5 baseline. */
@@ -61,17 +63,17 @@ std::vector<std::uint8_t> canonical_f5(bool opaque_bulk = false) {
         source.insert(source.begin() + static_cast<std::ptrdiff_t>(test_fixtures::kF5EndTagOffset),
                       kSentinelByte);
     }
-    lu_error error;
+    uasset_error error;
     CPackage package = open_package(source, false, error);
     if (!package) {
         return {};
     }
     std::uint8_t* data = nullptr;
     std::size_t length = 0;
-    const lu_status status =
-        lu_package_write_memory(package.get(), nullptr, &data, &length, &error);
-    const CBuffer buffer(data, lu_buffer_release);
-    if (status != LU_OK || data == nullptr) {
+    const uasset_status status =
+        uasset_package_write_memory(package.get(), nullptr, &data, &length, &error);
+    const CBuffer buffer(data, uasset_buffer_release);
+    if (status != UASSET_OK || data == nullptr) {
         return {};
     }
     return std::vector<std::uint8_t>(data, data + length);
@@ -80,23 +82,23 @@ std::vector<std::uint8_t> canonical_f5(bool opaque_bulk = false) {
 /** Writes the replacement and proves that only its old slot and owned fields changed. */
 std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> before,
                                               std::size_t replacement_size) {
-    lu_error error;
+    uasset_error error;
     CPackage package = open_package(before, true, error);
     CHECK(package != nullptr);
     if (!package) {
         return {};
     }
     const std::vector<std::uint8_t> replacement(replacement_size, kEditedByte);
-    CHECK(lu_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
+    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
                                         replacement.size(), 0,
-                                        static_cast<std::int64_t>(kScriptEnd), &error) == LU_OK);
+                                        static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
     std::uint8_t* output = nullptr;
     std::size_t length = 0;
-    const lu_status status =
-        lu_package_write_memory(package.get(), nullptr, &output, &length, &error);
-    const CBuffer buffer(output, lu_buffer_release);
-    CHECK(status == LU_OK && output != nullptr);
-    if (status != LU_OK || output == nullptr) {
+    const uasset_status status =
+        uasset_package_write_memory(package.get(), nullptr, &output, &length, &error);
+    const CBuffer buffer(output, uasset_buffer_release);
+    CHECK(status == UASSET_OK && output != nullptr);
+    if (status != UASSET_OK || output == nullptr) {
         std::cerr << error.message << '\n';
         return {};
     }
@@ -131,9 +133,9 @@ std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> befo
         return {};
     }
     for (std::uint32_t index : {kFirstExport, kSecondExport, kLastExport}) {
-        lu_export_info original{}, edited{};
-        CHECK(lu_package_get_export(original_package.get(), index, &original, &error) == LU_OK);
-        CHECK(lu_package_get_export(reopened.get(), index, &edited, &error) == LU_OK);
+        uasset_export_info original{}, edited{};
+        CHECK(uasset_package_get_export(original_package.get(), index, &original, &error) == UASSET_OK);
+        CHECK(uasset_package_get_export(reopened.get(), index, &edited, &error) == UASSET_OK);
         CHECK(original.serial_offset == edited.serial_offset);
         CHECK(edited.serial_size ==
               static_cast<std::int64_t>(index == kFirstExport ? replacement_size : kInitialSize));
@@ -158,24 +160,24 @@ std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> befo
 /** An unsafe edit must not allocate output or replace a destination. */
 void check_resize_refused(std::span<const std::uint8_t> before, const char* path,
                           std::size_t replacement_size) {
-    lu_error error;
+    uasset_error error;
     CPackage package = open_package(before, true, error);
     CHECK(package != nullptr);
     if (!package) {
         return;
     }
     const std::vector<std::uint8_t> replacement(replacement_size, kEditedByte);
-    CHECK(lu_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
+    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
                                         replacement.size(), 0,
-                                        static_cast<std::int64_t>(kScriptEnd), &error) == LU_OK);
-    lu_write_options options;
-    lu_write_options_init(&options);
+                                        static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
+    uasset_write_options options;
+    uasset_write_options_init(&options);
     options.verify_after_write = 0;
     std::uint8_t* output = nullptr;
     std::size_t length = 0;
-    CHECK(lu_package_write_memory(package.get(), &options, &output, &length, &error) ==
-          LU_ERROR_PRESERVATION);
-    const CBuffer buffer(output, lu_buffer_release);
+    CHECK(uasset_package_write_memory(package.get(), &options, &output, &length, &error) ==
+          UASSET_ERROR_PRESERVATION);
+    const CBuffer buffer(output, uasset_buffer_release);
     CHECK(output == nullptr && length == 0);
 
     {
@@ -183,7 +185,7 @@ void check_resize_refused(std::span<const std::uint8_t> before, const char* path
         file.put(static_cast<char>(kSentinelByte));
         CHECK(static_cast<bool>(file));
     }
-    CHECK(lu_package_write_file(package.get(), path, &options, &error) == LU_ERROR_PRESERVATION);
+    CHECK(uasset_package_write_file(package.get(), path, &options, &error) == UASSET_ERROR_PRESERVATION);
     {
         std::ifstream file(path, std::ios::binary);
         CHECK(file.get() == kSentinelByte);

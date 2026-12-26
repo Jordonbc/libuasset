@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_H
 
 #include <libuasset/advanced/property/ftext.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -13,12 +14,12 @@ extern "C" {
  *
  * The decoder takes byte order and all version gates from this structure; the
  * package argument supplies the name table and import/export table sizes only.
- * Initialize with zeroes and set struct_size to sizeof(lu_blueprint_format),
+ * Initialize with zeroes and set struct_size to sizeof(uasset_blueprint_format),
  * or leave struct_size zero; a nonzero struct_size smaller than the structure
  * is rejected.
  */
-typedef struct lu_blueprint_format {
-    /** Size of this structure in bytes; 0 or at least sizeof(lu_blueprint_format). */
+typedef struct uasset_blueprint_format {
+    /** Size of this structure in bytes; 0 or at least sizeof(uasset_blueprint_format). */
     uint32_t struct_size;
     /** Nonzero for byte-swapped (big-endian) multi-byte fields; must be 0 or 1. */
     uint8_t swapped;
@@ -57,13 +58,13 @@ typedef struct lu_blueprint_format {
     uint8_t has_editor_only_data;
     /** Reserved padding; must be zero. */
     uint8_t reserved2[3];
-} lu_blueprint_format;
+} uasset_blueprint_format;
 
 /**
  * Decoded FEdGraphPinType with an optional inline FEdGraphTerminalType.
  *
  * Per-pin string fields are owned UTF-8-style buffers released by
- * lu_string_release or lu_blueprint_pin_type_release. FName references are
+ * uasset_string_release or uasset_blueprint_pin_type_release. FName references are
  * resolved through the supplied package name table (a nonzero FName number is
  * rendered as "_<number>"). Legacy FString pin names convert UTF-16 to UTF-8
  * and pass ANSI bytes through unchanged, documented as raw legacy bytes.
@@ -76,15 +77,15 @@ typedef struct lu_blueprint_format {
  * and "assetclass" maps to "softclass". The fixups apply to PinCategory and
  * TerminalCategory only.
  */
-typedef struct lu_blueprint_pin_type {
+typedef struct uasset_blueprint_pin_type {
     /** Size of this structure in bytes, set by the decoder. */
     uint32_t struct_size;
     /** Owned resolved PinCategory text as stored. */
-    lu_string pin_category;
+    uasset_string pin_category;
     /** Owned resolved PinCategory text after load-time version fixups. */
-    lu_string pin_category_normalized;
+    uasset_string pin_category_normalized;
     /** Owned resolved PinSubCategory text. */
-    lu_string pin_sub_category;
+    uasset_string pin_sub_category;
     /** Raw PinSubCategoryObject package index (0 is null). */
     int32_t pin_sub_category_object;
     /** Nonzero when the stored PinSubCategoryObject reference was nonzero. */
@@ -96,12 +97,12 @@ typedef struct lu_blueprint_pin_type {
     /** Nonzero when categories were stored as FName; zero for legacy FString. */
     uint8_t pin_category_is_fname;
     /** Owned resolved TerminalCategory text as stored; empty when has_terminal_type is 0. */
-    lu_string terminal_category;
+    uasset_string terminal_category;
     /** Owned resolved TerminalCategory text after version fixups; empty when has_terminal_type is
      * 0. */
-    lu_string terminal_category_normalized;
+    uasset_string terminal_category_normalized;
     /** Owned resolved TerminalSubCategory text; empty when has_terminal_type is 0. */
-    lu_string terminal_sub_category;
+    uasset_string terminal_sub_category;
     /** Raw TerminalSubCategoryObject package index (0 is null). */
     int32_t terminal_sub_category_object;
     /** Nonzero when the stored TerminalSubCategoryObject reference was nonzero. */
@@ -129,20 +130,20 @@ typedef struct lu_blueprint_pin_type {
     /** Raw MemberParent package index (0 is null). */
     int32_t member_parent_ref;
     /** Stored MemberName FName reference. */
-    lu_name_ref member_name;
+    uasset_name_ref member_name;
     /** FGuid words A, B, C, D stored as little-endian bytes per word. */
     uint8_t member_guid[16];
-} lu_blueprint_pin_type;
+} uasset_blueprint_pin_type;
 
 /**
  * Kind of a decoded single pin reference record.
  */
-typedef enum lu_blueprint_pin_ref_kind {
+typedef enum uasset_blueprint_pin_ref_kind {
     /** Null pin reference (bNullPtr was 1). */
-    LU_BLUEPRINT_PIN_REF_NULL = 0,
+    UASSET_BLUEPRINT_PIN_REF_NULL = 0,
     /** Non-null pin reference carrying an owning node index and pin GUID. */
-    LU_BLUEPRINT_PIN_REF_RECORD = 1
-} lu_blueprint_pin_ref_kind;
+    UASSET_BLUEPRINT_PIN_REF_RECORD = 1
+} uasset_blueprint_pin_ref_kind;
 
 /**
  * One decoded pin reference from LinkedTo/SubPins arrays or single references.
@@ -151,26 +152,26 @@ typedef enum lu_blueprint_pin_ref_kind {
  * and the owning-node optimized Pins array (which embeds full pin bodies) are
  * deliberately outside this module's scope.
  */
-typedef struct lu_blueprint_pin_ref {
+typedef struct uasset_blueprint_pin_ref {
     /** Size of this structure in bytes, set by the decoder. */
     uint32_t struct_size;
-    /** One of lu_blueprint_pin_ref_kind. */
+    /** One of uasset_blueprint_pin_ref_kind. */
     uint32_t kind;
     /** Raw OwningNode package index when kind is RECORD; 0 for NULL. */
     int32_t owning_node;
     /** FGuid words A, B, C, D stored as little-endian bytes per word. */
     uint8_t pin_id[16];
-} lu_blueprint_pin_ref;
+} uasset_blueprint_pin_ref;
 
 /**
  * Decoded FText field span and outer header from a UEdGraphPin body.
  *
  * offset and size are relative to the start of the UEdGraphPin body passed to
- * lu_blueprint_decode_pin (or to the individual pin body inside a pin array).
+ * uasset_blueprint_decode_pin (or to the individual pin body inside a pin array).
  * The bytes are preserved exactly; flags and history are the validated FText
  * header values. Missing optional fields have present == 0 and zero offsets.
  */
-typedef struct lu_blueprint_text_span {
+typedef struct uasset_blueprint_text_span {
     /** Body-relative start offset of the FText record. */
     uint64_t offset;
     /** FText record byte length. */
@@ -183,20 +184,20 @@ typedef struct lu_blueprint_text_span {
     uint8_t present;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_blueprint_text_span;
+} uasset_blueprint_text_span;
 
 /**
  * Owned list of decoded pin references.
  */
-typedef struct lu_blueprint_pin_ref_list lu_blueprint_pin_ref_list;
+typedef struct uasset_blueprint_pin_ref_list uasset_blueprint_pin_ref_list;
 
 /**
  * Decoded UEdGraphPin::Serialize body.
  *
- * Owned strings and nested objects are released by lu_blueprint_pin_release;
+ * Owned strings and nested objects are released by uasset_blueprint_pin_release;
  * lists returned from a pin array are owned by that list.
  */
-typedef struct lu_blueprint_pin {
+typedef struct uasset_blueprint_pin {
     /** Size of this structure in bytes, set by the decoder. */
     uint32_t struct_size;
     /** Nonzero for a null pin entry in an owning-node Pins array. */
@@ -220,33 +221,33 @@ typedef struct lu_blueprint_pin {
     /** Stored PinId FGuid as little-endian bytes per word. */
     uint8_t pin_id[16];
     /** Owned resolved PinName text. */
-    lu_string pin_name;
+    uasset_string pin_name;
     /** Stored PinName FName reference when pin_name_is_fname is nonzero. */
-    lu_name_ref pin_name_ref;
+    uasset_name_ref pin_name_ref;
     /** Validated editor-only PinFriendlyName span and header. */
-    lu_blueprint_text_span friendly_name;
+    uasset_blueprint_text_span friendly_name;
     /** Stored SourceIndex when has_source_index is nonzero. */
     int32_t source_index;
     /** Owned PinToolTip text. */
-    lu_string pin_tool_tip;
+    uasset_string pin_tool_tip;
     /** Decoded PinType record, including owned string fields. */
-    lu_blueprint_pin_type pin_type;
+    uasset_blueprint_pin_type pin_type;
     /** Owned DefaultValue text. */
-    lu_string default_value;
+    uasset_string default_value;
     /** Owned AutogeneratedDefaultValue text. */
-    lu_string autogenerated_default_value;
+    uasset_string autogenerated_default_value;
     /** Raw DefaultObject package index (0 is null). */
     int32_t default_object;
     /** Validated DefaultTextValue FText span and header. */
-    lu_blueprint_text_span default_text_value;
+    uasset_blueprint_text_span default_text_value;
     /** Owned LinkedTo pin reference array. */
-    lu_blueprint_pin_ref_list* linked_to;
+    uasset_blueprint_pin_ref_list* linked_to;
     /** Owned SubPins pin reference array. */
-    lu_blueprint_pin_ref_list* sub_pins;
+    uasset_blueprint_pin_ref_list* sub_pins;
     /** Decoded ParentPin reference. */
-    lu_blueprint_pin_ref parent_pin;
+    uasset_blueprint_pin_ref parent_pin;
     /** Decoded ReferencePassThroughConnection reference. */
-    lu_blueprint_pin_ref reference_pass_through_connection;
+    uasset_blueprint_pin_ref reference_pass_through_connection;
     /** Editor-only PersistentGuid bytes when has_persistent_guid is nonzero. */
     uint8_t persistent_guid[16];
     /** Editor-only Flags bitfield when has_flags is nonzero. */
@@ -267,12 +268,12 @@ typedef struct lu_blueprint_pin {
     uint8_t has_snapped_child;
     /** Nonzero when editor-only Flags bit 7 (bHasSnappedParent) was set. */
     uint8_t has_snapped_parent;
-} lu_blueprint_pin;
+} uasset_blueprint_pin;
 
 /**
  * Owned list of decoded owning-node Pins array entries.
  */
-typedef struct lu_blueprint_pin_list lu_blueprint_pin_list;
+typedef struct uasset_blueprint_pin_list uasset_blueprint_pin_list;
 
 /**
  * Decodes one FEdGraphPinType custom record (with optional inline
@@ -292,44 +293,44 @@ typedef struct lu_blueprint_pin_list lu_blueprint_pin_list;
  * pin_category_normalized and terminal_category_normalized.
  *
  * UE4 < 324 (pre-EDGRAPHPINTYPE_SERIALIZATION) is rejected with
- * LU_ERROR_UNSUPPORTED_OPERATION. Package-index fields, including MemberParent,
+ * UASSET_ERROR_UNSUPPORTED_OPERATION. Package-index fields, including MemberParent,
  * accept 0 and validate nonzero values against the package import/export
- * tables; out-of-range values are LU_ERROR_MALFORMED_PROPERTY. Unknown FName
+ * tables; out-of-range values are UASSET_ERROR_MALFORMED_PROPERTY. Unknown FName
  * indexes, truncation, invalid container kinds and archive booleans other than
- * 0/1 are also LU_ERROR_MALFORMED_PROPERTY.
+ * 0/1 are also UASSET_ERROR_MALFORMED_PROPERTY.
  *
  * On success out receives struct_size and owned strings, and out_consumed
  * receives the number of bytes read. On failure out and out_consumed are
- * unchanged. Release owned strings with lu_blueprint_pin_type_release (or
- * release each field with lu_string_release; release treats NULL as empty).
+ * unchanged. Release owned strings with uasset_blueprint_pin_type_release (or
+ * release each field with uasset_string_release; release treats NULL as empty).
  * The full UEdGraphPin payload, reflected graph/node properties and the
  * optimized owning-node Pins array are out of scope for this module.
  */
-LU_API lu_status lu_blueprint_decode_pin_type(const lu_package* package, const uint8_t* data,
-                                              size_t size, const lu_blueprint_format* format,
-                                              lu_blueprint_pin_type* out, size_t* out_consumed,
-                                              lu_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_pin_type(const uasset_package* package, const uint8_t* data,
+                                              size_t size, const uasset_blueprint_format* format,
+                                              uasset_blueprint_pin_type* out, size_t* out_consumed,
+                                              uasset_error* error);
 
 /**
  * Releases owned strings in value and zeroes the structure. NULL is ignored.
- * Safe after individual lu_string_release calls because released strings have
+ * Safe after individual uasset_string_release calls because released strings have
  * NULL data.
  */
-LU_API void lu_blueprint_pin_type_release(lu_blueprint_pin_type* value);
+UASSET_API void uasset_blueprint_pin_type_release(uasset_blueprint_pin_type* value);
 
 /**
  * Decodes one single pin reference record (ParentPin or
  * ReferencePassThroughConnection framing).
  *
  * Reads a generic 4-byte archive bool (strict 0/1). A null marker consumes
- * only those 4 bytes and yields LU_BLUEPRINT_PIN_REF_NULL; a non-null marker is
+ * only those 4 bytes and yields UASSET_BLUEPRINT_PIN_REF_NULL; a non-null marker is
  * followed by a 4-byte OwningNode package index and a 16-byte FGuid. No pin
  * body follows. On failure out and out_consumed are unchanged.
  */
-LU_API lu_status lu_blueprint_decode_pin_ref(const lu_package* package, const uint8_t* data,
-                                             size_t size, const lu_blueprint_format* format,
-                                             lu_blueprint_pin_ref* out, size_t* out_consumed,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, const uint8_t* data,
+                                             size_t size, const uasset_blueprint_format* format,
+                                             uasset_blueprint_pin_ref* out, size_t* out_consumed,
+                                             uasset_error* error);
 
 /**
  * Decodes a pin reference array (LinkedTo or SubPins framing).
@@ -337,33 +338,33 @@ LU_API lu_status lu_blueprint_decode_pin_ref(const lu_package* package, const ui
  * Reads a non-negative int32 entry count followed by that many entries, each
  * using the single pin reference encoding. The count is bounded by the
  * remaining input (at least four bytes per entry) and by a 65536-entry cap;
- * counts above the cap return LU_ERROR_UNSUPPORTED_OPERATION. No pin bodies
+ * counts above the cap return UASSET_ERROR_UNSUPPORTED_OPERATION. No pin bodies
  * follow. On success *out receives an owned list released with
- * lu_blueprint_pin_ref_list_release; on failure *out and out_consumed are
+ * uasset_blueprint_pin_ref_list_release; on failure *out and out_consumed are
  * unchanged.
  */
-LU_API lu_status lu_blueprint_decode_pin_ref_array(const lu_package* package, const uint8_t* data,
-                                                   size_t size, const lu_blueprint_format* format,
-                                                   lu_blueprint_pin_ref_list** out,
-                                                   size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_pin_ref_array(const uasset_package* package, const uint8_t* data,
+                                                   size_t size, const uasset_blueprint_format* format,
+                                                   uasset_blueprint_pin_ref_list** out,
+                                                   size_t* out_consumed, uasset_error* error);
 
 /**
  * Returns the number of entries in a pin reference list, or 0 for NULL.
  */
-LU_API uint32_t lu_blueprint_pin_ref_list_count(const lu_blueprint_pin_ref_list* list);
+UASSET_API uint32_t uasset_blueprint_pin_ref_list_count(const uasset_blueprint_pin_ref_list* list);
 
 /**
  * Copies one pin reference from list into out. On failure out is unchanged;
  * error may be NULL.
  */
-LU_API lu_status lu_blueprint_pin_ref_list_get(const lu_blueprint_pin_ref_list* list,
-                                               uint32_t index, lu_blueprint_pin_ref* out,
-                                               lu_error* error);
+UASSET_API uasset_status uasset_blueprint_pin_ref_list_get(const uasset_blueprint_pin_ref_list* list,
+                                               uint32_t index, uasset_blueprint_pin_ref* out,
+                                               uasset_error* error);
 
 /**
  * Releases an owned pin reference list. NULL is ignored.
  */
-LU_API void lu_blueprint_pin_ref_list_release(lu_blueprint_pin_ref_list* list);
+UASSET_API void uasset_blueprint_pin_ref_list_release(uasset_blueprint_pin_ref_list* list);
 
 /**
  * Decodes one full UEdGraphPin::Serialize body.
@@ -377,20 +378,20 @@ LU_API void lu_blueprint_pin_ref_list_release(lu_blueprint_pin_ref_list* list);
  * transacting-only bits remain visible only in raw flags. FText fields are
  * structurally validated and their exact wire span/header are returned; the
  * complete FText tree is not materialized.
- * Owned outputs are released with lu_blueprint_pin_release. On failure out and
+ * Owned outputs are released with uasset_blueprint_pin_release. On failure out and
  * out_consumed are unchanged; earlier UE4 < 324 pin layouts return
- * LU_ERROR_UNSUPPORTED_OPERATION. error may be NULL.
+ * UASSET_ERROR_UNSUPPORTED_OPERATION. error may be NULL.
  */
-LU_API lu_status lu_blueprint_decode_pin(const lu_package* package, const uint8_t* data,
-                                         size_t size, const lu_blueprint_format* format,
-                                         lu_blueprint_pin* out, size_t* out_consumed,
-                                         lu_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_pin(const uasset_package* package, const uint8_t* data,
+                                         size_t size, const uasset_blueprint_format* format,
+                                         uasset_blueprint_pin* out, size_t* out_consumed,
+                                         uasset_error* error);
 
 /**
  * Releases owned strings, lists and nested outputs in a standalone pin.
  * NULL is ignored. Do not call on pins borrowed from a pin list.
  */
-LU_API void lu_blueprint_pin_release(lu_blueprint_pin* value);
+UASSET_API void uasset_blueprint_pin_release(uasset_blueprint_pin* value);
 
 /**
  * Decodes an owning-node optimized Pins array.
@@ -399,50 +400,50 @@ LU_API void lu_blueprint_pin_release(lu_blueprint_pin* value);
  * 4-byte null marker; non-null entries carry a reference header (OwningNode,
  * PinId) followed by the full UEdGraphPin body. Both copies of OwningNode and
  * PinId must match. Null entries are retained in wire order with is_null set.
- * A count above 65536 returns LU_ERROR_UNSUPPORTED_OPERATION. On success *out
- * receives an owned list released with lu_blueprint_pin_list_release; on
+ * A count above 65536 returns UASSET_ERROR_UNSUPPORTED_OPERATION. On success *out
+ * receives an owned list released with uasset_blueprint_pin_list_release; on
  * failure *out and out_consumed are unchanged. error may be NULL.
  */
-LU_API lu_status lu_blueprint_decode_pin_array(const lu_package* package, const uint8_t* data,
-                                               size_t size, const lu_blueprint_format* format,
-                                               lu_blueprint_pin_list** out, size_t* out_consumed,
-                                               lu_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_pin_array(const uasset_package* package, const uint8_t* data,
+                                               size_t size, const uasset_blueprint_format* format,
+                                               uasset_blueprint_pin_list** out, size_t* out_consumed,
+                                               uasset_error* error);
 
 /** Returns the number of entries in a pin list, or 0 for NULL. */
-LU_API uint32_t lu_blueprint_pin_list_count(const lu_blueprint_pin_list* list);
+UASSET_API uint32_t uasset_blueprint_pin_list_count(const uasset_blueprint_pin_list* list);
 
 /**
  * Borrows one pin entry from a list. The pointer remains valid until the list
  * is released. Returns NULL for NULL list or out-of-range index.
  */
-LU_API const lu_blueprint_pin* lu_blueprint_pin_list_get(const lu_blueprint_pin_list* list,
+UASSET_API const uasset_blueprint_pin* uasset_blueprint_pin_list_get(const uasset_blueprint_pin_list* list,
                                                          uint32_t index);
 
 /** Releases an owned pin list and all nested pin outputs. NULL is ignored. */
-LU_API void lu_blueprint_pin_list_release(lu_blueprint_pin_list* list);
+UASSET_API void uasset_blueprint_pin_list_release(uasset_blueprint_pin_list* list);
 
 /**
  * Materializes semantic UTF-8 text from a validated pin FText field span.
  *
  * body and body_size identify the complete pin body bytes that produced the
- * span (standalone lu_blueprint_decode_pin input, or one pin body inside a pin
+ * span (standalone uasset_blueprint_decode_pin input, or one pin body inside a pin
  * list). format supplies byte order and validation rules; gates may be NULL
  * (all auto) or supply FText layout gates. The record is decoded
- * through lu_package_decode_ftext_value. None culture-invariant strings, Base
+ * through uasset_package_decode_ftext_value. None culture-invariant strings, Base
  * SourceString, Transform of an ASCII materialized source, and format
  * histories with zero arguments materialize their source/template text.
  * Histories that require runtime formatting, culture, string-table or
- * generator data return LU_ERROR_UNSUPPORTED_OPERATION; unknown histories or
+ * generator data return UASSET_ERROR_UNSUPPORTED_OPERATION; unknown histories or
  * unresolved gates propagate the public FText decoder rejection. out receives
- * an owned lu_string released with lu_string_release. On failure out is
+ * an owned uasset_string released with uasset_string_release. On failure out is
  * unchanged. error may be NULL.
  */
-LU_API lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uint8_t* body,
+UASSET_API uasset_status uasset_blueprint_pin_text_materialize(const uasset_package* package, const uint8_t* body,
                                                    size_t body_size,
-                                                   const lu_blueprint_format* format,
-                                                   const lu_blueprint_text_span* span,
-                                                   const lu_ftext_decode_gates* gates,
-                                                   lu_string* out, lu_error* error);
+                                                   const uasset_blueprint_format* format,
+                                                   const uasset_blueprint_text_span* span,
+                                                   const uasset_ftext_decode_gates* gates,
+                                                   uasset_string* out, uasset_error* error);
 
 /**
  * Decodes an owning-node optimized Pins array from an explicit export offset.
@@ -450,14 +451,202 @@ LU_API lu_status lu_blueprint_pin_text_materialize(const lu_package* package, co
  * offset is a caller-verified export-payload offset, normally the native
  * Pins block start. The Blueprint format must satisfy the EdGraphPinOptimized
  * gate (FBlueprintsObjectVersion >= 4); older optimization layouts return
- * LU_ERROR_UNSUPPORTED_OPERATION. The array must fit inside the export payload;
+ * UASSET_ERROR_UNSUPPORTED_OPERATION. The array must fit inside the export payload;
  * out_consumed receives the number of payload bytes consumed from offset.
  */
-LU_API lu_status lu_blueprint_decode_node_pins_explicit(const lu_package* package,
+UASSET_API uasset_status uasset_blueprint_decode_node_pins_explicit(const uasset_package* package,
                                                         uint32_t export_index, uint64_t offset,
-                                                        const lu_blueprint_format* format,
-                                                        lu_blueprint_pin_list** out,
-                                                        size_t* out_consumed, lu_error* error);
+                                                        const uasset_blueprint_format* format,
+                                                        uasset_blueprint_pin_list** out,
+                                                        size_t* out_consumed, uasset_error* error);
+
+/** Caller-supplied inline FEdGraphTerminalType fields used when a map pin type
+* is encoded. Terminal categories are FName references. All boolean fields
+* must be 0 or 1; fields gated out by the format must be zero. */
+typedef struct uasset_blueprint_terminal_type_desc {
+/** TerminalCategory FName reference. */
+uasset_name_ref category;
+/** TerminalSubCategory FName reference. */
+uasset_name_ref sub_category;
+/** Raw TerminalSubCategoryObject package index (0 is null). */
+int32_t sub_category_object;
+/** bTerminalIsConst value. */
+uint8_t is_const;
+/** bTerminalIsWeakPointer value. */
+uint8_t is_weak_pointer;
+/** bTerminalIsUObjectWrapper value; present only at Release >= 32. */
+uint8_t is_uobject_wrapper;
+/** Reserved padding; must be zero. */
+uint8_t reserved;
+} uasset_blueprint_terminal_type_desc;
+
+/** Caller-supplied FEdGraphPinType descriptor. FName references are used for
+* PinCategory/PinSubCategory when Framework >= PinsStoreFName (31). Before
+* that gate the UTF-8 text pointers are encoded as FStrings; when a text
+* pointer is NULL the corresponding FName reference is resolved and converted
+* to UTF-8 instead. Text pointers are ignored for modern FName output. */
+typedef struct uasset_blueprint_pin_type_desc {
+/** Size of this structure; 0 or at least sizeof(this). */
+uint32_t struct_size;
+/** PinCategory FName reference (modern FName form). */
+uasset_name_ref pin_category;
+/** PinSubCategory FName reference (modern FName form). */
+uasset_name_ref pin_sub_category;
+/** UTF-8 PinCategory text for the legacy pre-31 FString form. */
+const char* pin_category_text;
+/** Byte length of pin_category_text. */
+size_t pin_category_text_size;
+/** UTF-8 PinSubCategory text for the legacy pre-31 FString form. */
+const char* pin_sub_category_text;
+/** Byte length of pin_sub_category_text. */
+size_t pin_sub_category_text_size;
+/** Raw PinSubCategoryObject package index (0 is null). */
+int32_t pin_sub_category_object;
+/** EPinContainerType value 0=None, 1=Array, 2=Set, 3=Map. */
+uint8_t container_type;
+/** bIsReference value. */
+uint8_t is_reference;
+/** bIsWeakPointer value. */
+uint8_t is_weak_pointer;
+/** bIsConst value; present only at UE4 >= 456. */
+uint8_t is_const;
+/** bIsUObjectWrapper value; present only at Release >= 32. */
+uint8_t is_uobject_wrapper;
+/** bSerializeAsSinglePrecisionFloat value; present only at UE5Release >= 36. */
+uint8_t is_single_precision;
+/** Reserved padding; must be zero. */
+uint8_t reserved[2];
+/** FSimpleMemberReference MemberParent package index; UE4 >= 355 only. */
+int32_t member_parent;
+/** FSimpleMemberReference MemberName FName reference. */
+uasset_name_ref member_name;
+/** FSimpleMemberReference MemberGuid in little-endian bytes per word. */
+uint8_t member_guid[16];
+/** Inline map value terminal type; used only when container_type is Map. */
+uasset_blueprint_terminal_type_desc terminal;
+} uasset_blueprint_pin_type_desc;
+
+/** Caller-supplied UEdGraphPin::Serialize body descriptor.
+*
+* Field order, version gates and widths follow Graphs-And-Pins section 4.
+* FText fields are supplied as complete, validated native FText record bytes:
+* friendly_name when editor-only data is enabled, default_text_value always.
+* PinType is validated and encoded with the same rules as
+* uasset_blueprint_encode_pin_type. PersistentGuid and Flags are written only when
+* editor-only data is enabled; transacting-only flag bits are refused. */
+typedef struct uasset_blueprint_pin_desc {
+/** Size of this structure; 0 or at least sizeof(this). */
+uint32_t struct_size;
+/** Raw OwningNode package index (0 is null). */
+int32_t owning_node;
+/** PinId FGuid in little-endian bytes per word. */
+uint8_t pin_id[16];
+/** PinName FName reference for Framework >= PinsStoreFName (31). */
+uasset_name_ref pin_name;
+/** UTF-8 PinName text for the legacy pre-31 FString form. */
+const char* pin_name_text;
+/** Byte length of pin_name_text. */
+size_t pin_name_text_size;
+/** Complete FText record bytes for PinFriendlyName (editor-only data). */
+const uint8_t* friendly_name;
+/** Byte length of friendly_name. */
+size_t friendly_name_size;
+/** SourceIndex value; present only at UE5MainStream >= 50. */
+int32_t source_index;
+/** UTF-8 PinToolTip text. */
+const char* pin_tool_tip;
+/** Byte length of pin_tool_tip. */
+size_t pin_tool_tip_size;
+/** EDirection byte value. */
+uint8_t direction;
+/** Reserved padding; must be zero. */
+uint8_t reserved[3];
+/** PinType descriptor. */
+uasset_blueprint_pin_type_desc pin_type;
+/** UTF-8 DefaultValue text. */
+const char* default_value;
+/** Byte length of default_value. */
+size_t default_value_size;
+/** UTF-8 AutogeneratedDefaultValue text. */
+const char* autogenerated_default_value;
+/** Byte length of autogenerated_default_value. */
+size_t autogenerated_default_value_size;
+/** Raw DefaultObject package index (0 is null). */
+int32_t default_object;
+/** Complete FText record bytes for DefaultTextValue. */
+const uint8_t* default_text_value;
+/** Byte length of default_text_value. */
+size_t default_text_value_size;
+/** LinkedTo pin reference array entries. */
+const uasset_blueprint_pin_ref* linked_to;
+/** Number of entries in linked_to. */
+size_t linked_to_count;
+/** SubPins pin reference array entries. */
+const uasset_blueprint_pin_ref* sub_pins;
+/** Number of entries in sub_pins. */
+size_t sub_pins_count;
+/** ParentPin single pin reference. */
+uasset_blueprint_pin_ref parent_pin;
+/** ReferencePassThroughConnection single pin reference. */
+uasset_blueprint_pin_ref reference_pass_through_connection;
+/** Editor-only PersistentGuid in little-endian bytes per word. */
+uint8_t persistent_guid[16];
+/** Editor-only Flags; only persistent bits 0..7 are accepted. */
+uint32_t flags;
+} uasset_blueprint_pin_desc;
+
+/** One owning-node optimized Pins array entry. */
+typedef struct uasset_blueprint_pin_array_entry {
+/** Nonzero for a null pin pointer (4-byte true marker, no body). */
+uint8_t is_null;
+/** Reserved padding; must be zero. */
+uint8_t reserved[3];
+/** Pin body descriptor for non-null entries; ignored for null entries. */
+const uasset_blueprint_pin_desc* pin;
+} uasset_blueprint_pin_array_entry;
+
+/** Encodes one inline FEdGraphTerminalType record. Output uses format byte
+* order; release with uasset_buffer_release. On failure outputs remain unchanged. */
+UASSET_API uasset_status uasset_blueprint_encode_terminal_type(const uasset_package* package,
+const uasset_blueprint_terminal_type_desc* terminal,
+const uasset_blueprint_format* format,
+uint8_t** out_data, size_t* out_size,
+uasset_error* error);
+
+/** Encodes one FEdGraphPinType record with its optional inline map terminal
+* type. UE4 < 324 is refused with UNSUPPORTED_OPERATION. Pre-26 legacy
+* container flags are emitted from container_type when representable. */
+UASSET_API uasset_status uasset_blueprint_encode_pin_type(const uasset_package* package,
+const uasset_blueprint_pin_type_desc* pin_type,
+const uasset_blueprint_format* format, uint8_t** out_data,
+size_t* out_size, uasset_error* error);
+
+/** Encodes one single pin reference record (ParentPin or
+* ReferencePassThroughConnection framing). */
+UASSET_API uasset_status uasset_blueprint_encode_pin_ref(const uasset_package* package,
+const uasset_blueprint_pin_ref* reference,
+const uasset_blueprint_format* format, uint8_t** out_data,
+size_t* out_size, uasset_error* error);
+
+/** Encodes a pin reference array (LinkedTo or SubPins framing). Entry count
+* above 65536 returns UNSUPPORTED_OPERATION. */
+UASSET_API uasset_status uasset_blueprint_encode_pin_ref_array(
+const uasset_package* package, const uasset_blueprint_pin_ref* entries, size_t entry_count,
+const uasset_blueprint_format* format, uint8_t** out_data, size_t* out_size, uasset_error* error);
+
+/** Encodes one complete UEdGraphPin::Serialize body. Both copies of OwningNode
+* and PinId appear in array entries when this body is used there. */
+UASSET_API uasset_status uasset_blueprint_encode_pin(const uasset_package* package,
+const uasset_blueprint_pin_desc* pin,
+const uasset_blueprint_format* format, uint8_t** out_data,
+size_t* out_size, uasset_error* error);
+
+/** Encodes an owning-node optimized Pins array including duplicate reference
+* header and pin body per non-null entry. Requires Blueprints >= 4
+* (EdGraphPinOptimized); older formats return UNSUPPORTED_OPERATION. */
+UASSET_API uasset_status uasset_blueprint_encode_pin_array(
+const uasset_package* package, const uasset_blueprint_pin_array_entry* entries, size_t entry_count,
+const uasset_blueprint_format* format, uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,4 +1,6 @@
 #include "support/property/property_value_fixture.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <libuasset/advanced/objects/native_object.h>
 #include <libuasset/advanced/property/struct_decode.h>
@@ -98,35 +100,35 @@ static void put_tag(uint8_t* out, size_t* pos, uint32_t property_name, const pv_
     }
 }
 
-static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
-    lu_value_node_info info;
+static uasset_value_node_info node_at(const uasset_property_value* value, uint32_t index) {
+    uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_property_value_get_node(value, index, &info, NULL) == LU_OK);
+    CHECK(uasset_property_value_get_node(value, index, &info, NULL) == UASSET_OK);
     return info;
 }
 
-static uint32_t child_at(const lu_property_value* value, lu_value_node_info parent,
+static uint32_t child_at(const uasset_property_value* value, uasset_value_node_info parent,
                          uint32_t ordinal) {
     uint32_t child = parent.first_child;
-    while (ordinal != 0U && child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info info = node_at(value, child);
+    while (ordinal != 0U && child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info info = node_at(value, child);
         child = info.next_sibling;
         --ordinal;
     }
     return child;
 }
 
-static lu_value_type_desc leaf_desc(const char* name) {
-    lu_value_type_desc descriptor;
+static uasset_value_type_desc leaf_desc(const char* name) {
+    uasset_value_type_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
     descriptor.type_name = name;
     return descriptor;
 }
 
-static lu_struct_field_desc field_desc(const char* name, const lu_value_type_desc* type,
+static uasset_struct_field_desc field_desc(const char* name, const uasset_value_type_desc* type,
                                        uint32_t array_dim) {
-    lu_struct_field_desc descriptor;
+    uasset_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
     descriptor.field_name = name;
@@ -135,11 +137,11 @@ static lu_struct_field_desc field_desc(const char* name, const lu_value_type_des
     return descriptor;
 }
 
-static lu_struct_field_desc nested_field_desc(const char* name, const lu_value_type_desc* type,
+static uasset_struct_field_desc nested_field_desc(const char* name, const uasset_value_type_desc* type,
                                               uint32_t array_dim,
-                                              const lu_struct_field_desc* nested,
+                                              const uasset_struct_field_desc* nested,
                                               uint32_t nested_count) {
-    lu_struct_field_desc descriptor = field_desc(name, type, array_dim);
+    uasset_struct_field_desc descriptor = field_desc(name, type, array_dim);
     descriptor.nested_fields = nested;
     descriptor.nested_field_count = nested_count;
     return descriptor;
@@ -204,78 +206,78 @@ static void test_nested_immutable_and_schema_adapter(void) {
         return;
     }
 
-    lu_value_type_desc int32_desc = leaf_desc("IntProperty");
-    lu_value_type_desc int8_desc = leaf_desc("Int8Property");
-    lu_value_type_desc bool_desc = leaf_desc("BoolProperty");
-    lu_value_type_desc str_desc = leaf_desc("StrProperty");
-    lu_value_type_desc struct_children[2] = {leaf_desc("MyStruct"),
+    uasset_value_type_desc int32_desc = leaf_desc("IntProperty");
+    uasset_value_type_desc int8_desc = leaf_desc("Int8Property");
+    uasset_value_type_desc bool_desc = leaf_desc("BoolProperty");
+    uasset_value_type_desc str_desc = leaf_desc("StrProperty");
+    uasset_value_type_desc struct_children[2] = {leaf_desc("MyStruct"),
                                              leaf_desc("/Script/CoreUObject")};
-    lu_value_type_desc struct_desc;
+    uasset_value_type_desc struct_desc;
     memset(&struct_desc, 0, sizeof(struct_desc));
     struct_desc.struct_size = sizeof(struct_desc);
     struct_desc.type_name = "StructProperty";
     struct_desc.children = struct_children;
     struct_desc.child_count = 2U;
-    lu_struct_field_desc nested[2];
+    uasset_struct_field_desc nested[2];
     nested[0] = field_desc("X", &int8_desc, 1U);
     nested[1] = field_desc("Y", &bool_desc, 1U);
-    lu_struct_field_desc schema[2];
+    uasset_struct_field_desc schema[2];
     schema[0] = field_desc("A", &int32_desc, 1U);
     schema[1] = nested_field_desc("B", &struct_desc, 2U, nested, 2U);
 
-    lu_property_value* decoded = NULL;
-    lu_error error_out;
+    uasset_property_value* decoded = NULL;
+    uasset_error error_out;
     memset(&error_out, 0, sizeof(error_out));
-    const lu_status status = lu_package_decode_immutable_struct_value(
+    const uasset_status status = uasset_package_decode_immutable_struct_value(
         fixture.package, &fixture.range, 0U, schema, 2U, &decoded, &error_out);
-    if (status != LU_OK) {
+    if (status != UASSET_OK) {
         fprintf(stderr, "nested immutable error: %s\n", error_out.message);
     }
-    CHECK(status == LU_OK && decoded != NULL);
+    CHECK(status == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
-        lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 3U && root.value_size == 8U);
-        lu_value_node_info field_a = node_at(decoded, child_at(decoded, root, 0U));
-        CHECK(field_a.kind == LU_VALUE_INT32 && field_a.numeric.value.i32 == 7);
-        lu_value_node_info b0 = node_at(decoded, child_at(decoded, root, 1U));
-        CHECK(b0.kind == LU_VALUE_STRUCT && b0.has_array_index == 1U && b0.array_index == 0 &&
+        uasset_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U && root.value_size == 8U);
+        uasset_value_node_info field_a = node_at(decoded, child_at(decoded, root, 0U));
+        CHECK(field_a.kind == UASSET_VALUE_INT32 && field_a.numeric.value.i32 == 7);
+        uasset_value_node_info b0 = node_at(decoded, child_at(decoded, root, 1U));
+        CHECK(b0.kind == UASSET_VALUE_STRUCT && b0.has_array_index == 1U && b0.array_index == 0 &&
               b0.child_count == 2U);
-        lu_value_node_info x0 = node_at(decoded, child_at(decoded, b0, 0U));
-        CHECK(x0.kind == LU_VALUE_INT8 && x0.numeric.value.i8 == 1);
-        lu_value_node_info y0 = node_at(decoded, child_at(decoded, b0, 1U));
-        CHECK(y0.kind == LU_VALUE_BOOL && y0.boolean == 1U);
-        lu_value_node_info b1 = node_at(decoded, child_at(decoded, root, 2U));
-        CHECK(b1.kind == LU_VALUE_STRUCT && b1.has_array_index == 1U && b1.array_index == 1 &&
+        uasset_value_node_info x0 = node_at(decoded, child_at(decoded, b0, 0U));
+        CHECK(x0.kind == UASSET_VALUE_INT8 && x0.numeric.value.i8 == 1);
+        uasset_value_node_info y0 = node_at(decoded, child_at(decoded, b0, 1U));
+        CHECK(y0.kind == UASSET_VALUE_BOOL && y0.boolean == 1U);
+        uasset_value_node_info b1 = node_at(decoded, child_at(decoded, root, 2U));
+        CHECK(b1.kind == UASSET_VALUE_STRUCT && b1.has_array_index == 1U && b1.array_index == 1 &&
               b1.child_count == 2U);
-        lu_value_node_info x1 = node_at(decoded, child_at(decoded, b1, 0U));
-        CHECK(x1.kind == LU_VALUE_INT8 && x1.numeric.value.i8 == 2);
-        lu_value_struct_identity identity;
+        uasset_value_node_info x1 = node_at(decoded, child_at(decoded, b1, 0U));
+        CHECK(x1.kind == UASSET_VALUE_INT8 && x1.numeric.value.i8 == 2);
+        uasset_value_struct_identity identity;
         memset(&identity, 0, sizeof(identity));
-        CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
+        CHECK(uasset_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == UASSET_OK);
         CHECK(identity.has_type_tree_guid == 1U && identity.has_legacy_struct_guid == 0U);
-        lu_string guid_name = {0};
-        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == LU_OK &&
+        uasset_string guid_name = {0};
+        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == UASSET_OK &&
               pv_text_equals(&guid_name, "Guid1"));
-        lu_property_value_release(decoded);
+        uasset_property_value_release(decoded);
         decoded = NULL;
     }
 
     /* Modern tagged StructProperty tags are not immutable binary values. */
     decoded = NULL;
     memset(&error_out, 0, sizeof(error_out));
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 5U, schema, 2U,
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 5U, schema, 2U,
                                                    &decoded,
-                                                   &error_out) == LU_ERROR_UNSUPPORTED_OPERATION &&
+                                                   &error_out) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
           decoded == NULL);
 
     /* Negative ArrayIndex is rejected in the schema-driven immutable path. */
     {
-        lu_property_value* unchanged = (lu_property_value*)(uintptr_t)1U;
+        uasset_property_value* unchanged = (uasset_property_value*)(uintptr_t)1U;
         memset(&error_out, 0, sizeof(error_out));
-        CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 6U, schema,
+        CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 6U, schema,
                                                        2U, &unchanged,
-                                                       &error_out) == LU_ERROR_MALFORMED_PROPERTY &&
-              unchanged == (lu_property_value*)(uintptr_t)1U);
+                                                       &error_out) == UASSET_ERROR_MALFORMED_PROPERTY &&
+              unchanged == (uasset_property_value*)(uintptr_t)1U);
     }
 
     /* Schema list with two scalar fields: FieldA IntProperty, FieldB StrProperty. */
@@ -301,86 +303,86 @@ static void test_nested_immutable_and_schema_adapter(void) {
         put_name_at(schema_wire, &sp, 0U); /* RepNotifyFunc */
         schema_wire[sp++] = 0U;            /* BlueprintReplicationCondition */
     }
-    lu_schema_list* schema_list = NULL;
+    uasset_schema_list* schema_list = NULL;
     size_t consumed = 0U;
     memset(&error_out, 0, sizeof(error_out));
-    const lu_status schema_status = lu_package_decode_schema_list(
+    const uasset_status schema_status = uasset_package_decode_schema_list(
         fixture.package, schema_wire, sp, 1U, &schema_list, &consumed, &error_out);
-    if (schema_status != LU_OK) {
+    if (schema_status != UASSET_OK) {
         fprintf(stderr, "schema decode error: %s\n", error_out.message);
     }
-    CHECK(schema_status == LU_OK && consumed == sp && schema_list != NULL);
+    CHECK(schema_status == UASSET_OK && consumed == sp && schema_list != NULL);
     if (schema_list != NULL) {
-        lu_property_value* schema_value = NULL;
+        uasset_property_value* schema_value = NULL;
         memset(&error_out, 0, sizeof(error_out));
-        const lu_status adapter_status = lu_package_decode_immutable_struct_value_from_schema(
+        const uasset_status adapter_status = uasset_package_decode_immutable_struct_value_from_schema(
             fixture.package, schema_list, 0U, &fixture.range, 1U, &schema_value, &error_out);
-        if (adapter_status != LU_OK) {
+        if (adapter_status != UASSET_OK) {
             fprintf(stderr, "schema adapter error: %s\n", error_out.message);
         }
-        CHECK(adapter_status == LU_OK && schema_value != NULL);
+        CHECK(adapter_status == UASSET_OK && schema_value != NULL);
         if (schema_value != NULL) {
-            lu_value_node_info root = node_at(schema_value, 0U);
-            CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U && root.value_size == 11U);
-            lu_value_node_info field_a = node_at(schema_value, child_at(schema_value, root, 0U));
-            CHECK(field_a.kind == LU_VALUE_INT32 && field_a.numeric.value.i32 == 4);
+            uasset_value_node_info root = node_at(schema_value, 0U);
+            CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U && root.value_size == 11U);
+            uasset_value_node_info field_a = node_at(schema_value, child_at(schema_value, root, 0U));
+            CHECK(field_a.kind == UASSET_VALUE_INT32 && field_a.numeric.value.i32 == 4);
             const uint32_t field_b_index = child_at(schema_value, root, 1U);
-            lu_value_node_info field_b = node_at(schema_value, field_b_index);
-            CHECK(field_b.kind == LU_VALUE_FSTRING && field_b.value_size == 7U);
-            lu_value_struct_identity schema_identity;
+            uasset_value_node_info field_b = node_at(schema_value, field_b_index);
+            CHECK(field_b.kind == UASSET_VALUE_FSTRING && field_b.value_size == 7U);
+            uasset_value_struct_identity schema_identity;
             memset(&schema_identity, 0, sizeof(schema_identity));
-            CHECK(lu_property_value_get_struct_identity(schema_value, 0U, &schema_identity, NULL) ==
-                  LU_OK);
+            CHECK(uasset_property_value_get_struct_identity(schema_value, 0U, &schema_identity, NULL) ==
+                  UASSET_OK);
             CHECK(schema_identity.has_type_tree_guid == 1U);
-            lu_string schema_guid_name = {0};
-            CHECK(lu_property_value_get_struct_type_guid_name(schema_value, 0U, &schema_guid_name,
-                                                              NULL) == LU_OK &&
+            uasset_string schema_guid_name = {0};
+            CHECK(uasset_property_value_get_struct_type_guid_name(schema_value, 0U, &schema_guid_name,
+                                                              NULL) == UASSET_OK &&
                   pv_text_equals(&schema_guid_name, "Guid1"));
-            lu_string text = {0};
-            CHECK(lu_property_value_get_string(schema_value, field_b_index, &text, NULL) == LU_OK &&
+            uasset_string text = {0};
+            CHECK(uasset_property_value_get_string(schema_value, field_b_index, &text, NULL) == UASSET_OK &&
                   pv_text_equals(&text, "Hi"));
-            lu_property_value_release(schema_value);
+            uasset_property_value_release(schema_value);
         }
-        lu_schema_list_release(schema_list);
+        uasset_schema_list_release(schema_list);
     }
 
     /* Native UScriptStruct schema snapshot drives the same immutable decoder. */
     {
         static const char* const fixed_names[] = {
             "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset"};
-        lu_package* schema_package = lu_package_create(NULL);
+        uasset_package* schema_package = uasset_package_create(NULL);
         CHECK(schema_package != NULL);
         if (schema_package != NULL) {
             uint32_t ni[32];
             uint32_t idx = 0U;
             size_t i = 0U;
-            lu_error local_error;
+            uasset_error local_error;
             memset(&local_error, 0, sizeof(local_error));
             for (i = 0U; i < 6U; ++i) {
-                CHECK(lu_package_add_name(schema_package, fixed_names[i], &ni[i], &local_error) ==
-                          LU_OK &&
+                CHECK(uasset_package_add_name(schema_package, fixed_names[i], &ni[i], &local_error) ==
+                          UASSET_OK &&
                       ni[i] == i);
             }
             for (i = 0U; i < sizeof(GNames) / sizeof(GNames[0]); ++i) {
-                CHECK(lu_package_add_name(schema_package, GNames[i], &ni[6U + i], &local_error) ==
-                          LU_OK &&
+                CHECK(uasset_package_add_name(schema_package, GNames[i], &ni[6U + i], &local_error) ==
+                          UASSET_OK &&
                       ni[6U + i] == 6U + i);
             }
-            CHECK(lu_package_add_name(schema_package, "ScriptStruct", &ni[6U + i], &local_error) ==
-                      LU_OK &&
+            CHECK(uasset_package_add_name(schema_package, "ScriptStruct", &ni[6U + i], &local_error) ==
+                      UASSET_OK &&
                   ni[6U + i] == 6U + i);
             const uint32_t script_struct_index = ni[6U + i];
-            lu_import_info imp;
+            uasset_import_info imp;
             memset(&imp, 0, sizeof(imp));
             imp.class_package.index = 1;
             imp.class_name.index = 2;
             imp.object_name.index = 1;
-            CHECK(lu_package_add_import(schema_package, &imp, &idx, &local_error) == LU_OK &&
+            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) == UASSET_OK &&
                   idx == 0U);
             imp.class_name.index = 3;
             imp.object_name.index = (int32_t)script_struct_index;
             imp.outer_index = -1;
-            CHECK(lu_package_add_import(schema_package, &imp, &idx, &local_error) == LU_OK &&
+            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) == UASSET_OK &&
                   idx == 1U);
             uint8_t native_payload[1024] = {0};
             size_t np = 0U;
@@ -395,73 +397,73 @@ static void test_nested_immutable_and_schema_adapter(void) {
             np = pv_word(native_payload, np, 0U); /* ScriptBytecodeSize */
             np = pv_word(native_payload, np, 0U); /* SerializedScriptSize */
             np = pv_word(native_payload, np, 0U); /* StructFlags */
-            lu_export_info native_entry;
+            uasset_export_info native_entry;
             memset(&native_entry, 0, sizeof(native_entry));
             native_entry.class_index = -2;
             native_entry.object_name.index = 5;
             native_entry.first_export_dependency = -1;
             native_entry.script_serialization_start_offset = 0;
             native_entry.script_serialization_end_offset = native_script_end;
-            CHECK(lu_package_add_export(schema_package, &native_entry, native_payload, np, &idx,
-                                        &local_error) == LU_OK &&
+            CHECK(uasset_package_add_export(schema_package, &native_entry, native_payload, np, &idx,
+                                        &local_error) == UASSET_OK &&
                   idx == 0U);
-            lu_native_object* native_schema = NULL;
-            CHECK(lu_package_decode_native_object(schema_package, 0U, &native_schema,
-                                                  &local_error) == LU_OK &&
+            uasset_native_object* native_schema = NULL;
+            CHECK(uasset_package_decode_native_object(schema_package, 0U, &native_schema,
+                                                  &local_error) == UASSET_OK &&
                   native_schema != NULL);
             if (native_schema != NULL) {
-                lu_property_value* native_value = NULL;
+                uasset_property_value* native_value = NULL;
                 memset(&local_error, 0, sizeof(local_error));
-                const lu_status native_status =
-                    lu_package_decode_immutable_struct_value_from_native_schema(
+                const uasset_status native_status =
+                    uasset_package_decode_immutable_struct_value_from_native_schema(
                         fixture.package, native_schema, &fixture.range, 1U, &native_value,
                         &local_error);
-                if (native_status != LU_OK) {
+                if (native_status != UASSET_OK) {
                     fprintf(stderr, "native schema adapter error: %s\n", local_error.message);
                 }
-                CHECK(native_status == LU_OK && native_value != NULL);
+                CHECK(native_status == UASSET_OK && native_value != NULL);
                 if (native_value != NULL) {
-                    lu_value_node_info root = node_at(native_value, 0U);
-                    CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U &&
+                    uasset_value_node_info root = node_at(native_value, 0U);
+                    CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U &&
                           root.value_size == 11U);
-                    lu_value_node_info field_a =
+                    uasset_value_node_info field_a =
                         node_at(native_value, child_at(native_value, root, 0U));
-                    CHECK(field_a.kind == LU_VALUE_INT32 && field_a.numeric.value.i32 == 4);
-                    lu_value_node_info field_b =
+                    CHECK(field_a.kind == UASSET_VALUE_INT32 && field_a.numeric.value.i32 == 4);
+                    uasset_value_node_info field_b =
                         node_at(native_value, child_at(native_value, root, 1U));
-                    CHECK(field_b.kind == LU_VALUE_FSTRING && field_b.value_size == 7U);
-                    lu_property_value_release(native_value);
+                    CHECK(field_b.kind == UASSET_VALUE_FSTRING && field_b.value_size == 7U);
+                    uasset_property_value_release(native_value);
                 }
-                lu_native_object_release(native_schema);
+                uasset_native_object_release(native_schema);
             }
-            lu_package_release(schema_package);
+            uasset_package_release(schema_package);
         }
     }
 
     /* Negative ArrayIndex is rejected by snapshot decode. */
     decoded = NULL;
-    CHECK(pv_child(&fixture, 4U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 4U, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY && decoded == NULL);
 
     /* Duplicate PropertyGuid warning from property-list diagnostics. */
-    lu_tagged_property_list* list = NULL;
-    CHECK(lu_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
-              LU_OK &&
+    uasset_tagged_property_list* list = NULL;
+    CHECK(uasset_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
+              UASSET_OK &&
           list != NULL);
     if (list != NULL) {
         int duplicate_guid = 0;
-        const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+        const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
         for (uint32_t index = 0; index < count; ++index) {
-            lu_severity severity = LU_SEVERITY_INFO;
-            lu_string message = {0};
-            if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
-                LU_OK) {
+            uasset_severity severity = UASSET_SEVERITY_INFO;
+            uasset_string message = {0};
+            if (uasset_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
+                UASSET_OK) {
                 if (message.data != NULL && strstr(message.data, "Duplicate PropertyGuid") != NULL)
                     duplicate_guid = 1;
-                lu_string_release(&message);
+                uasset_string_release(&message);
             }
         }
         CHECK(duplicate_guid == 1);
-        lu_tagged_property_list_release(list);
+        uasset_tagged_property_list_release(list);
     }
     pv_release(&fixture);
 }

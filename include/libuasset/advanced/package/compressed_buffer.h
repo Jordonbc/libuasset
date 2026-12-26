@@ -8,11 +8,11 @@ extern "C" {
 #endif
 
 /** Compression methods stored in an FCompressedBuffer 64-byte header. */
-typedef enum lu_compressed_method {
-    LU_COMPRESSED_METHOD_NONE = 0,
-    LU_COMPRESSED_METHOD_OODLE = 3,
-    LU_COMPRESSED_METHOD_LZ4 = 4
-} lu_compressed_method;
+typedef enum uasset_compressed_method {
+    UASSET_COMPRESSED_METHOD_NONE = 0,
+    UASSET_COMPRESSED_METHOD_OODLE = 3,
+    UASSET_COMPRESSED_METHOD_LZ4 = 4
+} uasset_compressed_method;
 
 /** Decoded FCompressedBuffer header and structural validation result.
  *
@@ -24,14 +24,14 @@ typedef enum lu_compressed_method {
  * followed by the method block-size table for Oodle/LZ4. The raw hash is
  * preserved verbatim as 32 bytes; no decompression or Blake3 validation is
  * performed. */
-typedef struct lu_compressed_buffer_info {
+typedef struct uasset_compressed_buffer_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Header magic value (0xB7756362 on success). */
     uint32_t magic;
     /** Stored CRC-32 value. */
     uint32_t crc32;
-    /** Stored method byte (see lu_compressed_method). */
+    /** Stored method byte (see uasset_compressed_method). */
     uint8_t method;
     /** Method-specific compressor selector byte. */
     uint8_t compressor;
@@ -53,7 +53,7 @@ typedef struct lu_compressed_buffer_info {
     uint8_t crc_matches;
     /** Reserved padding. */
     uint8_t reserved[2];
-} lu_compressed_buffer_info;
+} uasset_compressed_buffer_info;
 
 /**
  * Decodes and structurally validates one complete FCompressedBuffer.
@@ -68,13 +68,13 @@ typedef struct lu_compressed_buffer_info {
  *
  * On success out is filled and *out_consumed receives total_compressed_size.
  * On failure out and out_consumed are unchanged: unknown methods return
- * LU_ERROR_UNSUPPORTED_COMPRESSION, structural/CRC errors return
- * LU_ERROR_MALFORMED_STRUCTURE, and invalid arguments return
- * LU_ERROR_INVALID_ARGUMENT. error may be NULL.
+ * UASSET_ERROR_UNSUPPORTED_COMPRESSION, structural/CRC errors return
+ * UASSET_ERROR_MALFORMED_STRUCTURE, and invalid arguments return
+ * UASSET_ERROR_INVALID_ARGUMENT. error may be NULL.
  */
-LU_API lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
-                                             lu_compressed_buffer_info* out, size_t* out_consumed,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_compressed_buffer_decode(const uint8_t* data, size_t size,
+                                             uasset_compressed_buffer_info* out, size_t* out_consumed,
+                                             uasset_error* error);
 
 /**
  * Computes the FCompressedBuffer CRC variant used by compressed payloads.
@@ -85,21 +85,21 @@ LU_API lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
  * bytes [8, 64) reproduces the stored FCompressedBuffer CRC; Oodle/LZ4 include
  * the following big-endian block-size table as method metadata.
  */
-LU_API lu_status lu_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
-                               lu_error* error);
+UASSET_API uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
+                               uasset_error* error);
 
 /**
  * Decodes and validates the encoded FCompressedBuffer of one local trailer entry.
  *
  * The trailer lookup entry must use local access mode and its stored
  * CompressedSize and RawSize must agree with the FCompressedBuffer header.
- * CRC-32 and block-table validation follow lu_compressed_buffer_decode; no
+ * CRC-32 and block-table validation follow uasset_compressed_buffer_decode; no
  * decompression is performed. On failure out is unchanged. error may be NULL.
  */
-LU_API lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_trailer_compressed_buffer(const uasset_package* package,
                                                              uint32_t entry_index,
-                                                             lu_compressed_buffer_info* out,
-                                                             lu_error* error);
+                                                             uasset_compressed_buffer_info* out,
+                                                             uasset_error* error);
 
 /**
  * Locates one validated block inside an FCompressedBuffer.
@@ -117,9 +117,9 @@ LU_API lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* p
  * @param out_size Optional destination receiving block size.
  * @param error Optional structured error output.
  */
-LU_API lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
+UASSET_API uasset_status uasset_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
                                                 uint64_t* out_offset, uint64_t* out_size,
-                                                lu_error* error);
+                                                uasset_error* error);
 
 /**
  * Encodes one complete uncompressed FCompressedBuffer (method None).
@@ -132,18 +132,18 @@ LU_API lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size
  * Outputs remain unchanged on failure; out must hold at least 64 + raw_size
  * bytes.
  */
-LU_API lu_status lu_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size,
+UASSET_API uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size,
                                                   uint8_t compressor, uint8_t compression_level,
                                                   uint8_t block_size_exponent, uint8_t* out,
                                                   size_t out_capacity, size_t* out_consumed,
-                                                  lu_error* error);
+                                                  uasset_error* error);
 
 /**
  * Verifies the stored BLAKE3 raw-content hash for an uncompressed buffer.
  *
  * Only method None exposes raw payload bytes without decompression; the raw
  * block is hashed with BLAKE3 (32 bytes) and compared with header RawHash.
- * Oodle/LZ4 buffers return LU_ERROR_UNSUPPORTED_OPERATION because decompression
+ * Oodle/LZ4 buffers return UASSET_ERROR_UNSUPPORTED_OPERATION because decompression
  * is out of scope. Outputs are unchanged on error.
  *
  * @param data Input bytes containing the complete buffer.
@@ -152,9 +152,9 @@ LU_API lu_status lu_compressed_buffer_encode_none(const uint8_t* raw, size_t raw
  * @param out_matches Required destination receiving 1 on hash match, 0 mismatch.
  * @param error Optional structured error output.
  */
-LU_API lu_status lu_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
                                                       size_t* out_consumed, uint8_t* out_matches,
-                                                      lu_error* error);
+                                                      uasset_error* error);
 
 #ifdef __cplusplus
 }

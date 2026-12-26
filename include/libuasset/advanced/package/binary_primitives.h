@@ -25,14 +25,14 @@ extern "C" {
  * @param size Input byte count.
  * @param out_info Non-NULL destination metadata.
  * @param out_branch Non-NULL branch string output, released with
- *        lu_string_release.
+ *        uasset_string_release.
  * @param out_consumed Non-NULL output receiving consumed wire bytes.
  * @param error Optional error output.
- * @return LU_OK or an argument/malformed-structure error.
+ * @return UASSET_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                          lu_engine_version_info* out_info, lu_string* out_branch,
-                                          size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                          uasset_engine_version_info* out_info, uasset_string* out_branch,
+                                          size_t* out_consumed, uasset_error* error);
 
 /**
  * Decodes one packed unsigned integer accepted by the 32-bit reader.
@@ -50,15 +50,15 @@ LU_API lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, 
  * @param out_value Non-NULL decoded value output.
  * @param out_consumed Non-NULL output receiving consumed wire bytes.
  * @param error Optional error output.
- * @return LU_OK or an argument/malformed-structure error.
+ * @return UASSET_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
-                                      size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
+                                      size_t* out_consumed, uasset_error* error);
 
 /**
  * Decodes one packed unsigned integer accepted by the 64-bit reader.
  *
- * Uses the same base-128 layout as lu_packed_u32_decode, accepts at most 10
+ * Uses the same base-128 layout as uasset_packed_u32_decode, accepts at most 10
  * bytes and rejects continuation bytes beyond that limit or values overflowing
  * 64 bits. Trailing bytes are allowed and reported through out_consumed.
  * Outputs are unchanged on failure; error may be NULL.
@@ -68,22 +68,22 @@ LU_API lu_status lu_packed_u32_decode(const uint8_t* data, size_t size, uint32_t
  * @param out_value Non-NULL decoded value output.
  * @param out_consumed Non-NULL output receiving consumed wire bytes.
  * @param error Optional error output.
- * @return LU_OK or an argument/malformed-structure error.
+ * @return UASSET_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
-                                      size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
+                                      size_t* out_consumed, uasset_error* error);
 
 /** Legacy custom-version container wire formats. */
-typedef enum lu_custom_version_wire_format {
+typedef enum uasset_custom_version_wire_format {
     /** LegacyFileVersion -1: custom-version container is absent. */
-    LU_CUSTOM_VERSION_WIRE_NONE = 0,
+    UASSET_CUSTOM_VERSION_WIRE_NONE = 0,
     /** LegacyFileVersion -2: uint32 tag plus int32 version entries. */
-    LU_CUSTOM_VERSION_WIRE_ENUM_TAG = 1,
+    UASSET_CUSTOM_VERSION_WIRE_ENUM_TAG = 1,
     /** LegacyFileVersion -5..-3: GUID plus int32 version plus friendly FString. */
-    LU_CUSTOM_VERSION_WIRE_GUID_FRIENDLY = 2,
+    UASSET_CUSTOM_VERSION_WIRE_GUID_FRIENDLY = 2,
     /** LegacyFileVersion -9..-6: GUID plus int32 version entries. */
-    LU_CUSTOM_VERSION_WIRE_OPTIMIZED = 3
-} lu_custom_version_wire_format;
+    UASSET_CUSTOM_VERSION_WIRE_OPTIMIZED = 3
+} uasset_custom_version_wire_format;
 
 /**
  * Version-gated primitive and summary/table layout flags.
@@ -94,7 +94,7 @@ typedef enum lu_custom_version_wire_format {
  * UE4 >= 511 export SerialSize/SerialOffset width gate. Invalid legacy format
  * generations are rejected rather than mapped to an inferred layout.
  */
-typedef struct lu_package_version_layout {
+typedef struct uasset_package_version_layout {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored legacy file format generation selector. */
@@ -119,11 +119,11 @@ typedef struct lu_package_version_layout {
     uint8_t has_legacy_engine_changelist_field;
     /** Nonzero when export SerialSize/SerialOffset use 64-bit fields. */
     uint8_t exports_use_64bit_sizes;
-    /** lu_custom_version_wire_format value selected by LegacyFileVersion. */
+    /** uasset_custom_version_wire_format value selected by LegacyFileVersion. */
     uint8_t custom_version_wire_format;
     /** Reserved padding; zero. */
     uint8_t reserved;
-} lu_package_version_layout;
+} uasset_package_version_layout;
 
 /**
  * Copies version-gated primitive and summary/table layout flags.
@@ -136,11 +136,11 @@ typedef struct lu_package_version_layout {
  * @param package Non-NULL package handle.
  * @param out Non-NULL destination layout metadata.
  * @param error Optional error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for NULL arguments, or
- *         LU_ERROR_UNSUPPORTED_VERSION for an invalid stored legacy version.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for NULL arguments, or
+ *         UASSET_ERROR_UNSUPPORTED_VERSION for an invalid stored legacy version.
  */
-LU_API lu_status lu_package_get_version_layout(const lu_package* package,
-                                               lu_package_version_layout* out, lu_error* error);
+UASSET_API uasset_status uasset_package_get_version_layout(const uasset_package* package,
+                                               uasset_package_version_layout* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

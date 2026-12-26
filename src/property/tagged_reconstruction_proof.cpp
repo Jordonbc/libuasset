@@ -90,7 +90,7 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
         }
     }
     for (const DecodedValueNode& node : decoded->nodes) {
-        if (node.kind == LU_VALUE_UNKNOWN) {
+        if (node.kind == UASSET_VALUE_UNKNOWN) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                               "Canonical property decode preserved opaque bytes",
                                               GSection));

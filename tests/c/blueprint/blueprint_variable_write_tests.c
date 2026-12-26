@@ -1,4 +1,5 @@
 #include "support/blueprint/blueprint_fixture.h"
+#include <libuasset/advanced/package/name_types.h>
 #include "support/blueprint/blueprint_write_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
 
@@ -47,7 +48,7 @@ static void test_variable_description(void) {
 
     const uint8_t var_guid_bytes[16] = {0xA4U, 0xA3U, 0xA2U, 0xA1U, 0xB4U, 0xB3U, 0xB2U, 0xB1U,
                                         0xC4U, 0xC3U, 0xC2U, 0xC1U, 0xD4U, 0xD3U, 0xD2U, 0xD1U};
-    lu_blueprint_pin_type_desc pin_type;
+    uasset_blueprint_pin_type_desc pin_type;
     memset(&pin_type, 0, sizeof pin_type);
     pin_type.struct_size = (uint32_t)sizeof pin_type;
     pin_type.pin_category.index = (int32_t)n_my_var;
@@ -62,8 +63,8 @@ static void test_variable_description(void) {
             pin_type.member_guid[word * 4U + byte] = (uint8_t)(member_words[word] >> (8U * byte));
 
     const char* meta_value = "ValueA";
-    const lu_blueprint_variable_metadata_desc metadata = {{n_data_key, 0}, meta_value, 6U};
-    lu_blueprint_variable_desc desc;
+    const uasset_blueprint_variable_metadata_desc metadata = {{n_data_key, 0}, meta_value, 6U};
+    uasset_blueprint_variable_desc desc;
     memset(&desc, 0, sizeof desc);
     desc.struct_size = (uint32_t)sizeof desc;
     desc.var_name.index = (int32_t)n_my_var;
@@ -78,8 +79,8 @@ static void test_variable_description(void) {
     desc.rep_notify_func.index = (int32_t)n_data_key;
     desc.replication_condition = 0U;
     desc.replication_condition_is_enum = 1U;
-    desc.replication_condition_enum = (lu_name_ref){n_enum_value, 0};
-    desc.replication_condition_enum_type_path = (lu_name_ref){n_enum_type_path, 0};
+    desc.replication_condition_enum = (uasset_name_ref){n_enum_value, 0};
+    desc.replication_condition_enum_type_path = (uasset_name_ref){n_enum_type_path, 0};
     desc.metadata = &metadata;
     desc.metadata_count = 1U;
     desc.default_value = "42";
@@ -88,13 +89,13 @@ static void test_variable_description(void) {
     bp_format format = modern_format(0U, 1U);
     uint8_t* out = NULL;
     size_t out_size = 0U;
-    lu_error error;
+    uasset_error error;
     memset(&error, 0, sizeof error);
-    const lu_status write_status = lu_blueprint_encode_variable_description(
+    const uasset_status write_status = uasset_blueprint_encode_variable_description(
         pkg.package, &format, &desc, &out, &out_size, &error);
-    if (write_status != LU_OK)
+    if (write_status != UASSET_OK)
         fprintf(stderr, "var write failed: %d %s\n", (int)write_status, error.message);
-    CHECK(write_status == LU_OK);
+    CHECK(write_status == UASSET_OK);
 
     blueprint_fixture_buf expected = {0};
     const blueprint_fixture_type_node simple_name[] = {{n_name_property, 0}};
@@ -174,49 +175,49 @@ static void test_variable_description(void) {
     CHECK(out_size == expected.size && memcmp(out, expected.data, expected.size) == 0);
 
     size_t consumed = 0U;
-    lu_blueprint_variable* variable = NULL;
-    CHECK(lu_blueprint_decode_variable(pkg.package, out, out_size, &format, &variable, &consumed,
-                                       &error) == LU_OK);
+    uasset_blueprint_variable* variable = NULL;
+    CHECK(uasset_blueprint_decode_variable(pkg.package, out, out_size, &format, &variable, &consumed,
+                                       &error) == UASSET_OK);
     CHECK(variable != NULL && consumed == out_size);
-    lu_blueprint_variable_info info;
+    uasset_blueprint_variable_info info;
     memset(&info, 0, sizeof info);
-    CHECK(lu_blueprint_variable_get_info(variable, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_variable_get_info(variable, &info, &error) == UASSET_OK);
     CHECK(info.has_var_name && info.has_var_guid && info.has_var_type && info.has_property_flags &&
           info.has_rep_notify && info.has_replication_condition_name &&
           info.has_replication_condition == 0U && info.has_default_value &&
           info.has_friendly_name && info.has_category && info.metadata_count == 1U);
     {
-        lu_string condition = {0};
-        CHECK(lu_blueprint_variable_get_string(variable,
-                                               LU_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
-                                               &condition, &error) == LU_OK &&
+        uasset_string condition = {0};
+        CHECK(uasset_blueprint_variable_get_string(variable,
+                                               UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
+                                               &condition, &error) == UASSET_OK &&
               condition.data != NULL && strcmp(condition.data, "ELifetimeCondition") == 0);
-        lu_string_release(&condition);
+        uasset_string_release(&condition);
     }
-    lu_blueprint_pin_type decoded_type;
+    uasset_blueprint_pin_type decoded_type;
     memset(&decoded_type, 0, sizeof decoded_type);
-    CHECK(lu_blueprint_variable_get_pin_type(variable, &decoded_type, &error) == LU_OK);
+    CHECK(uasset_blueprint_variable_get_pin_type(variable, &decoded_type, &error) == UASSET_OK);
     CHECK(decoded_type.pin_is_const == 1U && decoded_type.pin_is_uobject_wrapper == 1U);
-    lu_blueprint_pin_type_release(&decoded_type);
-    lu_blueprint_variable_release(variable);
-    lu_buffer_release(out);
+    uasset_blueprint_pin_type_release(&decoded_type);
+    uasset_blueprint_variable_release(variable);
+    uasset_buffer_release(out);
 
     uint8_t sentinel = 0x7AU;
     uint8_t* bad_out = &sentinel;
     size_t bad_size = 9U;
 
     /* Malformed category FText fails atomically. */
-    lu_blueprint_variable_desc bad_desc = desc;
+    uasset_blueprint_variable_desc bad_desc = desc;
     const uint8_t bad_text[2] = {0U, 0U};
     bad_desc.category_ftext = bad_text;
     bad_desc.category_ftext_size = sizeof bad_text;
     bad_out = &sentinel;
     bad_size = 9U;
-    CHECK(lu_blueprint_encode_variable_description(pkg.package, &format, &bad_desc, &bad_out,
+    CHECK(uasset_blueprint_encode_variable_description(pkg.package, &format, &bad_desc, &bad_out,
                                                    &bad_size,
-                                                   &error) == LU_ERROR_MALFORMED_PROPERTY);
+                                                   &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(bad_out == &sentinel && bad_size == 9U);
-    lu_package_release(pkg.package);
+    uasset_package_release(pkg.package);
 }
 
 int main(void) {

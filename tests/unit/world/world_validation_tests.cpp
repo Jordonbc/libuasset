@@ -1,4 +1,5 @@
 #include <libuasset/advanced/world/world_levels.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/world/world_validation.h>
 
 #include <cstdint>
@@ -25,7 +26,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void tag_guid_struct(std::vector<uint8_t>& tags, uint32_t name, uint32_t struct_property,
                      uint32_t struct_type, uint32_t outer_name, const std::vector<uint8_t>& value) {
@@ -41,9 +42,9 @@ void tag_guid_struct(std::vector<uint8_t>& tags, uint32_t name, uint32_t struct_
     tags.insert(tags.end(), value.begin(), value.end());
 }
 
-uint32_t add_class_import(lu_package* package, uint32_t core_pkg, uint32_t class_word,
+uint32_t add_class_import(uasset_package* package, uint32_t core_pkg, uint32_t class_word,
                           uint32_t engine_pkg, uint32_t class_object) {
-    lu_import_info imported;
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = static_cast<int32_t>(core_pkg);
     imported.class_name.index = static_cast<int32_t>(class_word);
@@ -51,15 +52,15 @@ uint32_t add_class_import(lu_package* package, uint32_t core_pkg, uint32_t class
     imported.package_name.index = static_cast<int32_t>(engine_pkg);
     imported.has_package_name = 1U;
     uint32_t import_index = 0U;
-    if (lu_package_add_import(package, &imported, &import_index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(package, &imported, &import_index, nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     return import_index;
 }
 
-bool add_export(lu_package* package, int32_t class_ref, uint32_t object_name,
+bool add_export(uasset_package* package, int32_t class_ref, uint32_t object_name,
                 const std::vector<uint8_t>& payload, std::size_t script_end) {
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_ref;
     entry.object_name.index = static_cast<int32_t>(object_name);
@@ -68,8 +69,8 @@ bool add_export(lu_package* package, int32_t class_ref, uint32_t object_name,
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<int64_t>(script_end);
     uint32_t export_index = 0U;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
+                                 nullptr) == UASSET_OK;
 }
 
 PackageOwner make_level_instance_package() {
@@ -89,17 +90,17 @@ PackageOwner make_level_instance_package() {
                                       "InstD",
                                       "InstE",
                                       "InstF"};
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
     for (const std::string& name : names) {
         if (add_name(package.get(), name.c_str()) == 0xFFFFFFFFU) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (add_class_import(package.get(), 1U, 2U, 3U, 4U) != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -144,48 +145,48 @@ void test_level_instance_guid_validation() {
         const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
         CHECK(add_export(package.get(), -1, 10U + export_index, payload, script_end));
     }
-    lu_level_instance_validation_report* report = nullptr;
-    CHECK(lu_package_validate_level_instance_guids(package.get(), &report, nullptr) == LU_OK);
+    uasset_level_instance_validation_report* report = nullptr;
+    CHECK(uasset_package_validate_level_instance_guids(package.get(), &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
-        lu_level_instance_validation_summary summary;
+        uasset_level_instance_validation_summary summary;
         std::memset(&summary, 0, sizeof(summary));
-        CHECK(lu_level_instance_validation_report_get_summary(report, &summary, nullptr) == LU_OK);
+        CHECK(uasset_level_instance_validation_report_get_summary(report, &summary, nullptr) == UASSET_OK);
         CHECK(summary.export_count == 6U && summary.level_instance_export_count == 6U &&
               summary.level_instance_actor_guid_count == 3U &&
               summary.actor_instance_guid_count == 2U &&
               summary.unverified_level_instance_export_count == 2U && summary.finding_count == 6U &&
               summary.issue_flags ==
-                  (LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID |
-                   LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_ACTOR_INSTANCE_GUID |
-                   LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY |
-                   LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID |
-                   LU_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY));
+                  (UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID |
+                   UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_ACTOR_INSTANCE_GUID |
+                   UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY |
+                   UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID |
+                   UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY));
         bool saw_duplicate_level = false;
         bool saw_unverified = false;
         bool saw_malformed = false;
-        const uint32_t finding_count = lu_level_instance_validation_report_finding_count(report);
+        const uint32_t finding_count = uasset_level_instance_validation_report_finding_count(report);
         CHECK(finding_count == 6U);
         for (uint32_t index = 0U; index < finding_count; ++index) {
-            lu_level_instance_guid_finding_info finding;
+            uasset_level_instance_guid_finding_info finding;
             std::memset(&finding, 0, sizeof(finding));
-            CHECK(lu_level_instance_validation_report_get_finding(report, index, &finding,
-                                                                  nullptr) == LU_OK);
+            CHECK(uasset_level_instance_validation_report_get_finding(report, index, &finding,
+                                                                  nullptr) == UASSET_OK);
             if (finding.kind ==
-                LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID) {
+                UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID) {
                 saw_duplicate_level = finding.guid_words[0] == 1U && finding.export_index == 1U;
             }
             if (finding.kind ==
-                LU_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY) {
+                UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY) {
                 saw_unverified = saw_unverified || finding.export_index == 3U ||
                                  finding.export_index == 4U || finding.export_index == 5U;
             }
-            if (finding.kind == LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY) {
+            if (finding.kind == UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY) {
                 saw_malformed = finding.export_index == 5U;
             }
         }
         CHECK(saw_duplicate_level && saw_unverified && saw_malformed);
-        lu_level_instance_validation_report_release(report);
+        uasset_level_instance_validation_report_release(report);
     }
     // Unique native GUID only produces no findings.
     {
@@ -197,25 +198,25 @@ void test_level_instance_guid_validation() {
             const std::vector<uint8_t> payload = build_payload(empty_tags, guid_b, &script_end);
             CHECK(add_export(unique_package.get(), -1, 10U, payload, script_end));
             report = nullptr;
-            CHECK(lu_package_validate_level_instance_guids(unique_package.get(), &report,
-                                                           nullptr) == LU_OK);
+            CHECK(uasset_package_validate_level_instance_guids(unique_package.get(), &report,
+                                                           nullptr) == UASSET_OK);
             CHECK(report != nullptr);
             if (report) {
-                lu_level_instance_validation_summary summary;
+                uasset_level_instance_validation_summary summary;
                 std::memset(&summary, 0, sizeof(summary));
-                CHECK(lu_level_instance_validation_report_get_summary(report, &summary, nullptr) ==
-                      LU_OK);
+                CHECK(uasset_level_instance_validation_report_get_summary(report, &summary, nullptr) ==
+                      UASSET_OK);
                 CHECK(summary.issue_flags == 0U && summary.finding_count == 0U &&
                       summary.level_instance_actor_guid_count == 1U &&
                       summary.unverified_level_instance_export_count == 0U);
-                lu_level_instance_validation_report_release(report);
+                uasset_level_instance_validation_report_release(report);
             }
         }
     }
-    CHECK(lu_package_validate_level_instance_guids(nullptr, &report, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_level_instance_validation_report_finding_count(nullptr) == 0U);
-    lu_level_instance_validation_report_release(nullptr);
+    CHECK(uasset_package_validate_level_instance_guids(nullptr, &report, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_level_instance_validation_report_finding_count(nullptr) == 0U);
+    uasset_level_instance_validation_report_release(nullptr);
 }
 
 std::vector<uint8_t> build_tile_value(uint32_t package_name_index, uint32_t lod_name_count) {
@@ -264,19 +265,19 @@ PackageOwner build_consistency_package(bool world_tile_present, bool include_com
                                       "SettingsExport",
                                       "CompExport",
                                       "LodPkg"};
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
     for (const std::string& name : names) {
         if (add_name(package.get(), name.c_str()) == 0xFFFFFFFFU) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     const uint32_t composition_import = add_class_import(package.get(), 1U, 2U, 3U, 4U);
     const uint32_t settings_import = add_class_import(package.get(), 1U, 2U, 3U, 5U);
     if (composition_import == UINT32_MAX || settings_import == UINT32_MAX) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     std::vector<uint8_t> empty_tail;
     std::size_t script_end = 0U;
@@ -286,7 +287,7 @@ PackageOwner build_consistency_package(bool world_tile_present, bool include_com
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         if (!add_export(package.get(), -static_cast<int32_t>(settings_import) - 1, 14U, payload,
                         script_end)) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (include_composition) {
@@ -302,13 +303,13 @@ PackageOwner build_consistency_package(bool world_tile_present, bool include_com
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         if (!add_export(package.get(), -static_cast<int32_t>(composition_import) - 1, 15U, payload,
                         script_end)) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     libuasset::ValueResult<libuasset::FString> package_name =
         libuasset::FString::from_ascii("/Game/Maps/TilePkg");
     if (!package_name) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package->package.summary.package_name = *package_name;
     package->package.summary.versions.ue4 = libuasset::kCurrentUE4Version;
@@ -323,10 +324,10 @@ void test_world_composition_consistency() {
         PackageOwner package = build_consistency_package(true, true, true, 1U, false);
         CHECK(package != nullptr);
         if (package) {
-            lu_world_composition_validation validation;
+            uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
-            CHECK(lu_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
+                                                                    nullptr) == UASSET_OK);
             CHECK(validation.struct_size == sizeof(validation) && validation.issue_flags == 0U &&
                   validation.export_count == 2U && validation.composition_export_count == 1U &&
                   validation.world_settings_export_count == 1U && validation.tile_count == 1U &&
@@ -342,16 +343,16 @@ void test_world_composition_consistency() {
         PackageOwner package = build_consistency_package(false, true, false, 2U, true);
         CHECK(package != nullptr);
         if (package) {
-            lu_world_composition_validation validation;
+            uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
-            CHECK(lu_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
+                                                                    nullptr) == UASSET_OK);
             CHECK((validation.issue_flags &
-                   LU_WORLD_COMPOSITION_ISSUE_COMPOSITION_WITHOUT_WORLD_TILE) != 0U);
-            CHECK((validation.issue_flags & LU_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES) != 0U);
+                   UASSET_WORLD_COMPOSITION_ISSUE_COMPOSITION_WITHOUT_WORLD_TILE) != 0U);
+            CHECK((validation.issue_flags & UASSET_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES) != 0U);
             CHECK((validation.issue_flags &
-                   LU_WORLD_COMPOSITION_ISSUE_DUPLICATE_TILE_PACKAGE_NAME) != 0U);
-            CHECK((validation.issue_flags & LU_WORLD_COMPOSITION_ISSUE_TILE_LOD_COUNT_MISMATCH) !=
+                   UASSET_WORLD_COMPOSITION_ISSUE_DUPLICATE_TILE_PACKAGE_NAME) != 0U);
+            CHECK((validation.issue_flags & UASSET_WORLD_COMPOSITION_ISSUE_TILE_LOD_COUNT_MISMATCH) !=
                   0U);
             CHECK(validation.duplicate_tile_name_count == 1U &&
                   validation.lod_mismatch_count == 1U);
@@ -361,18 +362,18 @@ void test_world_composition_consistency() {
         PackageOwner package = build_consistency_package(true, false, true, 0U, false);
         CHECK(package != nullptr);
         if (package) {
-            lu_world_composition_validation validation;
+            uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
-            CHECK(lu_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
+                                                                    nullptr) == UASSET_OK);
             CHECK((validation.issue_flags &
-                   LU_WORLD_COMPOSITION_ISSUE_WORLD_TILE_WITHOUT_COMPOSITION) != 0U);
+                   UASSET_WORLD_COMPOSITION_ISSUE_WORLD_TILE_WITHOUT_COMPOSITION) != 0U);
             CHECK((validation.issue_flags &
-                   LU_WORLD_COMPOSITION_ISSUE_ENABLED_WITHOUT_COMPOSITION) != 0U);
+                   UASSET_WORLD_COMPOSITION_ISSUE_ENABLED_WITHOUT_COMPOSITION) != 0U);
         }
     }
-    CHECK(lu_package_validate_world_composition_consistency(nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_world_composition_consistency(nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/values.h>
 
 #include <cstdio>
@@ -19,7 +21,7 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 /** Independent big/little-endian word writer. */
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
@@ -71,14 +73,14 @@ void put_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uin
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
@@ -114,36 +116,36 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
                                  "StrProperty"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
-        if (lu_package_add_name(fixture.owner.get(), name, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), name, &index, nullptr) != UASSET_OK) {
             return fixture;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.byte_swapped = swapped;
@@ -154,15 +156,15 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
     return fixture;
 }
 
-lu_status decode(const Fixture& fixture, std::uint32_t ordinal, lu_property_value** out) {
-    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, out,
+uasset_status decode(const Fixture& fixture, std::uint32_t ordinal, uasset_property_value** out) {
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, out,
                                             nullptr);
 }
 
-bool node_matches(const lu_property_value* value, std::uint32_t index, std::uint32_t kind,
+bool node_matches(const uasset_property_value* value, std::uint32_t index, std::uint32_t kind,
                   std::uint32_t role) {
-    lu_value_node_info info{};
-    return lu_property_value_get_node(value, index, &info, nullptr) == LU_OK && info.kind == kind &&
+    uasset_value_node_info info{};
+    return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK && info.kind == kind &&
            info.role == role;
 }
 
@@ -175,13 +177,13 @@ bool test_legacy_scalars() {
     Fixture fixture = make_fixture(std::move(stream), swapped);
     CHECK(fixture.owner != nullptr);
     fixture.owner->package.summary.versions.ue5 = 1011;
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 42 &&
-          (info.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
-    lu_property_value_release(value);
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 42 &&
+          (info.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> bool_stream;
     put_name(bool_stream, 9U, swapped);
@@ -195,10 +197,10 @@ bool test_legacy_scalars() {
     CHECK(bool_fixture.owner != nullptr);
     bool_fixture.owner->package.summary.versions.ue5 = 1010;
     value = nullptr;
-    CHECK(decode(bool_fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
-    lu_property_value_release(value);
+    CHECK(decode(bool_fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> byte_stream;
     put_legacy_tag(byte_stream, 11U, 10U, 1U, swapped, 1U, 0U);
@@ -208,11 +210,11 @@ bool test_legacy_scalars() {
     CHECK(byte_fixture.owner != nullptr);
     byte_fixture.owner->package.summary.versions.ue5 = 1011;
     value = nullptr;
-    CHECK(decode(byte_fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UINT8 && info.byte_value == 0x7FU &&
-          (info.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
-    lu_property_value_release(value);
+    CHECK(decode(byte_fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UINT8 && info.byte_value == 0x7FU &&
+          (info.flags & UASSET_VALUE_FLAG_LEGACY_TAG) != 0U);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -259,17 +261,17 @@ bool test_legacy_optional_inner_conversion() {
     put_u64(int64_value, kConvertedInt64Value, swapped);
     Fixture numeric = make_legacy_optional_case(kIntPropertyType, kInt64PropertyType, int64_value);
     CHECK(numeric.owner != nullptr);
-    lu_property_value* value = nullptr;
-    CHECK(decode(numeric, 0U, &value) == LU_OK && value != nullptr);
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+    uasset_property_value* value = nullptr;
+    CHECK(decode(numeric, 0U, &value) == UASSET_OK && value != nullptr);
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
           info.child_count == 1U);
-    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == kConvertedInt32Value &&
-          info.role == LU_VALUE_ROLE_OPTIONAL_VALUE &&
-          (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U);
-    lu_property_value_release(value);
+    CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == kConvertedInt32Value &&
+          info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE &&
+          (info.flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> string_value;
     put_word(string_value, 3U, swapped);
@@ -280,29 +282,29 @@ bool test_legacy_optional_inner_conversion() {
         make_legacy_optional_case(kNamePropertyType, kStrPropertyType, string_value);
     CHECK(string_case.owner != nullptr);
     value = nullptr;
-    CHECK(decode(string_case, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_NAME && info.has_name_ref == 0U &&
-          (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U);
-    lu_string text{};
-    CHECK(lu_property_value_get_name_text(value, 1U, &text, nullptr) == LU_OK &&
+    CHECK(decode(string_case, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_NAME && info.has_name_ref == 0U &&
+          (info.flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
+    uasset_string text{};
+    CHECK(uasset_property_value_get_name_text(value, 1U, &text, nullptr) == UASSET_OK &&
           text.length == 2U && text.data != nullptr && text.data[0] == 'H' && text.data[1] == 'i');
-    lu_string_release(&text);
-    lu_property_value_release(value);
+    uasset_string_release(&text);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> int_value;
     put_word(int_value, 7U, swapped);
     Fixture unconverted = make_legacy_optional_case(kNamePropertyType, kIntPropertyType, int_value);
     CHECK(unconverted.owner != nullptr);
     value = nullptr;
-    CHECK(decode(unconverted, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
-          (info.flags & LU_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
-    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == int_value.size());
-    CHECK(lu_property_value_diagnostic_count(value) >= 1U);
-    lu_property_value_release(value);
+    CHECK(decode(unconverted, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
+          (info.flags & UASSET_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
+    CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == int_value.size());
+    CHECK(uasset_property_value_diagnostic_count(value) >= 1U);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -320,15 +322,15 @@ bool test_legacy_optional_and_array_struct() {
     Fixture fixture = make_fixture(std::move(stream), swapped);
     CHECK(fixture.owner != nullptr);
     fixture.owner->package.summary.versions.ue5 = 1011;
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_node_count(value) == 2U);
-    CHECK(node_matches(value, 0U, LU_VALUE_OPTIONAL, LU_VALUE_ROLE_ROOT));
-    CHECK(node_matches(value, 1U, LU_VALUE_INT32, LU_VALUE_ROLE_OPTIONAL_VALUE));
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_node_count(value) == 2U);
+    CHECK(node_matches(value, 0U, UASSET_VALUE_OPTIONAL, UASSET_VALUE_ROLE_ROOT));
+    CHECK(node_matches(value, 1U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_OPTIONAL_VALUE));
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 42);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> inner_tag;
     put_legacy_tag(inner_tag, 13U, 16U, 24U, swapped, 2U, 17U);
@@ -345,12 +347,12 @@ bool test_legacy_optional_and_array_struct() {
     CHECK(array_fixture.owner != nullptr);
     array_fixture.owner->package.summary.versions.ue5 = 1011;
     value = nullptr;
-    CHECK(decode(array_fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(node_matches(value, 0U, LU_VALUE_ARRAY, LU_VALUE_ROLE_ROOT));
-    CHECK(node_matches(value, 1U, LU_VALUE_STRUCT, LU_VALUE_ROLE_ELEMENT));
-    CHECK(node_matches(value, 2U, LU_VALUE_DOUBLE, LU_VALUE_ROLE_FIELD));
-    CHECK(lu_property_value_node_count(value) == 5U);
-    lu_property_value_release(value);
+    CHECK(decode(array_fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(node_matches(value, 0U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_ROOT));
+    CHECK(node_matches(value, 1U, UASSET_VALUE_STRUCT, UASSET_VALUE_ROLE_ELEMENT));
+    CHECK(node_matches(value, 2U, UASSET_VALUE_DOUBLE, UASSET_VALUE_ROLE_FIELD));
+    CHECK(uasset_property_value_node_count(value) == 5U);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -375,24 +377,24 @@ bool test_override_records() {
     put_name(stream, 0U, swapped);
     Fixture fixture = make_fixture(std::move(stream), swapped);
     CHECK(fixture.owner != nullptr);
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
           info.child_count == 4U);
-    CHECK(lu_property_value_node_count(value) == 7U);
-    CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
-    CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
-    CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
+    CHECK(uasset_property_value_node_count(value) == 7U);
+    CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REMOVED));
+    CHECK(node_matches(value, 2U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_ELEMENT));
+    CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 1);
-    CHECK(node_matches(value, 3U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
-    CHECK(node_matches(value, 4U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_SHADOWED));
-    CHECK(node_matches(value, 5U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_ADDED));
-    CHECK(node_matches(value, 6U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
-    CHECK(lu_property_value_get_node(value, 6U, &info, nullptr) == LU_OK &&
+    CHECK(node_matches(value, 3U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_MODIFIED));
+    CHECK(node_matches(value, 4U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_SHADOWED));
+    CHECK(node_matches(value, 5U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_ADDED));
+    CHECK(node_matches(value, 6U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_ELEMENT));
+    CHECK(uasset_property_value_get_node(value, 6U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 2);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -421,30 +423,30 @@ bool test_override_map() {
     put_name(stream, 0U, swapped);
     Fixture fixture = make_fixture(std::move(stream), swapped);
     CHECK(fixture.owner != nullptr);
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_MAP && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
           info.child_count == 4U);
-    CHECK(lu_property_value_node_count(value) == 12U);
-    CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
-    CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
-    CHECK(node_matches(value, 3U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
-    CHECK(node_matches(value, 4U, LU_VALUE_MAP_PAIR, LU_VALUE_ROLE_MAP_ENTRY));
-    CHECK(node_matches(value, 5U, LU_VALUE_INT32, LU_VALUE_ROLE_MAP_KEY));
-    CHECK(lu_property_value_get_node(value, 5U, &info, nullptr) == LU_OK &&
+    CHECK(uasset_property_value_node_count(value) == 12U);
+    CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REMOVED));
+    CHECK(node_matches(value, 2U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_ELEMENT));
+    CHECK(node_matches(value, 3U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_MODIFIED));
+    CHECK(node_matches(value, 4U, UASSET_VALUE_MAP_PAIR, UASSET_VALUE_ROLE_MAP_ENTRY));
+    CHECK(node_matches(value, 5U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_MAP_KEY));
+    CHECK(uasset_property_value_get_node(value, 5U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 2);
-    CHECK(node_matches(value, 6U, LU_VALUE_INT32, LU_VALUE_ROLE_MAP_VALUE));
-    CHECK(lu_property_value_get_node(value, 6U, &info, nullptr) == LU_OK &&
+    CHECK(node_matches(value, 6U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_MAP_VALUE));
+    CHECK(uasset_property_value_get_node(value, 6U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 20);
-    CHECK(node_matches(value, 7U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_SHADOWED));
-    CHECK(node_matches(value, 8U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_ADDED));
-    CHECK(lu_property_value_get_node(value, 10U, &info, nullptr) == LU_OK &&
-          info.numeric.value.i32 == 3 && info.role == LU_VALUE_ROLE_MAP_KEY);
-    CHECK(lu_property_value_get_node(value, 11U, &info, nullptr) == LU_OK &&
-          info.numeric.value.i32 == 30 && info.role == LU_VALUE_ROLE_MAP_VALUE);
-    lu_property_value_release(value);
+    CHECK(node_matches(value, 7U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_SHADOWED));
+    CHECK(node_matches(value, 8U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_ADDED));
+    CHECK(uasset_property_value_get_node(value, 10U, &info, nullptr) == UASSET_OK &&
+          info.numeric.value.i32 == 3 && info.role == UASSET_VALUE_ROLE_MAP_KEY);
+    CHECK(uasset_property_value_get_node(value, 11U, &info, nullptr) == UASSET_OK &&
+          info.numeric.value.i32 == 30 && info.role == UASSET_VALUE_ROLE_MAP_VALUE);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -466,21 +468,21 @@ bool test_override_full_replacements() {
         put_name(stream, 0U, swapped);
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
               info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
-        CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REPLACED));
-        CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
+        CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 2U && info.value_offset == 4U && info.value_size == 8U);
-        CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
-        CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 2U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_ELEMENT));
+        CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 5);
-        CHECK(lu_property_value_get_node(value, 3U, &info, nullptr) == LU_OK &&
+        CHECK(uasset_property_value_get_node(value, 3U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 6);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     {
         std::vector<std::uint8_t> stream;
@@ -499,21 +501,21 @@ bool test_override_full_replacements() {
         put_name(stream, 0U, swapped);
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_MAP && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
               info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
-        CHECK(node_matches(value, 1U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_REPLACED));
-        CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 1U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
+        CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);
-        CHECK(node_matches(value, 2U, LU_VALUE_MAP_PAIR, LU_VALUE_ROLE_MAP_ENTRY));
-        CHECK(lu_property_value_get_node(value, 3U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 2U, UASSET_VALUE_MAP_PAIR, UASSET_VALUE_ROLE_MAP_ENTRY));
+        CHECK(uasset_property_value_get_node(value, 3U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 7);
-        CHECK(lu_property_value_get_node(value, 4U, &info, nullptr) == LU_OK &&
+        CHECK(uasset_property_value_get_node(value, 4U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 8);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     {
         std::vector<std::uint8_t> stream;
@@ -536,18 +538,18 @@ bool test_override_full_replacements() {
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
         fixture.owner->package.summary.versions.ue5 = 1011;
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
               info.child_count == 3U && info.value_size == 24U);
-        CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
-        CHECK(node_matches(value, 3U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
-        CHECK(node_matches(value, 4U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_ADDED));
-        CHECK(lu_property_value_get_node(value, 5U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REMOVED));
+        CHECK(node_matches(value, 3U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_MODIFIED));
+        CHECK(node_matches(value, 4U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_ADDED));
+        CHECK(uasset_property_value_get_node(value, 5U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 2);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     {
         std::vector<std::uint8_t> stream;
@@ -568,20 +570,20 @@ bool test_override_full_replacements() {
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
         fixture.owner->package.summary.versions.ue5 = 1011;
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_MAP && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
               info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
-        CHECK(node_matches(value, 1U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_REPLACED));
-        CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+        CHECK(node_matches(value, 1U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
+        CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);
-        CHECK(lu_property_value_get_node(value, 3U, &info, nullptr) == LU_OK &&
+        CHECK(uasset_property_value_get_node(value, 3U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 7);
-        CHECK(lu_property_value_get_node(value, 4U, &info, nullptr) == LU_OK &&
+        CHECK(uasset_property_value_get_node(value, 4U, &info, nullptr) == UASSET_OK &&
               info.numeric.value.i32 == 8);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -599,8 +601,8 @@ bool test_container_type_validation_and_byte_ambiguity() {
         put_name(stream, 0U, swapped);
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
     }
     {
         std::vector<std::uint8_t> stream;
@@ -614,14 +616,14 @@ bool test_container_type_validation_and_byte_ambiguity() {
         put_name(stream, 0U, swapped);
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_ARRAY && info.child_count == 1U);
-        CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
-              info.kind == LU_VALUE_UINT8 && info.byte_value == 0x7FU);
-        lu_property_value_release(value);
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_ARRAY && info.child_count == 1U);
+        CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
+              info.kind == UASSET_VALUE_UINT8 && info.byte_value == 0x7FU);
+        uasset_property_value_release(value);
     }
     {
         std::vector<std::uint8_t> stream;
@@ -638,13 +640,13 @@ bool test_container_type_validation_and_byte_ambiguity() {
         Fixture fixture = make_fixture(std::move(stream), swapped);
         CHECK(fixture.owner != nullptr);
         fixture.owner->package.summary.versions.ue5 = 1011;
-        lu_property_value* value = nullptr;
-        CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 5U);
-        CHECK(lu_property_value_diagnostic_count(value) >= 1U);
-        lu_property_value_release(value);
+        uasset_property_value* value = nullptr;
+        CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 5U);
+        CHECK(uasset_property_value_diagnostic_count(value) >= 1U);
+        uasset_property_value_release(value);
     }
     return true;
 }
@@ -663,17 +665,17 @@ bool test_swapped_and_unresolved_values() {
     put_name(stream, 0U, swapped);
     Fixture fixture = make_fixture(std::move(stream), swapped);
     CHECK(fixture.owner != nullptr);
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(node_matches(value, 0U, LU_VALUE_ARRAY, LU_VALUE_ROLE_ROOT));
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(node_matches(value, 0U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_ROOT));
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
           info.element_count == 2U);
-    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
-          info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 1);
-    CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
+    CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
+          info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 1);
+    CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
           info.numeric.value.i32 == 2);
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
 
     const bool plain = false;
     std::vector<std::uint8_t> unknown_stream;
@@ -688,10 +690,10 @@ bool test_swapped_and_unresolved_values() {
     Fixture unknown_fixture = make_fixture(std::move(unknown_stream), plain);
     CHECK(unknown_fixture.owner != nullptr);
     value = nullptr;
-    CHECK(decode(unknown_fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
-          info.kind == LU_VALUE_UNKNOWN && info.value_size == 3U);
-    lu_property_value_release(value);
+    CHECK(decode(unknown_fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
+          info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 3U);
+    uasset_property_value_release(value);
 
     std::vector<std::uint8_t> text_stream;
     put_name(text_stream, 22U, plain);
@@ -707,10 +709,10 @@ bool test_swapped_and_unresolved_values() {
     Fixture text_fixture = make_fixture(std::move(text_stream), plain);
     CHECK(text_fixture.owner != nullptr);
     value = nullptr;
-    CHECK(decode(text_fixture, 0U, &value) == LU_OK && value != nullptr);
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
-          info.kind == LU_VALUE_UNKNOWN && info.value_size == 14U);
-    lu_property_value_release(value);
+    CHECK(decode(text_fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
+          info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 14U);
+    uasset_property_value_release(value);
     return true;
 }
 
@@ -729,12 +731,12 @@ bool test_delegate_payload_fallback() {
     CHECK(fixture.owner != nullptr);
     fixture.owner->package.summary.custom_versions.set(
         libuasset::kFortniteMainBranchObjectVersionKey, 262);
-    lu_property_value* value = nullptr;
-    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
-    lu_value_node_info info{};
-    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 16U);
-    lu_property_value_release(value);
+    uasset_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
+    uasset_value_node_info info{};
+    CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 16U);
+    uasset_property_value_release(value);
     return true;
 }
 

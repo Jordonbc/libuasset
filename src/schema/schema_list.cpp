@@ -1,4 +1,5 @@
 #include "schema/schema_list.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -35,56 +36,56 @@ struct PropertyTypeEntry {
     /** Serialized type FName text. */
     std::string_view name;
     /** Decoded property kind. */
-    lu_schema_property_kind kind;
+    uasset_schema_property_kind kind;
 };
 
 constexpr PropertyTypeEntry kPropertyTypes[] = {
-    {"Int8Property", LU_SCHEMA_PROPERTY_INT8},
-    {"Int16Property", LU_SCHEMA_PROPERTY_INT16},
-    {"IntProperty", LU_SCHEMA_PROPERTY_INT32},
-    {"Int64Property", LU_SCHEMA_PROPERTY_INT64},
-    {"UInt16Property", LU_SCHEMA_PROPERTY_UINT16},
-    {"UInt32Property", LU_SCHEMA_PROPERTY_UINT32},
-    {"UInt64Property", LU_SCHEMA_PROPERTY_UINT64},
-    {"FloatProperty", LU_SCHEMA_PROPERTY_FLOAT},
-    {"DoubleProperty", LU_SCHEMA_PROPERTY_DOUBLE},
-    {"BoolProperty", LU_SCHEMA_PROPERTY_BOOL},
-    {"ByteProperty", LU_SCHEMA_PROPERTY_BYTE},
-    {"EnumProperty", LU_SCHEMA_PROPERTY_ENUM},
-    {"NameProperty", LU_SCHEMA_PROPERTY_NAME},
-    {"StrProperty", LU_SCHEMA_PROPERTY_STR},
-    {"Utf8StrProperty", LU_SCHEMA_PROPERTY_UTF8STR},
-    {"AnsiStrProperty", LU_SCHEMA_PROPERTY_ANSISTR},
-    {"TextProperty", LU_SCHEMA_PROPERTY_TEXT},
-    {"ObjectProperty", LU_SCHEMA_PROPERTY_OBJECT},
-    {"WeakObjectProperty", LU_SCHEMA_PROPERTY_WEAK_OBJECT},
-    {"LazyObjectProperty", LU_SCHEMA_PROPERTY_LAZY_OBJECT},
-    {"InterfaceProperty", LU_SCHEMA_PROPERTY_INTERFACE},
-    {"ClassProperty", LU_SCHEMA_PROPERTY_CLASS},
-    {"SoftObjectProperty", LU_SCHEMA_PROPERTY_SOFT_OBJECT},
-    {"SoftClassProperty", LU_SCHEMA_PROPERTY_SOFT_CLASS},
-    {"StructProperty", LU_SCHEMA_PROPERTY_STRUCT},
-    {"ArrayProperty", LU_SCHEMA_PROPERTY_ARRAY},
-    {"SetProperty", LU_SCHEMA_PROPERTY_SET},
-    {"OptionalProperty", LU_SCHEMA_PROPERTY_OPTIONAL},
-    {"MapProperty", LU_SCHEMA_PROPERTY_MAP},
-    {"DelegateProperty", LU_SCHEMA_PROPERTY_DELEGATE},
-    {"MulticastInlineDelegateProperty", LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE},
-    {"MulticastSparseDelegateProperty", LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE},
-    {"FieldPathProperty", LU_SCHEMA_PROPERTY_FIELDPATH},
-    {"VerseClassProperty", LU_SCHEMA_PROPERTY_VERSE_CLASS},
-    {"VerseStringProperty", LU_SCHEMA_PROPERTY_VERSE_STRING},
-    {"VerseDynamicProperty", LU_SCHEMA_PROPERTY_VERSE_DYNAMIC},
-    {"VCellProperty", LU_SCHEMA_PROPERTY_VERSE_CELL},
-    {"VValueProperty", LU_SCHEMA_PROPERTY_VERSE_VALUE},
-    {"VRestValueProperty", LU_SCHEMA_PROPERTY_VERSE_REST_VALUE},
+    {"Int8Property", UASSET_SCHEMA_PROPERTY_INT8},
+    {"Int16Property", UASSET_SCHEMA_PROPERTY_INT16},
+    {"IntProperty", UASSET_SCHEMA_PROPERTY_INT32},
+    {"Int64Property", UASSET_SCHEMA_PROPERTY_INT64},
+    {"UInt16Property", UASSET_SCHEMA_PROPERTY_UINT16},
+    {"UInt32Property", UASSET_SCHEMA_PROPERTY_UINT32},
+    {"UInt64Property", UASSET_SCHEMA_PROPERTY_UINT64},
+    {"FloatProperty", UASSET_SCHEMA_PROPERTY_FLOAT},
+    {"DoubleProperty", UASSET_SCHEMA_PROPERTY_DOUBLE},
+    {"BoolProperty", UASSET_SCHEMA_PROPERTY_BOOL},
+    {"ByteProperty", UASSET_SCHEMA_PROPERTY_BYTE},
+    {"EnumProperty", UASSET_SCHEMA_PROPERTY_ENUM},
+    {"NameProperty", UASSET_SCHEMA_PROPERTY_NAME},
+    {"StrProperty", UASSET_SCHEMA_PROPERTY_STR},
+    {"Utf8StrProperty", UASSET_SCHEMA_PROPERTY_UTF8STR},
+    {"AnsiStrProperty", UASSET_SCHEMA_PROPERTY_ANSISTR},
+    {"TextProperty", UASSET_SCHEMA_PROPERTY_TEXT},
+    {"ObjectProperty", UASSET_SCHEMA_PROPERTY_OBJECT},
+    {"WeakObjectProperty", UASSET_SCHEMA_PROPERTY_WEAK_OBJECT},
+    {"LazyObjectProperty", UASSET_SCHEMA_PROPERTY_LAZY_OBJECT},
+    {"InterfaceProperty", UASSET_SCHEMA_PROPERTY_INTERFACE},
+    {"ClassProperty", UASSET_SCHEMA_PROPERTY_CLASS},
+    {"SoftObjectProperty", UASSET_SCHEMA_PROPERTY_SOFT_OBJECT},
+    {"SoftClassProperty", UASSET_SCHEMA_PROPERTY_SOFT_CLASS},
+    {"StructProperty", UASSET_SCHEMA_PROPERTY_STRUCT},
+    {"ArrayProperty", UASSET_SCHEMA_PROPERTY_ARRAY},
+    {"SetProperty", UASSET_SCHEMA_PROPERTY_SET},
+    {"OptionalProperty", UASSET_SCHEMA_PROPERTY_OPTIONAL},
+    {"MapProperty", UASSET_SCHEMA_PROPERTY_MAP},
+    {"DelegateProperty", UASSET_SCHEMA_PROPERTY_DELEGATE},
+    {"MulticastInlineDelegateProperty", UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE},
+    {"MulticastSparseDelegateProperty", UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE},
+    {"FieldPathProperty", UASSET_SCHEMA_PROPERTY_FIELDPATH},
+    {"VerseClassProperty", UASSET_SCHEMA_PROPERTY_VERSE_CLASS},
+    {"VerseStringProperty", UASSET_SCHEMA_PROPERTY_VERSE_STRING},
+    {"VerseDynamicProperty", UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC},
+    {"VCellProperty", UASSET_SCHEMA_PROPERTY_VERSE_CELL},
+    {"VValueProperty", UASSET_SCHEMA_PROPERTY_VERSE_VALUE},
+    {"VRestValueProperty", UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE},
 };
 
 /**
  * Converts an internal NameRef to its public C ABI representation.
  */
-lu_name_ref public_name(const NameRef& reference) noexcept {
-    lu_name_ref result{};
+uasset_name_ref public_name(const NameRef& reference) noexcept {
+    uasset_name_ref result{};
     result.index = reference.index;
     result.number = reference.number;
     return result;
@@ -128,14 +129,14 @@ class SchemaParser {
             return std::unexpected(malformed_error("Schema node budget exceeded", kUint32Bytes));
         }
 
-        lu_schema_node_info root{};
-        root.kind = LU_SCHEMA_ROOT;
+        uasset_schema_node_info root{};
+        root.kind = UASSET_SCHEMA_ROOT;
         root.role = ROOT;
-        root.property_kind = LU_SCHEMA_PROPERTY_UNKNOWN;
+        root.property_kind = UASSET_SCHEMA_PROPERTY_UNKNOWN;
         root.byte_offset = 0U;
         root.property_count = static_cast<std::uint32_t>(property_count);
         std::uint32_t root_index = 0U;
-        const Status root_status = add_node(LU_SCHEMA_NO_INDEX, root, root_index);
+        const Status root_status = add_node(UASSET_SCHEMA_NO_INDEX, root, root_index);
         if (!root_status) {
             return std::unexpected(root_status.error());
         }
@@ -232,13 +233,13 @@ class SchemaParser {
     }
 
     /** Resolves a field type FName against the known field descriptor table. */
-    lu_schema_property_kind classify_type(const NameRef& reference) const {
+    uasset_schema_property_kind classify_type(const NameRef& reference) const {
         if (reference.number != 0) {
-            return LU_SCHEMA_PROPERTY_UNKNOWN;
+            return UASSET_SCHEMA_PROPERTY_UNKNOWN;
         }
         const NameEntry* entry = package_.names.get(reference.index);
         if (entry == nullptr) {
-            return LU_SCHEMA_PROPERTY_UNKNOWN;
+            return UASSET_SCHEMA_PROPERTY_UNKNOWN;
         }
         const std::string text = entry->name.to_utf8();
         for (const PropertyTypeEntry& type : kPropertyTypes) {
@@ -246,23 +247,23 @@ class SchemaParser {
                 return type.kind;
             }
         }
-        return LU_SCHEMA_PROPERTY_UNKNOWN;
+        return UASSET_SCHEMA_PROPERTY_UNKNOWN;
     }
 
     /** Appends a node, initializes links and attaches it under parent. */
-    Status add_node(std::uint32_t parent, lu_schema_node_info info, std::uint32_t& out_index) {
+    Status add_node(std::uint32_t parent, uasset_schema_node_info info, std::uint32_t& out_index) {
         if (static_cast<std::uint64_t>(nodes_.size()) >= kMaxSchemaNodes) {
             return std::unexpected(
                 malformed_error("Schema node budget exceeded", reader_.position()));
         }
-        info.struct_size = static_cast<std::uint32_t>(sizeof(lu_schema_node_info));
+        info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_schema_node_info));
         info.parent_index = parent;
-        info.first_child = LU_SCHEMA_NO_INDEX;
-        info.next_sibling = LU_SCHEMA_NO_INDEX;
+        info.first_child = UASSET_SCHEMA_NO_INDEX;
+        info.next_sibling = UASSET_SCHEMA_NO_INDEX;
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
         nodes_.push_back(SchemaNodeRecord{info, std::string(), FString{}, false, false, {}});
-        last_child_.push_back(LU_SCHEMA_NO_INDEX);
-        if (parent != LU_SCHEMA_NO_INDEX) {
+        last_child_.push_back(UASSET_SCHEMA_NO_INDEX);
+        if (parent != UASSET_SCHEMA_NO_INDEX) {
             if (nodes_[parent].info.child_count == 0U) {
                 nodes_[parent].info.first_child = index;
             } else {
@@ -301,10 +302,10 @@ class SchemaParser {
                 return std::unexpected(
                     malformed_error("Top-level field type FName is None", entry_start));
             }
-            lu_schema_node_info info{};
-            info.kind = LU_SCHEMA_FIELD;
+            uasset_schema_node_info info{};
+            info.kind = UASSET_SCHEMA_FIELD;
             info.role = role;
-            info.property_kind = LU_SCHEMA_PROPERTY_UNKNOWN;
+            info.property_kind = UASSET_SCHEMA_PROPERTY_UNKNOWN;
             info.type_name = public_name(type_reference);
             info.byte_offset = entry_start;
             const Status add_status = add_node(parent, info, out_index);
@@ -314,9 +315,9 @@ class SchemaParser {
             nodes_[out_index].info.byte_size = reader_.position() - entry_start;
             return {};
         }
-        lu_schema_property_kind kind = classify_type(type_reference);
+        uasset_schema_property_kind kind = classify_type(type_reference);
         const ExternalFieldSpec* external = nullptr;
-        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN && registry_ != nullptr &&
+        if (kind == UASSET_SCHEMA_PROPERTY_UNKNOWN && registry_ != nullptr &&
             type_reference.number == 0) {
             const NameEntry* entry = package_.names.get(type_reference.index);
             if (entry != nullptr) {
@@ -324,11 +325,11 @@ class SchemaParser {
                 external = registry_->find(text);
             }
         }
-        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN && external == nullptr) {
+        if (kind == UASSET_SCHEMA_PROPERTY_UNKNOWN && external == nullptr) {
             return std::unexpected(malformed_error("Unknown schema field type name", entry_start));
         }
-        lu_schema_node_info info{};
-        info.kind = LU_SCHEMA_FIELD;
+        uasset_schema_node_info info{};
+        info.kind = UASSET_SCHEMA_FIELD;
         info.role = role;
         info.property_kind = static_cast<std::uint32_t>(kind);
         info.type_name = public_name(type_reference);
@@ -346,7 +347,7 @@ class SchemaParser {
     }
 
     /** Parses FField base, metadata map, FProperty base and type extras. */
-    Status parse_field_body(std::uint32_t field_index, lu_schema_property_kind kind,
+    Status parse_field_body(std::uint32_t field_index, uasset_schema_property_kind kind,
                             std::size_t depth, const ExternalFieldSpec* external) {
         const std::uint64_t name_offset = reader_.position();
         NameRef field_name;
@@ -446,8 +447,8 @@ class SchemaParser {
         // Nested field parsing appends nodes and updates the live node's
         // child links/counts; keep a detached copy only for extra-carried
         // reference fields and merge those back without clobbering children.
-        lu_schema_node_info info = nodes_[field_index].info;
-        std::vector<lu_schema_extra_info> extras;
+        uasset_schema_node_info info = nodes_[field_index].info;
+        std::vector<uasset_schema_extra_info> extras;
         const auto nest = [this, field_index, depth](std::uint32_t role,
                                                      std::uint32_t& child_index) -> Status {
             return parse_field(field_index, role, depth + 1U, true, child_index);
@@ -508,10 +509,10 @@ class SchemaParser {
             FString wire_value = *value;
             std::string text = wire_value.to_utf8();
             const std::uint64_t pair_end = reader_.position();
-            lu_schema_node_info info{};
-            info.kind = LU_SCHEMA_METADATA;
+            uasset_schema_node_info info{};
+            info.kind = UASSET_SCHEMA_METADATA;
             info.role = METADATA;
-            info.property_kind = LU_SCHEMA_PROPERTY_UNKNOWN;
+            info.property_kind = UASSET_SCHEMA_PROPERTY_UNKNOWN;
             info.name = public_name(key);
             info.byte_offset = pair_start;
             info.byte_size = pair_end - pair_start;
@@ -668,80 +669,80 @@ class SchemaParser {
     }
 
     /** Parses concrete type-specific field extras after the FProperty base. */
-    Status parse_extras(std::uint32_t field_index, lu_schema_property_kind kind,
+    Status parse_extras(std::uint32_t field_index, uasset_schema_property_kind kind,
                         std::size_t depth) {
         switch (kind) {
-        case LU_SCHEMA_PROPERTY_BYTE:
+        case UASSET_SCHEMA_PROPERTY_BYTE:
             return set_primary_object_ref(field_index, "ByteProperty Enum");
-        case LU_SCHEMA_PROPERTY_ENUM: {
+        case UASSET_SCHEMA_PROPERTY_ENUM: {
             Status status = set_primary_object_ref(field_index, "EnumProperty Enum");
             if (!status) {
                 return status;
             }
             return parse_nested_field(field_index, UNDERLYING, depth);
         }
-        case LU_SCHEMA_PROPERTY_BOOL:
+        case UASSET_SCHEMA_PROPERTY_BOOL:
             return parse_bool_layout(field_index);
-        case LU_SCHEMA_PROPERTY_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_OBJECT:
             return set_primary_object_ref(field_index, "ObjectProperty PropertyClass");
-        case LU_SCHEMA_PROPERTY_WEAK_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_WEAK_OBJECT:
             return set_primary_object_ref(field_index, "WeakObjectProperty PropertyClass");
-        case LU_SCHEMA_PROPERTY_LAZY_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_LAZY_OBJECT:
             return set_primary_object_ref(field_index, "LazyObjectProperty PropertyClass");
-        case LU_SCHEMA_PROPERTY_INTERFACE:
+        case UASSET_SCHEMA_PROPERTY_INTERFACE:
             return set_primary_object_ref(field_index, "InterfaceProperty InterfaceClass");
-        case LU_SCHEMA_PROPERTY_CLASS:
-        case LU_SCHEMA_PROPERTY_SOFT_CLASS:
+        case UASSET_SCHEMA_PROPERTY_CLASS:
+        case UASSET_SCHEMA_PROPERTY_SOFT_CLASS:
             return parse_class_extras(field_index, false);
-        case LU_SCHEMA_PROPERTY_SOFT_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_SOFT_OBJECT:
             return set_primary_object_ref(field_index, "SoftObjectProperty PropertyClass");
-        case LU_SCHEMA_PROPERTY_STRUCT:
+        case UASSET_SCHEMA_PROPERTY_STRUCT:
             return set_primary_object_ref(field_index, "StructProperty Struct");
-        case LU_SCHEMA_PROPERTY_ARRAY:
+        case UASSET_SCHEMA_PROPERTY_ARRAY:
             return parse_nested_field(field_index, INNER, depth);
-        case LU_SCHEMA_PROPERTY_SET:
+        case UASSET_SCHEMA_PROPERTY_SET:
             return parse_nested_field(field_index, INNER, depth);
-        case LU_SCHEMA_PROPERTY_OPTIONAL:
+        case UASSET_SCHEMA_PROPERTY_OPTIONAL:
             return parse_nested_field(field_index, INNER, depth);
-        case LU_SCHEMA_PROPERTY_MAP: {
+        case UASSET_SCHEMA_PROPERTY_MAP: {
             Status status = parse_nested_field(field_index, KEY, depth);
             if (!status) {
                 return status;
             }
             return parse_nested_field(field_index, VALUE, depth);
         }
-        case LU_SCHEMA_PROPERTY_DELEGATE:
+        case UASSET_SCHEMA_PROPERTY_DELEGATE:
             return set_primary_object_ref(field_index, "DelegateProperty SignatureFunction");
-        case LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE:
+        case UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE:
             return set_primary_object_ref(field_index,
                                           "MulticastInlineDelegateProperty SignatureFunction");
-        case LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE:
+        case UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE:
             return set_primary_object_ref(field_index,
                                           "MulticastSparseDelegateProperty SignatureFunction");
-        case LU_SCHEMA_PROPERTY_FIELDPATH:
+        case UASSET_SCHEMA_PROPERTY_FIELDPATH:
             return parse_field_path_class(field_index);
-        case LU_SCHEMA_PROPERTY_VERSE_CLASS:
+        case UASSET_SCHEMA_PROPERTY_VERSE_CLASS:
             return parse_class_extras(field_index, true);
-        case LU_SCHEMA_PROPERTY_VERSE_STRING:
+        case UASSET_SCHEMA_PROPERTY_VERSE_STRING:
             return parse_nested_field(field_index, INNER, depth);
-        case LU_SCHEMA_PROPERTY_INT8:
-        case LU_SCHEMA_PROPERTY_INT16:
-        case LU_SCHEMA_PROPERTY_INT32:
-        case LU_SCHEMA_PROPERTY_INT64:
-        case LU_SCHEMA_PROPERTY_UINT16:
-        case LU_SCHEMA_PROPERTY_UINT32:
-        case LU_SCHEMA_PROPERTY_UINT64:
-        case LU_SCHEMA_PROPERTY_FLOAT:
-        case LU_SCHEMA_PROPERTY_DOUBLE:
-        case LU_SCHEMA_PROPERTY_NAME:
-        case LU_SCHEMA_PROPERTY_STR:
-        case LU_SCHEMA_PROPERTY_UTF8STR:
-        case LU_SCHEMA_PROPERTY_ANSISTR:
-        case LU_SCHEMA_PROPERTY_TEXT:
-        case LU_SCHEMA_PROPERTY_VERSE_DYNAMIC:
-        case LU_SCHEMA_PROPERTY_VERSE_CELL:
-        case LU_SCHEMA_PROPERTY_VERSE_VALUE:
-        case LU_SCHEMA_PROPERTY_VERSE_REST_VALUE:
+        case UASSET_SCHEMA_PROPERTY_INT8:
+        case UASSET_SCHEMA_PROPERTY_INT16:
+        case UASSET_SCHEMA_PROPERTY_INT32:
+        case UASSET_SCHEMA_PROPERTY_INT64:
+        case UASSET_SCHEMA_PROPERTY_UINT16:
+        case UASSET_SCHEMA_PROPERTY_UINT32:
+        case UASSET_SCHEMA_PROPERTY_UINT64:
+        case UASSET_SCHEMA_PROPERTY_FLOAT:
+        case UASSET_SCHEMA_PROPERTY_DOUBLE:
+        case UASSET_SCHEMA_PROPERTY_NAME:
+        case UASSET_SCHEMA_PROPERTY_STR:
+        case UASSET_SCHEMA_PROPERTY_UTF8STR:
+        case UASSET_SCHEMA_PROPERTY_ANSISTR:
+        case UASSET_SCHEMA_PROPERTY_TEXT:
+        case UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC:
+        case UASSET_SCHEMA_PROPERTY_VERSE_CELL:
+        case UASSET_SCHEMA_PROPERTY_VERSE_VALUE:
+        case UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE:
             return {};
         default:
             return {};

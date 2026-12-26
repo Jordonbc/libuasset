@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_ENUM_PROPERTY_H
 #define LIBUASSET_ADVANCED_PROPERTY_ENUM_PROPERTY_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #include <libuasset/advanced/property/name_property.h>
@@ -12,10 +13,10 @@ extern "C" {
 
 /** The two name-backed on-disk enum descriptors. Plain ByteProperty
  * uses the separate byte accessor rather than this representation. */
-typedef enum lu_enum_property_kind {
-    LU_ENUM_BYTE_BACKED = 1,
-    LU_ENUM_STRONG = 2
-} lu_enum_property_kind;
+typedef enum uasset_enum_property_kind {
+    UASSET_ENUM_BYTE_BACKED = 1,
+    UASSET_ENUM_STRONG = 2
+} uasset_enum_property_kind;
 
 /** Raw persistent enum descriptor reference, not a resolved numeric enumerator.
  * enum_path and underlying_type are raw name-table references exposed when the
@@ -23,24 +24,24 @@ typedef enum lu_enum_property_kind {
  * underlying numeric property type; enum-backed ByteProperty tags carry only
  * the enum path; legacy tags carry only EnumName, so the underlying type comes
  * from the property schema and is not reported here. */
-typedef struct lu_stored_enum_value {
+typedef struct uasset_stored_enum_value {
     uint32_t kind;
-    lu_name_ref entry;
+    uasset_name_ref entry;
     /** Serialized enum type path FName when has_enum_path is nonzero. */
-    lu_name_ref enum_path;
+    uasset_name_ref enum_path;
     /** Serialized underlying numeric property type FName when
      * has_underlying_type is nonzero. */
-    lu_name_ref underlying_type;
+    uasset_name_ref underlying_type;
     /** Nonzero when enum_path was serialized by the tag. */
     uint8_t has_enum_path;
     /** Nonzero when underlying_type was serialized by the tag. */
     uint8_t has_underlying_type;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_stored_enum_value;
+} uasset_stored_enum_value;
 
 /** Caller-supplied enum member entry for semantic name resolution. */
-typedef struct lu_enum_member {
+typedef struct uasset_enum_member {
     /** NUL-terminated UTF-8 entry name matched against resolved FName text. */
     const char* name;
     /**
@@ -50,14 +51,14 @@ typedef struct lu_enum_member {
      * flag bitfields.
      */
     int64_t value;
-} lu_enum_member;
+} uasset_enum_member;
 
 /** Caller-supplied external enum member schema. */
-typedef struct lu_enum_schema {
+typedef struct uasset_enum_schema {
     /** Size of this structure in bytes, or zero. */
     uint32_t struct_size;
     /** Contiguous member entries; non-NULL with member_count >= 1. */
-    const lu_enum_member* members;
+    const uasset_enum_member* members;
     /** Number of member entries. */
     uint32_t member_count;
     /**
@@ -74,32 +75,32 @@ typedef struct lu_enum_schema {
     uint8_t underlying_unsigned;
     /** Reserved padding; zero. */
     uint8_t reserved2[2];
-} lu_enum_schema;
+} uasset_enum_schema;
 
 /** How a stored enum entry was resolved against the caller schema. */
-typedef enum lu_enum_resolution_kind {
+typedef enum uasset_enum_resolution_kind {
     /** Exact member name matched. */
-    LU_ENUM_RESOLUTION_MEMBER = 1,
+    UASSET_ENUM_RESOLUTION_MEMBER = 1,
     /** Flag-enum combined member names joined by '|' matched. */
-    LU_ENUM_RESOLUTION_BITFIELD = 2,
+    UASSET_ENUM_RESOLUTION_BITFIELD = 2,
     /** Stored None sentinel mapped to zero for a flag enum. */
-    LU_ENUM_RESOLUTION_NONE = 3,
+    UASSET_ENUM_RESOLUTION_NONE = 3,
     /** Unknown/invalid name mapped to the library-policy fallback value. */
-    LU_ENUM_RESOLUTION_FALLBACK = 4
-} lu_enum_resolution_kind;
+    UASSET_ENUM_RESOLUTION_FALLBACK = 4
+} uasset_enum_resolution_kind;
 
 /** Semantic numeric result of resolving one stored enum entry name. */
-typedef struct lu_enum_resolved_value {
+typedef struct uasset_enum_resolved_value {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_enum_resolution_kind. */
+    /** uasset_enum_resolution_kind. */
     uint32_t resolution;
     /**
      * Signed numeric value after member/bitfield resolution or fallback.
      * Unsigned 64-bit values above INT64_MAX cannot be represented.
      */
     int64_t value;
-} lu_enum_resolved_value;
+} uasset_enum_resolved_value;
 
 /** Resolve one stored enum entry name against a caller-supplied member schema.
  *
@@ -115,39 +116,39 @@ typedef struct lu_enum_resolved_value {
  * Schema member names and entry names are bounded by the library name-length
  * limit. The schema requires at least one member with a non-empty unique name.
  * Out is unchanged on error. error may be NULL. */
-LU_API lu_status lu_enum_resolve_name(const char* entry_name, const lu_enum_schema* schema,
-                                      lu_enum_resolved_value* out, lu_error* error);
+UASSET_API uasset_status uasset_enum_resolve_name(const char* entry_name, const uasset_enum_schema* schema,
+                                      uasset_enum_resolved_value* out, uasset_error* error);
 
 /** Read one stored enum property and resolve its entry name with caller schema.
  *
  * out_raw receives the unmodified stored descriptor/entry (same values as
- * lu_package_get_enum_property), and out_resolved receives the semantic
+ * uasset_package_get_enum_property), and out_resolved receives the semantic
  * numeric result. Stored bytes and the raw FName reference are never changed;
  * unknown-name fallback follows the library policy described for
- * lu_enum_resolve_name. Both outputs remain unchanged on error. error may be
+ * uasset_enum_resolve_name. Both outputs remain unchanged on error. error may be
  * NULL. */
-LU_API lu_status lu_package_get_enum_property_resolved(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    const lu_enum_schema* schema, lu_stored_enum_value* out_raw,
-    lu_enum_resolved_value* out_resolved, lu_error* error);
+UASSET_API uasset_status uasset_package_get_enum_property_resolved(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_enum_schema* schema, uasset_stored_enum_value* out_raw,
+    uasset_enum_resolved_value* out_resolved, uasset_error* error);
 
 /** Warning/fallback status for older numeric-tag-to-enum conversion. */
-typedef enum lu_enum_conversion_warning {
+typedef enum uasset_enum_conversion_warning {
     /** Stored numeric value was valid and converted without fallback. */
-    LU_ENUM_CONVERSION_WARNING_NONE = 0,
+    UASSET_ENUM_CONVERSION_WARNING_NONE = 0,
     /** Invalid non-flag value fell back to the enum maximum. */
-    LU_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM = 1,
+    UASSET_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM = 1,
     /** Invalid flag value fell back to zero. */
-    LU_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO = 2
-} lu_enum_conversion_warning;
+    UASSET_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO = 2
+} uasset_enum_conversion_warning;
 
 /** Raw preserved stored numeric value for an older numeric enum tag. */
-typedef struct lu_numeric_enum_raw_value {
+typedef struct uasset_numeric_enum_raw_value {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored root numeric property type FName. */
-    lu_name_ref stored_type;
-    /** 0 for plain ByteProperty, otherwise lu_numeric_kind. */
+    uasset_name_ref stored_type;
+    /** 0 for plain ByteProperty, otherwise uasset_numeric_kind. */
     uint32_t stored_numeric_kind;
     /** Stored numeric value width in bytes. */
     uint32_t stored_width;
@@ -159,15 +160,15 @@ typedef struct lu_numeric_enum_raw_value {
     uint8_t raw_bytes[8];
     /** Reserved padding; zero. */
     uint8_t reserved[4];
-} lu_numeric_enum_raw_value;
+} uasset_numeric_enum_raw_value;
 
 /** Result of converting an older numeric tag to an enum value. */
-typedef struct lu_enum_numeric_conversion_result {
+typedef struct uasset_enum_numeric_conversion_result {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_enum_resolution_kind for the converted/fallback value. */
+    /** uasset_enum_resolution_kind for the converted/fallback value. */
     uint32_t resolution;
-    /** lu_enum_conversion_warning for invalid-value fallback tracking. */
+    /** uasset_enum_conversion_warning for invalid-value fallback tracking. */
     uint32_t warning;
     /** Destination underlying storage width in bytes. */
     uint32_t destination_width;
@@ -176,7 +177,7 @@ typedef struct lu_enum_numeric_conversion_result {
      * values above INT64_MAX cannot be represented.
      */
     int64_t value;
-} lu_enum_numeric_conversion_result;
+} uasset_enum_numeric_conversion_result;
 
 /**
  * Reads an older stored integer numeric tag as an enum value using a
@@ -193,47 +194,47 @@ typedef struct lu_enum_numeric_conversion_result {
  * bytes are never modified. On failure all outputs remain unchanged. error may
  * be NULL.
  */
-LU_API lu_status lu_package_get_numeric_enum_property_converted(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    const lu_enum_schema* schema, lu_numeric_enum_raw_value* out_raw,
-    lu_enum_numeric_conversion_result* out_result, lu_error* error);
+UASSET_API uasset_status uasset_package_get_numeric_enum_property_converted(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_enum_schema* schema, uasset_numeric_enum_raw_value* out_raw,
+    uasset_enum_numeric_conversion_result* out_result, uasset_error* error);
 
 /** Decode exactly one plain ByteProperty value byte. Enum-backed ByteProperty
  * values are eight-byte FName references and use the enum value codec.
  * Out remains unchanged on failure; error may be NULL. */
-LU_API lu_status lu_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out,
-                                      lu_error* error);
+UASSET_API uasset_status uasset_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out,
+                                      uasset_error* error);
 
 /** Encode exactly one plain ByteProperty value byte. The destination must be
  * exactly one byte and remains unchanged on failure; error may be NULL. */
-LU_API lu_status lu_byte_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error);
+UASSET_API uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size, uasset_error* error);
 
 /** Decode one stored enum entry value: the exact eight-byte FName reference
  * used by strong EnumProperty and enum-backed ByteProperty values. Name index
  * must refer to an existing package name-table entry and the signed suffix is
  * preserved. Entry membership is not resolved. Out remains unchanged on
  * failure; error may be NULL. */
-LU_API lu_status lu_enum_value_decode(lu_package* package, const uint8_t* data, size_t size,
-                                      lu_name_ref* out, lu_error* error);
+UASSET_API uasset_status uasset_enum_value_decode(uasset_package* package, const uint8_t* data, size_t size,
+                                      uasset_name_ref* out, uasset_error* error);
 
 /** Encode one stored enum entry value using the package's byte order and
  * existing name table. Size must be exactly eight bytes; the name table is
  * never mutated. Output remains unchanged on failure; error may be NULL. */
-LU_API lu_status lu_enum_value_encode(lu_package* package, lu_name_ref value, uint8_t* out,
-                                      size_t size, lu_error* error);
+UASSET_API uasset_status uasset_enum_value_encode(uasset_package* package, uasset_name_ref value, uint8_t* out,
+                                      size_t size, uasset_error* error);
 
 /** Read a plain one-byte ByteProperty, as distinguished by the stored type
  * tree or legacy EnumName. A one-byte size alone is not sufficient. Out
  * remains unchanged on failure. */
-LU_API lu_status lu_package_get_byte_property(lu_package* package,
-                                              const lu_tagged_stream_range* range, uint32_t ordinal,
-                                              uint8_t* out, lu_error* error);
+UASSET_API uasset_status uasset_package_get_byte_property(uasset_package* package,
+                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                              uint8_t* out, uasset_error* error);
 
 /** Edit only the existing payload byte of a plain ByteProperty. Enum-backed
  * byte tags are never edited by this function. */
-LU_API lu_status lu_package_set_byte_property(lu_package* package,
-                                              const lu_tagged_stream_range* range, uint32_t ordinal,
-                                              uint8_t value, lu_error* error);
+UASSET_API uasset_status uasset_package_set_byte_property(uasset_package* package,
+                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                              uint8_t value, uasset_error* error);
 
 /** Read the exact FName stored by a strong EnumProperty or enum-backed
  * ByteProperty. Also exposes the serialized enum type path and, for modern
@@ -242,18 +243,18 @@ LU_API lu_status lu_package_set_byte_property(lu_package* package,
  * semantics. None and unknown but table-valid entry names are returned as
  * stored. Unsupported or ambiguous forms and old numeric conversions are not
  * decoded. Out remains unchanged on failure. */
-LU_API lu_status lu_package_get_enum_property(lu_package* package,
-                                              const lu_tagged_stream_range* range, uint32_t ordinal,
-                                              lu_stored_enum_value* out, lu_error* error);
+UASSET_API uasset_status uasset_package_get_enum_property(uasset_package* package,
+                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                              uasset_stored_enum_value* out, uasset_error* error);
 
 /** Replace a stored enum entry with an existing name-table reference.
  * The supplied kind and entry are used; descriptor metadata fields are
  * ignored. The supplied kind must match the stored descriptor. No enum schema
  * is loaded; callers must validate semantic membership separately. Does not
  * resize the value or change surrounding bytes, tags or the name table. */
-LU_API lu_status lu_package_set_enum_property(lu_package* package,
-                                              const lu_tagged_stream_range* range, uint32_t ordinal,
-                                              lu_stored_enum_value value, lu_error* error);
+UASSET_API uasset_status uasset_package_set_enum_property(uasset_package* package,
+                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                              uasset_stored_enum_value value, uasset_error* error);
 
 #ifdef __cplusplus
 }

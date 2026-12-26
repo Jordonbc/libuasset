@@ -1,3 +1,5 @@
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -6,295 +8,727 @@
 
 #include "support/api/c_abi_acceptance_fixture.h"
 
-#define CHECK(expression)                                                                          \
-    do {                                                                                           \
-        if (!(expression)) {                                                                       \
-            fprintf(stderr, "line %d: %s\n", __LINE__, #expression);                               \
-            ++GFailures;                                                                           \
-        }                                                                                          \
-    } while (0)
-
-enum {
-    MAX_UNRELATED_PAYLOAD = 256,
-    MAX_EXPORT_PAYLOAD = 256,
-    UNRELATED_OPAQUE_OFFSET = 26,
-    BOOL_TAGS_OFFSET = 25,
-    BOOL_TRUE_MASK = 0x10U,
-    COUNT_VALUE_OFFSET = 58,
-    SYNTH_BOOL_FLAG_OFFSET = BOOL_TAGS_OFFSET,
-    SYNTH_COUNT_VALUE_OFFSET = 51,
-    INT32_BYTES = 4
-};
+#define CHECK(expression) \
+do { \
+if (!(expression)) { \
+fprintf(stderr, "line %d: %s\n", __LINE__, #expression); \
+++GFailures; \
+} \
+} while (0)
 
 static unsigned GFailures;
 
-static lu_package* open_fixture(const uint8_t* bytes, size_t size) {
-    lu_open_options options;
-    lu_error error = {0};
-    lu_open_options_init(&options);
+static uasset_package* open_bytes(const uint8_t* bytes, size_t size) {
+    uasset_open_options options = {0};
+    uasset_error error = {0};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 0U;
-    lu_package* package = lu_package_open_memory(bytes, size, &options, &error);
+    uasset_package* package = uasset_package_open_memory(bytes, size, &options, &error);
     if (package == NULL) {
         fprintf(stderr, "fixture open failed: %s\n", error.message);
     }
     return package;
 }
 
-static int string_equals(const lu_string* value, const char* expected) {
+static int string_equals(const uasset_string* value, const char* expected) {
     const size_t expected_length = strlen(expected);
     return value->data != NULL && value->length == expected_length &&
-           memcmp(value->data, expected, expected_length) == 0;
+           (expected_length == 0U || memcmp(value->data, expected, expected_length) == 0);
 }
 
-static void put_u32(uint8_t* out, uint32_t value, int swapped) {
-    for (uint32_t i = 0U; i < 4U; ++i) {
-        const uint32_t shift = swapped ? (3U - i) * 8U : i * 8U;
-        out[i] = (uint8_t)((value >> shift) & 0xFFU);
+static void release_metadata(uasset_object_metadata* metadata) {
+    if (metadata->name.data != NULL) {
+        uasset_string_release(&metadata->name);
+    }
+    if (metadata->path.data != NULL) {
+        uasset_string_release(&metadata->path);
+    }
+    if (metadata->class_path.data != NULL) {
+        uasset_string_release(&metadata->class_path);
     }
 }
 
-static void put_fname(uint8_t* out, size_t* pos, uint32_t index, int swapped) {
-    put_u32(out + *pos, index, swapped);
-    *pos += 4U;
-    put_u32(out + *pos, 0U, swapped);
-    *pos += 4U;
-}
-
-static void put_i32_bytes(uint8_t out[INT32_BYTES], int32_t value, int swapped) {
-    put_u32(out, (uint32_t)value, swapped);
-}
-
-static int copy_payload(lu_package* package, uint32_t export_index, uint8_t out[MAX_EXPORT_PAYLOAD],
-                        size_t* out_size) {
-    const uint8_t* data = NULL;
-    size_t size = 0U;
-    lu_error error = {0};
-    *out_size = 0U;
-    CHECK(lu_package_get_export_payload(package, export_index, &data, &size, &error) == LU_OK);
-    CHECK(data != NULL && size > 0U && size <= MAX_EXPORT_PAYLOAD);
-    if (data == NULL || size == 0U || size > MAX_EXPORT_PAYLOAD) {
-        return 0;
-    }
-    memcpy(out, data, size);
-    *out_size = size;
-    return 1;
-}
-
-static int payload_equal_except(const uint8_t* left, const uint8_t* right, size_t size,
-                                size_t changed_offset, size_t changed_size) {
-    for (size_t i = 0U; i < size; ++i) {
-        if (i >= changed_offset && i < changed_offset + changed_size) {
-            continue;
-        }
-        if (left[i] != right[i]) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-static uint8_t* write_package(lu_package* package, size_t* out_size) {
-    lu_error error = {0};
-    uint8_t* bytes = NULL;
-    *out_size = 0U;
-    if (lu_package_write_memory(package, NULL, &bytes, out_size, &error) != LU_OK) {
-        fprintf(stderr, "write failed: %s\n", error.message);
-        return NULL;
-    }
-    return bytes;
-}
-
-static void check_property_names(lu_package* package) {
-    static const char* const GExport0Names[] = {"Enabled", "Id"};
-    static const char* const GExport2Names[] = {"Caption", "Counter", "Reference", "Numbers"};
-    lu_error error = {0};
-    uint32_t count = 0U;
-
-    CHECK(lu_package_property_count(package, 0U, &count, &error) == LU_OK);
-    CHECK(count == 2U);
-    CHECK(lu_package_property_count(package, 1U, &count, &error) == LU_OK);
-    CHECK(count == 1U);
-    CHECK(lu_package_property_count(package, 2U, &count, &error) == LU_OK);
-    CHECK(count == 4U);
-
-    /* Failed count queries leave the output sentinel unchanged. */
-    count = 0xCAFEBABEU;
-    CHECK(lu_package_property_count(package, 3U, &count, &error) != LU_OK);
-    CHECK(count == 0xCAFEBABEU);
-
-    for (uint32_t ordinal = 0U; ordinal < 2U; ++ordinal) {
-        lu_string name = {0};
-        CHECK(lu_package_get_property_name(package, 0U, ordinal, &name, &error) == LU_OK);
-        CHECK(string_equals(&name, GExport0Names[ordinal]));
-        lu_string_release(&name);
-    }
-    for (uint32_t ordinal = 0U; ordinal < 4U; ++ordinal) {
-        lu_string name = {0};
-        CHECK(lu_package_get_property_name(package, 2U, ordinal, &name, &error) == LU_OK);
-        CHECK(string_equals(&name, GExport2Names[ordinal]));
-        lu_string_release(&name);
+static void check_package_metadata(uasset_package* package) {
+    uasset_package_metadata metadata = {0};
+    uasset_error error = {0};
+    CHECK(uasset_package_get_metadata(package, &metadata, &error) == UASSET_OK);
+    CHECK(metadata.struct_size == sizeof(metadata));
+    CHECK(metadata.name_count == 21U);
+    CHECK(metadata.import_count == 2U);
+    CHECK(metadata.export_count == 3U);
+    CHECK(string_equals(&metadata.package_name, "/Game/Test"));
+    if (metadata.package_name.data != NULL) {
+        uasset_string_release(&metadata.package_name);
     }
 }
 
-static void copy_unrelated_payload(lu_package* package, const uint8_t opaque[4],
-                                   uint8_t out_payload[MAX_UNRELATED_PAYLOAD], size_t* out_size) {
-    const uint8_t* payload = NULL;
-    size_t payload_size = 0U;
-    lu_error error = {0};
+static void check_object_metadata(uasset_package* package) {
+    uasset_error error = {0};
+    uasset_object_metadata metadata = {0};
+    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_EXPORT, 2U, &metadata, &error) ==
+          UASSET_OK);
+    CHECK(metadata.kind == UASSET_OBJECT_EXPORT && metadata.index == 2U);
+    CHECK(string_equals(&metadata.name, "Asset"));
+    CHECK(string_equals(&metadata.path, "/Game/Test.Asset"));
+    CHECK(string_equals(&metadata.class_path, "/Script/CoreUObject.Object"));
+    release_metadata(&metadata);
 
-    *out_size = 0U;
-    CHECK(lu_package_get_export_payload(package, 1U, &payload, &payload_size, &error) == LU_OK);
-    CHECK(payload != NULL && payload_size > (size_t)UNRELATED_OPAQUE_OFFSET + 4U &&
-          payload_size <= MAX_UNRELATED_PAYLOAD);
-    if (payload == NULL || payload_size > MAX_UNRELATED_PAYLOAD) {
+    memset(&metadata, 0, sizeof(metadata));
+    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_IMPORT, 1U, &metadata, &error) ==
+          UASSET_OK);
+    CHECK(metadata.kind == UASSET_OBJECT_IMPORT && metadata.index == 1U);
+    CHECK(string_equals(&metadata.name, "Object"));
+    CHECK(string_equals(&metadata.path, "/Script/CoreUObject.Object"));
+    CHECK(string_equals(&metadata.class_path, "/Script/CoreUObject.Class"));
+    release_metadata(&metadata);
+}
+
+static void check_lookup(uasset_package* package) {
+    uasset_error error = {0};
+    uasset_lookup_result result = UASSET_LOOKUP_ABSENT;
+    uint32_t index = 0xDEADBEEFU;
+    uint32_t matches = 0U;
+    CHECK(uasset_package_find_name(package, "Counter", &result, &index, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_FOUND && index == 13U && matches == 1U);
+    CHECK(uasset_package_find_name(package, "Missing", &result, &index, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_ABSENT && index == 13U && matches == 0U);
+
+    uasset_object_kind kind = UASSET_OBJECT_IMPORT;
+    index = 0xDEADBEEFU;
+    CHECK(uasset_package_find_object_by_name(package, "Asset", &result, &kind, &index, &matches,
+                                             &error) == UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_AMBIGUOUS && kind == UASSET_OBJECT_EXPORT && index == 0U &&
+          matches == 2U);
+    kind = UASSET_OBJECT_IMPORT;
+    index = 0xDEADBEEFU;
+    CHECK(uasset_package_find_object_by_name(package, "Object", &result, &kind, &index, &matches,
+                                             &error) == UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_FOUND && kind == UASSET_OBJECT_IMPORT && index == 1U &&
+          matches == 1U);
+
+    kind = UASSET_OBJECT_IMPORT;
+    index = 0xDEADBEEFU;
+    CHECK(uasset_package_find_object_by_path(package, "/game/test.asset", &result, &kind, &index,
+                                             &matches, &error) == UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_AMBIGUOUS && kind == UASSET_OBJECT_EXPORT && index == 0U &&
+          matches == 2U);
+    kind = UASSET_OBJECT_EXPORT;
+    index = 0xDEADBEEFU;
+    CHECK(uasset_package_find_object_by_path(package, "/Script/CoreUObject.Object", &result, &kind,
+                                             &index, &matches, &error) == UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_FOUND && kind == UASSET_OBJECT_IMPORT && index == 1U &&
+          matches == 1U);
+    CHECK(uasset_package_find_object_by_path(package, "/Game/Test.Missing", &result, &kind, &index,
+                                             &matches, &error) == UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_ABSENT && index == 1U && matches == 0U);
+}
+
+static void check_property_enumeration(uasset_package* package) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 2U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL && uasset_property_snapshot_count(snapshot) == 4U);
+    if (snapshot == NULL) {
         return;
     }
-    CHECK(memcmp(payload + UNRELATED_OPAQUE_OFFSET, opaque, 4U) == 0);
-    memcpy(out_payload, payload, payload_size);
-    *out_size = payload_size;
+
+    static const char* const GNames[] = {"Caption", "Counter", "Reference", "Numbers"};
+    static const char* const GTypes[] = {"StrProperty", "IntProperty", "ObjectProperty",
+                                         "ArrayProperty"};
+    for (uint32_t ordinal = 0U; ordinal < 4U; ++ordinal) {
+        uasset_property_info info = {0};
+        CHECK(uasset_property_snapshot_get_info(snapshot, ordinal, &info, &error) == UASSET_OK);
+        CHECK(info.struct_size == sizeof(info));
+        CHECK(info.ordinal == ordinal);
+        CHECK(info.array_index == 0);
+        CHECK(info.has_array_index == 0U);
+        CHECK(string_equals(&info.name, GNames[ordinal]));
+        CHECK(string_equals(&info.type_name, GTypes[ordinal]));
+        uasset_string_release(&info.name);
+        uasset_string_release(&info.type_name);
+    }
+
+    uasset_property_query query = {0};
+    query.struct_size = sizeof(query);
+    query.name = "Counter";
+    uasset_lookup_result result = UASSET_LOOKUP_ABSENT;
+    uint32_t ordinal = 0xDEADBEEFU;
+    uint32_t matches = 0U;
+    CHECK(uasset_property_snapshot_find(snapshot, &query, &result, &ordinal, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_FOUND && ordinal == 1U && matches == 1U);
+
+    query.has_array_index = 1U;
+    query.array_index = 0;
+    ordinal = 0xDEADBEEFU;
+    CHECK(uasset_property_snapshot_find(snapshot, &query, &result, &ordinal, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_FOUND && ordinal == 1U && matches == 1U);
+    query.array_index = 1;
+    CHECK(uasset_property_snapshot_find(snapshot, &query, &result, &ordinal, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_ABSENT && ordinal == 1U && matches == 0U);
+
+    query.has_array_index = 0U;
+    query.name = "Missing";
+    CHECK(uasset_property_snapshot_find(snapshot, &query, &result, &ordinal, &matches, &error) ==
+          UASSET_OK);
+    CHECK(result == UASSET_LOOKUP_ABSENT && matches == 0U);
+    uasset_property_snapshot_release(snapshot);
 }
 
-static void check_unrelated_payload(lu_package* package, const uint8_t opaque[4],
-                                    const uint8_t expected[MAX_UNRELATED_PAYLOAD],
-                                    size_t expected_size) {
-    const uint8_t* payload = NULL;
-    size_t payload_size = 0U;
-    lu_error error = {0};
+static void check_decoded_tree(uasset_package* package) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 2U, &snapshot, &error) == UASSET_OK);
+    if (snapshot == NULL) {
+        return;
+    }
 
-    CHECK(lu_package_get_export_payload(package, 1U, &payload, &payload_size, &error) == LU_OK);
-    CHECK(payload != NULL && payload_size == expected_size && expected_size > 0U &&
-          memcmp(payload, expected, expected_size) == 0);
-    CHECK(payload != NULL && payload_size > (size_t)UNRELATED_OPAQUE_OFFSET + 4U &&
-          memcmp(payload + UNRELATED_OPAQUE_OFFSET, opaque, 4U) == 0);
+    uasset_value_tree* tree = NULL;
+    CHECK(uasset_property_snapshot_decode(package, snapshot, 1U, &tree, &error) == UASSET_OK);
+    CHECK(tree != NULL && uasset_value_tree_node_count(tree) == 1U);
+    if (tree != NULL) {
+        uasset_value_node node = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &node, &error) == UASSET_OK);
+        CHECK(node.struct_size == sizeof(node));
+        CHECK(node.category == UASSET_VALUE_CATEGORY_INTEGER);
+        CHECK(node.role == UASSET_VALUE_NODE_ROLE_ROOT);
+        CHECK(node.signed_integer == 7);
+        CHECK(node.child_count == 0U);
+
+        uasset_string field_name = {0};
+        CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_FIELD_NAME, &field_name,
+                                         &error) == UASSET_OK);
+        CHECK(string_equals(&field_name, "Counter"));
+        uasset_string_release(&field_name);
+        uasset_string ignored = {0};
+        CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_STRING, &ignored, &error) !=
+              UASSET_OK);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+
+    CHECK(uasset_property_snapshot_decode(package, snapshot, 0U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_value_node node = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &node, &error) == UASSET_OK);
+        CHECK(node.category == UASSET_VALUE_CATEGORY_STRING);
+        uasset_string text = {0};
+        CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_STRING, &text, &error) ==
+              UASSET_OK);
+        CHECK(string_equals(&text, "Hi"));
+        uasset_string_release(&text);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+
+    CHECK(uasset_property_snapshot_decode(package, snapshot, 2U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_value_node node = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &node, &error) == UASSET_OK);
+        CHECK(node.category == UASSET_VALUE_CATEGORY_REFERENCE);
+        uasset_string reference = {0};
+        CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_REFERENCE, &reference,
+                                         &error) == UASSET_OK);
+        CHECK(reference.length == 0U);
+        uasset_string_release(&reference);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+
+    CHECK(uasset_property_snapshot_decode(package, snapshot, 3U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_value_node root = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &root, &error) == UASSET_OK);
+        CHECK(root.category == UASSET_VALUE_CATEGORY_ARRAY);
+        CHECK(root.child_count == 2U);
+        CHECK(root.first_child != UINT32_MAX);
+        uint32_t child_index = root.first_child;
+        int64_t expected_values[2] = {11, 22};
+        for (uint32_t i = 0U; i < 2U && child_index != UINT32_MAX; ++i) {
+            uasset_value_node child = {0};
+            CHECK(uasset_value_tree_get_node(tree, child_index, &child, &error) == UASSET_OK);
+            CHECK(child.category == UASSET_VALUE_CATEGORY_INTEGER);
+            CHECK(child.role == UASSET_VALUE_NODE_ROLE_ELEMENT);
+            CHECK(child.signed_integer == expected_values[i]);
+            child_index = child.next_sibling;
+        }
+        CHECK(child_index == UINT32_MAX);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+    uasset_property_snapshot_release(snapshot);
+
+    /* BoolProperty decoding through the same immutable tree. */
+    snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    if (snapshot != NULL) {
+        CHECK(uasset_property_snapshot_decode(package, snapshot, 0U, &tree, &error) == UASSET_OK);
+        if (tree != NULL) {
+            uasset_value_node node = {0};
+            CHECK(uasset_value_tree_get_node(tree, 0U, &node, &error) == UASSET_OK);
+            CHECK(node.category == UASSET_VALUE_CATEGORY_BOOL && node.boolean == 1U);
+            uasset_value_tree_release(tree);
+        }
+        uasset_property_snapshot_release(snapshot);
+    }
 }
 
-static void check_edits(lu_package* package, int swapped, uint8_t edited_bool[MAX_EXPORT_PAYLOAD],
-                        size_t* edited_bool_size, uint8_t edited_int[MAX_EXPORT_PAYLOAD],
-                        size_t* edited_int_size) {
-    lu_error error = {0};
-    uint8_t bool_value = 0xA5U;
-    int32_t int_value = 0x13572468;
-    uint8_t bool_before[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t int_before[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t after[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t expected_initial[INT32_BYTES] = {0};
-    uint8_t expected_edited[INT32_BYTES] = {0};
+static void check_edit_rejections(uasset_package* package, const uint8_t* original_bytes,
+                                  size_t original_size) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 2U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL);
+    if (snapshot == NULL) {
+        return;
+    }
+
+    /* Resizing a string is rejected without changing the package. */
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_STRING;
+    edit.text = "Longer";
+    CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error) != UASSET_OK);
+
+    /* An edit kind that does not match the stored property is rejected. */
+    edit = (uasset_property_edit){0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_BOOL;
+    edit.boolean = 1U;
+    CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 1U, &edit, &error) != UASSET_OK);
+
+    /* A snapshot from another package handle is rejected even if its bytes match. */
+    uasset_package* other = open_bytes(original_bytes, original_size);
+    CHECK(other != NULL);
+    if (other != NULL) {
+        CHECK(uasset_property_snapshot_apply_edit(other, snapshot, 1U, &edit, &error) ==
+              UASSET_ERROR_PRESERVATION);
+        uasset_package_release(other);
+    }
+    uasset_property_snapshot_release(snapshot);
+}
+
+static void write_and_reopen(uasset_package* package, int swapped) {
+    (void)swapped;
+    uasset_error error = {0};
+    uint8_t* wire = NULL;
+    size_t wire_size = 0U;
+    CHECK(uasset_package_validate(package, 0U, &error) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package, NULL, &wire, &wire_size, &error) == UASSET_OK);
+    CHECK(wire != NULL && wire_size > 0U);
+    if (wire == NULL || wire_size == 0U) {
+        uasset_buffer_release(wire);
+        return;
+    }
+    uasset_package* reopened = open_bytes(wire, wire_size);
+    uasset_buffer_release(wire);
+    CHECK(reopened != NULL);
+    if (reopened == NULL) {
+        return;
+    }
+    check_package_metadata(reopened);
+
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(reopened, 2U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL);
+    if (snapshot == NULL) {
+        uasset_package_release(reopened);
+        return;
+    }
+    uasset_value_tree* tree = NULL;
+    CHECK(uasset_property_snapshot_decode(reopened, snapshot, 1U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_value_node node = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &node, &error) == UASSET_OK);
+        CHECK(node.category == UASSET_VALUE_CATEGORY_INTEGER && node.signed_integer == -12345);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+    CHECK(uasset_property_snapshot_decode(reopened, snapshot, 0U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_string text = {0};
+        CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_STRING, &text, &error) ==
+              UASSET_OK);
+        CHECK(string_equals(&text, "Yo"));
+        uasset_string_release(&text);
+        uasset_value_tree_release(tree);
+        tree = NULL;
+    }
+    CHECK(uasset_property_snapshot_decode(reopened, snapshot, 3U, &tree, &error) == UASSET_OK);
+    if (tree != NULL) {
+        uasset_value_node root = {0};
+        CHECK(uasset_value_tree_get_node(tree, 0U, &root, &error) == UASSET_OK);
+        CHECK(root.category == UASSET_VALUE_CATEGORY_ARRAY && root.child_count == 2U);
+        uint32_t child_index = root.first_child;
+        int64_t expected_values[2] = {11, 22};
+        for (uint32_t i = 0U; i < 2U && child_index != UINT32_MAX; ++i) {
+            uasset_value_node child = {0};
+            CHECK(uasset_value_tree_get_node(tree, child_index, &child, &error) == UASSET_OK);
+            CHECK(child.category == UASSET_VALUE_CATEGORY_INTEGER &&
+                  child.signed_integer == expected_values[i]);
+            child_index = child.next_sibling;
+        }
+        uasset_value_tree_release(tree);
+    }
+    uasset_property_snapshot_release(snapshot);
+    {
+uasset_property_snapshot* bool_snapshot = NULL;
+CHECK(uasset_package_read_properties(reopened, 0U, &bool_snapshot, &error) == UASSET_OK);
+CHECK(bool_snapshot != NULL && uasset_property_snapshot_count(bool_snapshot) == 2U);
+if (bool_snapshot != NULL) {
+uasset_value_tree* bool_tree = NULL;
+CHECK(uasset_property_snapshot_decode(reopened, bool_snapshot, 0U, &bool_tree, &error) ==
+UASSET_OK);
+if (bool_tree != NULL) {
+uasset_value_node node = {0};
+CHECK(uasset_value_tree_get_node(bool_tree, 0U, &node, &error) == UASSET_OK);
+CHECK(node.category == UASSET_VALUE_CATEGORY_BOOL && node.boolean == 1U);
+uasset_value_tree_release(bool_tree);
+}
+uasset_property_snapshot_release(bool_snapshot);
+}
+}
+uasset_package_release(reopened);
+}
+
+static void put_u32(uint8_t* out, size_t* at, uint32_t value) {
+    out[(*at)++] = (uint8_t)(value & 0xFFU);
+    out[(*at)++] = (uint8_t)((value >> 8U) & 0xFFU);
+    out[(*at)++] = (uint8_t)((value >> 16U) & 0xFFU);
+    out[(*at)++] = (uint8_t)((value >> 24U) & 0xFFU);
+}
+
+static void put_name(uint8_t* out, size_t* at, uint32_t index) {
+    put_u32(out, at, index);
+    put_u32(out, at, 0U);
+}
+
+static void put_type(uint8_t* out, size_t* at, uint32_t index, uint32_t children) {
+    put_name(out, at, index);
+    put_u32(out, at, children);
+}
+
+static void test_nested_numeric_edit(void) {
+    static const char* const names[] = {
+        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "MyStruct",
+        "/Game/Test", "Data", "IntProperty", "Value", "StructProperty", "Other"};
+    uasset_package* package = uasset_package_create(NULL);
+    CHECK(package != NULL);
+    if (package == NULL) {
+        return;
+    }
+    for (size_t i = 0U; i < sizeof(names) / sizeof(names[0]); ++i) {
+        uint32_t index = 0U;
+        CHECK(uasset_package_add_name(package, names[i], &index, NULL) == UASSET_OK);
+        CHECK(index == i);
+    }
+    uasset_import_info import = {0};
+    import.class_package.index = 1;
+    import.class_name.index = 2;
+    import.object_name.index = 1;
+    uint32_t unused = 0U;
+    CHECK(uasset_package_add_import(package, &import, &unused, NULL) == UASSET_OK);
+    import.class_name.index = 3;
+    import.object_name.index = 4;
+    import.outer_index = -1;
+    CHECK(uasset_package_add_import(package, &import, &unused, NULL) == UASSET_OK);
+
+    uint8_t stream[256] = {0};
+    size_t at = 0U;
+    stream[at++] = 0U;
+    put_name(stream, &at, 8U);
+    put_type(stream, &at, 11U, 1U);
+    put_type(stream, &at, 6U, 1U);
+    put_type(stream, &at, 7U, 0U);
+    const size_t size_pos = at;
+    put_u32(stream, &at, 0U);
+    stream[at++] = 0U;
+    const size_t body_pos = at;
+    put_name(stream, &at, 10U);
+    put_type(stream, &at, 9U, 0U);
+    put_u32(stream, &at, 4U);
+    stream[at++] = 0U;
+    put_u32(stream, &at, 5U);
+    put_name(stream, &at, 12U);
+    put_type(stream, &at, 9U, 0U);
+    put_u32(stream, &at, 4U);
+    stream[at++] = 0U;
+    put_u32(stream, &at, 11U);
+    put_name(stream, &at, 0U);
+    const uint32_t body_size = (uint32_t)(at - body_pos);
+    stream[size_pos + 0U] = (uint8_t)(body_size & 0xFFU);
+    stream[size_pos + 1U] = (uint8_t)((body_size >> 8U) & 0xFFU);
+    stream[size_pos + 2U] = (uint8_t)((body_size >> 16U) & 0xFFU);
+    stream[size_pos + 3U] = (uint8_t)((body_size >> 24U) & 0xFFU);
+    put_name(stream, &at, 0U);
+    const size_t script_end = at;
+    put_u32(stream, &at, 0U);
+
+    uasset_export_info export_info = {0};
+    export_info.class_index = -2;
+    export_info.object_name.index = 5;
+    export_info.first_export_dependency = -1;
+    export_info.script_serialization_start_offset = 0;
+    export_info.script_serialization_end_offset = (int64_t)script_end;
+    uint32_t export_index = 0U;
+    CHECK(uasset_package_add_export(package, &export_info, stream, at, &export_index, NULL) ==
+          UASSET_OK);
+    uint8_t* wire = NULL;
+    size_t wire_size = 0U;
+    CHECK(uasset_package_write_memory(package, NULL, &wire, &wire_size, NULL) == UASSET_OK);
+    uasset_package_release(package);
+    if (wire == NULL) {
+        return;
+    }
+    package = open_bytes(wire, wire_size);
+    uasset_buffer_release(wire);
+    CHECK(package != NULL);
+    if (package == NULL) {
+        return;
+    }
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL && uasset_property_snapshot_count(snapshot) == 1U);
+    if (snapshot == NULL) {
+        uasset_package_release(package);
+        return;
+    }
+    uasset_value_tree* tree = NULL;
+    CHECK(uasset_property_snapshot_decode(package, snapshot, 0U, &tree, &error) == UASSET_OK);
+    CHECK(tree != NULL && uasset_value_tree_node_count(tree) == 3U);
+    if (tree == NULL) {
+        uasset_property_snapshot_release(snapshot);
+        uasset_package_release(package);
+        return;
+    }
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_INT64;
+    edit.integer = 77;
+    uasset_property_snapshot* identical_snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &identical_snapshot, &error) == UASSET_OK);
+    CHECK(identical_snapshot != NULL);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, identical_snapshot, tree,
+                                                               1U, &edit, &error) ==
+          UASSET_ERROR_PRESERVATION);
+    uasset_property_snapshot_release(identical_snapshot);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree, 0U, &edit,
+                                                               &error) != UASSET_OK);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree, 1U, &edit,
+                                                               &error) == UASSET_OK);
+    uasset_property_snapshot* fresh_snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &fresh_snapshot, &error) == UASSET_OK);
+    CHECK(fresh_snapshot != NULL);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot, tree, 1U,
+                                                               &edit, &error) ==
+          UASSET_ERROR_PRESERVATION);
+    uasset_value_tree* fresh_tree = NULL;
+    if (fresh_snapshot != NULL) {
+        CHECK(uasset_property_snapshot_decode(package, fresh_snapshot, 0U, &fresh_tree, &error) ==
+              UASSET_OK);
+        CHECK(fresh_tree != NULL);
+        edit.integer = 88;
+        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
+                                                                   fresh_tree, 1U, &edit,
+                                                                   &error) == UASSET_OK);
+    }
+    uasset_value_tree_release(fresh_tree);
+    uasset_property_snapshot_release(fresh_snapshot);
+    fresh_snapshot = NULL;
+    fresh_tree = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &fresh_snapshot, &error) == UASSET_OK);
+    if (fresh_snapshot != NULL) {
+        CHECK(uasset_property_snapshot_decode(package, fresh_snapshot, 0U, &fresh_tree, &error) ==
+              UASSET_OK);
+        edit.integer = 22;
+        CHECK(fresh_tree != NULL);
+        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
+                                                                   fresh_tree, 2U, &edit,
+                                                                   &error) == UASSET_OK);
+        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
+                                                                   fresh_tree, 2U, &edit,
+                                                                   &error) ==
+              UASSET_ERROR_PRESERVATION);
+    }
+    uasset_value_tree_release(fresh_tree);
+    uasset_property_snapshot_release(fresh_snapshot);
+    uasset_value_tree_release(tree);
+    uasset_property_snapshot_release(snapshot);
+
+    CHECK(uasset_package_validate(package, 0U, &error) == UASSET_OK);
+    wire = NULL;
+    wire_size = 0U;
+    CHECK(uasset_package_write_memory(package, NULL, &wire, &wire_size, &error) == UASSET_OK);
+    uasset_package_release(package);
+    if (wire == NULL) {
+        return;
+    }
+    package = open_bytes(wire, wire_size);
+    uasset_buffer_release(wire);
+    CHECK(package != NULL);
+    if (package == NULL) {
+        return;
+    }
+    snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    tree = NULL;
+    if (snapshot != NULL) {
+        CHECK(uasset_property_snapshot_decode(package, snapshot, 0U, &tree, &error) == UASSET_OK);
+    }
+    if (tree != NULL) {
+        uasset_value_node node = {0};
+        CHECK(uasset_value_tree_get_node(tree, 1U, &node, &error) == UASSET_OK);
+        CHECK(node.category == UASSET_VALUE_CATEGORY_INTEGER && node.signed_integer == 88);
+        node = (uasset_value_node){0};
+        CHECK(uasset_value_tree_get_node(tree, 2U, &node, &error) == UASSET_OK);
+        CHECK(node.category == UASSET_VALUE_CATEGORY_INTEGER && node.signed_integer == 22);
+    }
+    uasset_value_tree_release(tree);
+    uasset_property_snapshot_release(snapshot);
+    uasset_package_release(package);
+}
+
+static void check_fstring_resize_round_trip(int swapped) {
+    uint8_t* bytes = NULL;
     size_t size = 0U;
-
-    CHECK(copy_payload(package, 0U, bool_before, &size) == 1);
-    CHECK(size > (size_t)BOOL_TAGS_OFFSET &&
-          (bool_before[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) != 0U);
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 1U);
-    CHECK(lu_package_get_property_int32(package, 2U, 1U, &int_value, &error) == LU_OK);
-    CHECK(int_value == 7);
-    put_i32_bytes(expected_initial, 7, swapped);
-    CHECK(copy_payload(package, 2U, int_before, edited_int_size) == 1);
-    CHECK(*edited_int_size > COUNT_VALUE_OFFSET + INT32_BYTES &&
-          memcmp(int_before + COUNT_VALUE_OFFSET, expected_initial, INT32_BYTES) == 0);
-
-    CHECK(lu_package_set_property_bool(package, 0U, 0U, 0U, &error) == LU_OK);
-    bool_value = 0xA5U;
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 0U);
-    CHECK(copy_payload(package, 0U, after, edited_bool_size) == 1);
-    CHECK(*edited_bool_size == size && (after[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) == 0U);
-    CHECK(payload_equal_except(bool_before, after, size, BOOL_TAGS_OFFSET, 1U) == 1);
-    CHECK((bool_before[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) != 0U);
-    CHECK((after[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) == 0U);
-    memcpy(edited_bool, after, size);
-
-    CHECK(lu_package_set_property_int32(package, 2U, 1U, -12345, &error) == LU_OK);
-    int_value = 0x13572468;
-    CHECK(lu_package_get_property_int32(package, 2U, 1U, &int_value, &error) == LU_OK);
-    CHECK(int_value == -12345);
-    put_i32_bytes(expected_edited, -12345, swapped);
-    CHECK(copy_payload(package, 2U, after, &size) == 1);
-    CHECK(size == *edited_int_size);
-    CHECK(memcmp(after + COUNT_VALUE_OFFSET, expected_edited, INT32_BYTES) == 0);
-    CHECK(payload_equal_except(int_before, after, size, COUNT_VALUE_OFFSET, INT32_BYTES) == 1);
-    memcpy(edited_int, after, size);
-
-    /* An unchanged int32 write leaves the serialized export bytes identical. */
-    CHECK(copy_payload(package, 2U, int_before, &size) == 1);
-    CHECK(lu_package_set_property_int32(package, 2U, 1U, -12345, &error) == LU_OK);
-    CHECK(copy_payload(package, 2U, after, &size) == 1);
-    CHECK(size == *edited_int_size && memcmp(int_before, after, size) == 0);
-
-    /* The later integer edit must preserve the preceding bool edit and its bit. */
-    bool_value = 0xA5U;
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 0U);
-    CHECK(copy_payload(package, 0U, after, &size) == 1);
-    CHECK(size == *edited_bool_size && memcmp(after, edited_bool, size) == 0);
-    CHECK((after[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) == 0U);
+    size_t script_end = 0U;
+    uasset_test_build_c_abi_acceptance_proof_package(swapped, &bytes, &size, &script_end);
+    CHECK(bytes != NULL && size > 0U && script_end > 0U);
+    if (bytes == NULL) {
+        return;
+    }
+    uasset_package* package = open_bytes(bytes, size);
+    uasset_buffer_release(bytes);
+    CHECK(package != NULL);
+    if (package == NULL) {
+        return;
+    }
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    if (snapshot == NULL) {
+        uasset_package_release(package);
+        return;
+    }
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_STRING;
+    edit.text = "Enlarged text";
+    CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error) ==
+          UASSET_OK);
+    uasset_property_snapshot_release(snapshot);
+    if (error.code != 0U) {
+        uasset_package_release(package);
+        return;
+    }
+    CHECK(uasset_package_validate(package, 0U, &error) == UASSET_OK);
+    uint8_t* wire = NULL;
+    size_t wire_size = 0U;
+    CHECK(uasset_package_write_memory(package, NULL, &wire, &wire_size, &error) == UASSET_OK);
+    uasset_package_release(package);
+    if (wire == NULL) {
+        return;
+    }
+    uasset_package* reopened = open_bytes(wire, wire_size);
+    uasset_buffer_release(wire);
+    CHECK(reopened != NULL);
+    if (reopened == NULL) {
+        return;
+    }
+    uasset_property_snapshot* resized_snapshot = NULL;
+    CHECK(uasset_package_read_properties(reopened, 0U, &resized_snapshot, &error) == UASSET_OK);
+    if (resized_snapshot != NULL) {
+        uasset_value_tree* tree = NULL;
+        CHECK(uasset_property_snapshot_decode(reopened, resized_snapshot, 0U, &tree, &error) ==
+              UASSET_OK);
+        if (tree != NULL) {
+            uasset_string text = {0};
+            CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_STRING, &text, &error) ==
+                  UASSET_OK);
+            CHECK(string_equals(&text, "Enlarged text"));
+            uasset_string_release(&text);
+            uasset_value_tree_release(tree);
+        }
+        uasset_property_snapshot_release(resized_snapshot);
+    }
+    uasset_package_release(reopened);
 }
 
-static void check_rejections(lu_package* package, const uint8_t opaque[4],
-                             const uint8_t unrelated[MAX_UNRELATED_PAYLOAD],
-                             size_t unrelated_size) {
-    lu_error error = {0};
-    uint8_t bool_value = 0xA5U;
-    int32_t int_value = 0x13572468;
-    size_t before_size = 0U;
-    uint8_t* before = write_package(package, &before_size);
-    CHECK(before != NULL && before_size > 0U);
-
-    /* Wrong property types leave outputs unchanged. */
-    CHECK(lu_package_get_property_bool(package, 2U, 1U, &bool_value, &error) != LU_OK);
-    CHECK(bool_value == 0xA5U);
-    int_value = 0x13572468;
-    CHECK(lu_package_get_property_int32(package, 0U, 0U, &int_value, &error) != LU_OK);
-    CHECK(int_value == 0x13572468);
-
-    /* Wrong ordinals leave outputs unchanged. */
-    bool_value = 0xA5U;
-    CHECK(lu_package_get_property_bool(package, 0U, 2U, &bool_value, &error) != LU_OK);
-    CHECK(bool_value == 0xA5U);
-    int_value = 0x13572468;
-    CHECK(lu_package_get_property_int32(package, 2U, 4U, &int_value, &error) != LU_OK);
-    CHECK(int_value == 0x13572468);
-    char sentinel_char = 'S';
-    lu_string sentinel = {&sentinel_char, 91U};
-    CHECK(lu_package_get_property_name(package, 2U, 4U, &sentinel, &error) != LU_OK);
-    CHECK(sentinel.data == &sentinel_char && sentinel.length == 91U);
-
-    /* Wrong type and ordinal edits must not modify the package. */
-    CHECK(lu_package_set_property_bool(package, 2U, 1U, 1U, &error) != LU_OK);
-    CHECK(lu_package_set_property_int32(package, 0U, 0U, 99, &error) != LU_OK);
-    CHECK(lu_package_set_property_bool(package, 0U, 2U, 1U, &error) != LU_OK);
-    CHECK(lu_package_set_property_int32(package, 2U, 4U, 99, &error) != LU_OK);
-
-    size_t after_size = 0U;
-    uint8_t* after = write_package(package, &after_size);
-    CHECK(before != NULL && after != NULL && after_size == before_size &&
-          memcmp(after, before, before_size) == 0);
-    lu_buffer_release(after);
-    lu_buffer_release(before);
-
-    bool_value = 0xA5U;
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 0U);
-    int_value = 0x13572468;
-    CHECK(lu_package_get_property_int32(package, 2U, 1U, &int_value, &error) == LU_OK);
-    CHECK(int_value == -12345);
-    check_unrelated_payload(package, opaque, unrelated, unrelated_size);
+static int check_decoded_bool(uasset_package* package, uint8_t expected) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    if (uasset_package_read_properties(package, 0U, &snapshot, &error) != UASSET_OK ||
+        snapshot == NULL || uasset_property_snapshot_count(snapshot) != 2U) {
+        CHECK(0);
+        uasset_property_snapshot_release(snapshot);
+        return 0;
+    }
+    uasset_value_tree* tree = NULL;
+    int decoded = uasset_property_snapshot_decode(package, snapshot, 0U, &tree, &error);
+    if (decoded != UASSET_OK || tree == NULL) {
+        fprintf(stderr, "bool decode failed: %s\n", error.message);
+        CHECK(decoded == UASSET_OK);
+        uasset_value_tree_release(tree);
+        uasset_property_snapshot_release(snapshot);
+        return 0;
+    }
+    uasset_value_node node = {0};
+    uasset_status node_status = uasset_value_tree_get_node(tree, 0U, &node, &error);
+    if (node_status != UASSET_OK) {
+        fprintf(stderr, "bool node failed: %s\n", error.message);
+    }
+    int matched = node_status == UASSET_OK && node.category == UASSET_VALUE_CATEGORY_BOOL &&
+                  node.boolean == expected;
+    if (!matched) {
+        fprintf(stderr, "bool node: status=%u category=%u boolean=%u expected=%u\n",
+                (unsigned)node_status, (unsigned)node.category, (unsigned)node.boolean,
+                (unsigned)expected);
+    }
+    CHECK(matched);
+    uasset_value_tree_release(tree);
+    uasset_property_snapshot_release(snapshot);
+    return matched;
 }
 
-static void check_edited_bytes(lu_package* package, int swapped,
-                               const uint8_t edited_bool[MAX_EXPORT_PAYLOAD], size_t bool_size,
-                               const uint8_t edited_int[MAX_EXPORT_PAYLOAD], size_t int_size) {
-    uint8_t payload[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t expected[INT32_BYTES] = {0};
-    size_t size = 0U;
+static void check_bool_round_trip(uasset_package* package) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL && uasset_property_snapshot_count(snapshot) == 2U);
+    if (snapshot == NULL) {
+        return;
+    }
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_BOOL;
 
-    CHECK(copy_payload(package, 0U, payload, &size) == 1);
-    CHECK(size == bool_size && memcmp(payload, edited_bool, size) == 0);
-    CHECK((payload[BOOL_TAGS_OFFSET] & BOOL_TRUE_MASK) == 0U);
-    CHECK(copy_payload(package, 2U, payload, &size) == 1);
-    CHECK(size == int_size && memcmp(payload, edited_int, size) == 0);
-    put_i32_bytes(expected, -12345, swapped);
-    CHECK(memcmp(payload + COUNT_VALUE_OFFSET, expected, INT32_BYTES) == 0);
+    edit.boolean = 0U;
+    uasset_status apply_false = uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
+    if (apply_false != UASSET_OK) {
+        fprintf(stderr, "bool false edit failed: %s\n", error.message);
+    }
+    CHECK(apply_false == UASSET_OK);
+    uasset_property_snapshot_release(snapshot);
+    snapshot = NULL;
+    check_decoded_bool(package, 0U);
+
+    CHECK(uasset_package_read_properties(package, 0U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL);
+    if (snapshot != NULL) {
+        edit.boolean = 1U;
+        uasset_status apply_true = uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
+        if (apply_true != UASSET_OK) {
+            fprintf(stderr, "bool true edit failed: %s\n", error.message);
+        }
+        CHECK(apply_true == UASSET_OK);
+        uasset_property_snapshot_release(snapshot);
+    }
+    check_decoded_bool(package, 1U);
 }
 
 static void run_workflow(int swapped) {
@@ -302,245 +736,71 @@ static void run_workflow(int swapped) {
     size_t size = 0U;
     size_t script_end = 0U;
     uint8_t opaque[4] = {0};
-    uint8_t unrelated[MAX_UNRELATED_PAYLOAD] = {0};
-    size_t unrelated_size = 0U;
-    uint8_t edited_bool[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t edited_int[MAX_EXPORT_PAYLOAD] = {0};
-    size_t edited_bool_size = 0U;
-    size_t edited_int_size = 0U;
-
-    lu_test_build_c_abi_acceptance_package(swapped, &bytes, &size, &script_end, opaque);
+    uasset_test_build_c_abi_acceptance_package(swapped, &bytes, &size, &script_end, opaque);
     CHECK(bytes != NULL && size > 0U && script_end > 0U);
     if (bytes == NULL) {
         return;
     }
-    lu_package* package = open_fixture(bytes, size);
-    lu_buffer_release(bytes);
+
+    uasset_package* package = open_bytes(bytes, size);
     CHECK(package != NULL);
     if (package == NULL) {
+        uasset_buffer_release(bytes);
         return;
     }
 
-    check_property_names(package);
-    copy_unrelated_payload(package, opaque, unrelated, &unrelated_size);
-    check_edits(package, swapped, edited_bool, &edited_bool_size, edited_int, &edited_int_size);
-    check_rejections(package, opaque, unrelated, unrelated_size);
-    check_edited_bytes(package, swapped, edited_bool, edited_bool_size, edited_int,
-                       edited_int_size);
+    check_package_metadata(package);
+    check_object_metadata(package);
+    check_lookup(package);
+    check_property_enumeration(package);
+    check_decoded_tree(package);
+    check_edit_rejections(package, bytes, size);
+    check_bool_round_trip(package);
 
-    size_t wire_size = 0U;
-    uint8_t* wire = write_package(package, &wire_size);
-    CHECK(wire != NULL && wire_size > 0U);
-    lu_package_release(package);
-    if (wire == NULL || wire_size == 0U) {
-        lu_buffer_release(wire);
-        return;
+    /* Successive edits require re-reading the snapshot after each change. */
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    CHECK(uasset_package_read_properties(package, 2U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL);
+    if (snapshot != NULL) {
+        uasset_property_edit edit = {0};
+        edit.struct_size = sizeof(edit);
+        edit.kind = UASSET_PROPERTY_EDIT_INT64;
+        edit.integer = -12345;
+        CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 1U, &edit, &error) ==
+              UASSET_OK);
+        /* The retained snapshot is stale after the first edit. */
+        CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 1U, &edit, &error) ==
+              UASSET_ERROR_PRESERVATION);
+        uasset_property_snapshot_release(snapshot);
+        snapshot = NULL;
     }
 
-    lu_package* reopened = open_fixture(wire, wire_size);
-    lu_buffer_release(wire);
-    CHECK(reopened != NULL);
-    if (reopened == NULL) {
-        return;
+    CHECK(uasset_package_read_properties(package, 2U, &snapshot, &error) == UASSET_OK);
+    CHECK(snapshot != NULL);
+    if (snapshot != NULL) {
+        uasset_property_edit edit = {0};
+        edit.struct_size = sizeof(edit);
+        edit.kind = UASSET_PROPERTY_EDIT_STRING;
+        edit.text = "Yo";
+        CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error) ==
+              UASSET_OK);
+        uasset_property_snapshot_release(snapshot);
+        snapshot = NULL;
     }
-    check_property_names(reopened);
-    uint8_t bool_value = 0xA5U;
-    int32_t int_value = 0x13572468;
-    lu_error error = {0};
-    CHECK(lu_package_get_property_bool(reopened, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 0U);
-    CHECK(lu_package_get_property_int32(reopened, 2U, 1U, &int_value, &error) == LU_OK);
-    CHECK(int_value == -12345);
-    check_edited_bytes(reopened, swapped, edited_bool, edited_bool_size, edited_int,
-                       edited_int_size);
-    check_unrelated_payload(reopened, opaque, unrelated, unrelated_size);
-    lu_package_release(reopened);
-}
 
-enum {
-    SS_NONE = 0,
-    SS_CORE,
-    SS_PACKAGE,
-    SS_CLASS,
-    SS_OBJECT,
-    SS_ENGINE,
-    SS_ACTOR,
-    SS_BOOL_PROPERTY,
-    SS_INT_PROPERTY,
-    SS_FLAG,
-    SS_COUNTER,
-    SS_TEST_ACTOR,
-    SS_COUNT
-};
-
-static void append_tag_header(uint8_t* out, size_t* pos, uint32_t name, uint32_t type,
-                              uint32_t size, uint8_t flags) {
-    put_fname(out, pos, name, 0);
-    put_fname(out, pos, type, 0);
-    put_u32(out + *pos, 0U, 0);
-    *pos += 4U;
-    put_u32(out + *pos, size, 0);
-    *pos += 4U;
-    out[(*pos)++] = flags;
-}
-
-/** Builds a host-endian single-export package with BoolProperty ordinal 0 and
- * IntProperty ordinal 1 so two same-export edits can be verified together. */
-static lu_package* build_same_export_package(void) {
-    static const char* const GSimpleNames[] = {
-        "None",      "/Script/CoreUObject", "Package",     "Class", "Object",  "/Script/Engine",
-        "TestActor", "BoolProperty",        "IntProperty", "Flag",  "Counter", "TestActorObject"};
-    uint8_t payload[MAX_EXPORT_PAYLOAD] = {0};
-    size_t pos = 0U;
-    uint8_t* bytes = NULL;
-    size_t byte_size = 0U;
-    lu_package* source = lu_package_create(NULL);
-    lu_package* reopened = NULL;
-    uint32_t index = 0U;
-    lu_import_info import = {0};
-    lu_export_info export_entry = {0};
-
-    CHECK(source != NULL);
-    if (source == NULL) {
-        return NULL;
-    }
-    for (uint32_t i = 0U; i < (uint32_t)SS_COUNT; ++i) {
-        if (lu_package_add_name(source, GSimpleNames[i], &index, NULL) != LU_OK || index != i) {
-            lu_package_release(source);
-            return NULL;
-        }
-    }
-    import.class_package.index = SS_CORE;
-    import.class_name.index = SS_PACKAGE;
-    import.object_name.index = SS_CORE;
-    import.outer_index = 0;
-    CHECK(lu_package_add_import(source, &import, &index, NULL) == LU_OK && index == 0U);
-    import.class_package.index = SS_CORE;
-    import.class_name.index = SS_CLASS;
-    import.object_name.index = SS_ACTOR;
-    import.package_name.index = SS_ENGINE;
-    import.has_package_name = 1U;
-    CHECK(lu_package_add_import(source, &import, &index, NULL) == LU_OK && index == 1U);
-
-    payload[pos++] = 0U; /* root class control byte */
-    append_tag_header(payload, &pos, SS_FLAG, SS_BOOL_PROPERTY, 0U, 0x10U);
-    append_tag_header(payload, &pos, SS_COUNTER, SS_INT_PROPERTY, 4U, 0U);
-    put_u32(payload + pos, 7U, 0);
-    pos += 4U;
-    put_fname(payload, &pos, SS_NONE, 0);
-    const int64_t script_end = (int64_t)pos;
-    put_u32(payload + pos, 0U, 0); /* bHasGuid = false */
-    pos += 4U;
-
-    export_entry.class_index = -2;
-    export_entry.object_name.index = SS_TEST_ACTOR;
-    export_entry.first_export_dependency = -1;
-    export_entry.has_script_offsets = 1U;
-    export_entry.script_serialization_start_offset = 0;
-    export_entry.script_serialization_end_offset = script_end;
-    CHECK(lu_package_add_export(source, &export_entry, payload, pos, &index, NULL) == LU_OK);
-    CHECK(lu_package_write_memory(source, NULL, &bytes, &byte_size, NULL) == LU_OK);
-    lu_package_release(source);
-    if (bytes == NULL || byte_size == 0U) {
-        lu_buffer_release(bytes);
-        return NULL;
-    }
-    reopened = open_fixture(bytes, byte_size);
-    lu_buffer_release(bytes);
-    return reopened;
-}
-
-static void run_same_export_two_ordinals(void) {
-    lu_package* package = build_same_export_package();
-    uint8_t before[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t edited_bool[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t edited_int[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t after[MAX_EXPORT_PAYLOAD] = {0};
-    uint8_t expected[INT32_BYTES] = {0};
-    uint8_t bool_value = 0xA5U;
-    int32_t int_value = 0x13572468;
-    uint32_t count = 0U;
-    lu_string name = {0};
-    lu_error error = {0};
-    size_t bool_size = 0U;
-    size_t int_size = 0U;
-    size_t size = 0U;
-
-    CHECK(package != NULL);
-    if (package == NULL) {
-        return;
-    }
-    CHECK(lu_package_property_count(package, 0U, &count, &error) == LU_OK && count == 2U);
-    CHECK(lu_package_get_property_name(package, 0U, 0U, &name, &error) == LU_OK &&
-          string_equals(&name, "Flag"));
-    lu_string_release(&name);
-    name = (lu_string){0};
-    CHECK(lu_package_get_property_name(package, 0U, 1U, &name, &error) == LU_OK &&
-          string_equals(&name, "Counter"));
-    lu_string_release(&name);
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK &&
-          bool_value == 1U);
-    CHECK(lu_package_get_property_int32(package, 0U, 1U, &int_value, &error) == LU_OK &&
-          int_value == 7);
-    CHECK(copy_payload(package, 0U, before, &size) == 1);
-    CHECK(size > (size_t)SYNTH_COUNT_VALUE_OFFSET + INT32_BYTES &&
-          memcmp(before + SYNTH_COUNT_VALUE_OFFSET, (const uint8_t[INT32_BYTES]){7, 0, 0, 0},
-                 INT32_BYTES) == 0);
-
-    CHECK(lu_package_set_property_bool(package, 0U, 0U, 0U, &error) == LU_OK);
-    CHECK(copy_payload(package, 0U, edited_bool, &bool_size) == 1);
-    CHECK((before[SYNTH_BOOL_FLAG_OFFSET] & BOOL_TRUE_MASK) != 0U);
-    CHECK((edited_bool[SYNTH_BOOL_FLAG_OFFSET] & BOOL_TRUE_MASK) == 0U);
-    CHECK(payload_equal_except(before, edited_bool, size, SYNTH_BOOL_FLAG_OFFSET, 1U) == 1);
-
-    CHECK(lu_package_set_property_int32(package, 0U, 1U, -12345, &error) == LU_OK);
-    CHECK(copy_payload(package, 0U, edited_int, &int_size) == 1);
-    put_i32_bytes(expected, -12345, 0);
-    CHECK(int_size == bool_size &&
-          memcmp(edited_int + SYNTH_COUNT_VALUE_OFFSET, expected, INT32_BYTES) == 0);
-    CHECK(payload_equal_except(edited_bool, edited_int, int_size, SYNTH_COUNT_VALUE_OFFSET,
-                               INT32_BYTES) == 1);
-
-    /* Unchanged int32 write and the second ordinal edit preserve the first edit. */
-    CHECK(lu_package_set_property_int32(package, 0U, 1U, -12345, &error) == LU_OK);
-    CHECK(copy_payload(package, 0U, after, &size) == 1);
-    CHECK(size == int_size && memcmp(after, edited_int, size) == 0);
-    bool_value = 0xA5U;
-    CHECK(lu_package_get_property_bool(package, 0U, 0U, &bool_value, &error) == LU_OK);
-    CHECK(bool_value == 0U);
-
-    size_t wire_size = 0U;
-    uint8_t* wire = write_package(package, &wire_size);
-    lu_package_release(package);
-    CHECK(wire != NULL && wire_size > 0U);
-    if (wire == NULL || wire_size == 0U) {
-        lu_buffer_release(wire);
-        return;
-    }
-    lu_package* reopened = open_fixture(wire, wire_size);
-    lu_buffer_release(wire);
-    CHECK(reopened != NULL);
-    if (reopened == NULL) {
-        return;
-    }
-    CHECK(lu_package_property_count(reopened, 0U, &count, &error) == LU_OK && count == 2U);
-    bool_value = 0xA5U;
-    int_value = 0x13572468;
-    CHECK(lu_package_get_property_bool(reopened, 0U, 0U, &bool_value, &error) == LU_OK &&
-          bool_value == 0U);
-    CHECK(lu_package_get_property_int32(reopened, 0U, 1U, &int_value, &error) == LU_OK &&
-          int_value == -12345);
-    CHECK(copy_payload(reopened, 0U, after, &size) == 1);
-    CHECK(size == int_size && memcmp(after, edited_int, size) == 0);
-    CHECK((after[SYNTH_BOOL_FLAG_OFFSET] & BOOL_TRUE_MASK) == 0U);
-    CHECK(memcmp(after + SYNTH_COUNT_VALUE_OFFSET, expected, INT32_BYTES) == 0);
-    lu_package_release(reopened);
+    check_package_metadata(package);
+    write_and_reopen(package, swapped);
+    uasset_package_release(package);
+    uasset_buffer_release(bytes);
 }
 
 int main(void) {
     run_workflow(0);
     run_workflow(1);
-    run_same_export_two_ordinals();
+    check_fstring_resize_round_trip(0);
+    check_fstring_resize_round_trip(1);
+    test_nested_numeric_edit();
     if (GFailures != 0) {
         fprintf(stderr, "%u simple property workflow check(s) failed\n", GFailures);
         return 1;

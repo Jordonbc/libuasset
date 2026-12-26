@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/property_convert_write.h>
 #include <libuasset/advanced/property/property_stream_write.h>
@@ -14,8 +17,8 @@
 #include "core/versioning.h"
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Buffer = std::unique_ptr<uint8_t, decltype(&lu_buffer_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Buffer = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>;
 
 unsigned GFailures = 0;
 #define CHECK(e)                                                                                   \
@@ -132,7 +135,7 @@ std::vector<uint8_t> field_tag(const std::vector<std::pair<uint32_t, int32_t>>& 
 Owner make_package_with_export(bool swapped, uint32_t ue5, bool modern, uint32_t /*type_index*/,
                                const std::vector<std::pair<uint32_t, int32_t>>& nodes,
                                const std::vector<uint8_t>& value) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (p == nullptr)
         return p;
@@ -142,16 +145,16 @@ Owner make_package_with_export(bool swapped, uint32_t ue5, bool modern, uint32_t
     p->package.byte_swapped = swapped;
     uint32_t index = 0U;
     for (const char* text : GNames)
-        CHECK(lu_package_add_name(p.get(), text, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), text, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
 
     std::vector<uint8_t> payload;
     if (ue5 >= libuasset::ue5_version::kPropertyTagExtension)
@@ -163,32 +166,32 @@ Owner make_package_with_export(bool swapped, uint32_t ue5, bool modern, uint32_t
     const size_t script_end = payload.size();
     word(payload, 0U, swapped); /* lazy GUID marker absent */
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<int64_t>(script_end);
     uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &export_index,
+                                nullptr) == UASSET_OK);
     return p;
 }
 
 struct EnumSchemaState {
-    lu_enum_member members[2];
-    lu_enum_schema schema;
+    uasset_enum_member members[2];
+    uasset_enum_schema schema;
 };
 
-lu_status enum_resolver(void* user_data, const char* path, const lu_enum_schema** out_schema,
-                        lu_error* error) {
+uasset_status enum_resolver(void* user_data, const char* path, const uasset_enum_schema** out_schema,
+                        uasset_error* error) {
     (void)error;
     EnumSchemaState* state = static_cast<EnumSchemaState*>(user_data);
     if (std::strcmp(path, "EState") == 0)
         *out_schema = &state->schema;
     else
         *out_schema = nullptr;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 EnumSchemaState make_schema() {
@@ -204,8 +207,8 @@ EnumSchemaState make_schema() {
     return state;
 }
 
-lu_value_decode_options make_options(EnumSchemaState* state) {
-    lu_value_decode_options options{};
+uasset_value_decode_options make_options(EnumSchemaState* state) {
+    uasset_value_decode_options options{};
     options.struct_size = sizeof(options);
     options.user_data = state;
     options.enum_resolver = &enum_resolver;
@@ -216,11 +219,11 @@ struct ExportBytes {
     std::vector<uint8_t> bytes;
 };
 
-ExportBytes current_payload(const lu_package* p) {
+ExportBytes current_payload(const uasset_package* p) {
     const uint8_t* raw = nullptr;
     size_t size = 0U;
-    CHECK(lu_package_get_export_payload(const_cast<lu_package*>(p), 0U, &raw, &size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_get_export_payload(const_cast<uasset_package*>(p), 0U, &raw, &size, nullptr) ==
+          UASSET_OK);
     ExportBytes out;
     if (raw != nullptr)
         out.bytes.assign(raw, raw + size);
@@ -232,21 +235,21 @@ bool equal_bytes(const std::vector<uint8_t>& actual, const std::vector<uint8_t>&
            (actual.empty() || std::memcmp(actual.data(), expected.data(), actual.size()) == 0);
 }
 
-lu_numeric_value read_property_numeric(const lu_package* p) {
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_export_properties(const_cast<lu_package*>(p), 0U, &frame, &list,
-                                            nullptr) == LU_OK);
+uasset_numeric_value read_property_numeric(const uasset_package* p) {
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_export_properties(const_cast<uasset_package*>(p), 0U, &frame, &list,
+                                            nullptr) == UASSET_OK);
     if (list != nullptr)
-        lu_tagged_property_list_release(list);
-    lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value(p, &frame.stream, 0U, &value, nullptr) == LU_OK);
-    lu_numeric_value out{};
+        uasset_tagged_property_list_release(list);
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_package_decode_property_value(p, &frame.stream, 0U, &value, nullptr) == UASSET_OK);
+    uasset_numeric_value out{};
     if (value != nullptr) {
-        lu_value_node_info node{};
-        CHECK(lu_property_value_get_node(value, 0U, &node, nullptr) == LU_OK);
+        uasset_value_node_info node{};
+        CHECK(uasset_property_value_get_node(value, 0U, &node, nullptr) == UASSET_OK);
         out = node.numeric;
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
     return out;
 }
@@ -258,20 +261,20 @@ void test_numeric_conversion_write() {
         Owner p = make_package_with_export(swapped, 1018U, true, N_INT, {{N_INT, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "Int64Property";
-        lu_property_value* converted = nullptr;
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr,
-                                                &converted, nullptr) == LU_OK &&
+        uasset_property_value* converted = nullptr;
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr,
+                                                &converted, nullptr) == UASSET_OK &&
               converted != nullptr);
         if (converted != nullptr) {
-            lu_property_value_release(converted);
+            uasset_property_value_release(converted);
         }
         // Independent expected modern Int64 tag and value.
         std::vector<uint8_t> expected;
@@ -282,8 +285,8 @@ void test_numeric_conversion_write() {
         name_ref(expected, N_NONE, swapped);
         word(expected, 0U, swapped);
         CHECK(equal_bytes(current_payload(p.get()).bytes, expected));
-        const lu_numeric_value decoded = read_property_numeric(p.get());
-        CHECK(decoded.kind == LU_NUMERIC_INT64 && decoded.value.i64 == 42);
+        const uasset_numeric_value decoded = read_property_numeric(p.get());
+        CHECK(decoded.kind == UASSET_NUMERIC_INT64 && decoded.value.i64 == 42);
     }
     // Legacy tag generation (UE5 1010): IntProperty -> Int64Property.
     for (const bool swapped : {false, true}) {
@@ -293,16 +296,16 @@ void test_numeric_conversion_write() {
             make_package_with_export(swapped, 1010U, false, N_INT, {{N_INT, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "Int64Property";
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
-                                                nullptr) == LU_OK);
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
+                                                nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         const std::vector<uint8_t> tag = field_tag({{N_INT64, 0}}, N_VALUE, 8U, swapped, false);
         expected.insert(expected.end(), tag.begin(), tag.end());
@@ -319,24 +322,24 @@ void test_scalar_range_and_warnings() {
     Owner p = make_package_with_export(false, 1018U, true, N_INT, {{N_INT, 0}}, source_value);
     if (!p)
         return;
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
     if (list != nullptr)
-        lu_tagged_property_list_release(list);
-    lu_value_type_desc dest{};
+        uasset_tagged_property_list_release(list);
+    uasset_value_type_desc dest{};
     dest.struct_size = sizeof(dest);
     dest.type_name = "Int8Property";
-    lu_property_value* converted = nullptr;
-    CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, &converted,
-                                            nullptr) == LU_OK &&
+    uasset_property_value* converted = nullptr;
+    CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, &converted,
+                                            nullptr) == UASSET_OK &&
           converted != nullptr);
     if (converted != nullptr) {
-        CHECK(lu_property_value_diagnostic_count(converted) > 0U);
-        lu_property_value_release(converted);
+        CHECK(uasset_property_value_diagnostic_count(converted) > 0U);
+        uasset_property_value_release(converted);
     }
-    const lu_numeric_value decoded = read_property_numeric(p.get());
-    CHECK(decoded.kind == LU_NUMERIC_INT8 && decoded.value.i8 == 44);
+    const uasset_numeric_value decoded = read_property_numeric(p.get());
+    CHECK(decoded.kind == UASSET_NUMERIC_INT8 && decoded.value.i8 == 44);
 
     // NaN to integer is refused atomically.
     std::vector<uint8_t> nan_value;
@@ -345,17 +348,17 @@ void test_scalar_range_and_warnings() {
     if (!q)
         return;
     const ExportBytes before = current_payload(q.get());
-    lu_object_property_frame qframe{};
-    lu_tagged_property_list* qlist = nullptr;
-    CHECK(lu_package_read_export_properties(q.get(), 0U, &qframe, &qlist, nullptr) == LU_OK);
+    uasset_object_property_frame qframe{};
+    uasset_tagged_property_list* qlist = nullptr;
+    CHECK(uasset_package_read_export_properties(q.get(), 0U, &qframe, &qlist, nullptr) == UASSET_OK);
     if (qlist != nullptr)
-        lu_tagged_property_list_release(qlist);
-    lu_value_type_desc int_dest{};
+        uasset_tagged_property_list_release(qlist);
+    uasset_value_type_desc int_dest{};
     int_dest.struct_size = sizeof(int_dest);
     int_dest.type_name = "IntProperty";
-    lu_property_value* untouched = nullptr;
-    CHECK(lu_package_convert_property_value(q.get(), &qframe.stream, 0U, &int_dest, nullptr,
-                                            &untouched, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_property_value* untouched = nullptr;
+    CHECK(uasset_package_convert_property_value(q.get(), &qframe.stream, 0U, &int_dest, nullptr,
+                                            &untouched, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(untouched == nullptr && equal_bytes(current_payload(q.get()).bytes, before.bytes));
 }
 
@@ -367,20 +370,20 @@ void test_string_and_name_conversion_write() {
         Owner p = make_package_with_export(swapped, 1018U, true, N_STR, {{N_STR, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "Utf8StrProperty";
-        lu_property_value* converted = nullptr;
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr,
-                                                &converted, nullptr) == LU_OK &&
+        uasset_property_value* converted = nullptr;
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr,
+                                                &converted, nullptr) == UASSET_OK &&
               converted != nullptr);
         if (converted != nullptr)
-            lu_property_value_release(converted);
+            uasset_property_value_release(converted);
         std::vector<uint8_t> expected;
         expected.push_back(0U);
         const std::vector<uint8_t> tag = field_tag({{N_UTF8, 0}}, N_VALUE, 8U, swapped, true);
@@ -409,16 +412,16 @@ void test_string_and_name_conversion_write() {
         Owner p = make_package_with_export(swapped, 1018U, true, N_STR, {{N_STR, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "NameProperty";
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
-                                                nullptr) == LU_OK);
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
+                                                nullptr) == UASSET_OK);
         const std::vector<uint8_t> tag = field_tag({{N_NAME, 0}}, N_VALUE, 8U, swapped, true);
         std::vector<uint8_t> expected;
         expected.push_back(0U);
@@ -434,23 +437,23 @@ void test_string_and_name_conversion_write() {
     Owner p = make_package_with_export(false, 1018U, true, N_STR, {{N_STR, 0}}, missing_value);
     if (p) {
         const ExportBytes before = current_payload(p.get());
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "NameProperty";
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
-                                                nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
+                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(equal_bytes(current_payload(p.get()).bytes, before.bytes));
     }
 }
 
 void test_enum_conversion_write() {
     EnumSchemaState schema_state = make_schema();
-    lu_value_decode_options options = make_options(&schema_state);
+    uasset_value_decode_options options = make_options(&schema_state);
     for (const bool swapped : {false, true}) {
         // Numeric Int -> EnumProperty(EState, ByteProperty) writes canonical entry name.
         std::vector<uint8_t> source_value;
@@ -458,25 +461,25 @@ void test_enum_conversion_write() {
         Owner p = make_package_with_export(swapped, 1018U, true, N_INT, {{N_INT, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc enum_child{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc enum_child{};
         enum_child.struct_size = sizeof(enum_child);
         enum_child.type_name = "EState";
-        lu_value_type_desc underlying{};
+        uasset_value_type_desc underlying{};
         underlying.struct_size = sizeof(underlying);
         underlying.type_name = "ByteProperty";
-        lu_value_type_desc dest{};
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "EnumProperty";
         dest.child_count = 2U;
-        lu_value_type_desc children[2]{enum_child, underlying};
+        uasset_value_type_desc children[2]{enum_child, underlying};
         dest.children = children;
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, &options,
-                                                nullptr, nullptr) == LU_OK);
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, &options,
+                                                nullptr, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         expected.push_back(0U);
         const std::vector<uint8_t> tag =
@@ -494,16 +497,16 @@ void test_enum_conversion_write() {
                                            {{N_ENUM, 2}, {N_ESTATE, 0}, {N_BYTE, 0}}, enum_value);
         if (!q)
             continue;
-        lu_object_property_frame qframe{};
-        lu_tagged_property_list* qlist = nullptr;
-        CHECK(lu_package_read_export_properties(q.get(), 0U, &qframe, &qlist, nullptr) == LU_OK);
+        uasset_object_property_frame qframe{};
+        uasset_tagged_property_list* qlist = nullptr;
+        CHECK(uasset_package_read_export_properties(q.get(), 0U, &qframe, &qlist, nullptr) == UASSET_OK);
         if (qlist != nullptr)
-            lu_tagged_property_list_release(qlist);
-        lu_value_type_desc int_dest{};
+            uasset_tagged_property_list_release(qlist);
+        uasset_value_type_desc int_dest{};
         int_dest.struct_size = sizeof(int_dest);
         int_dest.type_name = "IntProperty";
-        CHECK(lu_package_convert_property_value(q.get(), &qframe.stream, 0U, &int_dest, &options,
-                                                nullptr, nullptr) == LU_OK);
+        CHECK(uasset_package_convert_property_value(q.get(), &qframe.stream, 0U, &int_dest, &options,
+                                                nullptr, nullptr) == UASSET_OK);
         std::vector<uint8_t> int_expected;
         int_expected.push_back(0U);
         const std::vector<uint8_t> int_tag = field_tag({{N_INT, 0}}, N_VALUE, 4U, swapped, true);
@@ -518,16 +521,16 @@ void test_enum_conversion_write() {
                                            {{N_BYTE, 1}, {N_ESTATE, 0}}, enum_value);
         if (!b)
             continue;
-        lu_object_property_frame bframe{};
-        lu_tagged_property_list* blist = nullptr;
-        CHECK(lu_package_read_export_properties(b.get(), 0U, &bframe, &blist, nullptr) == LU_OK);
+        uasset_object_property_frame bframe{};
+        uasset_tagged_property_list* blist = nullptr;
+        CHECK(uasset_package_read_export_properties(b.get(), 0U, &bframe, &blist, nullptr) == UASSET_OK);
         if (blist != nullptr)
-            lu_tagged_property_list_release(blist);
-        lu_value_type_desc byte_dest{};
+            uasset_tagged_property_list_release(blist);
+        uasset_value_type_desc byte_dest{};
         byte_dest.struct_size = sizeof(byte_dest);
         byte_dest.type_name = "ByteProperty";
-        CHECK(lu_package_convert_property_value(b.get(), &bframe.stream, 0U, &byte_dest, &options,
-                                                nullptr, nullptr) == LU_OK);
+        CHECK(uasset_package_convert_property_value(b.get(), &bframe.stream, 0U, &byte_dest, &options,
+                                                nullptr, nullptr) == UASSET_OK);
         const std::vector<uint8_t> byte_tag = field_tag({{N_BYTE, 0}}, N_VALUE, 1U, swapped, true);
         std::vector<uint8_t> byte_expected;
         byte_expected.push_back(0U);
@@ -543,25 +546,25 @@ void test_enum_conversion_write() {
     Owner p = make_package_with_export(false, 1018U, true, N_INT, {{N_INT, 0}}, source_value);
     if (p) {
         const ExportBytes before = current_payload(p.get());
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc underlying{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc underlying{};
         underlying.struct_size = sizeof(underlying);
         underlying.type_name = "ByteProperty";
-        lu_value_type_desc enum_child{};
+        uasset_value_type_desc enum_child{};
         enum_child.struct_size = sizeof(enum_child);
         enum_child.type_name = "EState";
-        lu_value_type_desc dest{};
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "EnumProperty";
         dest.child_count = 2U;
-        lu_value_type_desc children[2]{enum_child, underlying};
+        uasset_value_type_desc children[2]{enum_child, underlying};
         dest.children = children;
-        CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
-                                                nullptr) == LU_ERROR_SCHEMA_UNRESOLVED);
+        CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &dest, nullptr, nullptr,
+                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
         CHECK(equal_bytes(current_payload(p.get()).bytes, before.bytes));
     }
 }
@@ -573,24 +576,24 @@ void test_text_conversion_write() {
         Owner p = make_package_with_export(swapped, 1018U, true, N_STR, {{N_STR, 0}}, source_value);
         if (!p)
             continue;
-        lu_object_property_frame frame{};
-        lu_tagged_property_list* list = nullptr;
-        CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+        uasset_object_property_frame frame{};
+        uasset_tagged_property_list* list = nullptr;
+        CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
         if (list != nullptr)
-            lu_tagged_property_list_release(list);
-        lu_value_type_desc dest{};
+            uasset_tagged_property_list_release(list);
+        uasset_value_type_desc dest{};
         dest.struct_size = sizeof(dest);
         dest.type_name = "TextProperty";
-        lu_property_value* converted = nullptr;
-        lu_error error{};
-        const lu_status status = lu_package_convert_property_value(
+        uasset_property_value* converted = nullptr;
+        uasset_error error{};
+        const uasset_status status = uasset_package_convert_property_value(
             p.get(), &frame.stream, 0U, &dest, nullptr, &converted, &error);
-        if (status != LU_OK)
+        if (status != UASSET_OK)
             std::fprintf(stderr, "text convert status=%d msg=%s\n", static_cast<int>(status),
                          error.message);
-        CHECK(status == LU_OK && converted != nullptr);
+        CHECK(status == UASSET_OK && converted != nullptr);
         if (converted != nullptr)
-            lu_property_value_release(converted);
+            uasset_property_value_release(converted);
         // Base-history FText: zero flags, history byte 0, empty namespace/key,
         // then "Hello" FString; trailing tag terminator and lazy marker.
         std::vector<uint8_t> value;
@@ -618,26 +621,26 @@ void test_noop_preservation_and_atomic_rejection() {
     if (!p)
         return;
     const ExportBytes before = current_payload(p.get());
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == LU_OK);
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_export_properties(p.get(), 0U, &frame, &list, nullptr) == UASSET_OK);
     if (list != nullptr)
-        lu_tagged_property_list_release(list);
-    lu_value_type_desc same{};
+        uasset_tagged_property_list_release(list);
+    uasset_value_type_desc same{};
     same.struct_size = sizeof(same);
     same.type_name = "IntProperty";
-    lu_property_value* converted = nullptr;
-    CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 0U, &same, nullptr, &converted,
-                                            nullptr) == LU_OK &&
+    uasset_property_value* converted = nullptr;
+    CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 0U, &same, nullptr, &converted,
+                                            nullptr) == UASSET_OK &&
           converted != nullptr);
     if (converted != nullptr)
-        lu_property_value_release(converted);
+        uasset_property_value_release(converted);
     CHECK(equal_bytes(current_payload(p.get()).bytes, before.bytes));
     // Invalid ordinal leaves bytes untouched and output unchanged.
-    lu_property_value* untouched = reinterpret_cast<lu_property_value*>(0x1);
-    CHECK(lu_package_convert_property_value(p.get(), &frame.stream, 99U, &same, nullptr, &untouched,
-                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(untouched == reinterpret_cast<lu_property_value*>(0x1));
+    uasset_property_value* untouched = reinterpret_cast<uasset_property_value*>(0x1);
+    CHECK(uasset_package_convert_property_value(p.get(), &frame.stream, 99U, &same, nullptr, &untouched,
+                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(untouched == reinterpret_cast<uasset_property_value*>(0x1));
 }
 } // namespace
 

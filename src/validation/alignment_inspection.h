@@ -16,9 +16,9 @@ namespace libuasset {
  */
 struct AlignmentSpan {
     /** Public span kind classification. */
-    lu_alignment_span_kind kind = LU_ALIGNMENT_SPAN_SUMMARY;
+    uasset_alignment_span_kind kind = UASSET_ALIGNMENT_SPAN_SUMMARY;
     /** Documented start alignment requirement. */
-    lu_alignment_requirement requirement = LU_ALIGNMENT_REQUIREMENT_NONE;
+    uasset_alignment_requirement requirement = UASSET_ALIGNMENT_REQUIREMENT_NONE;
     /** Zero-based index within repeated span kinds. */
     std::uint32_t item_index = 0U;
     /** Span start offset in the original package buffer. */

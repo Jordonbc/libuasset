@@ -1,6 +1,7 @@
 #pragma once
 
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <cstdint>
@@ -13,17 +14,17 @@
 
 namespace ftext_encode_test {
 
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Str = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
-using Desc = std::unique_ptr<lu_ftext_encode_desc, decltype(&lu_ftext_encode_desc_release)>;
-using Buffer = std::unique_ptr<uint8_t, decltype(&lu_buffer_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Str = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
+using Desc = std::unique_ptr<uasset_ftext_encode_desc, decltype(&uasset_ftext_encode_desc_release)>;
+using Buffer = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>;
 
 enum NameIndex : std::uint32_t { N_NONE = 0, N_TABLE = 1, N_GENERATOR = 2, N_SEGMENT = 3 };
 
 constexpr std::uint32_t GEditorInvariantKeyStability = 32U;
 
 inline Owner make_package(bool swapped) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     if (p == nullptr)
         return p;
     p->package.summary.versions.ue4 = 522;
@@ -33,7 +34,7 @@ inline Owner make_package(bool swapped) {
     const char* names[]{"None", "TableId", "GeneratorId", "Segment"};
     std::uint32_t index = 0;
     for (const char* text : names) {
-        if (lu_package_add_name(p.get(), text, &index, nullptr) != LU_OK)
+        if (uasset_package_add_name(p.get(), text, &index, nullptr) != UASSET_OK)
             p.reset();
     }
     return p;
@@ -97,67 +98,67 @@ inline void append_fstring_empty(std::vector<std::uint8_t>& out, bool swapped) {
 }
 
 inline Str make_ansi(const char* text) {
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_ANSI;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_ANSI;
     view.units = std::strlen(text);
     view.ansi = reinterpret_cast<const std::uint8_t*>(text);
-    lu_fstring_value* value = nullptr;
-    if (lu_fstring_create(&view, &value, nullptr) != LU_OK)
-        return Str(nullptr, lu_fstring_release);
-    return Str(value, lu_fstring_release);
+    uasset_fstring_value* value = nullptr;
+    if (uasset_fstring_create(&view, &value, nullptr) != UASSET_OK)
+        return Str(nullptr, uasset_fstring_release);
+    return Str(value, uasset_fstring_release);
 }
 
 inline Str make_empty() {
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_EMPTY;
-    lu_fstring_value* value = nullptr;
-    if (lu_fstring_create(&view, &value, nullptr) != LU_OK)
-        return Str(nullptr, lu_fstring_release);
-    return Str(value, lu_fstring_release);
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_EMPTY;
+    uasset_fstring_value* value = nullptr;
+    if (uasset_fstring_create(&view, &value, nullptr) != UASSET_OK)
+        return Str(nullptr, uasset_fstring_release);
+    return Str(value, uasset_fstring_release);
 }
 
 inline Str make_utf16(const char16_t* text, std::size_t units) {
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_UTF16;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_UTF16;
     view.units = units;
     view.utf16 = reinterpret_cast<const std::uint16_t*>(text);
-    lu_fstring_value* value = nullptr;
-    if (lu_fstring_create(&view, &value, nullptr) != LU_OK)
-        return Str(nullptr, lu_fstring_release);
-    return Str(value, lu_fstring_release);
+    uasset_fstring_value* value = nullptr;
+    if (uasset_fstring_create(&view, &value, nullptr) != UASSET_OK)
+        return Str(nullptr, uasset_fstring_release);
+    return Str(value, uasset_fstring_release);
 }
 
 inline Desc make_desc(std::uint32_t flags, std::int32_t history) {
-    lu_ftext_encode_desc* desc = nullptr;
-    if (lu_ftext_encode_desc_create(flags, &desc, nullptr) != LU_OK)
-        return Desc(nullptr, lu_ftext_encode_desc_release);
-    if (lu_ftext_encode_desc_set_history(desc, history, nullptr) != LU_OK) {
-        lu_ftext_encode_desc_release(desc);
-        return Desc(nullptr, lu_ftext_encode_desc_release);
+    uasset_ftext_encode_desc* desc = nullptr;
+    if (uasset_ftext_encode_desc_create(flags, &desc, nullptr) != UASSET_OK)
+        return Desc(nullptr, uasset_ftext_encode_desc_release);
+    if (uasset_ftext_encode_desc_set_history(desc, history, nullptr) != UASSET_OK) {
+        uasset_ftext_encode_desc_release(desc);
+        return Desc(nullptr, uasset_ftext_encode_desc_release);
     }
-    return Desc(desc, lu_ftext_encode_desc_release);
+    return Desc(desc, uasset_ftext_encode_desc_release);
 }
 
-inline lu_ftext_decode_gates make_gates() {
-    lu_ftext_decode_gates gates{};
+inline uasset_ftext_decode_gates make_gates() {
+    uasset_ftext_decode_gates gates{};
     gates.struct_size = sizeof(gates);
     return gates;
 }
 
 struct Encoded {
-    lu_status status = LU_ERROR_INTERNAL;
+    uasset_status status = UASSET_ERROR_INTERNAL;
     std::vector<std::uint8_t> bytes;
 };
 
-inline Encoded encode(const Owner& package, const lu_ftext_encode_desc* desc,
-                      const lu_ftext_decode_gates* gates = nullptr) {
+inline Encoded encode(const Owner& package, const uasset_ftext_encode_desc* desc,
+                      const uasset_ftext_decode_gates* gates = nullptr) {
     Encoded result;
     std::uint8_t* raw = nullptr;
     std::size_t size = 0;
-    lu_error error{};
-    result.status = lu_package_encode_ftext(package.get(), desc, gates, &raw, &size, &error);
-    if (result.status == LU_OK) {
-        Buffer owner(raw, lu_buffer_release);
+    uasset_error error{};
+    result.status = uasset_package_encode_ftext(package.get(), desc, gates, &raw, &size, &error);
+    if (result.status == UASSET_OK) {
+        Buffer owner(raw, uasset_buffer_release);
         result.bytes.assign(raw, raw + size);
     }
     return result;
@@ -183,8 +184,8 @@ struct KeyHookState {
     bool bad_consumed = false;
 };
 
-inline lu_status key_hook(void* user_data, const std::uint8_t* data, std::size_t available,
-                          std::size_t* consumed, lu_string* out_text, lu_error* error) {
+inline uasset_status key_hook(void* user_data, const std::uint8_t* data, std::size_t available,
+                          std::size_t* consumed, uasset_string* out_text, uasset_error* error) {
     KeyHookState* state = static_cast<KeyHookState*>(user_data);
     (void)data;
     (void)error;
@@ -194,9 +195,9 @@ inline lu_status key_hook(void* user_data, const std::uint8_t* data, std::size_t
         out_text->length = 0;
     }
     if (state->fail)
-        return LU_ERROR_INVALID_ARGUMENT;
+        return UASSET_ERROR_INVALID_ARGUMENT;
     *consumed = state->bad_consumed ? available + 1U : available;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace ftext_encode_test

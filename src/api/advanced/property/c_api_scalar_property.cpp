@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/scalar_property.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <array>
 #include <cstddef>
@@ -28,14 +30,14 @@ constexpr std::size_t GMaxScalarWireBytes = 64U;
 
 /** Owned scalar identity and exact bytes from one authoritative frame. */
 struct ScalarBinding {
-    lu_tagged_stream_range range{};
-    lu_scalar_property_info info{};
+    uasset_tagged_stream_range range{};
+    uasset_scalar_property_info info{};
     std::uint8_t previous_size = 0;
     std::array<std::uint8_t, GMaxScalarWireBytes> previous{};
 };
 
 /** Compare raw FName index and number without formatting. */
-bool same_name(lu_name_ref a, lu_name_ref b) noexcept {
+bool same_name(uasset_name_ref a, uasset_name_ref b) noexcept {
     return a.index == b.index && a.number == b.number;
 }
 
@@ -44,8 +46,8 @@ bool same_name(lu_name_ref a, lu_name_ref b) noexcept {
  * The existing version-aware codec validates the complete stored type shape,
  * flags, width and value before returning a typed result.
  */
-ValueResult<lu_scalar_property_kind> classify_scalar(const Package& package,
-                                                     const lu_tagged_property_info& tag) {
+ValueResult<uasset_scalar_property_kind> classify_scalar(const Package& package,
+                                                     const uasset_tagged_property_info& tag) {
     if (tag.root_type.number != 0 || tag.skipped_serialize || tag.binary_or_native_serialize ||
         tag.has_unknown_flags) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -57,13 +59,13 @@ ValueResult<lu_scalar_property_kind> classify_scalar(const Package& package,
         return std::unexpected(type.error());
     }
     if (numeric_type(*type)) {
-        return LU_SCALAR_PROPERTY_NUMERIC;
+        return UASSET_SCALAR_PROPERTY_NUMERIC;
     }
     if (*type == "BoolProperty") {
-        return LU_SCALAR_PROPERTY_BOOL;
+        return UASSET_SCALAR_PROPERTY_BOOL;
     }
     if (*type == "NameProperty") {
-        return LU_SCALAR_PROPERTY_NAME;
+        return UASSET_SCALAR_PROPERTY_NAME;
     }
     return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                       "No automatic scalar codec for the stored tag type",
@@ -71,27 +73,27 @@ ValueResult<lu_scalar_property_kind> classify_scalar(const Package& package,
 }
 
 /** Decode one proved scalar and capture the original encoded tag and value. */
-lu_status read_scalar(lu_package* package, std::uint32_t export_index, std::uint32_t ordinal,
-                      ScalarBinding& binding, lu_error* error) {
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* raw = nullptr;
-    const lu_status framed =
-        lu_package_read_export_properties(package, export_index, &frame, &raw, error);
-    if (framed != LU_OK) {
+uasset_status read_scalar(uasset_package* package, std::uint32_t export_index, std::uint32_t ordinal,
+                      ScalarBinding& binding, uasset_error* error) {
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* raw = nullptr;
+    const uasset_status framed =
+        uasset_package_read_export_properties(package, export_index, &frame, &raw, error);
+    if (framed != UASSET_OK) {
         return framed;
     }
-    const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)> list(
-        raw, lu_tagged_property_list_release);
-    lu_tagged_property_info tag{};
-    if (const lu_status rc = lu_tagged_property_list_get(list.get(), ordinal, &tag, error);
-        rc != LU_OK) {
+    const std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)> list(
+        raw, uasset_tagged_property_list_release);
+    uasset_tagged_property_info tag{};
+    if (const uasset_status rc = uasset_tagged_property_list_get(list.get(), ordinal, &tag, error);
+        rc != UASSET_OK) {
         return rc;
     }
-    const ValueResult<lu_scalar_property_kind> family = classify_scalar(package->package, tag);
+    const ValueResult<uasset_scalar_property_kind> family = classify_scalar(package->package, tag);
     if (!family) {
         return set_error(error, family.error());
     }
-    lu_scalar_property_info result{};
+    uasset_scalar_property_info result{};
     result.struct_size = sizeof(result);
     result.export_index = export_index;
     result.ordinal = ordinal;
@@ -99,27 +101,27 @@ lu_status read_scalar(lu_package* package, std::uint32_t export_index, std::uint
     result.value.struct_size = sizeof(result.value);
     result.value.kind = *family;
 
-    lu_status rc;
+    uasset_status rc;
     switch (*family) {
-    case LU_SCALAR_PROPERTY_NUMERIC:
+    case UASSET_SCALAR_PROPERTY_NUMERIC:
         result.value.value.numeric = {};
-        rc = lu_package_get_numeric_property(package, &frame.stream, ordinal,
+        rc = uasset_package_get_numeric_property(package, &frame.stream, ordinal,
                                              &result.value.value.numeric, error);
         break;
-    case LU_SCALAR_PROPERTY_BOOL:
+    case UASSET_SCALAR_PROPERTY_BOOL:
         result.value.value.boolean = 0;
-        rc = lu_package_get_bool_property(package, &frame.stream, ordinal,
+        rc = uasset_package_get_bool_property(package, &frame.stream, ordinal,
                                           &result.value.value.boolean, error);
         break;
-    case LU_SCALAR_PROPERTY_NAME:
+    case UASSET_SCALAR_PROPERTY_NAME:
         result.value.value.name = {};
-        rc = lu_package_get_name_property(package, &frame.stream, ordinal, &result.value.value.name,
+        rc = uasset_package_get_name_property(package, &frame.stream, ordinal, &result.value.value.name,
                                           error);
         break;
     default:
-        return tagged_error(error, LU_ERROR_INTERNAL, "Unknown scalar dispatch family", GSection);
+        return tagged_error(error, UASSET_ERROR_INTERNAL, "Unknown scalar dispatch family", GSection);
     }
-    if (rc != LU_OK) {
+    if (rc != UASSET_OK) {
         return rc;
     }
 
@@ -128,26 +130,26 @@ lu_status read_scalar(lu_package* package, std::uint32_t export_index, std::uint
     // semantic comparison (float equality, formatted FNames, etc.) is used.
     const std::uint8_t* payload = nullptr;
     std::size_t size = 0;
-    rc = lu_package_get_export_payload(package, export_index, &payload, &size, error);
-    if (rc != LU_OK) {
+    rc = uasset_package_get_export_payload(package, export_index, &payload, &size, error);
+    if (rc != UASSET_OK) {
         return rc;
     }
     if (!payload || tag.tag_size == 0 || tag.tag_offset > size ||
         tag.tag_size > size - tag.tag_offset) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Decoded scalar does not have a bounded tag span", GSection);
     }
     const std::uint64_t tag_end = tag.tag_offset + tag.tag_size;
-    if ((*family == LU_SCALAR_PROPERTY_BOOL && tag.has_value_bytes) ||
-        (*family != LU_SCALAR_PROPERTY_BOOL &&
+    if ((*family == UASSET_SCALAR_PROPERTY_BOOL && tag.has_value_bytes) ||
+        (*family != UASSET_SCALAR_PROPERTY_BOOL &&
          (!tag.has_value_bytes || tag.value_offset != tag_end || tag.value_size == 0 ||
           tag.value_size > size - tag_end))) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Decoded scalar does not have a bounded value span", GSection);
     }
     if (tag.tag_size > binding.previous.size() ||
         tag.value_size > binding.previous.size() - tag.tag_size) {
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+        return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Decoded scalar exceeds the supported fixed wire span", GSection);
     }
     binding.previous_size = static_cast<std::uint8_t>(tag.tag_size + tag.value_size);
@@ -155,13 +157,13 @@ lu_status read_scalar(lu_package* package, std::uint32_t export_index, std::uint
                 binding.previous_size);
     binding.range = frame.stream;
     std::memcpy(&binding.info, &result, sizeof(result));
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Confirm the same scalar still occupies the original position. */
 bool same_stored_scalar(const ScalarBinding& original, const ScalarBinding& now) noexcept {
-    const lu_tagged_property_info& a = original.info.tag;
-    const lu_tagged_property_info& b = now.info.tag;
+    const uasset_tagged_property_info& a = original.info.tag;
+    const uasset_tagged_property_info& b = now.info.tag;
     return original.info.value.kind == now.info.value.kind && same_name(a.name, b.name) &&
            same_name(a.root_type, b.root_type) && a.tag_offset == b.tag_offset &&
            a.tag_size == b.tag_size && a.value_offset == b.value_offset &&
@@ -172,102 +174,102 @@ bool same_stored_scalar(const ScalarBinding& original, const ScalarBinding& now)
 } // namespace
 
 /** Opaque C snapshot of the typed result and its originating owner. */
-struct lu_scalar_property_snapshot {
+struct uasset_scalar_property_snapshot {
     libuasset::c_api_detail::PackageEditOwnerToken owner;
     ScalarBinding binding;
 };
 
-lu_status lu_package_read_export_scalar(lu_package* package, uint32_t export_index,
-                                        uint32_t ordinal, lu_scalar_property_snapshot** out,
-                                        lu_error* error) {
+uasset_status uasset_package_read_export_scalar(uasset_package* package, uint32_t export_index,
+                                        uint32_t ordinal, uasset_scalar_property_snapshot** out,
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !out) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing package or scalar output", GSection);
             }
-            std::unique_ptr<lu_scalar_property_snapshot> result =
-                std::make_unique<lu_scalar_property_snapshot>();
-            const lu_status status =
+            std::unique_ptr<uasset_scalar_property_snapshot> result =
+                std::make_unique<uasset_scalar_property_snapshot>();
+            const uasset_status status =
                 read_scalar(package, export_index, ordinal, result->binding, error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
             result->owner = capture_package_edit_owner(*package);
             *out = result.release();
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection);
 }
 
-lu_status lu_scalar_property_snapshot_get_info(const lu_scalar_property_snapshot* snapshot,
-                                               lu_scalar_property_info* out, lu_error* error) {
+uasset_status uasset_scalar_property_snapshot_get_info(const uasset_scalar_property_snapshot* snapshot,
+                                               uasset_scalar_property_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!snapshot || !out) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing scalar snapshot or output", GSection);
             }
             std::memcpy(out, &snapshot->binding.info, sizeof(*out));
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection);
 }
 
-lu_status lu_package_set_export_scalar(lu_package* package,
-                                       const lu_scalar_property_snapshot* snapshot,
-                                       const lu_scalar_property_value* replacement,
-                                       lu_error* error) {
+uasset_status uasset_package_set_export_scalar(uasset_package* package,
+                                       const uasset_scalar_property_snapshot* snapshot,
+                                       const uasset_scalar_property_value* replacement,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !snapshot || !replacement ||
                 replacement->struct_size != sizeof(*replacement)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing or invalid scalar snapshot or replacement", GSection);
             }
             if (!matches_package_edit_owner(*package, snapshot->owner)) {
-                return tagged_error(error, LU_ERROR_PRESERVATION,
+                return tagged_error(error, UASSET_ERROR_PRESERVATION,
                                     "Scalar snapshot does not belong to this live package",
                                     GSection);
             }
-            const lu_scalar_property_info& original = snapshot->binding.info;
+            const uasset_scalar_property_info& original = snapshot->binding.info;
             ScalarBinding current;
-            const lu_status rc =
+            const uasset_status rc =
                 read_scalar(package, original.export_index, original.ordinal, current, error);
-            if (rc != LU_OK) {
+            if (rc != UASSET_OK) {
                 return rc;
             }
             if (!same_stored_scalar(snapshot->binding, current)) {
-                return tagged_error(error, LU_ERROR_PRESERVATION,
+                return tagged_error(error, UASSET_ERROR_PRESERVATION,
                                     "Stored scalar changed; rediscover it before editing",
                                     GSection);
             }
             if (replacement->kind != current.info.value.kind) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Replacement scalar kind does not match the stored tag",
                                     GSection);
             }
             switch (current.info.value.kind) {
-            case LU_SCALAR_PROPERTY_NUMERIC:
-                return lu_package_set_numeric_property(package, &current.range, original.ordinal,
+            case UASSET_SCALAR_PROPERTY_NUMERIC:
+                return uasset_package_set_numeric_property(package, &current.range, original.ordinal,
                                                        &replacement->value.numeric, error);
-            case LU_SCALAR_PROPERTY_BOOL:
-                return lu_package_set_bool_property(package, &current.range, original.ordinal,
+            case UASSET_SCALAR_PROPERTY_BOOL:
+                return uasset_package_set_bool_property(package, &current.range, original.ordinal,
                                                     replacement->value.boolean, error);
-            case LU_SCALAR_PROPERTY_NAME:
-                return lu_package_set_name_property(package, &current.range, original.ordinal,
+            case UASSET_SCALAR_PROPERTY_NAME:
+                return uasset_package_set_name_property(package, &current.range, original.ordinal,
                                                     replacement->value.name, error);
             default:
-                return tagged_error(error, LU_ERROR_INTERNAL, "Unknown scalar dispatch family",
+                return tagged_error(error, UASSET_ERROR_INTERNAL, "Unknown scalar dispatch family",
                                     GSection);
             }
         },
         GSection);
 }
 
-void lu_scalar_property_snapshot_release(lu_scalar_property_snapshot* snapshot) {
+void uasset_scalar_property_snapshot_release(uasset_scalar_property_snapshot* snapshot) {
     delete snapshot;
 }

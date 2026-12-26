@@ -24,24 +24,24 @@ bool convert_public_limit(std::uint64_t value, std::size_t default_value,
 
 } // namespace
 
-bool parse_public_parse_limits(const lu_parse_limits* limits, ParseLimits& out) noexcept {
+bool parse_public_parse_limits(const uasset_parse_limits* limits, ParseLimits& out) noexcept {
     const ParseLimits defaults{};
     out = defaults;
     if (limits == nullptr) {
         return true;
     }
-    constexpr std::size_t GLegacySize = offsetof(lu_parse_limits, max_value_nodes);
+    constexpr std::size_t GLegacySize = offsetof(uasset_parse_limits, max_value_nodes);
     const std::uint32_t struct_size = limits->struct_size;
     if (struct_size == 0U) {
         return true;
     }
-    if (struct_size != GLegacySize && struct_size < sizeof(lu_parse_limits)) {
+    if (struct_size != GLegacySize && struct_size < sizeof(uasset_parse_limits)) {
         return false;
     }
     if (limits->reserved0 != 0U) {
         return false;
     }
-    const bool includes_value_limits = struct_size >= sizeof(lu_parse_limits);
+    const bool includes_value_limits = struct_size >= sizeof(uasset_parse_limits);
     const std::uint64_t max_value_nodes = includes_value_limits ? limits->max_value_nodes : 0U;
     const std::uint64_t max_value_depth = includes_value_limits ? limits->max_value_depth : 0U;
     return convert_public_limit(limits->max_string_characters, defaults.max_string_characters,

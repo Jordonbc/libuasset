@@ -1,4 +1,5 @@
 #include "property/modern_container_field_wire.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <string>
 #include <string_view>
@@ -15,41 +16,41 @@ namespace {
 constexpr const char* GSection = "container-struct-field";
 constexpr std::size_t GTypeNodeBytes = GNamePropertyWireBytes + sizeof(std::int32_t);
 
-lu_status invalid(lu_error* error, const char* description) noexcept {
-    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, description, GSection);
+uasset_status invalid(uasset_error* error, const char* description) noexcept {
+    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, description, GSection);
 }
 
-lu_status unsupported(lu_error* error, const char* description) noexcept {
-    return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION, description, GSection);
+uasset_status unsupported(uasset_error* error, const char* description) noexcept {
+    return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION, description, GSection);
 }
 
 /** Uses only stock types accepted by the unary encoder or its scalar codecs. */
-std::string_view expected_name(const lu_container_write_schema_step& step,
+std::string_view expected_name(const uasset_container_write_schema_step& step,
                                bool has_inner) noexcept {
     if (has_inner) {
         if (step.numeric_kind != 0U)
             return {};
         switch (step.kind) {
-        case LU_FIXED_CONTAINER_ARRAY:
+        case UASSET_FIXED_CONTAINER_ARRAY:
             return "ArrayProperty";
-        case LU_FIXED_CONTAINER_OPTIONAL:
+        case UASSET_FIXED_CONTAINER_OPTIONAL:
             return "OptionalProperty";
         default:
             return {};
         }
     }
-    if (step.kind == LU_FIXED_CONTAINER_NUMERIC) {
+    if (step.kind == UASSET_FIXED_CONTAINER_NUMERIC) {
         const NumericType* type = numeric_type(step.numeric_kind);
         return type != nullptr ? type->name : std::string_view{};
     }
     if (step.numeric_kind != 0U)
         return {};
     switch (step.kind) {
-    case LU_FIXED_CONTAINER_BOOL:
+    case UASSET_FIXED_CONTAINER_BOOL:
         return "BoolProperty";
-    case LU_FIXED_CONTAINER_NAME:
+    case UASSET_FIXED_CONTAINER_NAME:
         return "NameProperty";
-    case LU_STRING_CONTAINER_FSTRING:
+    case UASSET_STRING_CONTAINER_FSTRING:
         return "StrProperty";
     default:
         return {};
@@ -58,12 +59,12 @@ std::string_view expected_name(const lu_container_write_schema_step& step,
 
 } // namespace
 
-lu_status prepare_modern_container_field(const lu_package& package,
-                                         std::span<const lu_container_write_schema_step> schema,
-                                         std::span<const lu_name_ref> type_names,
-                                         std::span<const lu_container_write_node> nodes,
+uasset_status prepare_modern_container_field(const uasset_package& package,
+                                         std::span<const uasset_container_write_schema_step> schema,
+                                         std::span<const uasset_name_ref> type_names,
+                                         std::span<const uasset_container_write_node> nodes,
                                          ModernContainerChildBudget remaining,
-                                         ModernContainerFieldWire& out, lu_error* error) {
+                                         ModernContainerFieldWire& out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&] {
@@ -71,7 +72,7 @@ lu_status prepare_modern_container_field(const lu_package& package,
             const std::int32_t version = context.summary.versions.ue5;
             if (version < ue5_version::kPropertyTagCompleteTypeName ||
                 version > kMaxSupportedUE5Version) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
                                     "A container field requires a supported modern UE5 tag",
                                     GSection);
             }
@@ -108,19 +109,19 @@ lu_status prepare_modern_container_field(const lu_package& package,
             }
 
             std::uint8_t* bytes = nullptr;
-            const lu_status status =
-                lu_encode_container_value(schema.data(), schema.size(), nodes.data(), nodes.size(),
+            const uasset_status status =
+                uasset_encode_container_value(schema.data(), schema.size(), nodes.data(), nodes.size(),
                                           static_cast<std::uint8_t>(context.byte_swapped), &package,
                                           &bytes, &candidate.size, error);
             candidate.data.reset(bytes);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             if (candidate.size > remaining.wire_bytes - schema.size() * GTypeNodeBytes)
                 return unsupported(
                     error, "Container payload does not fit the remaining struct wire budget");
 
             out = std::move(candidate);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection);
 }

@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -18,7 +21,7 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 enum NameIndex : std::uint32_t {
     N_NONE = 0,
@@ -95,7 +98,7 @@ void expected_guid_bytes(const std::uint32_t words[4], std::uint8_t out[16]) {
 
 PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped,
                           std::uint32_t ue5_version) {
-    PackageOwner owner(lu_package_create(nullptr), lu_package_release);
+    PackageOwner owner(uasset_package_create(nullptr), uasset_package_release);
     if (!owner) {
         return owner;
     }
@@ -103,35 +106,35 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped
     owner->package.summary.versions.ue5 = static_cast<std::int32_t>(ue5_version);
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(owner.get(), GNames[name], &index, nullptr) != LU_OK ||
+        if (uasset_package_add_name(owner.get(), GNames[name], &index, nullptr) != UASSET_OK ||
             index != name) {
             owner.reset();
             return owner;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(owner.get(), &import, &index, nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
-    if (lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
+                              nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
@@ -212,10 +215,10 @@ bool test_full_legacy_metadata(bool swapped) {
     const std::vector<std::uint8_t> stream = full_legacy_stream(swapped);
     PackageOwner package = make_package(stream, swapped, kLegacyExtUe5Version);
     CHECK(package != nullptr);
-    const lu_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_tagged_properties(package.get(), &range, &list, nullptr) == LU_OK);
-    CHECK(list != nullptr && lu_tagged_property_list_count(list) == 5U);
+    const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 5U);
     if (list == nullptr) {
         return false;
     }
@@ -225,9 +228,9 @@ bool test_full_legacy_metadata(bool swapped) {
     expected_guid_bytes(GStructGuid, expected_struct_guid);
     expected_guid_bytes(GPropertyGuid, expected_property_guid);
 
-    lu_tagged_property_info info;
+    uasset_tagged_property_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_STRUCT_TYPE));
     CHECK(info.has_legacy_struct_name &&
           info.legacy_struct_name.index == static_cast<std::int32_t>(N_MYSTRUCT));
@@ -244,13 +247,13 @@ bool test_full_legacy_metadata(bool swapped) {
     CHECK(info.extension_payload_offset == info.extension_offset + 1U);
     const std::uint8_t* export_bytes = nullptr;
     size_t export_size = 0U;
-    CHECK(lu_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size, nullptr) ==
+              UASSET_OK &&
           export_bytes != nullptr && export_size == stream.size() &&
           export_bytes[info.extension_offset] == 0x06U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 1U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_BOOL_TYPE));
     CHECK(info.has_legacy_bool_value && info.legacy_bool_value == 1U && !info.has_value_bytes &&
           info.value_size == 0U);
@@ -261,26 +264,26 @@ bool test_full_legacy_metadata(bool swapped) {
           !info.has_external_objects);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 2U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 2U, &info, nullptr) == UASSET_OK);
     CHECK(info.root_type.index == static_cast<std::int32_t>(N_ENUM_TYPE) &&
           info.has_legacy_enum_name &&
           info.legacy_enum_name.index == static_cast<std::int32_t>(N_ESTATE) &&
           info.has_value_bytes && info.value_size == 8U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 3U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 3U, &info, nullptr) == UASSET_OK);
     CHECK(info.root_type.index == static_cast<std::int32_t>(N_ARRAY_TYPE) &&
           info.has_legacy_inner_type && !info.has_legacy_value_type &&
           info.legacy_inner_type.index == static_cast<std::int32_t>(N_INT_TYPE));
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 4U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 4U, &info, nullptr) == UASSET_OK);
     CHECK(info.root_type.index == static_cast<std::int32_t>(N_MAP_TYPE) &&
           info.has_legacy_inner_type && info.has_legacy_value_type &&
           info.legacy_inner_type.index == static_cast<std::int32_t>(N_NAME_TYPE) &&
           info.legacy_value_type.index == static_cast<std::int32_t>(N_INT_TYPE));
 
-    lu_tagged_property_list_release(list);
+    uasset_tagged_property_list_release(list);
     return true;
 }
 
@@ -294,25 +297,25 @@ bool test_legacy_extension_gate(bool swapped) {
 
     PackageOwner package = make_package(stream, swapped, kLegacyNoExtUe5Version);
     CHECK(package != nullptr);
-    const lu_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_tagged_properties(package.get(), &range, &list, nullptr) == LU_OK);
-    CHECK(list != nullptr && lu_tagged_property_list_count(list) == 1U);
+    const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;
     }
     std::uint8_t expected_property_guid[16];
     expected_guid_bytes(GPropertyGuid, expected_property_guid);
-    lu_tagged_property_info info;
+    uasset_tagged_property_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_tagged_property_list_get(list, 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_tagged_property_list_get(list, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_INT_TYPE) &&
           info.has_property_guid &&
           std::memcmp(info.property_guid, expected_property_guid, 16U) == 0);
     CHECK(!info.has_tag_extensions && info.extension_mask == 0U && info.extension_offset == 0U &&
           info.extension_size == 0U && info.extension_payload_offset == 0U &&
           info.extension_payload_size == 0U);
-    lu_tagged_property_list_release(list);
+    uasset_tagged_property_list_release(list);
     return true;
 }
 

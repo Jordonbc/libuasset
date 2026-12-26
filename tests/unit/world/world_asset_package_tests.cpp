@@ -1,8 +1,10 @@
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/bulk_data.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/trailer_payloads.h>
+#include <libuasset/advanced/package/trailer.h>
 #include <libuasset/advanced/world/world_levels.h>
 
 #include <cstddef>
@@ -46,7 +48,7 @@ void append_le64(std::vector<std::uint8_t>& out, std::uint64_t value) {
 
 /** Programmatic package helper with one class import and one export. */
 struct OneExportPackage {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     std::uint32_t export_index = 0U;
 };
 
@@ -55,7 +57,7 @@ OneExportPackage make_package(const std::string& package_path, const std::string
                               const std::vector<std::uint8_t>& payload, std::int64_t script_start,
                               std::int64_t script_end) {
     OneExportPackage result;
-    result.package = lu_package_create(nullptr);
+    result.package = uasset_package_create(nullptr);
     if (result.package == nullptr) {
         return result;
     }
@@ -66,19 +68,19 @@ OneExportPackage make_package(const std::string& package_path, const std::string
     std::uint32_t object_word = 0U;
     std::uint32_t engine_package = 0U;
     std::uint32_t class_object = 0U;
-    if (lu_package_add_name(result.package, "None", &none, nullptr) != LU_OK ||
-        lu_package_add_name(result.package, "/Script/CoreUObject", &core, nullptr) != LU_OK ||
-        lu_package_add_name(result.package, "Package", &package_name, nullptr) != LU_OK ||
-        lu_package_add_name(result.package, "Class", &class_word, nullptr) != LU_OK ||
-        lu_package_add_name(result.package, object_name.c_str(), &object_word, nullptr) != LU_OK ||
-        lu_package_add_name(result.package, package_path.c_str(), &engine_package, nullptr) !=
-            LU_OK ||
-        lu_package_add_name(result.package, class_name.c_str(), &class_object, nullptr) != LU_OK) {
-        lu_package_release(result.package);
+    if (uasset_package_add_name(result.package, "None", &none, nullptr) != UASSET_OK ||
+        uasset_package_add_name(result.package, "/Script/CoreUObject", &core, nullptr) != UASSET_OK ||
+        uasset_package_add_name(result.package, "Package", &package_name, nullptr) != UASSET_OK ||
+        uasset_package_add_name(result.package, "Class", &class_word, nullptr) != UASSET_OK ||
+        uasset_package_add_name(result.package, object_name.c_str(), &object_word, nullptr) != UASSET_OK ||
+        uasset_package_add_name(result.package, package_path.c_str(), &engine_package, nullptr) !=
+            UASSET_OK ||
+        uasset_package_add_name(result.package, class_name.c_str(), &class_object, nullptr) != UASSET_OK) {
+        uasset_package_release(result.package);
         result.package = nullptr;
         return result;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(core);
     import.class_name.index = static_cast<std::int32_t>(class_word);
@@ -86,12 +88,12 @@ OneExportPackage make_package(const std::string& package_path, const std::string
     import.package_name.index = static_cast<std::int32_t>(engine_package);
     import.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    if (lu_package_add_import(result.package, &import, &import_index, nullptr) != LU_OK) {
-        lu_package_release(result.package);
+    if (uasset_package_add_import(result.package, &import, &import_index, nullptr) != UASSET_OK) {
+        uasset_package_release(result.package);
         result.package = nullptr;
         return result;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<std::int32_t>(import_index) - 1;
     entry.object_name.index = static_cast<std::int32_t>(object_word);
@@ -99,9 +101,9 @@ OneExportPackage make_package(const std::string& package_path, const std::string
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
-    if (lu_package_add_export(result.package, &entry, payload.data(), payload.size(),
-                              &result.export_index, nullptr) != LU_OK) {
-        lu_package_release(result.package);
+    if (uasset_package_add_export(result.package, &entry, payload.data(), payload.size(),
+                              &result.export_index, nullptr) != UASSET_OK) {
+        uasset_package_release(result.package);
         result.package = nullptr;
         return result;
     }
@@ -127,45 +129,45 @@ std::vector<std::uint8_t> build_bulk_fixture() {
 
 void test_bulk_record_validation() {
     const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_bulk_record_info record;
+    uasset_bulk_record_info record;
     std::memset(&record, 0, sizeof(record));
     record.struct_size = sizeof(record);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+    record.flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
     record.size_on_disk = 8;
     record.offset = 0;
-    record.placement = LU_BULK_PLACEMENT_END_OF_PACKAGE;
+    record.placement = UASSET_BULK_PLACEMENT_END_OF_PACKAGE;
     std::uint64_t offset = 99U;
     std::uint64_t size = 99U;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_OK);
     CHECK(offset == kF6ExportEndOffset && size == 8U);
 
     record.size_on_disk = 9;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     record.size_on_disk = 8;
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_COMPRESSION);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | LU_BULK_FLAG_MEMORY_MAPPED_PAYLOAD;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_COOKED);
-    record.flags = LU_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_SEGMENT);
-    record.flags = LU_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD;
-    CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    lu_package_release(package);
+    record.flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+    record.flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | UASSET_BULK_FLAG_MEMORY_MAPPED_PAYLOAD;
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_COOKED);
+    record.flags = UASSET_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE;
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_SEGMENT);
+    record.flags = UASSET_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD;
+    CHECK(uasset_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    uasset_package_release(package);
 
     /* Inline placement inside an export payload: record is 20 bytes + 4 payload bytes. */
     std::vector<std::uint8_t> inline_payload;
-    append_le32(inline_payload, LU_BULK_FLAG_FORCE_INLINE_PAYLOAD);
+    append_le32(inline_payload, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD);
     append_le32(inline_payload, 2U);
     append_le32(inline_payload, 4U);
     append_le64(inline_payload, 20U);
@@ -174,21 +176,21 @@ void test_bulk_record_validation() {
         make_package("/Script/Engine", "Object", "BulkAsset", inline_payload, 0, 0);
     CHECK(created.package != nullptr);
     if (created.package != nullptr) {
-        lu_bulk_record_info inline_record;
+        uasset_bulk_record_info inline_record;
         std::memset(&inline_record, 0, sizeof(inline_record));
         inline_record.struct_size = sizeof(inline_record);
-        inline_record.flags = LU_BULK_FLAG_FORCE_INLINE_PAYLOAD;
+        inline_record.flags = UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD;
         inline_record.size_on_disk = 4;
         inline_record.offset = 20;
-        inline_record.placement = LU_BULK_PLACEMENT_INLINE;
-        CHECK(lu_package_validate_bulk_record(created.package, created.export_index, &inline_record,
-                                              0U, &offset, &size, nullptr) == LU_OK);
+        inline_record.placement = UASSET_BULK_PLACEMENT_INLINE;
+        CHECK(uasset_package_validate_bulk_record(created.package, created.export_index, &inline_record,
+                                              0U, &offset, &size, nullptr) == UASSET_OK);
         CHECK(offset == 20U && size == 4U);
         inline_record.size_on_disk = 5;
-        CHECK(lu_package_validate_bulk_record(created.package, created.export_index, &inline_record,
+        CHECK(uasset_package_validate_bulk_record(created.package, created.export_index, &inline_record,
                                               0U, &offset, &size,
-                                              nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
-        lu_package_release(created.package);
+                                              nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+        uasset_package_release(created.package);
     }
 }
 
@@ -201,24 +203,24 @@ void test_world_native() {
                                             static_cast<std::int64_t>(loading_payload.size()));
     CHECK(loading.package != nullptr);
     if (loading.package != nullptr) {
-        lu_world_native* native = nullptr;
-        CHECK(lu_package_decode_world_native(loading.package, loading.export_index,
-                                             LU_WORLD_ARCHIVE_LOADING_SAVING, &native,
-                                             nullptr) == LU_OK);
+        uasset_world_native* native = nullptr;
+        CHECK(uasset_package_decode_world_native(loading.package, loading.export_index,
+                                             UASSET_WORLD_ARCHIVE_LOADING_SAVING, &native,
+                                             nullptr) == UASSET_OK);
         CHECK(native != nullptr);
         if (native != nullptr) {
-            CHECK(lu_world_native_level_count(native) == 0U);
-            CHECK(lu_world_native_native_end_offset(native) == 4U);
-            lu_string url = {nullptr, 0U};
-            CHECK(lu_world_native_get_url(native, &url, nullptr) == LU_OK && url.length == 0U);
-            lu_string_release(&url);
-            lu_world_native_release(native);
+            CHECK(uasset_world_native_level_count(native) == 0U);
+            CHECK(uasset_world_native_native_end_offset(native) == 4U);
+            uasset_string url = {nullptr, 0U};
+            CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK && url.length == 0U);
+            uasset_string_release(&url);
+            uasset_world_native_release(native);
         }
-        lu_world_native* legacy = nullptr;
-        CHECK(lu_package_decode_world_native(loading.package, loading.export_index,
-                                             LU_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS, &legacy,
-                                             nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
-        lu_package_release(loading.package);
+        uasset_world_native* legacy = nullptr;
+        CHECK(uasset_package_decode_world_native(loading.package, loading.export_index,
+                                             UASSET_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS, &legacy,
+                                             nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        uasset_package_release(loading.package);
     }
 
     /* Non-loading mode: PersistentLevel 0, Levels [0, 0], CurrentLevel 0, URL FString. */
@@ -240,41 +242,41 @@ void test_world_native() {
                      static_cast<std::int64_t>(non_loading.size()));
     CHECK(world.package != nullptr);
     if (world.package != nullptr) {
-        lu_world_native* native = nullptr;
-        CHECK(lu_package_decode_world_native(world.package, world.export_index,
-                                             LU_WORLD_ARCHIVE_NON_LOADING, &native,
-                                             nullptr) == LU_OK);
+        uasset_world_native* native = nullptr;
+        CHECK(uasset_package_decode_world_native(world.package, world.export_index,
+                                             UASSET_WORLD_ARCHIVE_NON_LOADING, &native,
+                                             nullptr) == UASSET_OK);
         CHECK(native != nullptr);
         if (native != nullptr) {
-            CHECK(lu_world_native_level_count(native) == 2U);
+            CHECK(uasset_world_native_level_count(native) == 2U);
             std::int32_t ref = -5;
-            CHECK(lu_world_native_get_level_ref(native, 1U, &ref, nullptr) == LU_OK && ref == 0);
-            lu_string decoded_url = {nullptr, 0U};
-            CHECK(lu_world_native_get_url(native, &decoded_url, nullptr) == LU_OK);
+            CHECK(uasset_world_native_get_level_ref(native, 1U, &ref, nullptr) == UASSET_OK && ref == 0);
+            uasset_string decoded_url = {nullptr, 0U};
+            CHECK(uasset_world_native_get_url(native, &decoded_url, nullptr) == UASSET_OK);
             CHECK(decoded_url.data != nullptr &&
                   std::string(decoded_url.data, decoded_url.length) == url);
-            lu_string_release(&decoded_url);
-            CHECK(lu_world_native_native_end_offset(native) ==
+            uasset_string_release(&decoded_url);
+            CHECK(uasset_world_native_native_end_offset(native) ==
                   static_cast<std::uint64_t>(native_end));
-            lu_world_native_release(native);
+            uasset_world_native_release(native);
         }
-        lu_package_release(world.package);
+        uasset_package_release(world.package);
     }
 }
 
 void test_world_settings_version_and_data_table() {
-    lu_package* package = lu_package_create(nullptr);
+    uasset_package* package = uasset_package_create(nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_custom_version_key key = {0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
-    CHECK(lu_package_declare_custom_version(package, key, 1, nullptr) == LU_OK);
+    uasset_custom_version_key key = {0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+    CHECK(uasset_package_declare_custom_version(package, key, 1, nullptr) == UASSET_OK);
     std::uint8_t found = 0U;
     std::int32_t version = -1;
-    CHECK(lu_package_get_world_setting_custom_version(package, &found, &version, nullptr) == LU_OK);
+    CHECK(uasset_package_get_world_setting_custom_version(package, &found, &version, nullptr) == UASSET_OK);
     CHECK(found == 1U && version == 1);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     /* DataTable payload: root control 0, None tag (8 zero bytes), lazy marker bool32 0,
        then int32 NumRows = 2. */
@@ -292,11 +294,11 @@ void test_world_settings_version_and_data_table() {
         std::uint64_t data_offset = 0U;
         std::uint64_t data_size = 0U;
         std::uint8_t opaque = 0U;
-        CHECK(lu_package_decode_data_table_header(table.package, table.export_index, &rows,
+        CHECK(uasset_package_decode_data_table_header(table.package, table.export_index, &rows,
                                                   &data_offset, &data_size, &opaque,
-                                                  nullptr) == LU_OK);
+                                                  nullptr) == UASSET_OK);
         CHECK(rows == 2 && data_offset == 13U && data_size == 4U && opaque == 1U);
-        lu_package_release(table.package);
+        uasset_package_release(table.package);
     }
 }
 
@@ -320,7 +322,7 @@ void test_trailer_validation() {
     virtualized.access_mode = 2U;
     const std::vector<std::uint8_t> bytes = attach_trailer(
         test_fixtures::build_f1_package(), build_trailer(2, {local, virtualized}, buffer));
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -329,31 +331,31 @@ void test_trailer_validation() {
     std::uint32_t local_count = 0U;
     std::uint32_t referenced_count = 0U;
     std::uint32_t virtualized_count = 0U;
-    CHECK(lu_package_validate_trailer_payloads(package, &entry_count, &local_count,
+    CHECK(uasset_package_validate_trailer_payloads(package, &entry_count, &local_count,
                                                &referenced_count, &virtualized_count,
-                                               nullptr) == LU_OK);
+                                               nullptr) == UASSET_OK);
     CHECK(entry_count == 2U && local_count == 1U && referenced_count == 0U &&
           virtualized_count == 1U);
 
-    lu_trailer_payload_entry_info info;
+    uasset_trailer_payload_entry_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_get_trailer_payload_entry(package, 0U, &info, nullptr) == LU_OK);
+    CHECK(uasset_package_get_trailer_payload_entry(package, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.is_local == 1U && info.is_virtualized == 0U &&
           info.offset_in_file == 0 && info.compressed_size == buffer.size() &&
           info.raw_size == raw.size());
     std::uint8_t found = 0U;
     std::uint32_t index = 99U;
-    CHECK(lu_package_find_trailer_payload_by_id(package, local.identifier.data(), &found, &index,
-                                                nullptr) == LU_OK);
+    CHECK(uasset_package_find_trailer_payload_by_id(package, local.identifier.data(), &found, &index,
+                                                nullptr) == UASSET_OK);
     CHECK(found == 1U && index == 0U);
-    CHECK(lu_package_find_trailer_payload_by_id(package, virtualized.identifier.data(), &found,
-                                                &index, nullptr) == LU_OK);
+    CHECK(uasset_package_find_trailer_payload_by_id(package, virtualized.identifier.data(), &found,
+                                                &index, nullptr) == UASSET_OK);
     CHECK(found == 1U && index == 1U);
     const std::uint8_t missing_id[20] = {0};
-    CHECK(lu_package_find_trailer_payload_by_id(package, missing_id, &found, &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_find_trailer_payload_by_id(package, missing_id, &found, &index, nullptr) ==
+          UASSET_OK);
     CHECK(found == 0U);
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 } // namespace

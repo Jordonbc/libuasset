@@ -17,7 +17,7 @@ namespace libuasset {
 /** One validated external extra descriptor copied from a registration. */
 struct ExternalExtraSpec {
     /** Extra wire kind. */
-    lu_schema_extra_kind kind = LU_SCHEMA_EXTRA_UINT8;
+    uasset_schema_extra_kind kind = UASSET_SCHEMA_EXTRA_UINT8;
     /** Nested field role. */
     std::uint32_t role = 0U;
     /** Package reference slot policy. */
@@ -32,7 +32,7 @@ struct ExternalFieldSpec {
     std::vector<ExternalExtraSpec> extras;
 };
 
-/** Owned registry state behind lu_schema_registry. */
+/** Owned registry state behind uasset_schema_registry. */
 struct SchemaRegistry {
     /** Registered field layouts. */
     std::vector<ExternalFieldSpec> fields;
@@ -55,8 +55,8 @@ struct SchemaRegistry {
  */
 Status parse_external_field_extras(
     BinaryReader& reader, const Package& package, const ParseLimits& limits,
-    const ExternalFieldSpec& spec, lu_schema_node_info& node,
-    std::vector<lu_schema_extra_info>& out_extras,
+    const ExternalFieldSpec& spec, uasset_schema_node_info& node,
+    std::vector<uasset_schema_extra_info>& out_extras,
     const std::function<Status(std::uint32_t role, std::uint32_t& child_index)>& parse_nested);
 
 } // namespace libuasset

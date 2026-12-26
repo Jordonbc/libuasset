@@ -131,6 +131,83 @@ ctest --test-dir "$dir" --output-on-failure -LE extended
 fi
 }
 
+decode_mount_path() {
+local encoded="$1"
+encoded="${encoded//\\040/ }"
+encoded="${encoded//\\011/$'\t'}"
+encoded="${encoded//\\012/$'\n'}"
+encoded="${encoded//\\134/\\}"
+printf '%s\n' "$encoded"
+}
+
+# Reject mounts overlapping a subtree or matching exact component paths.
+validate_mount_overlap() {
+local subtree="$1" candidate="" mount_data raw_mount mount_point
+shift
+if [ ! -r /proc/self/mountinfo ]; then
+echo "refusing operation: cannot read mount information" >&2
+return 1
+fi
+mount_data="$(awk '{print $5}' /proc/self/mountinfo)" || {
+echo "refusing operation: cannot read mount information" >&2
+return 1
+}
+if [ -z "$mount_data" ]; then
+echo "refusing operation: empty mount information" >&2
+return 1
+fi
+while IFS= read -r raw_mount || [ -n "$raw_mount" ]; do
+[ -n "$raw_mount" ] || continue
+mount_point="$(decode_mount_path "$raw_mount")" || return 1
+[ -n "$mount_point" ] || continue
+[ "$mount_point" = "/" ] && continue
+if [ -n "$subtree" ] &&
+   { [ "$mount_point" = "$subtree" ] || [[ "$mount_point" == "$subtree"/* ]]; }; then
+echo "refusing operation: mount point $mount_point overlaps $subtree" >&2
+return 1
+fi
+for candidate in "$@"; do
+if [ "$mount_point" = "$candidate" ]; then
+echo "refusing operation: mount point $mount_point overlaps $candidate" >&2
+return 1
+fi
+done
+done <<< "$mount_data"
+return 0
+}
+
+# Shared device/mount boundary check for clean and install-owned trees.
+validate_device_mount_bounds() {
+local path="$1" label="$2" root_device="$3" device line="" devices
+if [ -L "$path" ]; then
+echo "refusing symlink: $label" >&2
+return 1
+fi
+[ -e "$path" ] || return 0
+if [ ! -d "$path" ]; then
+echo "refusing non-directory: $label" >&2
+return 1
+fi
+device="$(stat -c '%d' -- "$path")" || return 1
+if [ "$device" != "$root_device" ]; then
+echo "refusing $label on a different filesystem" >&2
+return 1
+fi
+devices="$(find "$path" -xdev -mindepth 1 -printf '%D\n' 2>&1)" || {
+echo "refusing to inspect $label" >&2
+return 1
+}
+if [ -n "$devices" ]; then
+while IFS= read -r line || [ -n "$line" ]; do
+if [ "$line" != "$root_device" ]; then
+echo "refusing nested filesystem under $label" >&2
+return 1
+fi
+done <<< "$devices"
+fi
+validate_mount_overlap "$path"
+}
+
 run_clean() {
 if [ "$#" -ne 1 ]; then
 echo "usage: build_workflows.sh clean <scope>" >&2
@@ -152,18 +229,9 @@ echo "refusing to clean: cannot read mount information" >&2
 return 1
 fi
 
-decode_mount_path() {
-local encoded="$1"
-encoded="${encoded//\\040/ }"
-encoded="${encoded//\\011/$'\t'}"
-encoded="${encoded//\\012/$'\n'}"
-encoded="${encoded//\\134/\\}"
-printf '%s\n' "$encoded"
-}
-
 # Reject paths containing another filesystem, mountpoint or bind mount.
 validate_same_device_tree() {
-local rel="$1" path="$root/$1" device
+local rel="$1" path="$root/$1"
 if [ "$rel" = "bin" ] || is_product_configuration_path "$rel" ||
 is_final_product_path "$rel" || is_development_path "$rel" ||
 is_sanitizer_path "$rel" || [ "$rel" = "build" ] ||
@@ -173,48 +241,7 @@ else
 echo "refusing to clean unexpected path: $rel" >&2
 return 1
 fi
-[ -e "$path" ] || return 0
-device="$(stat -c '%d' -- "$path")" || return 1
-if [ "$device" != "$root_device" ]; then
-echo "refusing to clean: $rel is on a different filesystem" >&2
-return 1
-fi
-if [ -d "$path" ]; then
-local devices line
-devices="$(find "$path" -xdev -mindepth 1 -printf '%D\n' 2>&1)" || {
-echo "refusing to clean: cannot inspect $rel" >&2
-return 1
-}
-if [ -n "$devices" ]; then
-while IFS= read -r line || [ -n "$line" ]; do
-if [ "$line" != "$root_device" ]; then
-echo "refusing to clean: nested filesystem under $rel" >&2
-return 1
-fi
-done <<< "$devices"
-fi
-fi
-local mount_data raw_mount mount_point
-mount_data="$(awk '{print $5}' /proc/self/mountinfo)" || {
-echo "refusing to clean: cannot read mount information" >&2
-return 1
-}
-if [ -z "$mount_data" ]; then
-echo "refusing to clean: empty mount information" >&2
-return 1
-fi
-while IFS= read -r raw_mount || [ -n "$raw_mount" ]; do
-[ -n "$raw_mount" ] || continue
-mount_point="$(decode_mount_path "$raw_mount")" || return 1
-if [ -z "$mount_point" ] || [ "$mount_point" = "/" ]; then
-continue
-fi
-if [ "$mount_point" = "$path" ] || [[ "$mount_point" == "$path"/* ]]; then
-echo "refusing to clean: mount point $mount_point overlaps $rel" >&2
-return 1
-fi
-done <<< "$mount_data"
-return 0
+validate_device_mount_bounds "$path" "$rel" "$root_device"
 }
 
 # Validate a container directory before inspecting or emptying it.
@@ -343,37 +370,291 @@ remove_empty_container "bin"
 fi
 }
 
+install_cleanup_root=""
+install_cleanup_nonce=""
+install_check_dir=""
+install_repo_root=""
+install_root_device=""
+
+validate_install_components() {
+local root="$1" root_device="$2" rel="$3" prefix="" part="" current="" device
+local -a parts=() component_paths=()
+case "$rel" in
+build|build/install-consumer|build/install-consumer/check|build/install-consumer/check/producer|build/install-consumer/check/producer/products) ;;
+*) echo "refusing to use unexpected install-consumer path: $rel" >&2; return 1 ;;
+esac
+IFS='/' read -r -a parts <<< "$rel"
+for part in "${parts[@]}"; do
+if [ -z "$prefix" ]; then prefix="$part"; else prefix="$prefix/$part"; fi
+current="$root/$prefix"
+if [ -L "$current" ]; then
+echo "refusing to use symlinked install-consumer path: $prefix" >&2
+return 1
+fi
+if [ -e "$current" ] && [ ! -d "$current" ]; then
+echo "refusing to use non-directory install-consumer path: $prefix" >&2
+return 1
+fi
+if [ ! -e "$current" ]; then continue; fi
+device="$(stat -c '%d' -- "$current")" || return 1
+if [ "$device" != "$root_device" ]; then
+echo "refusing to use install-consumer path on another filesystem: $prefix" >&2
+return 1
+fi
+component_paths+=("$current")
+done
+validate_mount_overlap "" "${component_paths[@]}"
+}
+
+validate_install_parent_chain() {
+local root="$1" root_device="$2" target_path="$3" parent="$4" current device
+local -a component_paths=()
+current="$target_path"
+while :; do
+if [ -L "$current" ]; then
+echo "refusing install-consumer operation on symlink: $current" >&2
+return 1
+fi
+if [ -e "$current" ] && [ ! -d "$current" ]; then
+echo "refusing install-consumer operation on non-directory: $current" >&2
+return 1
+fi
+if [ -e "$current" ]; then
+device="$(stat -c '%d' -- "$current")" || return 1
+if [ "$device" != "$root_device" ]; then
+echo "refusing install-consumer operation on another filesystem: $current" >&2
+return 1
+fi
+fi
+component_paths+=("$current")
+[ "$current" = "$parent" ] && break
+current="$(dirname -- "$current")"
+if [ "$current" = "$root" ]; then
+echo "refusing install-consumer operation outside check directory: $target_path" >&2
+return 1
+fi
+done
+validate_install_components "$root" "$root_device" "build/install-consumer/check" || return 1
+validate_mount_overlap "" "${component_paths[@]}"
+}
+
+write_owner_marker() {
+local marker="$1" tag="$2" nonce="$3" owner_pid="$4"
+(set -C; printf '%s %s %s\n' "$tag" "$nonce" "$owner_pid" > "$marker")
+}
+
+validate_owner_marker() {
+local marker="$1" expected_tag="$2" expected_nonce="${3:-}" expected_pid="${4:-}"
+local tag="" nonce="" owner_pid=""
+if [ ! -f "$marker" ] || [ -L "$marker" ]; then
+echo "refusing unowned install-consumer marker: $marker" >&2
+return 1
+fi
+read -r tag nonce owner_pid < "$marker" || {
+echo "refusing unowned install-consumer marker: $marker" >&2
+return 1
+}
+if [ "$tag" != "$expected_tag" ] || [ -z "$nonce" ] || [ -z "$owner_pid" ]; then
+echo "refusing unowned install-consumer marker: $marker" >&2
+return 1
+fi
+if [ -n "$expected_nonce" ] && [ "$nonce" != "$expected_nonce" ]; then
+echo "refusing unowned install-consumer marker: $marker" >&2
+return 1
+fi
+if [ -n "$expected_pid" ] && [ "$owner_pid" != "$expected_pid" ]; then
+echo "refusing unowned install-consumer marker: $marker" >&2
+return 1
+fi
+return 0
+}
+
+# FetchContent populates three relative license aliases inside the pinned BLAKE3
+# source tree; they are read-only source aliases, not CMake or Ninja write paths.
+validate_producer_safety() {
+local producer="$1" producer_real="" rel="" rest="" type="" device="" link="" target="" expected_target="" resolved="" entries line=""
+local -a links=()
+if [ -L "$producer" ]; then
+echo "refusing symlink install-consumer producer" >&2
+return 1
+fi
+[ -e "$producer" ] || return 0
+if [ ! -d "$producer" ]; then
+echo "refusing non-directory install-consumer producer" >&2
+return 1
+fi
+device="$(stat -c '%d' -- "$producer")" || return 1
+if [ "$device" != "$install_root_device" ]; then
+echo "refusing install-consumer producer on another filesystem" >&2
+return 1
+fi
+entries="$(find "$producer" -xdev -mindepth 1 -printf '%y %D %P\n' 2>&1)" || {
+echo "refusing to inspect install-consumer producer" >&2
+return 1
+}
+while IFS= read -r line || [ -n "$line" ]; do
+[ -n "$line" ] || continue
+type="${line%% *}"
+rest="${line#* }"
+device="${rest%% *}"
+rel="${rest#* }"
+if [ "$device" != "$install_root_device" ]; then
+echo "refusing nested filesystem under install-consumer producer" >&2
+return 1
+fi
+if [ "$type" = "l" ]; then links+=("$rel"); fi
+done <<< "$entries"
+validate_mount_overlap "$producer" || return 1
+[ "${#links[@]}" -gt 0 ] || return 0
+producer_real="$(cd -- "$producer" && pwd -P)" || return 1
+for rel in "${links[@]}"; do
+case "$rel" in
+_deps/blake3_src-src/b3sum/LICENSE_A2| \
+_deps/blake3_src-src/b3sum/LICENSE_A2LLVM| \
+_deps/blake3_src-src/b3sum/LICENSE_CC0)
+expected_target="../${rel##*/}"
+;;
+*)
+echo "refusing install-consumer producer symlink escape: $rel" >&2
+return 1
+;;
+esac
+link="$producer/$rel"
+target="$(readlink -- "$link")" || return 1
+if [ "$target" != "$expected_target" ]; then
+echo "refusing install-consumer producer symlink target: $rel -> $target" >&2
+return 1
+fi
+resolved="$(realpath -e -- "$link")" || {
+echo "refusing install-consumer producer symlink target: $rel" >&2
+return 1
+}
+if [ "$resolved" != "$producer_real" ] && [[ "$resolved" != "$producer_real"/* ]]; then
+echo "refusing install-consumer producer symlink escape: $rel" >&2
+return 1
+fi
+if [ ! -f "$resolved" ] || [ -L "$resolved" ]; then
+echo "refusing install-consumer producer symlink target: $rel" >&2
+return 1
+fi
+done
+return 0
+}
+
+cleanup_install_consumer() {
+local status="$1" cleanup_status=0 path identity_file
+trap - EXIT INT TERM HUP
+path="${install_cleanup_root:-}"
+if [ -z "$path" ]; then exit "$status"; fi
+case "$path" in
+"$install_check_dir"/work.??????) ;;
+*)
+echo "refusing to clean unexpected install-consumer artifact: $path" >&2
+cleanup_status=1
+path=""
+;;
+esac
+if [ -n "$path" ]; then
+if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+exit "$status"
+fi
+validate_install_parent_chain "$install_repo_root" "$install_root_device" \
+"$path" "$install_check_dir" || cleanup_status=1
+identity_file="$path/.identity"
+if ! validate_owner_marker "$identity_file" "libuasset-install-consumer-run" \
+"$install_cleanup_nonce" "$$"; then
+echo "refusing to clean unowned install-consumer root: $path" >&2
+cleanup_status=1
+fi
+if [ "$cleanup_status" -eq 0 ]; then
+if ! validate_device_mount_bounds "$path" "$(basename "$path")" "$install_root_device" ||
+   ! rm -r -- "$path"; then
+echo "failed to clean install-consumer temporary root: $path" >&2
+cleanup_status=1
+fi
+fi
+fi
+if [ "$status" -ne 0 ]; then exit "$status"; fi
+exit "$cleanup_status"
+}
+
 run_install_consumer() {
 if [ "$#" -ne 0 ]; then
 echo "usage: build_workflows.sh verify install" >&2
 return 1
 fi
-local root dir run_dir producer prefix downstream package
+local root dir check_dir producer products marker work_dir prefix downstream package root_device
 root="$(cd "$repo" && pwd -P)" || return 1
 if [ ! -f "$root/CMakeLists.txt" ] || [ ! -f "$root/justfile" ]; then
 echo "run from the libuasset repository root" >&2
 return 1
 fi
+root_device="$(stat -c '%d' -- "$root")" || return 1
 dir="$root/build/install-consumer"
-if [ -L "$dir" ]; then
-echo "refusing to use symlinked build/install-consumer" >&2
+check_dir="$dir/check"
+producer="$check_dir/producer"
+products="$producer/products"
+marker="$producer/.libuasset-install-consumer-owner"
+package="$root/tests/install_consumer/package"
+validate_install_components "$root" "$root_device" "build/install-consumer/check" || return 1
+validate_device_mount_bounds "$check_dir" "build/install-consumer/check" "$root_device" || return 1
+install_repo_root="$root"
+install_check_dir="$check_dir"
+install_root_device="$root_device"
+trap 'cleanup_install_consumer "$?"' EXIT
+trap 'cleanup_install_consumer 130' INT
+trap 'cleanup_install_consumer 143' TERM
+trap 'cleanup_install_consumer 129' HUP
+mkdir -p -- "$check_dir" || return 1
+# Invocation-owned temporary root with a nonce/identity for safe cleanup.
+work_dir="$(mktemp -d "$check_dir/work.XXXXXX")" || return 1
+install_cleanup_root="$work_dir"
+install_cleanup_nonce="${work_dir##*/}"
+validate_install_parent_chain "$root" "$root_device" "$work_dir" "$check_dir" || return 1
+if ! write_owner_marker "$work_dir/.identity" "libuasset-install-consumer-run" \
+"$install_cleanup_nonce" "$$"; then
+echo "refusing to use unowned install-consumer temporary root: $work_dir" >&2
 return 1
 fi
-mkdir -p "$dir"
-# Unique run directory under the managed build root: no deletion or cleanup.
-run_dir="$(mktemp -d "$dir/run.XXXXXX")" || return 1
-producer="$run_dir/producer"
-prefix="$run_dir/prefix"
-downstream="$run_dir/downstream"
-package="$root/tests/install_consumer/package"
-mkdir -p "$prefix" "$downstream"
-# Fresh dedicated producer from the current source tree, built under the
-# existing just lock (never recursively invokes the build recipe).
+prefix="$work_dir/prefix"
+downstream="$work_dir/downstream"
+mkdir -p -- "$prefix" "$downstream" || return 1
+validate_install_parent_chain "$root" "$root_device" "$prefix" "$check_dir" || return 1
+validate_install_parent_chain "$root" "$root_device" "$downstream" "$check_dir" || return 1
+validate_device_mount_bounds "$work_dir" "install-consumer temporary root" "$root_device" || return 1
+# Persistent incremental producer from the current source tree, built under the
+# existing just lock (never recursively invokes the build recipe). Only a
+# newly created producer receives the regular ownership marker; an existing
+# producer must already carry that marker. Product outputs stay inside the
+# owned producer tree rather than repository bin/.
+if [ -e "$producer" ] || [ -L "$producer" ]; then
+validate_install_components "$root" "$root_device" "build/install-consumer/check/producer" || return 1
+validate_install_components "$root" "$root_device" "build/install-consumer/check/producer/products" || return 1
+validate_producer_safety "$producer" || return 1
+validate_owner_marker "$marker" "libuasset-install-consumer-producer" || return 1
+else
+mkdir -- "$producer" || return 1
+if ! write_owner_marker "$marker" "libuasset-install-consumer-producer" \
+"$install_cleanup_nonce" "$$"; then
+echo "failed to mark new install-consumer producer" >&2
+return 1
+fi
+fi
+case "$products" in
+"$producer"/*) ;;
+*) echo "refusing external install-consumer product output: $products" >&2; return 1 ;;
+esac
+validate_install_components "$root" "$root_device" "build/install-consumer/check/producer/products" || return 1
+validate_producer_safety "$producer" || return 1
 cmake -S "$root" -B "$producer" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 -DBUILD_TESTING=OFF -DLIBUASSET_BUILD_PRODUCTS=ON \
--DLIBUASSET_BUILD_CLI=OFF
+-DLIBUASSET_BUILD_CLI=OFF \
+-DLIBUASSET_PRODUCT_OUTPUT_DIR="$products"
+validate_producer_safety "$producer" || return 1
 cmake --build "$producer"
+validate_producer_safety "$producer" || return 1
 cmake --install "$producer" --prefix "$prefix"
+validate_producer_safety "$producer" || return 1
 if find "$prefix" -type l | grep -q .; then
 echo "installed prefix contains symlinks" >&2
 return 1
@@ -394,6 +675,7 @@ cmake -S "$package" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 -DCMAKE_C_COMPILER="${source_compiler:-cc}" \
 -DCMAKE_CXX_COMPILER="${source_cxx_compiler:-c++}" \
 -DCMAKE_MAKE_PROGRAM="${source_make_program:-ninja}" \
+-DLIBUASSET_REPO_ROOT="$root" \
 -DLIBUASSET_INSTALL_PREFIX="$prefix" \
 -DLIBUASSET_EXPECTED_TYPE="$expected_type" \
 -DLIBUASSET_EXPECTED_VARIANT="$expected_variant"

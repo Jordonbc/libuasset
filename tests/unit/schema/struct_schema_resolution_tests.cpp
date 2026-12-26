@@ -1,4 +1,6 @@
 #include "schema/struct_schema_resolution.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <libuasset/advanced/package/custom_versions.h>
 
@@ -14,7 +16,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 #define CHECK(condition)                                                                           \
@@ -25,7 +27,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+const uasset_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::int32_t GUe5Version = 1018;
 constexpr std::int32_t GCurrentCorePropertiesVersion = 4;
@@ -169,10 +171,10 @@ Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
     return make_struct_payload_with_fields(swapped, super_struct, fields);
 }
 
-bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t class_name,
+bool add_import(uasset_package* package, std::uint32_t class_package, std::uint32_t class_name,
                 std::uint32_t object_name, std::int32_t outer_index, std::uint32_t package_name,
                 bool has_package_name) {
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(class_package);
     import.class_name.index = static_cast<std::int32_t>(class_name);
@@ -183,12 +185,12 @@ bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t 
         import.has_package_name = 1U;
     }
     std::uint32_t added = 0U;
-    return lu_package_add_import(package, &import, &added, nullptr) == LU_OK;
+    return uasset_package_add_import(package, &import, &added, nullptr) == UASSET_OK;
 }
 
-bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t object_name,
+bool add_export(uasset_package* package, std::int32_t class_index, std::uint32_t object_name,
                 const Bytes& payload, std::int64_t script_end, std::uint32_t* out_index) {
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name);
@@ -197,8 +199,8 @@ bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t obj
     const bool stores_offsets = package->package.summary.versions.ue5_at_least(
         libuasset::ue5_version::kScriptSerializationOffset);
     entry.script_serialization_end_offset = stores_offsets ? script_end : 0;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
+                                 nullptr) == UASSET_OK;
 }
 
 PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads,
@@ -206,9 +208,9 @@ PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads
                                        std::int32_t core_properties_version,
                                        std::int32_t ue5_version) {
     if (struct_payloads.size() != struct_names.size() || struct_payloads.empty()) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -216,21 +218,21 @@ PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads
     package->package.summary.versions.ue5 = ue5_version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey, core_properties_version,
-                                          nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, core_properties_version,
+                                          nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), GNames[index], &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), GNames[index], &added, nullptr) != UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (!add_import(package.get(), N_CORE, N_PACKAGE, N_CORE, 0, 0U, false) ||
         !add_import(package.get(), N_CORE, N_CLASS, N_SCRIPT_STRUCT, -1, 0U, false) ||
         !add_import(package.get(), N_CORE, N_CLASS, N_DATATABLE, 0, N_ENGINE, true)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     Bytes table_payload;
     table_payload.push_back(0U);
@@ -241,13 +243,13 @@ PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads
     if (!add_export(package.get(), GDataTableClassReference, N_ASSET, table_payload,
                     table_script_end, &export_index) ||
         export_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::size_t index = 0U; index < struct_payloads.size(); ++index) {
         if (!add_export(package.get(), GImportedStructReference, struct_names[index],
                         struct_payloads[index], GScriptNoneLength, &export_index) ||
             export_index != static_cast<std::uint32_t>(index) + 1U) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     return package;
@@ -277,9 +279,9 @@ void test_resolution_roundtrip(bool swapped) {
     CHECK(resolved.schema.nodes.size() == GSchemaNodeCount);
     if (resolved.schema.nodes.size() == GSchemaNodeCount) {
         CHECK(resolved.schema.nodes[0].info.property_count == GSchemaRootPropertyCount);
-        CHECK(resolved.schema.nodes[1].info.property_kind == LU_SCHEMA_PROPERTY_INT32);
+        CHECK(resolved.schema.nodes[1].info.property_kind == UASSET_SCHEMA_PROPERTY_INT32);
         CHECK(resolved.schema.nodes[1].info.name.index == static_cast<std::int32_t>(N_FIELD_A));
-        CHECK(resolved.schema.nodes[2].info.property_kind == LU_SCHEMA_PROPERTY_STRUCT);
+        CHECK(resolved.schema.nodes[2].info.property_kind == UASSET_SCHEMA_PROPERTY_STRUCT);
         CHECK(resolved.schema.nodes[2].info.has_object_ref == 1U);
         CHECK(resolved.schema.nodes[2].info.object_ref == GSelfStructReference);
     }
@@ -393,7 +395,7 @@ void test_local_inheritance(bool swapped) {
         CHECK(child.schema.nodes[1].info.byte_offset == parent.schema.nodes[1].info.byte_offset);
         CHECK(child.schema.nodes[2].info.name.index == static_cast<std::int32_t>(N_CHILD_FIELD));
         CHECK(child.schema.nodes[2].info.parent_index == 0U);
-        CHECK(child.schema.nodes[2].info.next_sibling == LU_SCHEMA_NO_INDEX);
+        CHECK(child.schema.nodes[2].info.next_sibling == UASSET_SCHEMA_NO_INDEX);
     }
     const std::vector<std::uint32_t> standalone_names{N_DERIVED_STRUCT};
     const Bytes child_without_super = make_struct_payload_with_fields(swapped, 0, child_fields);

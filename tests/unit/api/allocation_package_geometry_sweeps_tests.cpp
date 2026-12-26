@@ -1,4 +1,6 @@
 #include "support/property/frame_time_stream_fixture.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #undef CHECK
 
@@ -35,7 +37,7 @@ struct NoOutputs {
 PackageOwner make_basic_package(const char* const* names, std::size_t name_count, std::uint32_t ue5,
                                 std::uint32_t* out_class_import, std::uint32_t* out_class_object,
                                 std::uint32_t* out_asset) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -43,18 +45,18 @@ PackageOwner make_basic_package(const char* const* names, std::size_t name_count
     package->package.summary.versions.ue5 = static_cast<std::int32_t>(ue5);
     std::uint32_t index = 0U;
     for (std::size_t i = 0U; i < name_count; ++i) {
-        CHECK(lu_package_add_name(package.get(), names[i], &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), names[i], &index, nullptr) == UASSET_OK);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.object_name.index = 4;
     import.outer_index = -1;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
     if (out_class_import != nullptr) {
         *out_class_import = import_index;
     }
@@ -68,9 +70,9 @@ PackageOwner make_basic_package(const char* const* names, std::size_t name_count
 }
 
 struct RawStreamFixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 RawStreamFixture make_raw_stream_package(const char* const* names, std::size_t name_count,
@@ -83,16 +85,16 @@ RawStreamFixture make_raw_stream_package(const char* const* names, std::size_t n
     const std::size_t script_end = stream.size();
     fixture.payload = std::move(stream);
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(fixture.package.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &export_index, nullptr) == LU_OK);
-    fixture.range = lu_tagged_stream_range{0U, script_end, export_index, 0U};
+    CHECK(uasset_package_add_export(fixture.package.get(), &entry, fixture.payload.data(),
+                                fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
+    fixture.range = uasset_tagged_stream_range{0U, script_end, export_index, 0U};
     return fixture;
 }
 
@@ -280,9 +282,9 @@ RawStreamFixture make_transform_fixture() {
 }
 
 struct NativeFixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 NativeFixture make_native_fixture(const char* struct_name, const std::vector<std::uint8_t>& value,
@@ -290,23 +292,23 @@ NativeFixture make_native_fixture(const char* struct_name, const std::vector<std
     const char* const names[] = {"None",  "/Script/CoreUObject", "Package", "Class",    "Object",
                                  "Asset", "StructProperty",      "Field",   struct_name};
     NativeFixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (!fixture.owner) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::size_t i = 0U; i < sizeof(names) / sizeof(names[0]); ++i) {
-        CHECK(lu_package_add_name(fixture.owner.get(), names[i], &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(fixture.owner.get(), names[i], &index, nullptr) == UASSET_OK);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    CHECK(lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    CHECK(lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) == UASSET_OK);
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4_version);
     fixture.owner->package.summary.versions.ue5 = 1018;
     std::vector<std::uint8_t> stream;
@@ -324,22 +326,22 @@ NativeFixture make_native_fixture(const char* struct_name, const std::vector<std
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &export_index, nullptr) == LU_OK);
-    fixture.range = lu_tagged_stream_range{0U, stream_length, export_index, 0U};
+    CHECK(uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                                fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
+    fixture.range = uasset_tagged_stream_range{0U, stream_length, export_index, 0U};
     return fixture;
 }
 
 void sweep_frame_time() {
     struct FrameOutput {
-        lu_frame_time_value value{};
+        uasset_frame_time_value value{};
     };
     std::vector<std::uint8_t> frame_stream;
     append_frame_time_property(frame_stream, true, false, FrameTimeOptions{});
@@ -348,9 +350,9 @@ void sweep_frame_time() {
     CHECK(frame_fixture.owner != nullptr);
     if (frame_fixture.owner) {
         sweep_package_case<FrameOutput>(
-            "lu_package_get_frame_time_property", frame_fixture.owner.get(),
-            [&frame_fixture](lu_package* p, FrameOutput& o, lu_error* e) {
-                return lu_package_get_frame_time_property(p, &frame_fixture.range, 0U, &o.value, e);
+            "uasset_package_get_frame_time_property", frame_fixture.owner.get(),
+            [&frame_fixture](uasset_package* p, FrameOutput& o, uasset_error* e) {
+                return uasset_package_get_frame_time_property(p, &frame_fixture.range, 0U, &o.value, e);
             },
             [](const FrameOutput&, const SweepResult&) {}, [](FrameOutput&) {});
     }
@@ -361,12 +363,12 @@ void sweep_frame_time() {
     CHECK(rate_fixture.owner != nullptr);
     if (rate_fixture.owner) {
         struct RateOutput {
-            lu_frame_rate_value value{};
+            uasset_frame_rate_value value{};
         };
         sweep_package_case<RateOutput>(
-            "lu_package_get_frame_rate_property", rate_fixture.owner.get(),
-            [&rate_fixture](lu_package* p, RateOutput& o, lu_error* e) {
-                return lu_package_get_frame_rate_property(p, &rate_fixture.range, 0U, &o.value, e);
+            "uasset_package_get_frame_rate_property", rate_fixture.owner.get(),
+            [&rate_fixture](uasset_package* p, RateOutput& o, uasset_error* e) {
+                return uasset_package_get_frame_rate_property(p, &rate_fixture.range, 0U, &o.value, e);
             },
             [](const RateOutput&, const SweepResult&) {}, [](RateOutput&) {});
     }
@@ -377,12 +379,12 @@ void sweep_frame_time() {
     CHECK(qualified_fixture.owner != nullptr);
     if (qualified_fixture.owner) {
         struct QualifiedOutput {
-            lu_qualified_frame_time_value value{};
+            uasset_qualified_frame_time_value value{};
         };
         sweep_package_case<QualifiedOutput>(
-            "lu_package_get_qualified_frame_time_property", qualified_fixture.owner.get(),
-            [&qualified_fixture](lu_package* p, QualifiedOutput& o, lu_error* e) {
-                return lu_package_get_qualified_frame_time_property(p, &qualified_fixture.range, 0U,
+            "uasset_package_get_qualified_frame_time_property", qualified_fixture.owner.get(),
+            [&qualified_fixture](uasset_package* p, QualifiedOutput& o, uasset_error* e) {
+                return uasset_package_get_qualified_frame_time_property(p, &qualified_fixture.range, 0U,
                                                                     &o.value, e);
             },
             [](const QualifiedOutput&, const SweepResult&) {}, [](QualifiedOutput&) {});
@@ -394,12 +396,12 @@ void sweep_frame_time() {
     CHECK(timecode_fixture.owner != nullptr);
     if (timecode_fixture.owner) {
         struct TimecodeOutput {
-            lu_timecode_value value{};
+            uasset_timecode_value value{};
         };
         sweep_package_case<TimecodeOutput>(
-            "lu_package_get_timecode_property", timecode_fixture.owner.get(),
-            [&timecode_fixture](lu_package* p, TimecodeOutput& o, lu_error* e) {
-                return lu_package_get_timecode_property(p, &timecode_fixture.range, 0U, &o.value,
+            "uasset_package_get_timecode_property", timecode_fixture.owner.get(),
+            [&timecode_fixture](uasset_package* p, TimecodeOutput& o, uasset_error* e) {
+                return uasset_package_get_timecode_property(p, &timecode_fixture.range, 0U, &o.value,
                                                         e);
             },
             [](const TimecodeOutput&, const SweepResult&) {}, [](TimecodeOutput&) {});
@@ -411,28 +413,28 @@ void sweep_transform_and_native() {
     CHECK(transform.package != nullptr);
     if (transform.package) {
         struct TransformOutput {
-            lu_tagged_transform_value value{};
+            uasset_tagged_transform_value value{};
         };
         sweep_package_case<TransformOutput>(
-            "lu_package_get_tagged_transform", transform.package.get(),
-            [&transform](lu_package* p, TransformOutput& o, lu_error* e) {
-                return lu_package_get_tagged_transform(p, &transform.range, 0U, &o.value, e);
+            "uasset_package_get_tagged_transform", transform.package.get(),
+            [&transform](uasset_package* p, TransformOutput& o, uasset_error* e) {
+                return uasset_package_get_tagged_transform(p, &transform.range, 0U, &o.value, e);
             },
             [](const TransformOutput& o, const SweepResult& r) {
-                if (r.status == LU_OK) {
-                    CHECK(o.value.kind == LU_TAGGED_TRANSFORM);
+                if (r.status == UASSET_OK) {
+                    CHECK(o.value.kind == UASSET_TAGGED_TRANSFORM);
                 }
             },
             [](TransformOutput&) {});
-        lu_tagged_transform_value decoded{};
-        CHECK(lu_package_get_tagged_transform(transform.package.get(), &transform.range, 0U,
-                                              &decoded, nullptr) == LU_OK);
-        lu_float_struct_value rotation = decoded.rotation;
+        uasset_tagged_transform_value decoded{};
+        CHECK(uasset_package_get_tagged_transform(transform.package.get(), &transform.range, 0U,
+                                              &decoded, nullptr) == UASSET_OK);
+        uasset_float_struct_value rotation = decoded.rotation;
         sweep_package_case<NoOutputs>(
-            "lu_package_set_tagged_transform_member", transform.package.get(),
-            [&transform, &rotation](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_tagged_transform_member(p, &transform.range, 0U,
-                                                              LU_TRANSFORM_ROTATION, &rotation, e);
+            "uasset_package_set_tagged_transform_member", transform.package.get(),
+            [&transform, &rotation](uasset_package* p, NoOutputs&, uasset_error* e) {
+                return uasset_package_set_tagged_transform_member(p, &transform.range, 0U,
+                                                              UASSET_TRANSFORM_ROTATION, &rotation, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -444,22 +446,22 @@ void sweep_transform_and_native() {
     CHECK(float_fixture.owner != nullptr);
     if (float_fixture.owner) {
         struct FloatOutput {
-            lu_float_struct_value value{};
+            uasset_float_struct_value value{};
         };
-        lu_float_struct_value decoded{};
-        CHECK(lu_package_get_native_float_struct_property(
-                  float_fixture.owner.get(), &float_fixture.range, 0U, &decoded, nullptr) == LU_OK);
+        uasset_float_struct_value decoded{};
+        CHECK(uasset_package_get_native_float_struct_property(
+                  float_fixture.owner.get(), &float_fixture.range, 0U, &decoded, nullptr) == UASSET_OK);
         sweep_package_case<FloatOutput>(
-            "lu_package_get_native_float_struct_property", float_fixture.owner.get(),
-            [&float_fixture](lu_package* p, FloatOutput& o, lu_error* e) {
-                return lu_package_get_native_float_struct_property(p, &float_fixture.range, 0U,
+            "uasset_package_get_native_float_struct_property", float_fixture.owner.get(),
+            [&float_fixture](uasset_package* p, FloatOutput& o, uasset_error* e) {
+                return uasset_package_get_native_float_struct_property(p, &float_fixture.range, 0U,
                                                                    &o.value, e);
             },
             [](const FloatOutput&, const SweepResult&) {}, [](FloatOutput&) {});
         sweep_package_case<NoOutputs>(
-            "lu_package_set_native_float_struct_property", float_fixture.owner.get(),
-            [&float_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_float_struct_property(p, &float_fixture.range, 0U,
+            "uasset_package_set_native_float_struct_property", float_fixture.owner.get(),
+            [&float_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
+                return uasset_package_set_native_float_struct_property(p, &float_fixture.range, 0U,
                                                                    &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
@@ -470,23 +472,23 @@ void sweep_transform_and_native() {
     CHECK(geometry_fixture.owner != nullptr);
     if (geometry_fixture.owner) {
         struct GeometryOutput {
-            lu_native_geometry_value value{};
+            uasset_native_geometry_value value{};
         };
-        lu_native_geometry_value decoded{};
-        CHECK(lu_package_get_native_geometry_property(geometry_fixture.owner.get(),
+        uasset_native_geometry_value decoded{};
+        CHECK(uasset_package_get_native_geometry_property(geometry_fixture.owner.get(),
                                                       &geometry_fixture.range, 0U, &decoded,
-                                                      nullptr) == LU_OK);
+                                                      nullptr) == UASSET_OK);
         sweep_package_case<GeometryOutput>(
-            "lu_package_get_native_geometry_property", geometry_fixture.owner.get(),
-            [&geometry_fixture](lu_package* p, GeometryOutput& o, lu_error* e) {
-                return lu_package_get_native_geometry_property(p, &geometry_fixture.range, 0U,
+            "uasset_package_get_native_geometry_property", geometry_fixture.owner.get(),
+            [&geometry_fixture](uasset_package* p, GeometryOutput& o, uasset_error* e) {
+                return uasset_package_get_native_geometry_property(p, &geometry_fixture.range, 0U,
                                                                &o.value, e);
             },
             [](const GeometryOutput&, const SweepResult&) {}, [](GeometryOutput&) {});
         sweep_package_case<NoOutputs>(
-            "lu_package_set_native_geometry_property", geometry_fixture.owner.get(),
-            [&geometry_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_geometry_property(p, &geometry_fixture.range, 0U,
+            "uasset_package_set_native_geometry_property", geometry_fixture.owner.get(),
+            [&geometry_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
+                return uasset_package_set_native_geometry_property(p, &geometry_fixture.range, 0U,
                                                                &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
@@ -499,22 +501,22 @@ void sweep_transform_and_native() {
     CHECK(core_fixture.owner != nullptr);
     if (core_fixture.owner) {
         struct CoreOutput {
-            lu_core_struct_value value{};
+            uasset_core_struct_value value{};
         };
-        lu_core_struct_value decoded{};
-        CHECK(lu_package_get_native_core_struct_property(
-                  core_fixture.owner.get(), &core_fixture.range, 0U, &decoded, nullptr) == LU_OK);
+        uasset_core_struct_value decoded{};
+        CHECK(uasset_package_get_native_core_struct_property(
+                  core_fixture.owner.get(), &core_fixture.range, 0U, &decoded, nullptr) == UASSET_OK);
         sweep_package_case<CoreOutput>(
-            "lu_package_get_native_core_struct_property", core_fixture.owner.get(),
-            [&core_fixture](lu_package* p, CoreOutput& o, lu_error* e) {
-                return lu_package_get_native_core_struct_property(p, &core_fixture.range, 0U,
+            "uasset_package_get_native_core_struct_property", core_fixture.owner.get(),
+            [&core_fixture](uasset_package* p, CoreOutput& o, uasset_error* e) {
+                return uasset_package_get_native_core_struct_property(p, &core_fixture.range, 0U,
                                                                   &o.value, e);
             },
             [](const CoreOutput&, const SweepResult&) {}, [](CoreOutput&) {});
         sweep_package_case<NoOutputs>(
-            "lu_package_set_native_core_struct_property", core_fixture.owner.get(),
-            [&core_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_core_struct_property(p, &core_fixture.range, 0U,
+            "uasset_package_set_native_core_struct_property", core_fixture.owner.get(),
+            [&core_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
+                return uasset_package_set_native_core_struct_property(p, &core_fixture.range, 0U,
                                                                   &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
@@ -526,16 +528,16 @@ void sweep_bounds_and_paths() {
     CHECK(box.package != nullptr);
     if (box.package) {
         struct BoxOutput {
-            lu_tagged_box2d_value value{};
+            uasset_tagged_box2d_value value{};
         };
         sweep_package_case<BoxOutput>(
-            "lu_package_get_tagged_box2d_property", box.package.get(),
-            [&box](lu_package* p, BoxOutput& o, lu_error* e) {
-                return lu_package_get_tagged_box2d_property(p, &box.range, 0U, &o.value, e);
+            "uasset_package_get_tagged_box2d_property", box.package.get(),
+            [&box](uasset_package* p, BoxOutput& o, uasset_error* e) {
+                return uasset_package_get_tagged_box2d_property(p, &box.range, 0U, &o.value, e);
             },
             [](const BoxOutput& o, const SweepResult& r) {
-                if (r.status == LU_OK) {
-                    CHECK(o.value.kind == LU_TAGGED_BOX2D);
+                if (r.status == UASSET_OK) {
+                    CHECK(o.value.kind == UASSET_TAGGED_BOX2D);
                 }
             },
             [](BoxOutput&) {});
@@ -544,17 +546,17 @@ void sweep_bounds_and_paths() {
     CHECK(bounds.package != nullptr);
     if (bounds.package) {
         struct BoundsOutput {
-            lu_tagged_box_sphere_bounds_value value{};
+            uasset_tagged_box_sphere_bounds_value value{};
         };
         sweep_package_case<BoundsOutput>(
-            "lu_package_get_tagged_box_sphere_bounds_property", bounds.package.get(),
-            [&bounds](lu_package* p, BoundsOutput& o, lu_error* e) {
-                return lu_package_get_tagged_box_sphere_bounds_property(p, &bounds.range, 0U,
+            "uasset_package_get_tagged_box_sphere_bounds_property", bounds.package.get(),
+            [&bounds](uasset_package* p, BoundsOutput& o, uasset_error* e) {
+                return uasset_package_get_tagged_box_sphere_bounds_property(p, &bounds.range, 0U,
                                                                         &o.value, e);
             },
             [](const BoundsOutput& o, const SweepResult& r) {
-                if (r.status == LU_OK) {
-                    CHECK(o.value.kind == LU_TAGGED_BOX_SPHERE_BOUNDS);
+                if (r.status == UASSET_OK) {
+                    CHECK(o.value.kind == UASSET_TAGGED_BOX_SPHERE_BOUNDS);
                 }
             },
             [](BoundsOutput&) {});
@@ -563,17 +565,17 @@ void sweep_bounds_and_paths() {
     CHECK(top.package != nullptr);
     if (top.package) {
         struct TopOutput {
-            lu_top_level_path_value value{};
+            uasset_top_level_path_value value{};
         };
         sweep_package_case<TopOutput>(
-            "lu_package_get_top_level_asset_path_property", top.package.get(),
-            [&top](lu_package* p, TopOutput& o, lu_error* e) {
-                return lu_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value, e);
+            "uasset_package_get_top_level_asset_path_property", top.package.get(),
+            [&top](uasset_package* p, TopOutput& o, uasset_error* e) {
+                return uasset_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value, e);
             },
             [](const TopOutput& o, const SweepResult& r) {
-                if (r.status == LU_OK) {
+                if (r.status == UASSET_OK) {
                     CHECK(o.value.present ==
-                          (LU_TOP_LEVEL_PATH_PACKAGE_NAME | LU_TOP_LEVEL_PATH_ASSET_NAME));
+                          (UASSET_TOP_LEVEL_PATH_PACKAGE_NAME | UASSET_TOP_LEVEL_PATH_ASSET_NAME));
                 }
             },
             [](TopOutput&) {});

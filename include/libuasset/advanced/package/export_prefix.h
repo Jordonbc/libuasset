@@ -10,17 +10,17 @@ extern "C" {
 /**
  * Framing mode used to locate one export's tagged UObject script prefix.
  */
-typedef enum lu_export_prefix_framing {
+typedef enum uasset_export_prefix_framing {
     /** No framing mode was selected. */
-    LU_EXPORT_PREFIX_FRAMING_UNKNOWN = 0,
+    UASSET_EXPORT_PREFIX_FRAMING_UNKNOWN = 0,
     /** UE5 >= 1010 authoritative ScriptSerializationStart/EndOffset range. */
-    LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS = 1,
+    UASSET_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS = 1,
     /**
      * UE5 1000..1009 exact CoreUObject.Object frame starting at payload byte
      * zero; unknown or derived legacy wrappers are refused instead of scanned.
      */
-    LU_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT = 2
-} lu_export_prefix_framing;
+    UASSET_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT = 2
+} uasset_export_prefix_framing;
 
 /**
  * Read-only validation and location record for one export's tagged property
@@ -32,10 +32,10 @@ typedef enum lu_export_prefix_framing {
  * stream's root class-control prefix, terminating None FName, lazy-object GUID
  * marker and exact stored script extent.
  */
-typedef struct lu_export_prefix_info {
+typedef struct uasset_export_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_export_prefix_framing value. */
+    /** uasset_export_prefix_framing value. */
     uint32_t framing;
     /** Requested export table index. */
     uint32_t export_index;
@@ -91,7 +91,7 @@ typedef struct lu_export_prefix_info {
     uint8_t has_lazy_guid;
     /** Reserved padding; zero. */
     uint8_t reserved[8];
-} lu_export_prefix_info;
+} uasset_export_prefix_info;
 
 /**
  * Detects and validates one export's tagged property prefix and UObject frame.
@@ -118,13 +118,13 @@ typedef struct lu_export_prefix_info {
  * @param export_index Export table index.
  * @param out_info Non-NULL destination record.
  * @param error Optional error output.
- * @return LU_OK, an argument error, an unsupported legacy/package/class frame,
+ * @return UASSET_OK, an argument error, an unsupported legacy/package/class frame,
  *         or a malformed structure/property error.
  */
-LU_API lu_status lu_package_detect_export_property_prefix(const lu_package* package,
+UASSET_API uasset_status uasset_package_detect_export_property_prefix(const uasset_package* package,
                                                           uint32_t export_index,
-                                                          lu_export_prefix_info* out_info,
-                                                          lu_error* error);
+                                                          uasset_export_prefix_info* out_info,
+                                                          uasset_error* error);
 
 #ifdef __cplusplus
 }

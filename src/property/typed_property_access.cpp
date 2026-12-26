@@ -100,7 +100,7 @@ ValueResult<NumericPropertyField> locate_numeric_from_parsed(std::span<const std
 } // namespace
 
 ValueResult<ParsedPropertyStreamView>
-parse_property_stream_range(const Package& package, const lu_tagged_stream_range& range) {
+parse_property_stream_range(const Package& package, PropertyStreamRange range) {
     std::span<const std::uint8_t> payload;
     if (range.class_stream > 1 || !package.get_export_payload(range.export_index, payload) ||
         range.offset > payload.size() || range.length > payload.size() - range.offset) {
@@ -119,6 +119,16 @@ parse_property_stream_range(const Package& package, const lu_tagged_stream_range
     return ParsedPropertyStreamView{payload, std::move(*parsed), range.offset};
 }
 
+ValueResult<ParsedPropertyStreamView>
+parse_property_stream_range(const Package& package, const uasset_tagged_stream_range& range) {
+PropertyStreamRange converted{};
+converted.offset = range.offset;
+converted.length = range.length;
+converted.export_index = range.export_index;
+converted.class_stream = range.class_stream;
+return parse_property_stream_range(package, converted);
+}
+
 ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
                                                           uint32_t export_index, uint32_t ordinal) {
     const auto frame = read_export_property_frame(package, export_index);
@@ -134,7 +144,7 @@ ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package
 }
 
 ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
-                                                          const lu_tagged_stream_range& range,
+                                                          const uasset_tagged_stream_range& range,
                                                           uint32_t ordinal) {
     const auto parsed = parse_property_stream_range(package, range);
     if (!parsed) {
@@ -158,7 +168,7 @@ locate_numeric_property_field(const Package& package, uint32_t export_index, uin
 }
 
 ValueResult<NumericPropertyField> locate_numeric_property_field(const Package& package,
-                                                                const lu_tagged_stream_range& range,
+                                                                const uasset_tagged_stream_range& range,
                                                                 uint32_t ordinal) {
     const auto parsed = parse_property_stream_range(package, range);
     if (!parsed) {

@@ -14,26 +14,26 @@ using namespace libuasset::c_api_detail;
 
 constexpr char kSection[] = "object-properties";
 
-lu_status bad_frame(lu_error* error, const char* reason) noexcept {
-    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, reason, kSection);
+uasset_status bad_frame(uasset_error* error, const char* reason) noexcept {
+    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, reason, kSection);
 }
 } // namespace
 
-lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t export_index,
-                                            lu_object_property_frame* out_frame,
-                                            lu_tagged_property_list** out_list, lu_error* error) {
+uasset_status uasset_package_read_export_properties(uasset_package* package, std::uint32_t export_index,
+                                            uasset_object_property_frame* out_frame,
+                                            uasset_tagged_property_list** out_list, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !out_frame || !out_list) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, frame output and list output are required", kSection);
             }
             const auto read = read_export_property_frame(package->package, export_index);
             if (!read) {
                 return set_error(error, read.error());
             }
-            lu_object_property_frame frame{};
+            uasset_object_property_frame frame{};
             frame.struct_size = sizeof(frame);
             frame.stream.offset = read->stream_offset;
             frame.stream.length = read->stream_length;
@@ -47,33 +47,33 @@ lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t e
             frame.is_class_default_object = read->is_class_default_object ? 1U : 0U;
             frame.has_lazy_guid_marker = read->has_lazy_guid_marker ? 1U : 0U;
             frame.has_lazy_guid = read->has_lazy_guid ? 1U : 0U;
-            lu_tagged_property_list* list = nullptr;
+            uasset_tagged_property_list* list = nullptr;
             const auto status =
                 snapshot_tagged_properties(read->parsed, read->stream_offset, &list, error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
             *out_frame = frame;
             *out_list = list;
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection, "Unexpected object framing error");
 }
 
-lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t export_index,
-                                              lu_uclass_native_prefix* out_prefix,
-                                              lu_error* error) {
+uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package, std::uint32_t export_index,
+                                              uasset_uclass_native_prefix* out_prefix,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !out_prefix) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and class prefix output are required", kSection);
             }
             const Package& source = package->package;
             const auto& exports = source.exports.entries();
             if (export_index >= exports.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", kSection);
             }
             const auto& entry = exports[export_index];
@@ -81,7 +81,7 @@ lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t
                 (entry.object_flags & 0x00000010U) != 0 ||
                 (entry.class_index != 0 &&
                  !is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a proven native UE5 UClass object", kSection);
             }
             const auto has_offsets =
@@ -98,7 +98,7 @@ lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t
             // Exact UClass has no script-property call. Its base annotation is
             // at byte zero, before UField/UStruct/UClass serialization (Object
             // Serialization §4). This does not decode or validate that tail.
-            lu_uclass_native_prefix prefix{};
+            uasset_uclass_native_prefix prefix{};
             prefix.struct_size = sizeof(prefix);
             Guid guid{};
             bool has_guid = false;
@@ -114,7 +114,7 @@ lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t
             prefix.has_lazy_guid = has_guid ? 1U : 0U;
             prefix.native_tail_offset = *tail;
             *out_prefix = prefix;
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection, "Unexpected UClass prefix error");
 }

@@ -111,24 +111,24 @@ std::vector<std::uint8_t> make_short_row_table_payload(std::size_t* out_script_e
     return build_payload(tags, tail, out_script_end);
 }
 
-std::vector<std::uint8_t> write_package_bytes(lu_package* package) {
-    lu_write_options options{};
-    lu_write_options_init(&options);
+std::vector<std::uint8_t> write_package_bytes(uasset_package* package) {
+    uasset_write_options options{};
+    uasset_write_options_init(&options);
     std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    const lu_status status = lu_package_write_memory(package, &options, &bytes, &size, nullptr);
-    CHECK(status == LU_OK && bytes != nullptr && size != 0U);
-    if (status != LU_OK || bytes == nullptr) {
+    const uasset_status status = uasset_package_write_memory(package, &options, &bytes, &size, nullptr);
+    CHECK(status == UASSET_OK && bytes != nullptr && size != 0U);
+    if (status != UASSET_OK || bytes == nullptr) {
         return {};
     }
     std::vector<std::uint8_t> result(bytes, bytes + size);
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
     return result;
 }
 
-lu_package* reopen(const std::vector<std::uint8_t>& bytes, const lu_parse_limits* limits,
-                   lu_error* error) {
-    return lu_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, limits, error);
+uasset_package* reopen(const std::vector<std::uint8_t>& bytes, const uasset_parse_limits* limits,
+                   uasset_error* error) {
+    return uasset_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, limits, error);
 }
 
 std::vector<std::uint8_t> make_schema_bytes() {
@@ -141,45 +141,45 @@ std::vector<std::uint8_t> make_schema_bytes() {
 
 void test_data_table_default_and_limits(const std::vector<std::uint8_t>& bytes,
                                         const std::vector<std::uint8_t>& schema_bytes) {
-    lu_package* package = reopen(bytes, nullptr, nullptr);
+    uasset_package* package = reopen(bytes, nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package, 0U, &rows, nullptr) == LU_OK);
-    CHECK(rows != nullptr && lu_data_table_rows_count(rows) == 1U);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package, 0U, &rows, nullptr) == UASSET_OK);
+    CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
     if (rows != nullptr) {
-        lu_schema_list* schema = nullptr;
+        uasset_schema_list* schema = nullptr;
         std::size_t consumed = 0U;
-        CHECK(lu_package_decode_schema_list(package, schema_bytes.data(), schema_bytes.size(), 1U,
-                                            &schema, &consumed, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_schema_list(package, schema_bytes.data(), schema_bytes.size(), 1U,
+                                            &schema, &consumed, nullptr) == UASSET_OK);
         CHECK(schema != nullptr && consumed == schema_bytes.size() &&
-              lu_schema_list_node_count(schema) == kSchemaNodeCount);
+              uasset_schema_list_node_count(schema) == kSchemaNodeCount);
         if (schema != nullptr) {
-            lu_data_table_row_values* values = nullptr;
-            CHECK(lu_package_decode_data_table_row_values(package, rows, 0U, schema, &values,
-                                                          nullptr) == LU_OK);
-            CHECK(values != nullptr && lu_data_table_row_values_count(values) == 2U);
-            lu_data_table_row_values_release(values);
-            lu_schema_list_release(schema);
+            uasset_data_table_row_values* values = nullptr;
+            CHECK(uasset_package_decode_data_table_row_values(package, rows, 0U, schema, &values,
+                                                          nullptr) == UASSET_OK);
+            CHECK(values != nullptr && uasset_data_table_row_values_count(values) == 2U);
+            uasset_data_table_row_values_release(values);
+            uasset_schema_list_release(schema);
         }
-        lu_data_table_rows_release(rows);
+        uasset_data_table_rows_release(rows);
     }
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    lu_parse_limits limits;
-    lu_parse_limits_init(&limits);
+    uasset_parse_limits limits;
+    uasset_parse_limits_init(&limits);
     limits.max_property_tags = 1U;
     package = reopen(bytes, &limits, nullptr);
     CHECK(package != nullptr);
     if (package != nullptr) {
         rows = nullptr;
-        lu_error error{};
-        const lu_status status = lu_package_decode_data_table_rows(package, 0U, &rows, &error);
-        CHECK(status == LU_ERROR_MALFORMED_PROPERTY && rows == nullptr);
+        uasset_error error{};
+        const uasset_status status = uasset_package_decode_data_table_rows(package, 0U, &rows, &error);
+        CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && rows == nullptr);
         CHECK(std::strcmp(error.category, "malformed-property") == 0);
-        lu_package_release(package);
+        uasset_package_release(package);
     }
 }
 
@@ -196,18 +196,18 @@ void test_data_table_row_count_and_pretruncation_limits() {
     const std::vector<std::uint8_t> bytes = write_package_bytes(package.get());
     CHECK(!bytes.empty());
     if (!bytes.empty()) {
-        lu_parse_limits limits;
-        lu_parse_limits_init(&limits);
+        uasset_parse_limits limits;
+        uasset_parse_limits_init(&limits);
         limits.max_container_elements = 1U;
-        lu_package* loaded = reopen(bytes, &limits, nullptr);
+        uasset_package* loaded = reopen(bytes, &limits, nullptr);
         CHECK(loaded != nullptr);
         if (loaded != nullptr) {
-            lu_data_table_rows* rows = nullptr;
-            lu_error error{};
-            const lu_status status = lu_package_decode_data_table_rows(loaded, 0U, &rows, &error);
-            CHECK(status == LU_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
+            uasset_data_table_rows* rows = nullptr;
+            uasset_error error{};
+            const uasset_status status = uasset_package_decode_data_table_rows(loaded, 0U, &rows, &error);
+            CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
             CHECK(std::strcmp(error.category, "malformed-structure") == 0);
-            lu_package_release(loaded);
+            uasset_package_release(loaded);
         }
     }
 
@@ -217,11 +217,11 @@ void test_data_table_row_count_and_pretruncation_limits() {
                            static_cast<std::int64_t>(script_end), table_names());
     CHECK(short_package != nullptr);
     if (short_package != nullptr) {
-        lu_data_table_rows* rows = nullptr;
-        lu_error error{};
-        const lu_status status =
-            lu_package_decode_data_table_rows(short_package.get(), 0U, &rows, &error);
-        CHECK(status == LU_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
+        uasset_data_table_rows* rows = nullptr;
+        uasset_error error{};
+        const uasset_status status =
+            uasset_package_decode_data_table_rows(short_package.get(), 0U, &rows, &error);
+        CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
         CHECK(std::strcmp(error.category, "malformed-structure") == 0);
     }
 }

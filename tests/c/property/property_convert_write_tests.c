@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/object_properties.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/property_convert_write.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -47,54 +49,54 @@ static recon_bytes expected_export(const recon_bytes* first_value) {
 static void test_c_conversion_write(void) {
     const recon_bytes value = re_name_value(RE_ASSET, 0);
     const recon_bytes body = re_export(&value, 0, 1, RE_INT, RE_FLAG_STANDARD, 0);
-    lu_package* source = lu_package_create(NULL);
+    uasset_package* source = uasset_package_create(NULL);
     uint8_t* bytes = NULL;
     size_t extent = 0U;
-    lu_package* package = NULL;
+    uasset_package* package = NULL;
     CHECK(source != NULL);
     if (source == NULL)
         return;
-    CHECK(re_add_exports(source, &body, NULL, 0U) == LU_OK);
-    CHECK(lu_package_write_memory(source, NULL, &bytes, &extent, NULL) == LU_OK);
-    lu_open_options options;
-    lu_open_options_init(&options);
+    CHECK(re_add_exports(source, &body, NULL, 0U) == UASSET_OK);
+    CHECK(uasset_package_write_memory(source, NULL, &bytes, &extent, NULL) == UASSET_OK);
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1U;
-    package = lu_package_open_memory(bytes, extent, &options, NULL);
+    package = uasset_package_open_memory(bytes, extent, &options, NULL);
     CHECK(package != NULL);
-    lu_package_release(source);
-    lu_buffer_release(bytes);
+    uasset_package_release(source);
+    uasset_buffer_release(bytes);
     if (package == NULL)
         return;
 
     uint32_t added = 0U;
-    CHECK(lu_package_add_name(package, "Int64Property", &added, NULL) == LU_OK &&
+    CHECK(uasset_package_add_name(package, "Int64Property", &added, NULL) == UASSET_OK &&
           added == DEST_INT64_NAME);
-    lu_object_property_frame frame;
+    uasset_object_property_frame frame;
     memset(&frame, 0, sizeof(frame));
-    lu_tagged_property_list* list = NULL;
-    CHECK(lu_package_read_export_properties(package, 0U, &frame, &list, NULL) == LU_OK);
-    lu_tagged_property_list_release(list);
+    uasset_tagged_property_list* list = NULL;
+    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, NULL) == UASSET_OK);
+    uasset_tagged_property_list_release(list);
 
-    lu_value_type_desc destination;
+    uasset_value_type_desc destination;
     memset(&destination, 0, sizeof(destination));
     destination.struct_size = sizeof(destination);
     destination.type_name = "Int64Property";
 
-    lu_property_value* converted = NULL;
-    CHECK(lu_package_convert_property_value(package, &frame.stream, SIBLING_ORDINAL, &destination,
-                                            NULL, &converted, NULL) == LU_OK &&
+    uasset_property_value* converted = NULL;
+    CHECK(uasset_package_convert_property_value(package, &frame.stream, SIBLING_ORDINAL, &destination,
+                                            NULL, &converted, NULL) == UASSET_OK &&
           converted != NULL);
-    lu_property_value_release(converted);
+    uasset_property_value_release(converted);
 
     const uint8_t* payload = NULL;
     size_t payload_size = 0U;
-    CHECK(lu_package_get_export_payload(package, 0U, &payload, &payload_size, NULL) == LU_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, NULL) == UASSET_OK);
     const recon_bytes want = expected_export(&value);
     if (payload_size != want.size || memcmp(payload, want.data, want.size) != 0) {
         fprintf(stderr, "actual=%zu expected=%zu\n", payload_size, want.size);
     }
     CHECK(payload_size == want.size && memcmp(payload, want.data, want.size) == 0);
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 int main(void) {

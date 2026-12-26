@@ -4,18 +4,20 @@
 #include <cstdint>
 #include <vector>
 
-#include "api/common/c_api_internal.h"
-#include "schema/schema_c_internal.h"
+#include "core/error.h"
+#include "schema/schema_node_view.h"
 #include "schema/struct_schema_resolution.h"
+
+struct uasset_package;
 
 namespace libuasset::data_table_nested_detail {
 
 /** Context for recursively validating nested tagged struct streams against resolved schemas. */
 struct NestedValidationContext {
     /** Package handle supplying payload bytes, names and versions. */
-    const lu_package* package = nullptr;
+    const uasset_package* package = nullptr;
     /** Root RowStruct schema list. */
-    const lu_schema_list* root_schema = nullptr;
+    const schema_detail::SchemaNodeView* root_schema = nullptr;
     /** Per-node schema package pointers for the root schema list. */
     const std::vector<const Package*>* root_node_packages = nullptr;
     /** Resolution graph owning nested schemas and bindings. */
@@ -33,11 +35,10 @@ const NestedStructBinding* find_nested_binding(const std::vector<NestedStructBin
                                                std::uint32_t schema_node_index);
 
 /** Selects the schema view and bindings for one resolved nested target export. */
-lu_status prepare_nested_target(const NestedValidationContext& context,
+Status prepare_nested_target(const NestedValidationContext& context,
                                 std::uint64_t target_package_id, std::uint32_t target_export,
-                                lu_schema_list& owned_wrapper, const lu_schema_list*& out_schema,
+                                std::vector<SchemaNodeRecord>& owned_nodes, schema_detail::SchemaNodeView& out_schema,
                                 const std::vector<const Package*>*& out_node_packages,
-                                const std::vector<NestedStructBinding>*& out_bindings,
-                                lu_error* error);
+                                const std::vector<NestedStructBinding>*& out_bindings);
 
 } // namespace libuasset::data_table_nested_detail

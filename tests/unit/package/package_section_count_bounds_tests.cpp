@@ -353,15 +353,15 @@ void test_reader_failure_preserves_previous_state() {
 }
 
 bool open_memory_rejects_malformed(const std::vector<std::uint8_t>& bytes) {
-    lu_open_options options{};
-    lu_open_options_init(&options);
-    lu_error error{};
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
+    uasset_error error{};
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     if (package != nullptr) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return false;
     }
-    return error.code == LU_ERROR_MALFORMED_STRUCTURE;
+    return error.code == UASSET_ERROR_MALFORMED_STRUCTURE;
 }
 
 void test_public_package_open_rejects_count_overflow() {

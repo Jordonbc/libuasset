@@ -1,4 +1,9 @@
 #include "metadata_snapshot.h"
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <algorithm>
 #include <cctype>
@@ -12,21 +17,21 @@ namespace cli {
 
 namespace {
 
-std::string take_string(lu_string& value) {
+std::string take_string(uasset_string& value) {
     if (value.data == nullptr) {
         return {};
     }
     std::string text(value.data, value.length);
-    lu_string_release(&value);
+    uasset_string_release(&value);
     return text;
 }
 
-bool resolve_name_required(lu_package* package, lu_name_ref name, std::string& out,
-                           lu_error& error) {
-    lu_string value{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_resolve_name(package, name, &value, &local) != LU_OK) {
+bool resolve_name_required(uasset_package* package, uasset_name_ref name, std::string& out,
+                           uasset_error& error) {
+    uasset_string value{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_resolve_name(package, name, &value, &local) != UASSET_OK) {
         error = local;
         return false;
     }
@@ -34,31 +39,31 @@ bool resolve_name_required(lu_package* package, lu_name_ref name, std::string& o
     return true;
 }
 
-void resolve_reference_optional(lu_package* package, std::int32_t package_index, std::string& out,
+void resolve_reference_optional(uasset_package* package, std::int32_t package_index, std::string& out,
                                 std::uint8_t& state) {
     out.clear();
     if (package_index == 0) {
-        state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
+        state = static_cast<std::uint8_t>(UASSET_METADATA_ABSENT);
         return;
     }
-    lu_string value{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_resolve_reference(package, package_index, &value, &local) != LU_OK) {
-        state = static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
+    uasset_string value{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_resolve_reference(package, package_index, &value, &local) != UASSET_OK) {
+        state = static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE);
         return;
     }
     out = take_string(value);
-    state = static_cast<std::uint8_t>(LU_METADATA_PRESENT);
+    state = static_cast<std::uint8_t>(UASSET_METADATA_PRESENT);
 }
 
-bool collect_engine_version(lu_package* package, lu_engine_version_kind kind,
-                            EngineVersionMetadata& out, lu_error& error) {
-    lu_engine_version_info info{};
-    lu_string branch{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_get_engine_version(package, kind, &info, &branch, &local) != LU_OK) {
+bool collect_engine_version(uasset_package* package, uasset_engine_version_kind kind,
+                            EngineVersionMetadata& out, uasset_error& error) {
+    uasset_engine_version_info info{};
+    uasset_string branch{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_get_engine_version(package, kind, &info, &branch, &local) != UASSET_OK) {
         error = local;
         return false;
     }
@@ -73,8 +78,8 @@ bool collect_engine_version(lu_package* package, lu_engine_version_kind kind,
     return true;
 }
 
-bool collect_export(lu_package* package, std::uint32_t export_index, const lu_export_info& info,
-                    bool include_dependencies, ExportMetadata& out, lu_error& error) {
+bool collect_export(uasset_package* package, std::uint32_t export_index, const uasset_export_info& info,
+                    bool include_dependencies, ExportMetadata& out, uasset_error& error) {
     out.index = export_index;
     out.object_flags = info.object_flags;
     out.package_flags = info.package_flags;
@@ -97,43 +102,43 @@ bool collect_export(lu_package* package, std::uint32_t export_index, const lu_ex
     if (!resolve_name_required(package, info.object_name, out.object_name, error)) {
         return false;
     }
-    std::uint8_t object_path_state = LU_METADATA_ABSENT;
+    std::uint8_t object_path_state = UASSET_METADATA_ABSENT;
     resolve_reference_optional(package, static_cast<std::int32_t>(export_index + 1U),
                                out.object_path, object_path_state);
-    if (object_path_state != static_cast<std::uint8_t>(LU_METADATA_PRESENT)) {
+    if (object_path_state != static_cast<std::uint8_t>(UASSET_METADATA_PRESENT)) {
         out.object_path = out.object_name;
     }
 
     if (info.class_index == 0) {
-        out.class_path_state = static_cast<std::uint8_t>(LU_METADATA_UNKNOWN);
+        out.class_path_state = static_cast<std::uint8_t>(UASSET_METADATA_UNKNOWN);
     } else {
         resolve_reference_optional(package, info.class_index, out.class_path, out.class_path_state);
-        lu_name_ref class_object_name{};
+        uasset_name_ref class_object_name{};
         bool have_class_name = false;
         if (info.class_index > 0) {
-            lu_export_info class_export{};
-            lu_error local;
-            lu_error_clear(&local);
-            if (lu_package_get_export(package, static_cast<std::uint32_t>(info.class_index - 1),
-                                      &class_export, &local) == LU_OK) {
+            uasset_export_info class_export{};
+            uasset_error local;
+            uasset_error_clear(&local);
+            if (uasset_package_get_export(package, static_cast<std::uint32_t>(info.class_index - 1),
+                                      &class_export, &local) == UASSET_OK) {
                 class_object_name = class_export.object_name;
                 have_class_name = true;
             }
         } else {
-            lu_import_info class_import{};
-            lu_error local;
-            lu_error_clear(&local);
-            if (lu_package_get_import(package, static_cast<std::uint32_t>(-info.class_index - 1),
-                                      &class_import, &local) == LU_OK) {
+            uasset_import_info class_import{};
+            uasset_error local;
+            uasset_error_clear(&local);
+            if (uasset_package_get_import(package, static_cast<std::uint32_t>(-info.class_index - 1),
+                                      &class_import, &local) == UASSET_OK) {
                 class_object_name = class_import.object_name;
                 have_class_name = true;
             }
         }
         if (have_class_name) {
-            lu_error local;
-            lu_error_clear(&local);
-            lu_string class_name{};
-            if (lu_package_resolve_name(package, class_object_name, &class_name, &local) == LU_OK) {
+            uasset_error local;
+            uasset_error_clear(&local);
+            uasset_string class_name{};
+            if (uasset_package_resolve_name(package, class_object_name, &class_name, &local) == UASSET_OK) {
                 out.class_name = take_string(class_name);
             }
         }
@@ -141,13 +146,13 @@ bool collect_export(lu_package* package, std::uint32_t export_index, const lu_ex
     resolve_reference_optional(package, info.super_index, out.super_class_path,
                                out.super_class_state);
 
-    lu_export_metadata derived{};
-    lu_string parent_class{};
-    lu_string generated_class{};
-    lu_error derived_error;
-    lu_error_clear(&derived_error);
-    if (lu_package_get_export_metadata(package, export_index, &derived, &parent_class,
-                                       &generated_class, &derived_error) != LU_OK) {
+    uasset_export_metadata derived{};
+    uasset_string parent_class{};
+    uasset_string generated_class{};
+    uasset_error derived_error;
+    uasset_error_clear(&derived_error);
+    if (uasset_package_get_export_metadata(package, export_index, &derived, &parent_class,
+                                       &generated_class, &derived_error) != UASSET_OK) {
         error = derived_error;
         return false;
     }
@@ -157,26 +162,26 @@ bool collect_export(lu_package* package, std::uint32_t export_index, const lu_ex
     out.generated_class = take_string(generated_class);
 
     if (include_dependencies) {
-        lu_error depends_error;
-        lu_error_clear(&depends_error);
-        const std::uint32_t count = lu_package_depends_count(package, export_index, &depends_error);
-        if (depends_error.code != LU_OK) {
+        uasset_error depends_error;
+        uasset_error_clear(&depends_error);
+        const std::uint32_t count = uasset_package_depends_count(package, export_index, &depends_error);
+        if (depends_error.code != UASSET_OK) {
             error = depends_error;
             return false;
         }
         out.dependencies.reserve(count);
         for (std::uint32_t dependency_index = 0U; dependency_index < count; ++dependency_index) {
             std::int32_t raw_index = 0;
-            lu_error dependency_error;
-            lu_error_clear(&dependency_error);
-            if (lu_package_get_depends(package, export_index, dependency_index, &raw_index,
-                                       &dependency_error) != LU_OK) {
+            uasset_error dependency_error;
+            uasset_error_clear(&dependency_error);
+            if (uasset_package_get_depends(package, export_index, dependency_index, &raw_index,
+                                       &dependency_error) != UASSET_OK) {
                 error = dependency_error;
                 return false;
             }
             DependencyMetadata dependency;
             dependency.raw_index = raw_index;
-            std::uint8_t path_state = LU_METADATA_ABSENT;
+            std::uint8_t path_state = UASSET_METADATA_ABSENT;
             resolve_reference_optional(package, raw_index, dependency.resolved_path, path_state);
             out.dependencies.push_back(std::move(dependency));
         }
@@ -184,14 +189,14 @@ bool collect_export(lu_package* package, std::uint32_t export_index, const lu_ex
     return true;
 }
 
-bool collect_names(lu_package* package, std::vector<NameEntryMetadata>& out, lu_error& error) {
-    const std::uint32_t count = lu_package_name_count(package);
+bool collect_names(uasset_package* package, std::vector<NameEntryMetadata>& out, uasset_error& error) {
+    const std::uint32_t count = uasset_package_name_count(package);
     out.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
-        lu_string value{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_name(package, index, &value, &local) != LU_OK) {
+        uasset_string value{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_name(package, index, &value, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -203,14 +208,14 @@ bool collect_names(lu_package* package, std::vector<NameEntryMetadata>& out, lu_
     return true;
 }
 
-bool collect_imports(lu_package* package, std::vector<ImportMetadata>& out, lu_error& error) {
-    const std::uint32_t count = lu_package_import_count(package);
+bool collect_imports(uasset_package* package, std::vector<ImportMetadata>& out, uasset_error& error) {
+    const std::uint32_t count = uasset_package_import_count(package);
     out.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
-        lu_import_info info{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_import(package, index, &info, &local) != LU_OK) {
+        uasset_import_info info{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_import(package, index, &info, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -234,14 +239,14 @@ bool collect_imports(lu_package* package, std::vector<ImportMetadata>& out, lu_e
     return true;
 }
 
-bool collect_soft_references(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t soft_ref_count = lu_package_soft_package_reference_count(package);
+bool collect_soft_references(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t soft_ref_count = uasset_package_soft_package_reference_count(package);
     out.soft_package_references.reserve(soft_ref_count);
     for (std::uint32_t index = 0U; index < soft_ref_count; ++index) {
-        lu_name_ref name{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_soft_package_reference(package, index, &name, &local) != LU_OK) {
+        uasset_name_ref name{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_soft_package_reference(package, index, &name, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -251,13 +256,13 @@ bool collect_soft_references(lu_package* package, PackageSnapshot& out, lu_error
         }
         out.soft_package_references.push_back(std::move(resolved));
     }
-    const std::uint32_t path_count = lu_package_soft_object_path_count(package);
+    const std::uint32_t path_count = uasset_package_soft_object_path_count(package);
     out.soft_object_paths.reserve(path_count);
     for (std::uint32_t index = 0U; index < path_count; ++index) {
-        lu_string value{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_soft_object_path(package, index, &value, &local) != LU_OK) {
+        uasset_string value{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_soft_object_path(package, index, &value, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -266,17 +271,17 @@ bool collect_soft_references(lu_package* package, PackageSnapshot& out, lu_error
     return true;
 }
 
-bool collect_registry(lu_package* package, bool full, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t object_count = lu_package_asset_registry_object_count(package);
+bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t object_count = uasset_package_asset_registry_object_count(package);
     out.registry_objects.reserve(object_count);
     for (std::uint32_t object_index = 0U; object_index < object_count; ++object_index) {
-        lu_string path{};
-        lu_string class_name{};
+        uasset_string path{};
+        uasset_string class_name{};
         std::uint32_t tag_count = 0U;
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_asset_registry_object(package, object_index, &path, &class_name,
-                                                 &tag_count, &local) != LU_OK) {
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_asset_registry_object(package, object_index, &path, &class_name,
+                                                 &tag_count, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -286,12 +291,12 @@ bool collect_registry(lu_package* package, bool full, PackageSnapshot& out, lu_e
         if (full) {
             object.tags.reserve(tag_count);
             for (std::uint32_t tag_index = 0U; tag_index < tag_count; ++tag_index) {
-                lu_string key{};
-                lu_string value{};
-                lu_error tag_error;
-                lu_error_clear(&tag_error);
-                if (lu_package_get_asset_registry_tag(package, object_index, tag_index, &key,
-                                                      &value, &tag_error) != LU_OK) {
+                uasset_string key{};
+                uasset_string value{};
+                uasset_error tag_error;
+                uasset_error_clear(&tag_error);
+                if (uasset_package_get_asset_registry_tag(package, object_index, tag_index, &key,
+                                                      &value, &tag_error) != UASSET_OK) {
                     error = tag_error;
                     return false;
                 }
@@ -306,15 +311,15 @@ bool collect_registry(lu_package* package, bool full, PackageSnapshot& out, lu_e
     if (!full) {
         return true;
     }
-    const std::uint32_t extra_count = lu_package_asset_registry_extra_dependency_count(package);
+    const std::uint32_t extra_count = uasset_package_asset_registry_extra_dependency_count(package);
     out.extra_dependencies.reserve(extra_count);
     for (std::uint32_t index = 0U; index < extra_count; ++index) {
-        lu_name_ref name{};
+        uasset_name_ref name{};
         std::uint32_t flags = 0U;
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_asset_registry_extra_dependency(package, index, &name, &flags, &local) !=
-            LU_OK) {
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_asset_registry_extra_dependency(package, index, &name, &flags, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -328,16 +333,16 @@ bool collect_registry(lu_package* package, bool full, PackageSnapshot& out, lu_e
     return collect_registry_bitsets(package, out, error);
 }
 
-bool collect_metadata_entries(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t object_count = lu_package_metadata_object_count(package);
+bool collect_metadata_entries(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t object_count = uasset_package_metadata_object_count(package);
     out.metadata_objects.reserve(object_count);
     for (std::uint32_t object_index = 0U; object_index < object_count; ++object_index) {
-        lu_string path{};
+        uasset_string path{};
         std::uint32_t tag_count = 0U;
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_metadata_object(package, object_index, &path, &tag_count, &local) !=
-            LU_OK) {
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_metadata_object(package, object_index, &path, &tag_count, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -345,12 +350,12 @@ bool collect_metadata_entries(lu_package* package, PackageSnapshot& out, lu_erro
         object.object_path = take_string(path);
         object.tags.reserve(tag_count);
         for (std::uint32_t tag_index = 0U; tag_index < tag_count; ++tag_index) {
-            lu_string key{};
-            lu_string value{};
-            lu_error tag_error;
-            lu_error_clear(&tag_error);
-            if (lu_package_get_metadata_object_tag(package, object_index, tag_index, &key, &value,
-                                                   &tag_error) != LU_OK) {
+            uasset_string key{};
+            uasset_string value{};
+            uasset_error tag_error;
+            uasset_error_clear(&tag_error);
+            if (uasset_package_get_metadata_object_tag(package, object_index, tag_index, &key, &value,
+                                                   &tag_error) != UASSET_OK) {
                 error = tag_error;
                 return false;
             }
@@ -361,14 +366,14 @@ bool collect_metadata_entries(lu_package* package, PackageSnapshot& out, lu_erro
         }
         out.metadata_objects.push_back(std::move(object));
     }
-    const std::uint32_t root_count = lu_package_metadata_root_count(package);
+    const std::uint32_t root_count = uasset_package_metadata_root_count(package);
     out.metadata_roots.reserve(root_count);
     for (std::uint32_t index = 0U; index < root_count; ++index) {
-        lu_string key{};
-        lu_string value{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_metadata_root(package, index, &key, &value, &local) != LU_OK) {
+        uasset_string key{};
+        uasset_string value{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_metadata_root(package, index, &key, &value, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -380,30 +385,30 @@ bool collect_metadata_entries(lu_package* package, PackageSnapshot& out, lu_erro
     return true;
 }
 
-bool collect_searchable_names(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t entry_count = lu_package_searchable_name_entry_count(package);
+bool collect_searchable_names(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t entry_count = uasset_package_searchable_name_entry_count(package);
     out.searchable_names.reserve(entry_count);
     for (std::uint32_t entry_index = 0U; entry_index < entry_count; ++entry_index) {
         std::int32_t package_index = 0;
         std::uint32_t name_count = 0U;
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_searchable_name_entry(package, entry_index, &package_index, &name_count,
-                                                 &local) != LU_OK) {
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_searchable_name_entry(package, entry_index, &package_index, &name_count,
+                                                 &local) != UASSET_OK) {
             error = local;
             return false;
         }
         SearchableNameMetadata entry;
         entry.package_index = package_index;
-        std::uint8_t path_state = LU_METADATA_ABSENT;
+        std::uint8_t path_state = UASSET_METADATA_ABSENT;
         resolve_reference_optional(package, package_index, entry.resolved_path, path_state);
         entry.names.reserve(name_count);
         for (std::uint32_t name_index = 0U; name_index < name_count; ++name_index) {
-            lu_string name{};
-            lu_error name_error;
-            lu_error_clear(&name_error);
-            if (lu_package_get_searchable_name(package, entry_index, name_index, &name,
-                                               &name_error) != LU_OK) {
+            uasset_string name{};
+            uasset_error name_error;
+            uasset_error_clear(&name_error);
+            if (uasset_package_get_searchable_name(package, entry_index, name_index, &name,
+                                               &name_error) != UASSET_OK) {
                 error = name_error;
                 return false;
             }
@@ -414,17 +419,17 @@ bool collect_searchable_names(lu_package* package, PackageSnapshot& out, lu_erro
     return true;
 }
 
-bool collect_thumbnails(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t count = lu_package_thumbnail_count(package);
+bool collect_thumbnails(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t count = uasset_package_thumbnail_count(package);
     out.thumbnails.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
-        lu_thumbnail_info info{};
-        lu_string class_name{};
-        lu_string object_path{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_thumbnail(package, index, &info, &class_name, &object_path, &local) !=
-            LU_OK) {
+        uasset_thumbnail_info info{};
+        uasset_string class_name{};
+        uasset_string object_path{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_thumbnail(package, index, &info, &class_name, &object_path, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -437,14 +442,14 @@ bool collect_thumbnails(lu_package* package, PackageSnapshot& out, lu_error& err
     return true;
 }
 
-bool collect_world_tile(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    lu_world_tile_info info{};
-    lu_string layer_name{};
-    lu_string parent_tile{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_get_world_tile_info(package, &info, &layer_name, &parent_tile, &local) !=
-        LU_OK) {
+bool collect_world_tile(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    uasset_world_tile_info info{};
+    uasset_string layer_name{};
+    uasset_string parent_tile{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_get_world_tile_info(package, &info, &layer_name, &parent_tile, &local) !=
+        UASSET_OK) {
         error = local;
         return false;
     }
@@ -454,10 +459,10 @@ bool collect_world_tile(lu_package* package, PackageSnapshot& out, lu_error& err
     if (info.present != 0U) {
         out.world_tile.lods.reserve(info.lod_count);
         for (std::uint32_t index = 0U; index < info.lod_count; ++index) {
-            lu_world_tile_lod_info lod{};
-            lu_error lod_error;
-            lu_error_clear(&lod_error);
-            if (lu_package_get_world_tile_lod(package, index, &lod, &lod_error) != LU_OK) {
+            uasset_world_tile_lod_info lod{};
+            uasset_error lod_error;
+            uasset_error_clear(&lod_error);
+            if (uasset_package_get_world_tile_lod(package, index, &lod, &lod_error) != UASSET_OK) {
                 error = lod_error;
                 return false;
             }
@@ -469,11 +474,11 @@ bool collect_world_tile(lu_package* package, PackageSnapshot& out, lu_error& err
     return true;
 }
 
-bool collect_trailer(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    lu_trailer_info info{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_get_trailer_info(package, &info, &local) != LU_OK) {
+bool collect_trailer(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    uasset_trailer_info info{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_get_trailer_info(package, &info, &local) != UASSET_OK) {
         error = local;
         return false;
     }
@@ -483,12 +488,12 @@ bool collect_trailer(lu_package* package, PackageSnapshot& out, lu_error& error)
     }
     out.trailer.entries.reserve(info.entry_count);
     for (std::uint32_t index = 0U; index < info.entry_count; ++index) {
-        lu_trailer_entry_info entry_info{};
-        lu_string access_mode_name{};
-        lu_error entry_error;
-        lu_error_clear(&entry_error);
-        if (lu_package_get_trailer_entry(package, index, &entry_info, &access_mode_name,
-                                         &entry_error) != LU_OK) {
+        uasset_trailer_entry_info entry_info{};
+        uasset_string access_mode_name{};
+        uasset_error entry_error;
+        uasset_error_clear(&entry_error);
+        if (uasset_package_get_trailer_entry(package, index, &entry_info, &access_mode_name,
+                                         &entry_error) != UASSET_OK) {
             error = entry_error;
             return false;
         }
@@ -501,14 +506,14 @@ bool collect_trailer(lu_package* package, PackageSnapshot& out, lu_error& error)
     return true;
 }
 
-bool collect_details_extra(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t generation_count = lu_package_generation_count(package);
+bool collect_details_extra(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t generation_count = uasset_package_generation_count(package);
     out.generations.reserve(generation_count);
     for (std::uint32_t index = 0U; index < generation_count; ++index) {
-        lu_generation_info info{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_generation(package, index, &info, &local) != LU_OK) {
+        uasset_generation_info info{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_generation(package, index, &info, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -517,17 +522,17 @@ bool collect_details_extra(lu_package* package, PackageSnapshot& out, lu_error& 
         entry.name_count = info.name_count;
         out.generations.push_back(entry);
     }
-    const std::uint32_t custom_count = lu_package_custom_version_count(package);
+    const std::uint32_t custom_count = uasset_package_custom_version_count(package);
     out.custom_versions.reserve(custom_count);
     for (std::uint32_t index = 0U; index < custom_count; ++index) {
-        lu_custom_version_info info{};
-        lu_string key{};
-        lu_string friendly_name{};
-        lu_string registered_name{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_custom_version(package, index, &info, &key, &friendly_name,
-                                          &registered_name, &local) != LU_OK) {
+        uasset_custom_version_info info{};
+        uasset_string key{};
+        uasset_string friendly_name{};
+        uasset_string registered_name{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_custom_version(package, index, &info, &key, &friendly_name,
+                                          &registered_name, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -543,9 +548,9 @@ bool collect_details_extra(lu_package* package, PackageSnapshot& out, lu_error& 
     out.chunk_ids.reserve(out.details.chunk_id_count);
     for (std::uint32_t index = 0U; index < out.details.chunk_id_count; ++index) {
         std::int32_t chunk_id = 0;
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_chunk_id(package, index, &chunk_id, &local) != LU_OK) {
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_chunk_id(package, index, &chunk_id, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -553,23 +558,23 @@ bool collect_details_extra(lu_package* package, PackageSnapshot& out, lu_error& 
     }
     out.additional_packages.reserve(out.details.additional_package_count);
     for (std::uint32_t index = 0U; index < out.details.additional_package_count; ++index) {
-        lu_string value{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_additional_package(package, index, &value, &local) != LU_OK) {
+        uasset_string value{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_additional_package(package, index, &value, &local) != UASSET_OK) {
             error = local;
             return false;
         }
         out.additional_packages.push_back(take_string(value));
     }
-    const std::uint32_t section_count = lu_package_section_count(package);
+    const std::uint32_t section_count = uasset_package_section_count(package);
     out.sections.reserve(section_count);
     for (std::uint32_t index = 0U; index < section_count; ++index) {
-        lu_string name{};
-        lu_section_info info{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_section(package, index, &name, &info, &local) != LU_OK) {
+        uasset_string name{};
+        uasset_section_info info{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_section(package, index, &name, &info, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -584,30 +589,30 @@ bool collect_details_extra(lu_package* package, PackageSnapshot& out, lu_error& 
     return true;
 }
 
-bool collect_string_details(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    lu_string value{};
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_get_package_name(package, &value, &local) != LU_OK) {
+bool collect_string_details(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    uasset_string value{};
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_get_package_name(package, &value, &local) != UASSET_OK) {
         error = local;
         return false;
     }
     out.package_name = take_string(value);
-    lu_error_clear(&local);
-    if (lu_package_get_localization_id(package, &value, &local) != LU_OK) {
+    uasset_error_clear(&local);
+    if (uasset_package_get_localization_id(package, &value, &local) != UASSET_OK) {
         error = local;
         return false;
     }
     out.localization_id = take_string(value);
-    lu_error_clear(&local);
-    if (lu_package_describe_flags(package, out.info.package_flags, &value, &local) != LU_OK) {
+    uasset_error_clear(&local);
+    if (uasset_package_describe_flags(package, out.info.package_flags, &value, &local) != UASSET_OK) {
         error = local;
         return false;
     }
     out.flags_decoded = take_string(value);
-    lu_error_clear(&local);
-    if (lu_package_describe_flags(package, out.info.effective_package_flags, &value, &local) !=
-        LU_OK) {
+    uasset_error_clear(&local);
+    if (uasset_package_describe_flags(package, out.info.effective_package_flags, &value, &local) !=
+        UASSET_OK) {
         error = local;
         return false;
     }
@@ -615,15 +620,15 @@ bool collect_string_details(lu_package* package, PackageSnapshot& out, lu_error&
     return true;
 }
 
-bool collect_guids(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const lu_guid_kind kinds[3] = {LU_GUID_LEGACY, LU_GUID_PERSISTENT, LU_GUID_OWNER};
+bool collect_guids(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const uasset_guid_kind kinds[3] = {UASSET_GUID_LEGACY, UASSET_GUID_PERSISTENT, UASSET_GUID_OWNER};
     GuidMetadata* targets[3] = {&out.legacy_guid, &out.persistent_guid, &out.owner_guid};
     for (std::size_t index = 0U; index < 3U; ++index) {
-        lu_guid_info info{};
-        lu_string formatted{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_guid(package, kinds[index], &info, &formatted, &local) != LU_OK) {
+        uasset_guid_info info{};
+        uasset_string formatted{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_guid(package, kinds[index], &info, &formatted, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -633,21 +638,21 @@ bool collect_guids(lu_package* package, PackageSnapshot& out, lu_error& error) {
     return true;
 }
 
-bool collect_diagnostics(lu_package* package, PackageSnapshot& out, lu_error& error) {
-    const std::uint32_t count = lu_package_diagnostic_count(package);
+bool collect_diagnostics(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+    const std::uint32_t count = uasset_package_diagnostic_count(package);
     out.diagnostics.reserve(count);
     out.warning_count = 0U;
     out.error_count = 0U;
     out.info_diagnostic_count = 0U;
     for (std::uint32_t index = 0U; index < count; ++index) {
-        lu_diagnostic_info info{};
-        lu_string category{};
-        lu_string section{};
-        lu_string message{};
-        lu_error local;
-        lu_error_clear(&local);
-        if (lu_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
-                                             &local) != LU_OK) {
+        uasset_diagnostic_info info{};
+        uasset_string category{};
+        uasset_string section{};
+        uasset_string message{};
+        uasset_error local;
+        uasset_error_clear(&local);
+        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
+                                             &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -658,9 +663,9 @@ bool collect_diagnostics(lu_package* package, PackageSnapshot& out, lu_error& er
         entry.has_offset = info.has_offset != 0U;
         entry.offset = info.offset;
         entry.message = take_string(message);
-        if (entry.severity == LU_SEVERITY_WARNING) {
+        if (entry.severity == UASSET_SEVERITY_WARNING) {
             ++out.warning_count;
-        } else if (entry.severity == LU_SEVERITY_ERROR) {
+        } else if (entry.severity == UASSET_SEVERITY_ERROR) {
             ++out.error_count;
         } else {
             ++out.info_diagnostic_count;
@@ -693,8 +698,8 @@ std::string extension_from_path(const std::string& path) {
     return extension;
 }
 
-bool collect_package_metadata(lu_package* package, const std::string& path, bool full,
-                              PackageSnapshot& out, lu_error& error) {
+bool collect_package_metadata(uasset_package* package, const std::string& path, bool full,
+                              PackageSnapshot& out, uasset_error& error) {
     out = PackageSnapshot{};
     out.file.path = path;
     out.file.filename = filename_from_path(path);
@@ -702,14 +707,14 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
     std::memset(&out.info, 0, sizeof(out.info));
     std::memset(&out.details, 0, sizeof(out.details));
 
-    lu_error local;
-    lu_error_clear(&local);
-    if (lu_package_get_info(package, &out.info, &local) != LU_OK) {
+    uasset_error local;
+    uasset_error_clear(&local);
+    if (uasset_package_get_info(package, &out.info, &local) != UASSET_OK) {
         error = local;
         return false;
     }
-    lu_error_clear(&local);
-    if (lu_package_get_details(package, &out.details, &local) != LU_OK) {
+    uasset_error_clear(&local);
+    if (uasset_package_get_details(package, &out.details, &local) != UASSET_OK) {
         error = local;
         return false;
     }
@@ -720,20 +725,20 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
     out.error_count = out.details.diagnostic_error_count;
     out.info_diagnostic_count = out.details.diagnostic_info_count;
 
-    if (!collect_engine_version(package, LU_ENGINE_VERSION_SAVED, out.saved_engine, error) ||
-        !collect_engine_version(package, LU_ENGINE_VERSION_COMPATIBLE, out.compatible_engine,
+    if (!collect_engine_version(package, UASSET_ENGINE_VERSION_SAVED, out.saved_engine, error) ||
+        !collect_engine_version(package, UASSET_ENGINE_VERSION_COMPATIBLE, out.compatible_engine,
                                 error)) {
         return false;
     }
     out.has_legacy_engine_changelist = out.details.has_legacy_engine_changelist != 0U;
     out.legacy_engine_changelist = out.details.legacy_engine_changelist;
 
-    const std::uint32_t export_count = lu_package_export_count(package);
+    const std::uint32_t export_count = uasset_package_export_count(package);
     for (std::uint32_t export_index = 0U; export_index < export_count; ++export_index) {
-        lu_export_info export_info{};
-        lu_error export_error;
-        lu_error_clear(&export_error);
-        if (lu_package_get_export(package, export_index, &export_info, &export_error) != LU_OK) {
+        uasset_export_info export_info{};
+        uasset_error export_error;
+        uasset_error_clear(&export_error);
+        if (uasset_package_get_export(package, export_index, &export_info, &export_error) != UASSET_OK) {
             error = export_error;
             return false;
         }

@@ -53,20 +53,20 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-void check_int_value(const lu_data_table_row_values* values, std::uint32_t index,
+void check_int_value(const uasset_data_table_row_values* values, std::uint32_t index,
                      std::uint32_t schema_node, std::uint32_t expected) {
     std::uint32_t out_schema = 0U;
     std::uint32_t out_ordinal = 0U;
-    lu_property_value* value = nullptr;
-    CHECK(lu_data_table_row_values_get(values, index, &out_schema, &out_ordinal, &value, nullptr) ==
-          LU_OK);
+    uasset_property_value* value = nullptr;
+    CHECK(uasset_data_table_row_values_get(values, index, &out_schema, &out_ordinal, &value, nullptr) ==
+          UASSET_OK);
     CHECK(out_schema == schema_node && out_ordinal == index);
     if (value != nullptr) {
-        lu_value_node_info node;
+        uasset_value_node_info node;
         std::memset(&node, 0, sizeof(node));
-        CHECK(lu_property_value_get_node(value, 0U, &node, nullptr) == LU_OK);
-        CHECK(node.kind == LU_VALUE_INT32 && node.numeric.value.u32 == expected);
-        lu_property_value_release(value);
+        CHECK(uasset_property_value_get_node(value, 0U, &node, nullptr) == UASSET_OK);
+        CHECK(node.kind == UASSET_VALUE_INT32 && node.numeric.value.u32 == expected);
+        uasset_property_value_release(value);
     }
 }
 
@@ -105,74 +105,74 @@ void test_imported_row_struct(bool swapped) {
     CHECK(table_export == 0U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     CHECK(owner.context != nullptr);
     if (!owner.context) {
         return;
     }
 
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* output = sentinel;
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(output == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(output == sentinel && error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(std::strstr(error.path, "/Game/External") != nullptr);
     CHECK(owner.context->cache.size() == 1U);
 
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && owner.context->cache.size() == 1U);
 
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
-                                                 &error) == LU_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
+                                                 &error) == UASSET_OK);
     CHECK(owner.context->cache.empty());
 
     output = nullptr;
-    const lu_status success_status =
+    const uasset_status success_status =
         decode_datatable_row(table.get(), owner.context, false, &output, &error);
-    CHECK(success_status == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(success_status == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 42U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
     CHECK(owner.context->cache.size() == 1U);
 
     output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
     CHECK(owner.context->cache.size() == 1U);
 
-    CHECK(lu_external_schema_context_remove_package(owner.context, "/game/external", &error) ==
-          LU_OK);
+    CHECK(uasset_external_schema_context_remove_package(owner.context, "/game/external", &error) ==
+          UASSET_OK);
     CHECK(owner.context->cache.empty());
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && std::strstr(error.message, "not registered") != nullptr);
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
-                                                 &error) == LU_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
+                                                 &error) == UASSET_OK);
     output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), nullptr, true, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && std::strstr(error.message, "imported") != nullptr);
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), nullptr, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && std::strstr(error.message, "imported") != nullptr);
 }
 
@@ -219,29 +219,29 @@ void test_imported_superstruct_chain(bool swapped) {
     CHECK(child_export == 1U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Parent", parent.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 2U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Parent", parent.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 2U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 11U);
         check_int_value(output, 1U, 2U, 22U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 
-    CHECK(lu_external_schema_context_clear(owner.context, &error) == LU_OK);
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    CHECK(uasset_external_schema_context_clear(owner.context, &error) == UASSET_OK);
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && std::strstr(error.message, "not registered") != nullptr);
 }
 
@@ -301,41 +301,41 @@ void test_nested_imported_struct_and_dependency(bool swapped) {
     CHECK(table_export == 0U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Leaf", leaf.get(), &error) ==
-          LU_OK);
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Outer", outer.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    const lu_status nested_status =
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Leaf", leaf.get(), &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Outer", outer.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    const uasset_status nested_status =
         decode_datatable_row(table.get(), owner.context, false, &output, &error);
-    CHECK(nested_status == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(nested_status == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         std::uint32_t schema_node = 0U;
         std::uint32_t ordinal = 0U;
-        lu_property_value* value = nullptr;
-        CHECK(lu_data_table_row_values_get(output, 0U, &schema_node, &ordinal, &value, nullptr) ==
-              LU_OK);
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_data_table_row_values_get(output, 0U, &schema_node, &ordinal, &value, nullptr) ==
+              UASSET_OK);
         CHECK(schema_node == 1U && ordinal == 0U);
         if (value != nullptr) {
-            lu_value_node_info struct_node;
+            uasset_value_node_info struct_node;
             std::memset(&struct_node, 0, sizeof(struct_node));
-            CHECK(lu_property_value_get_node(value, 0U, &struct_node, nullptr) == LU_OK);
-            CHECK(struct_node.kind == LU_VALUE_STRUCT);
-            lu_value_node_info nested_node;
+            CHECK(uasset_property_value_get_node(value, 0U, &struct_node, nullptr) == UASSET_OK);
+            CHECK(struct_node.kind == UASSET_VALUE_STRUCT);
+            uasset_value_node_info nested_node;
             std::memset(&nested_node, 0, sizeof(nested_node));
-            CHECK(lu_property_value_get_node(value, struct_node.first_child, &nested_node,
-                                             nullptr) == LU_OK);
-            CHECK(nested_node.kind == LU_VALUE_INT32 && nested_node.numeric.value.u32 == 77U);
-            lu_property_value_release(value);
+            CHECK(uasset_property_value_get_node(value, struct_node.first_child, &nested_node,
+                                             nullptr) == UASSET_OK);
+            CHECK(nested_node.kind == UASSET_VALUE_INT32 && nested_node.numeric.value.u32 == 77U);
+            uasset_property_value_release(value);
         }
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -380,21 +380,21 @@ void test_nested_cycle_across_packages(bool swapped) {
     CHECK(table_export == 0U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/A", package_a.get(),
-                                                 &error) == LU_OK);
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/B", package_b.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 0U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/A", package_a.get(),
+                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/B", package_b.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 0U);
     if (output != nullptr) {
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -443,19 +443,19 @@ void test_local_root_nested_external(bool swapped) {
     CHECK(root_export == 1U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Leaf", leaf.get(), &error) ==
-          LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Leaf", leaf.get(), &error) ==
+          UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -509,20 +509,20 @@ void test_explicit_package_outer_chain(bool swapped) {
     CHECK(table_export == 0U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 55U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -554,20 +554,20 @@ void test_import_local_export_outer_chain(bool swapped) {
     CHECK(schema_export == 1U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Local", table.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Local", table.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 42U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -596,18 +596,18 @@ void test_root_package_mutation_invalidates_cache(bool swapped) {
     CHECK(schema_export == 1U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 42U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
     CHECK(owner.context->cache.size() == 1U);
 
@@ -632,11 +632,11 @@ void test_root_package_mutation_invalidates_cache(bool swapped) {
     CHECK(table_status.has_value());
 
     output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 77U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
     CHECK(owner.context->cache.size() == 1U);
 }
@@ -676,20 +676,20 @@ void test_cross_package_field_name_case_match(bool swapped) {
     CHECK(table_export == 0U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* output = nullptr;
-    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
-    CHECK(output != nullptr && lu_data_table_row_values_count(output) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* output = nullptr;
+    CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
+    CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
     if (output != nullptr) {
         check_int_value(output, 0U, 1U, 42U);
-        lu_data_table_row_values_release(output);
+        uasset_data_table_row_values_release(output);
     }
 }
 
@@ -730,19 +730,19 @@ void test_cross_package_duplicate_field_identity_case_variant(bool swapped) {
     CHECK(child_export == 1U);
 
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &owner.context, &error) == UASSET_OK);
     if (!owner.context) {
         return;
     }
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Parent", parent.get(),
-                                                 &error) == LU_OK);
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* output = sentinel;
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Parent", parent.get(),
+                                                 &error) == UASSET_OK);
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+          UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && std::strstr(error.message, "duplicate") != nullptr);
 }
 

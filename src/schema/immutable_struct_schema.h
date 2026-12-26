@@ -35,22 +35,22 @@ struct FieldSchema {
 };
 
 /** Parses caller-supplied immutable field descriptors with bounded recursion. */
-Status parse_field_descriptors(const Package& package, const lu_struct_field_desc* fields,
+Status parse_field_descriptors(const Package& package, const uasset_struct_field_desc* fields,
                                std::uint32_t field_count, std::vector<FieldSchema>& out);
 
 /** Builds immutable field schemas from a standalone schema property list. */
-Status build_fields_from_schema(const Package& package, const lu_schema_list* schema,
+Status build_fields_from_schema(const Package& package, const uasset_schema_list* schema,
                                 std::uint32_t struct_node_index, std::vector<FieldSchema>& out);
 
 /** Builds immutable field schemas from a decoded native UStruct snapshot. */
 Status build_fields_from_native_schema(const Package& package,
-                                       const lu_native_object* schema_object,
+                                       const uasset_native_object* schema_object,
                                        std::uint32_t struct_node_index,
                                        std::vector<FieldSchema>& out);
 
 /** Encodes ordered direct field values into an untagged immutable struct region. */
 Status encode_immutable_fields(const Package& package, const std::vector<FieldSchema>& fields,
-                               const lu_struct_field_value* values, std::uint32_t value_count,
+                               const uasset_struct_field_value* values, std::uint32_t value_count,
                                std::vector<std::uint8_t>& out);
 
 } // namespace libuasset::immutable_struct

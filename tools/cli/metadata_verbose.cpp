@@ -617,7 +617,7 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
     if (snapshot.world_tile.info.present == 0U) {
         write_item(out, style, "absent");
     } else {
-        const lu_world_tile_info& info = snapshot.world_tile.info;
+        const uasset_world_tile_info& info = snapshot.world_tile.info;
         write_field(out, style, "Position",
                     "(" + std::to_string(info.position_x) + ", " + std::to_string(info.position_y) +
                         ", " + std::to_string(info.position_z) + ")");
@@ -642,7 +642,7 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
         write_field(out, style, "Z order", std::to_string(info.z_order));
         write_field(out, style, "LOD count", std::to_string(info.lod_count));
         for (std::size_t index = 0U; index < snapshot.world_tile.lods.size(); ++index) {
-            const lu_world_tile_lod_info& lod = snapshot.world_tile.lods[index].info;
+            const uasset_world_tile_lod_info& lod = snapshot.world_tile.lods[index].info;
             char lod_text[192];
             std::snprintf(lod_text, sizeof(lod_text), "distance=%d reserved=(%.6g, %.6g, %d, %d)",
                           lod.relative_streaming_distance, static_cast<double>(lod.reserved0),
@@ -654,7 +654,7 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
     if (snapshot.trailer.info.present == 0U) {
         write_item(out, style, "absent");
     } else {
-        const lu_trailer_info& info = snapshot.trailer.info;
+        const uasset_trailer_info& info = snapshot.trailer.info;
         write_field(out, style, "Version", std::to_string(info.version));
         write_field(out, style, "Offset", std::to_string(info.offset));
         write_field(out, style, "Trailer length", std::to_string(info.trailer_length));
@@ -711,9 +711,9 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
         }
         line += ": " + diagnostic.message;
         const TextStyle role =
-            diagnostic.severity == LU_SEVERITY_ERROR
+            diagnostic.severity == UASSET_SEVERITY_ERROR
                 ? TextStyle::error
-                : (diagnostic.severity == LU_SEVERITY_WARNING ? TextStyle::warning
+                : (diagnostic.severity == UASSET_SEVERITY_WARNING ? TextStyle::warning
                                                               : TextStyle::value);
         write_item(out, style, line, role);
     }

@@ -17,62 +17,62 @@ using namespace allocation_test;
 namespace {
 
 struct OneView {
-    lu_fstring_view value{};
+    uasset_fstring_view value{};
 };
 
 struct TwoViews {
-    lu_fstring_view first{};
-    lu_fstring_view second{};
+    uasset_fstring_view first{};
+    uasset_fstring_view second{};
 };
 
 struct ThreeViews {
-    lu_fstring_view first{};
-    lu_fstring_view second{};
-    lu_fstring_view third{};
+    uasset_fstring_view first{};
+    uasset_fstring_view second{};
+    uasset_fstring_view third{};
 };
 
 struct FourViews {
-    lu_fstring_view first{};
-    lu_fstring_view second{};
-    lu_fstring_view third{};
-    lu_fstring_view fourth{};
+    uasset_fstring_view first{};
+    uasset_fstring_view second{};
+    uasset_fstring_view third{};
+    uasset_fstring_view fourth{};
 };
 
 struct AssetRegistryObjectViews {
-    lu_fstring_view object_path{};
-    lu_fstring_view class_name{};
+    uasset_fstring_view object_path{};
+    uasset_fstring_view class_name{};
     uint32_t tag_count = 0U;
 };
 
 struct ExtraDependencyViews {
-    lu_fstring_view name{};
+    uasset_fstring_view name{};
     uint32_t flags = 0U;
 };
 
 struct CustomVersionViews {
-    lu_custom_version_info info{};
-    lu_fstring_view friendly{};
-    lu_fstring_view registered{};
+    uasset_custom_version_info info{};
+    uasset_fstring_view friendly{};
+    uasset_fstring_view registered{};
 };
 
 struct MetadataViews {
-    lu_loc_metadata_value_info info{};
-    lu_fstring_view key{};
-    lu_fstring_view text{};
+    uasset_loc_metadata_value_info info{};
+    uasset_fstring_view key{};
+    uasset_fstring_view text{};
 };
 
 template <typename Outputs, typename Operation>
-void sweep_view_case(const char* label, lu_package* package, Operation operation) {
+void sweep_view_case(const char* label, uasset_package* package, Operation operation) {
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs{};
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(package, outputs, &error); });
-        if (result.status == LU_OK) {
-            CHECK(error.code == LU_OK);
+            failure_index, [&]() -> uasset_status { return operation(package, outputs, &error); });
+        if (result.status == UASSET_OK) {
+            CHECK(error.code == UASSET_OK);
         } else if (!result.escaped_exception) {
             CHECK(object_bytes_equal(outputs, before));
             check_structured_internal(error);
@@ -82,88 +82,88 @@ void sweep_view_case(const char* label, lu_package* package, Operation operation
     });
 }
 
-void test_metadata_view_sweeps(lu_package* package) {
-    sweep_view_case<OneView>("lu_package_get_name_view", package,
-                             [](lu_package* p, OneView& o, lu_error* e) {
-                                 return lu_package_get_name_view(p, 0U, &o.value, e);
+void test_metadata_view_sweeps(uasset_package* package) {
+    sweep_view_case<OneView>("uasset_package_get_name_view", package,
+                             [](uasset_package* p, OneView& o, uasset_error* e) {
+                                 return uasset_package_get_name_view(p, 0U, &o.value, e);
                              });
-    sweep_view_case<OneView>("lu_package_get_package_name_view", package,
-                             [](lu_package* p, OneView& o, lu_error* e) {
-                                 return lu_package_get_package_name_view(p, &o.value, e);
+    sweep_view_case<OneView>("uasset_package_get_package_name_view", package,
+                             [](uasset_package* p, OneView& o, uasset_error* e) {
+                                 return uasset_package_get_package_name_view(p, &o.value, e);
                              });
-    sweep_view_case<OneView>("lu_package_get_localization_id_view", package,
-                             [](lu_package* p, OneView& o, lu_error* e) {
-                                 return lu_package_get_localization_id_view(p, &o.value, e);
+    sweep_view_case<OneView>("uasset_package_get_localization_id_view", package,
+                             [](uasset_package* p, OneView& o, uasset_error* e) {
+                                 return uasset_package_get_localization_id_view(p, &o.value, e);
                              });
-    sweep_view_case<OneView>("lu_package_get_searchable_name_view", package,
-                             [](lu_package* p, OneView& o, lu_error* e) {
-                                 return lu_package_get_searchable_name_view(p, 0U, 0U, &o.value, e);
+    sweep_view_case<OneView>("uasset_package_get_searchable_name_view", package,
+                             [](uasset_package* p, OneView& o, uasset_error* e) {
+                                 return uasset_package_get_searchable_name_view(p, 0U, 0U, &o.value, e);
                              });
     sweep_view_case<AssetRegistryObjectViews>(
-        "lu_package_get_asset_registry_object_views", package,
-        [](lu_package* p, AssetRegistryObjectViews& o, lu_error* e) {
-            return lu_package_get_asset_registry_object_views(p, 0U, &o.object_path, &o.class_name,
+        "uasset_package_get_asset_registry_object_views", package,
+        [](uasset_package* p, AssetRegistryObjectViews& o, uasset_error* e) {
+            return uasset_package_get_asset_registry_object_views(p, 0U, &o.object_path, &o.class_name,
                                                               &o.tag_count, e);
         });
-    sweep_view_case<TwoViews>("lu_package_get_asset_registry_tag_views", package,
-                              [](lu_package* p, TwoViews& o, lu_error* e) {
-                                  return lu_package_get_asset_registry_tag_views(
+    sweep_view_case<TwoViews>("uasset_package_get_asset_registry_tag_views", package,
+                              [](uasset_package* p, TwoViews& o, uasset_error* e) {
+                                  return uasset_package_get_asset_registry_tag_views(
                                       p, 0U, 0U, &o.first, &o.second, e);
                               });
-    sweep_view_case<TwoViews>("lu_package_get_metadata_object_tag_views", package,
-                              [](lu_package* p, TwoViews& o, lu_error* e) {
-                                  return lu_package_get_metadata_object_tag_views(
+    sweep_view_case<TwoViews>("uasset_package_get_metadata_object_tag_views", package,
+                              [](uasset_package* p, TwoViews& o, uasset_error* e) {
+                                  return uasset_package_get_metadata_object_tag_views(
                                       p, 0U, 0U, &o.first, &o.second, e);
                               });
     sweep_view_case<TwoViews>(
-        "lu_package_get_metadata_root_views", package, [](lu_package* p, TwoViews& o, lu_error* e) {
-            return lu_package_get_metadata_root_views(p, 0U, &o.first, &o.second, e);
+        "uasset_package_get_metadata_root_views", package, [](uasset_package* p, TwoViews& o, uasset_error* e) {
+            return uasset_package_get_metadata_root_views(p, 0U, &o.first, &o.second, e);
         });
-    sweep_view_case<TwoViews>("lu_package_get_gatherable_text_entry_views", package,
-                              [](lu_package* p, TwoViews& o, lu_error* e) {
-                                  return lu_package_get_gatherable_text_entry_views(p, 0U, &o.first,
+    sweep_view_case<TwoViews>("uasset_package_get_gatherable_text_entry_views", package,
+                              [](uasset_package* p, TwoViews& o, uasset_error* e) {
+                                  return uasset_package_get_gatherable_text_entry_views(p, 0U, &o.first,
                                                                                     &o.second, e);
                               });
-    sweep_view_case<ThreeViews>("lu_package_get_gatherable_text_context_views", package,
-                                [](lu_package* p, ThreeViews& o, lu_error* e) {
-                                    return lu_package_get_gatherable_text_context_views(
+    sweep_view_case<ThreeViews>("uasset_package_get_gatherable_text_context_views", package,
+                                [](uasset_package* p, ThreeViews& o, uasset_error* e) {
+                                    return uasset_package_get_gatherable_text_context_views(
                                         p, 0U, 0U, &o.first, &o.second, &o.third, e);
                                 });
     sweep_view_case<TwoViews>(
-        "lu_package_get_thumbnail_views", package, [](lu_package* p, TwoViews& o, lu_error* e) {
-            return lu_package_get_thumbnail_views(p, 0U, &o.first, &o.second, e);
+        "uasset_package_get_thumbnail_views", package, [](uasset_package* p, TwoViews& o, uasset_error* e) {
+            return uasset_package_get_thumbnail_views(p, 0U, &o.first, &o.second, e);
         });
-    sweep_view_case<TwoViews>("lu_package_get_world_tile_views", package,
-                              [](lu_package* p, TwoViews& o, lu_error* e) {
-                                  return lu_package_get_world_tile_views(p, &o.first, &o.second, e);
+    sweep_view_case<TwoViews>("uasset_package_get_world_tile_views", package,
+                              [](uasset_package* p, TwoViews& o, uasset_error* e) {
+                                  return uasset_package_get_world_tile_views(p, &o.first, &o.second, e);
                               });
-    sweep_view_case<FourViews>("lu_package_get_import_type_resource_views", package,
-                               [](lu_package* p, FourViews& o, lu_error* e) {
-                                   return lu_package_get_import_type_resource_views(
+    sweep_view_case<FourViews>("uasset_package_get_import_type_resource_views", package,
+                               [](uasset_package* p, FourViews& o, uasset_error* e) {
+                                   return uasset_package_get_import_type_resource_views(
                                        p, 0U, 0U, &o.first, &o.second, &o.third, &o.fourth, e);
                                });
-    CHECK(lu_package_asset_registry_extra_dependency_count(package) > 0U);
+    CHECK(uasset_package_asset_registry_extra_dependency_count(package) > 0U);
     sweep_view_case<ExtraDependencyViews>(
-        "lu_package_get_asset_registry_extra_dependency_views", package,
-        [](lu_package* p, ExtraDependencyViews& o, lu_error* e) {
-            return lu_package_get_asset_registry_extra_dependency_views(p, 0U, &o.name, &o.flags,
+        "uasset_package_get_asset_registry_extra_dependency_views", package,
+        [](uasset_package* p, ExtraDependencyViews& o, uasset_error* e) {
+            return uasset_package_get_asset_registry_extra_dependency_views(p, 0U, &o.name, &o.flags,
                                                                         e);
         });
-    sweep_view_case<MetadataViews>("lu_package_get_gatherable_text_metadata_views", package,
-                                   [](lu_package* p, MetadataViews& o, lu_error* e) {
-                                       return lu_package_get_gatherable_text_metadata_views(
-                                           p, 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 0U, &o.info,
+    sweep_view_case<MetadataViews>("uasset_package_get_gatherable_text_metadata_views", package,
+                                   [](uasset_package* p, MetadataViews& o, uasset_error* e) {
+                                       return uasset_package_get_gatherable_text_metadata_views(
+                                           p, 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 0U, &o.info,
                                            &o.key, &o.text, e);
                                    });
-    sweep_view_case<CustomVersionViews>("lu_package_get_custom_version_views", package,
-                                        [](lu_package* p, CustomVersionViews& o, lu_error* e) {
-                                            return lu_package_get_custom_version_views(
+    sweep_view_case<CustomVersionViews>("uasset_package_get_custom_version_views", package,
+                                        [](uasset_package* p, CustomVersionViews& o, uasset_error* e) {
+                                            return uasset_package_get_custom_version_views(
                                                 p, 0U, &o.info, &o.friendly, &o.registered, e);
                                         });
-    sweep_view_case<OneView>("lu_package_get_engine_version_branch_view", package,
-                             [](lu_package* p, OneView& o, lu_error* e) {
-                                 return lu_package_get_engine_version_branch_view(
-                                     p, LU_ENGINE_VERSION_SAVED, &o.value, e);
+    sweep_view_case<OneView>("uasset_package_get_engine_version_branch_view", package,
+                             [](uasset_package* p, OneView& o, uasset_error* e) {
+                                 return uasset_package_get_engine_version_branch_view(
+                                     p, UASSET_ENGINE_VERSION_SAVED, &o.value, e);
                              });
 }
 
@@ -171,12 +171,12 @@ void test_metadata_view_sweeps(lu_package* package) {
 
 int main() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
-    lu_error open_error{};
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_error open_error{};
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package != nullptr) {
         test_metadata_view_sweeps(package);
-        lu_package_release(package);
+        uasset_package_release(package);
     }
     if (GFailures == 0) {
         std::printf("[PASS] unit.allocation_metadata_view_sweeps\n");

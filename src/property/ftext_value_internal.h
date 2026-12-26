@@ -27,7 +27,7 @@ struct DecodeGates {
     std::uint8_t options_always_sign = kGateAuto;
     std::uint8_t currency_code_present = kGateAuto;
     std::uint8_t argument_data_uint64_support = kGateAuto;
-    const lu_ftext_named_format_hook* named_format_hook = nullptr;
+    const uasset_ftext_named_format_hook* named_format_hook = nullptr;
 };
 
 /** Builds a leaf property type descriptor by type name. */

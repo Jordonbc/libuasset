@@ -16,6 +16,7 @@
 #include "package/package_writer.h"
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/libuasset.h>
 
@@ -30,7 +31,7 @@ using PackageEditOwnerToken = std::weak_ptr<const PackageEditOwner>;
 /**
  * Opaque C handle wrapping an internal libuasset::Package.
  */
-struct lu_package {
+struct uasset_package {
     /** Owning package state exposed through the C API. */
     libuasset::Package package;
     /** Allocated only when this handle issues a package-bound edit snapshot. */
@@ -43,7 +44,7 @@ struct lu_package {
 namespace libuasset::c_api_detail {
 
 /** Capture the unique lifetime of this live handle without keeping it alive. */
-inline PackageEditOwnerToken capture_package_edit_owner(lu_package& package) {
+inline PackageEditOwnerToken capture_package_edit_owner(uasset_package& package) {
     if (!package.edit_owner) {
         package.edit_owner = std::make_shared<const PackageEditOwner>();
     }
@@ -71,7 +72,7 @@ std::underlying_type_t<Enum> enum_storage_bits(const Enum& value) noexcept {
 }
 
 /** Distinguish close/reopen even when allocation reuses the previous address. */
-inline bool matches_package_edit_owner(const lu_package& package,
+inline bool matches_package_edit_owner(const uasset_package& package,
                                        const PackageEditOwnerToken& token) noexcept {
     const std::shared_ptr<const PackageEditOwner> current = token.lock();
     return current && current == package.edit_owner;
@@ -98,13 +99,13 @@ void copy_c_string(char* destination, std::size_t capacity, std::string_view sou
  * @param section Logical section associated with the failure.
  * @return The supplied status code.
  */
-inline lu_status set_bounded_error(lu_error* error, lu_status status, std::string_view message,
+inline uasset_status set_bounded_error(uasset_error* error, uasset_status status, std::string_view message,
                                    std::string_view section = {}) noexcept {
-    lu_error_clear(error);
+    uasset_error_clear(error);
     if (error != nullptr) {
         error->code = status;
-        error->severity = LU_SEVERITY_ERROR;
-        copy_c_string(error->category, sizeof(error->category), lu_status_name(status));
+        error->severity = UASSET_SEVERITY_ERROR;
+        copy_c_string(error->category, sizeof(error->category), uasset_status_name(status));
         copy_c_string(error->message, sizeof(error->message), message);
         copy_c_string(error->section, sizeof(error->section), section);
         error->no_output = 1U;
@@ -112,11 +113,11 @@ inline lu_status set_bounded_error(lu_error* error, lu_status status, std::strin
     return status;
 }
 /**
- * Maps an internal ErrorCategory to the public lu_status code.
+ * Maps an internal ErrorCategory to the public uasset_status code.
  */
-lu_status status_from_category(ErrorCategory category);
+uasset_status status_from_category(ErrorCategory category);
 /**
- * Converts an internal Error into a lu_error struct and returns its status.
+ * Converts an internal Error into a uasset_error struct and returns its status.
  *
  * Clears and fills the struct when error is non-NULL; always returns the
  * mapped status code.
@@ -125,9 +126,9 @@ lu_status status_from_category(ErrorCategory category);
  * @param source Internal error to convert.
  * @return Public status code corresponding to source.category.
  */
-lu_status set_error(lu_error* error, const Error& source);
+uasset_status set_error(uasset_error* error, const Error& source);
 /**
- * Builds a lu_error from ad-hoc status/category/message/section values.
+ * Builds a uasset_error from ad-hoc status/category/message/section values.
  *
  * @param error Optional destination error struct.
  * @param status Public status code to return.
@@ -136,21 +137,21 @@ lu_status set_error(lu_error* error, const Error& source);
  * @param section Optional section name.
  * @return The supplied status code.
  */
-lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory category,
+uasset_status make_error_status(uasset_error* error, uasset_status status, ErrorCategory category,
                             std::string message, std::string section = {});
 /**
- * Parses a public lu_validation_mode value into the internal policy enum.
+ * Parses a public uasset_validation_mode value into the internal policy enum.
  *
  * @param raw Raw public enum value from an options structure.
  * @param out Receives the corresponding internal validation mode on success.
- * @return True for a defined lu_validation_mode value, false otherwise.
+ * @return True for a defined uasset_validation_mode value, false otherwise.
  */
 bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept;
 /**
  * Validates and converts public open options into internal OpenOptions.
  *
  * A NULL options pointer or zero struct_size uses defaults; a nonzero
- * struct_size smaller than sizeof(lu_open_options) fails. Target-engine
+ * struct_size smaller than sizeof(uasset_open_options) fails. Target-engine
  * fields are validated only when require_compatible_engine is nonzero.
  *
  * @param options Optional public options.
@@ -158,19 +159,19 @@ bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept
  * @param out_error Optional error description for invalid options.
  * @return True when options are acceptable.
  */
-bool parse_open_options(const lu_open_options* options, OpenOptions& out,
+bool parse_open_options(const uasset_open_options* options, OpenOptions& out,
                         const char** out_error = nullptr);
 /**
  * Validates and converts public write options into internal WriteOptions.
  *
  * A NULL options pointer or zero struct_size uses defaults; a nonzero
- * struct_size smaller than sizeof(lu_write_options) fails.
+ * struct_size smaller than sizeof(uasset_write_options) fails.
  *
  * @param options Optional public options.
  * @param out Receives parsed internal options.
  * @return True when options are acceptable, false when struct_size is too small.
  */
-bool parse_write_options(const lu_write_options* options, WriteOptions& out,
+bool parse_write_options(const uasset_write_options* options, WriteOptions& out,
                          const char** out_error = nullptr);
 /**
  * Converts a UTF-8 C path into a filesystem path, validating UTF-8 on Windows.
@@ -180,15 +181,15 @@ bool parse_write_options(const lu_write_options* options, WriteOptions& out,
  */
 ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8);
 /**
- * Allocates a library-owned lu_string copy of text.
+ * Allocates a library-owned uasset_string copy of text.
  *
  * @param text Bytes to copy.
  * @param out Destination string; receives malloc'd NUL-terminated buffer.
  * @param error Optional error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for NULL out, or LU_ERROR_INTERNAL
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for NULL out, or UASSET_ERROR_INTERNAL
  *         on allocation failure.
  */
-lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error);
+uasset_status make_uasset_string(const std::string& text, uasset_string* out, uasset_error* error);
 /**
  * Allocates a library-owned byte buffer copy of encoded output.
  *
@@ -201,11 +202,11 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
  * @param message Diagnostic used when allocation fails.
  * @param section Logical section for allocation diagnostics.
  * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INTERNAL on allocation failure.
+ * @return UASSET_OK or UASSET_ERROR_INTERNAL on allocation failure.
  */
-lu_status publish_lu_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
+uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
                            std::size_t* out_size, const char* message, const char* section,
-                           lu_error* error);
+                           uasset_error* error);
 /**
  * Copies one public owned FString into internal raw form.
  *
@@ -216,22 +217,22 @@ lu_status publish_lu_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** o
  * @param out Receives the converted FString on success.
  * @param section Logical section for conversion diagnostics.
  * @param error Optional error output.
- * @return LU_OK or a classified conversion error.
+ * @return UASSET_OK or a classified conversion error.
  */
-lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, const char* section,
-                              lu_error* error);
+uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, const char* section,
+                              uasset_error* error);
 /**
- * Allocates multiple lu_string outputs from a list of string/output pairs.
+ * Allocates multiple uasset_string outputs from a list of string/output pairs.
  *
  * Outputs remain unchanged until every allocation succeeds. Any allocation
  * failure or exception releases all staged buffers and leaves outputs untouched.
  *
  * @param outputs Ordered list of source strings and destination outputs.
  * @param error Optional error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_INTERNAL.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
  */
-lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
-                          lu_error* error);
+uasset_status make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                          uasset_error* error);
 /**
  * Formats a soft object path as a display string using the package name table.
  *
@@ -253,6 +254,6 @@ std::string format_soft_object_path(const Package& package, const SoftObjectPath
  * @param entry Parsed internal export entry.
  * @param out_info Destination public aggregate.
  */
-void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexcept;
+void fill_export_info(const ExportEntry& entry, uasset_export_info& out_info) noexcept;
 
 } // namespace libuasset::c_api_detail

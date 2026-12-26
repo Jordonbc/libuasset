@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_PACKAGE_NAME_TABLE_H
 #define LIBUASSET_ADVANCED_PACKAGE_NAME_TABLE_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -8,12 +9,12 @@ extern "C" {
 #endif
 
 /** Duplicate-name comparison rule selected by the package UE4 version. */
-typedef enum lu_name_table_comparison_mode {
+typedef enum uasset_name_table_comparison_mode {
     /** Exact case-sensitive comparison (FileVersionUE4 >= 400). */
-    LU_NAME_TABLE_COMPARISON_CASE_SENSITIVE = 0,
+    UASSET_NAME_TABLE_COMPARISON_CASE_SENSITIVE = 0,
     /** ASCII case-insensitive comparison (FileVersionUE4 < 400). */
-    LU_NAME_TABLE_COMPARISON_CASE_INSENSITIVE = 1
-} lu_name_table_comparison_mode;
+    UASSET_NAME_TABLE_COMPARISON_CASE_INSENSITIVE = 1
+} uasset_name_table_comparison_mode;
 
 /**
  * Structured read-only summary of name-table duplicate and hash behavior.
@@ -24,12 +25,12 @@ typedef enum lu_name_table_comparison_mode {
  * Only structurally valid loaded tables are described; malformed entries are
  * rejected while decoding rather than represented here.
  */
-typedef struct lu_name_table_diagnostics_info {
+typedef struct uasset_name_table_diagnostics_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored FileVersionUE4 value used for the comparison and hash gates. */
     int32_t file_version_ue4;
-    /** lu_name_table_comparison_mode used for duplicate grouping. */
+    /** uasset_name_table_comparison_mode used for duplicate grouping. */
     uint32_t comparison_mode;
     /** Total name-table entries in stored order. */
     uint32_t entry_count;
@@ -51,16 +52,16 @@ typedef struct lu_name_table_diagnostics_info {
     uint8_t has_empty_entries;
     /** Reserved padding; zero. */
     uint8_t reserved[5];
-} lu_name_table_diagnostics_info;
+} uasset_name_table_diagnostics_info;
 
 /**
  * Structured read-only diagnostics for one stored name-table entry.
  *
- * Names stay accessible in stored form through lu_package_get_name or
- * lu_package_get_name_view. Hash words are the values carried by the entry;
+ * Names stay accessible in stored form through uasset_package_get_name or
+ * uasset_package_get_name_view. Hash words are the values carried by the entry;
  * readers ignore them for resolution and writers preserve or recompute them.
  */
-typedef struct lu_name_table_entry_diagnostics_info {
+typedef struct uasset_name_table_entry_diagnostics_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Zero-based name-table index. */
@@ -83,7 +84,7 @@ typedef struct lu_name_table_entry_diagnostics_info {
     uint8_t is_duplicate;
     /** Reserved padding; zero. */
     uint8_t reserved[4];
-} lu_name_table_entry_diagnostics_info;
+} uasset_name_table_entry_diagnostics_info;
 
 /**
  * Computes duplicate/hash diagnostics for the loaded package name table.
@@ -91,9 +92,9 @@ typedef struct lu_name_table_entry_diagnostics_info {
  * Does not mutate the package, deduplicate names or load standalone name maps.
  * Outputs remain unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_package_get_name_table_diagnostics(const lu_package* package,
-                                                       lu_name_table_diagnostics_info* out_info,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_package_get_name_table_diagnostics(const uasset_package* package,
+                                                       uasset_name_table_diagnostics_info* out_info,
+                                                       uasset_error* error);
 
 /**
  * Computes diagnostics for one name-table entry including duplicate-group
@@ -101,9 +102,35 @@ LU_API lu_status lu_package_get_name_table_diagnostics(const lu_package* package
  *
  * Outputs remain unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_package_get_name_table_entry_diagnostics(
-    const lu_package* package, uint32_t index, lu_name_table_entry_diagnostics_info* out_info,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_get_name_table_entry_diagnostics(
+    const uasset_package* package, uint32_t index, uasset_name_table_entry_diagnostics_info* out_info,
+    uasset_error* error);
+
+/**
+* Returns the name count, or 0 for NULL package.
+*/
+UASSET_API uint32_t uasset_package_name_count(uasset_package* package);
+
+/**
+* Resolves a raw name table index to a UTF-8 string.
+*/
+UASSET_API uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_index,
+uasset_string* out_string, uasset_error* error);
+
+/**
+* Resolves an FName reference, appending "_<number>" when number is nonzero.
+*/
+UASSET_API uasset_status uasset_package_resolve_name(uasset_package* package, uasset_name_ref name,
+uasset_string* out_string,
+uasset_error* error);
+
+/**
+* Adds or reuses a UTF-8 name. Loaded packages append new entries at the end
+* of the name table so existing indices, slots and bytes stay valid; existing
+* names return their index unchanged.
+*/
+UASSET_API uasset_status uasset_package_add_name(uasset_package* package, const char* utf8_name,
+uint32_t* out_name_index, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -3,6 +3,8 @@
 
 #include <libuasset/advanced/package/limits.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -22,45 +24,45 @@ extern "C" {
  * table, and the package trailer can be selected independently using only
  * summary metadata for locating and package-index validation.
  */
-typedef enum lu_inspection_section_flags {
+typedef enum uasset_inspection_section_flags {
     /** Serialized name table. */
-    LU_INSPECTION_NAMES = 0x00000001U,
+    UASSET_INSPECTION_NAMES = 0x00000001U,
     /** Serialized import table; requires names as a validation dependency. */
-    LU_INSPECTION_IMPORTS = 0x00000002U,
+    UASSET_INSPECTION_IMPORTS = 0x00000002U,
     /** Serialized export table; requires imports, names, and preload dependencies. */
-    LU_INSPECTION_EXPORTS = 0x00000004U,
+    UASSET_INSPECTION_EXPORTS = 0x00000004U,
     /** Serialized per-export depends map. */
-    LU_INSPECTION_DEPENDS = 0x00000008U,
+    UASSET_INSPECTION_DEPENDS = 0x00000008U,
     /** Flat summary preload dependency package-index array. */
-    LU_INSPECTION_PRELOAD_DEPENDENCIES = 0x00000010U,
+    UASSET_INSPECTION_PRELOAD_DEPENDENCIES = 0x00000010U,
     /** Soft package reference FName list; requires names as a validation dependency. */
-    LU_INSPECTION_SOFT_PACKAGE_REFERENCES = 0x00000020U,
+    UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES = 0x00000020U,
     /** Serialized soft-object-path table; requires names as a validation dependency. */
-    LU_INSPECTION_SOFT_OBJECT_PATHS = 0x00000040U,
+    UASSET_INSPECTION_SOFT_OBJECT_PATHS = 0x00000040U,
     /** Serialized searchable-names map; requires names as a validation dependency. */
-    LU_INSPECTION_SEARCHABLE_NAMES = 0x00000080U,
+    UASSET_INSPECTION_SEARCHABLE_NAMES = 0x00000080U,
     /** Serialized import type hierarchy table; requires names as a validation dependency. */
-    LU_INSPECTION_IMPORT_TYPE_HIERARCHIES = 0x00000100U,
+    UASSET_INSPECTION_IMPORT_TYPE_HIERARCHIES = 0x00000100U,
     /** Serialized gatherable text section. */
-    LU_INSPECTION_GATHERABLE_TEXT = 0x00000200U,
+    UASSET_INSPECTION_GATHERABLE_TEXT = 0x00000200U,
     /** Serialized package metadata section; requires names and soft object paths. */
-    LU_INSPECTION_PACKAGE_METADATA = 0x00000400U,
+    UASSET_INSPECTION_PACKAGE_METADATA = 0x00000400U,
     /** Serialized world tile info section for supported UE4 layouts. */
-    LU_INSPECTION_WORLD_TILE_INFO = 0x00000800U,
+    UASSET_INSPECTION_WORLD_TILE_INFO = 0x00000800U,
     /** Serialized object thumbnail table and payloads. */
-    LU_INSPECTION_THUMBNAILS = 0x00001000U,
+    UASSET_INSPECTION_THUMBNAILS = 0x00001000U,
     /** Serialized asset registry and dependency data; requires names as a validation dependency. */
-    LU_INSPECTION_ASSET_REGISTRY = 0x00002000U,
+    UASSET_INSPECTION_ASSET_REGISTRY = 0x00002000U,
     /** Serialized legacy offset table. */
-    LU_INSPECTION_OFFSET_TABLE = 0x00004000U,
+    UASSET_INSPECTION_OFFSET_TABLE = 0x00004000U,
     /**
      * Serialized package trailer and its preceding ordinary end tag when
      * PayloadTocOffset locates a trailer.
      */
-    LU_INSPECTION_TRAILER = 0x00008000U,
+    UASSET_INSPECTION_TRAILER = 0x00008000U,
     /** All optional tables. */
-    LU_INSPECTION_ALL = 0x0000FFFFU
-} lu_inspection_section_flags;
+    UASSET_INSPECTION_ALL = 0x0000FFFFU
+} uasset_inspection_section_flags;
 
 /**
  * Immutable opaque handle for a bounded selective package inspection.
@@ -71,15 +73,15 @@ typedef enum lu_inspection_section_flags {
  * validate unselected tables, export payload bodies, the trailing end tag, or
  * the package trailer.
  */
-typedef struct lu_package_inspection lu_package_inspection;
+typedef struct uasset_package_inspection uasset_package_inspection;
 
 /**
  * Summary metadata always produced by selective package inspection.
  */
-typedef struct lu_package_inspection_summary {
+typedef struct uasset_package_inspection_summary {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Caller-requested lu_inspection_section_flags bits. */
+    /** Caller-requested uasset_inspection_section_flags bits. */
     uint32_t requested_sections;
     /** Effective table bits loaded, including validation dependencies. */
     uint32_t loaded_sections;
@@ -149,7 +151,7 @@ typedef struct lu_package_inspection_summary {
     uint8_t saved_hash[20];
     /** Number of diagnostics recorded while parsing selected sections. */
     uint32_t diagnostic_count;
-} lu_package_inspection_summary;
+} uasset_package_inspection_summary;
 
 /**
  * Opens a read-only selective inspection over in-memory package bytes.
@@ -165,20 +167,20 @@ typedef struct lu_package_inspection_summary {
  *
  * @param data Input package bytes; may be NULL only when size is zero.
  * @param size Input byte count.
- * @param section_flags Bitwise OR of lu_inspection_section_flags values.
+ * @param section_flags Bitwise OR of uasset_inspection_section_flags values.
  * @param limits Optional parsing limits; NULL uses defaults.
  * @param error Optional structured error output.
  * @return New inspection handle, or NULL on failure.
  */
-LU_API lu_package_inspection* lu_package_inspection_open_memory(const uint8_t* data, size_t size,
+UASSET_API uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* data, size_t size,
                                                                 uint32_t section_flags,
-                                                                const lu_parse_limits* limits,
-                                                                lu_error* error);
+                                                                const uasset_parse_limits* limits,
+                                                                uasset_error* error);
 
 /**
  * Releases a selective inspection handle; NULL is ignored.
  */
-LU_API void lu_package_inspection_release(lu_package_inspection* inspection);
+UASSET_API void uasset_package_inspection_release(uasset_package_inspection* inspection);
 
 /**
  * Copies the summary snapshot from a selective inspection.
@@ -186,72 +188,72 @@ LU_API void lu_package_inspection_release(lu_package_inspection* inspection);
  * @param inspection Non-NULL inspection handle.
  * @param out_summary Non-NULL output structure overwritten on success.
  * @param error Optional structured error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-LU_API lu_status lu_package_inspection_get_summary(const lu_package_inspection* inspection,
-                                                   lu_package_inspection_summary* out_summary,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_summary(const uasset_package_inspection* inspection,
+                                                   uasset_package_inspection_summary* out_summary,
+                                                   uasset_error* error);
 
 /**
  * Copies the package name from the parsed summary as UTF-8.
  *
  * @param inspection Non-NULL inspection handle.
- * @param out_name Non-NULL output string released with lu_string_release.
+ * @param out_name Non-NULL output string released with uasset_string_release.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_INTERNAL.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
  */
-LU_API lu_status lu_package_inspection_get_package_name(const lu_package_inspection* inspection,
-                                                        lu_string* out_name, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_package_name(const uasset_package_inspection* inspection,
+                                                        uasset_string* out_name, uasset_error* error);
 
 /**
  * Returns the number of decoded name entries, or 0 when not loaded.
  */
-LU_API uint32_t lu_package_inspection_name_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_name_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded name table entry as UTF-8.
  *
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
- *         index, or LU_ERROR_INTERNAL on allocation failure.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
+ *         index, or UASSET_ERROR_INTERNAL on allocation failure.
  */
-LU_API lu_status lu_package_inspection_get_name(const lu_package_inspection* inspection,
-                                                uint32_t name_index, lu_string* out_name,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_name(const uasset_package_inspection* inspection,
+                                                uint32_t name_index, uasset_string* out_name,
+                                                uasset_error* error);
 
 /**
  * Returns the number of decoded import entries, or 0 when not loaded.
  */
-LU_API uint32_t lu_package_inspection_import_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_import_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded import table entry.
  *
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
- *         index, or LU_ERROR_INTERNAL on allocation failure.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
+ *         index, or UASSET_ERROR_INTERNAL on allocation failure.
  */
-LU_API lu_status lu_package_inspection_get_import(const lu_package_inspection* inspection,
-                                                  uint32_t import_index, lu_import_info* out_info,
-                                                  lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_import(const uasset_package_inspection* inspection,
+                                                  uint32_t import_index, uasset_import_info* out_info,
+                                                  uasset_error* error);
 
 /**
  * Returns the number of decoded export entries, or 0 when not loaded.
  */
-LU_API uint32_t lu_package_inspection_export_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_export_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded export table entry, including preload dependency fields.
  *
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
- *         index, or LU_ERROR_INTERNAL on allocation failure.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
+ *         index, or UASSET_ERROR_INTERNAL on allocation failure.
  */
-LU_API lu_status lu_package_inspection_get_export(const lu_package_inspection* inspection,
-                                                  uint32_t export_index, lu_export_info* out_info,
-                                                  lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_export(const uasset_package_inspection* inspection,
+                                                  uint32_t export_index, uasset_export_info* out_info,
+                                                  uasset_error* error);
 
 /**
  * Returns the number of decoded per-export dependency lists, or 0 when not loaded.
  */
-LU_API uint32_t lu_package_inspection_depends_export_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_depends_export_count(const uasset_package_inspection* inspection);
 
 /**
  * Returns the dependency count for one decoded export list.
@@ -259,84 +261,84 @@ LU_API uint32_t lu_package_inspection_depends_export_count(const lu_package_insp
  * Writes an error and returns 0 when the depends map is not loaded or the
  * export index is out of range.
  */
-LU_API uint32_t lu_package_inspection_depends_count(const lu_package_inspection* inspection,
-                                                    uint32_t export_index, lu_error* error);
+UASSET_API uint32_t uasset_package_inspection_depends_count(const uasset_package_inspection* inspection,
+                                                    uint32_t export_index, uasset_error* error);
 
 /**
  * Copies one raw package-index dependency from the decoded depends map.
  *
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded map/
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded map/
  *         index.
  */
-LU_API lu_status lu_package_inspection_get_depends(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_depends(const uasset_package_inspection* inspection,
                                                    uint32_t export_index, uint32_t dependency_index,
-                                                   int32_t* out_package_index, lu_error* error);
+                                                   int32_t* out_package_index, uasset_error* error);
 
 /**
  * Returns the number of decoded preload dependency package indices, or 0 when
  * the preload dependency table was not loaded.
  */
-LU_API uint32_t
-lu_package_inspection_preload_dependency_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_preload_dependency_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one package index from the decoded preload dependency array.
  *
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
  *         index.
  */
-LU_API lu_status lu_package_inspection_get_preload_dependency(
-    const lu_package_inspection* inspection, uint32_t dependency_index, int32_t* out_package_index,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_preload_dependency(
+    const uasset_package_inspection* inspection, uint32_t dependency_index, int32_t* out_package_index,
+    uasset_error* error);
 
 /**
  * Returns the number of decoded soft package references, or 0 when the soft
  * package reference table was not loaded.
  */
-LU_API uint32_t
-lu_package_inspection_soft_package_reference_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_soft_package_reference_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded soft package reference name.
  *
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for invalid handle/unloaded table/
  *         index.
  */
-LU_API lu_status lu_package_inspection_get_soft_package_reference(
-    const lu_package_inspection* inspection, uint32_t reference_index, lu_name_ref* out_name,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_soft_package_reference(
+    const uasset_package_inspection* inspection, uint32_t reference_index, uasset_name_ref* out_name,
+    uasset_error* error);
 
 /** Serialized soft-object-path variant. */
-typedef enum lu_inspection_soft_path_variant {
+typedef enum uasset_inspection_soft_path_variant {
     /** Modern package/asset FName pair plus UTF-8 sub-path. */
-    LU_INSPECTION_SOFT_PATH_MODERN_DIRECT = 1,
+    UASSET_INSPECTION_SOFT_PATH_MODERN_DIRECT = 1,
     /** Legacy asset-path FName plus FString sub-path. */
-    LU_INSPECTION_SOFT_PATH_LEGACY_FNAME_FSTRING = 2,
+    UASSET_INSPECTION_SOFT_PATH_LEGACY_FNAME_FSTRING = 2,
     /** Legacy full-path FString only. */
-    LU_INSPECTION_SOFT_PATH_LEGACY_FSTRING_ONLY = 3
-} lu_inspection_soft_path_variant;
+    UASSET_INSPECTION_SOFT_PATH_LEGACY_FSTRING_ONLY = 3
+} uasset_inspection_soft_path_variant;
 
 /** Decoded soft-object-path identity and variant metadata. */
-typedef struct lu_inspection_soft_object_path_info {
+typedef struct uasset_inspection_soft_object_path_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_inspection_soft_path_variant value. */
+    /** uasset_inspection_soft_path_variant value. */
     uint32_t variant;
     /** Package name FName for the modern direct variant. */
-    lu_name_ref package_name;
+    uasset_name_ref package_name;
     /** Asset name FName for the modern direct variant. */
-    lu_name_ref asset_name;
+    uasset_name_ref asset_name;
     /** Asset path FName for the legacy FName/FString variant. */
-    lu_name_ref legacy_asset_path;
+    uasset_name_ref legacy_asset_path;
     /** Nonzero when the modern path carries preserved legacy sub-path wire bytes. */
     uint8_t has_legacy_raw_sub_path_wire;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_inspection_soft_object_path_info;
+} uasset_inspection_soft_object_path_info;
 
 /** Returns the number of decoded soft object paths, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_soft_object_path_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_soft_object_path_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded soft object path.
@@ -345,116 +347,116 @@ lu_package_inspection_soft_object_path_count(const lu_package_inspection* inspec
  * selected variant; inactive variant strings are empty. Outputs are unchanged
  * on error.
  */
-LU_API lu_status lu_package_inspection_get_soft_object_path(
-    const lu_package_inspection* inspection, uint32_t path_index,
-    lu_inspection_soft_object_path_info* out_info, lu_string* out_sub_path,
-    lu_string* out_legacy_sub_path, lu_string* out_legacy_full_path, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_soft_object_path(
+    const uasset_package_inspection* inspection, uint32_t path_index,
+    uasset_inspection_soft_object_path_info* out_info, uasset_string* out_sub_path,
+    uasset_string* out_legacy_sub_path, uasset_string* out_legacy_full_path, uasset_error* error);
 
 /** Returns the number of decoded searchable-name map entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_searchable_name_entry_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_searchable_name_entry_count(const uasset_package_inspection* inspection);
 
 /** Copies one searchable-name map package index and contained name count. */
-LU_API lu_status lu_package_inspection_get_searchable_name_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
-    uint32_t* out_name_count, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_searchable_name_entry(
+    const uasset_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
+    uint32_t* out_name_count, uasset_error* error);
 
 /** Copies one resolved searchable name from a searchable-name map entry. */
-LU_API lu_status lu_package_inspection_get_searchable_name(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_searchable_name(const uasset_package_inspection* inspection,
                                                            uint32_t entry_index,
-                                                           uint32_t name_index, lu_string* out_name,
-                                                           lu_error* error);
+                                                           uint32_t name_index, uasset_string* out_name,
+                                                           uasset_error* error);
 
 /** Returns the number of decoded import type hierarchy entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_import_type_hierarchy_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_import_type_hierarchy_count(const uasset_package_inspection* inspection);
 
 /** Copies one import type hierarchy entry package index and supertype count. */
-LU_API lu_status lu_package_inspection_get_import_type_hierarchy_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
-    uint32_t* out_super_type_count, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_import_type_hierarchy_entry(
+    const uasset_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
+    uint32_t* out_super_type_count, uasset_error* error);
 
 /** Decoded import type resource name references. */
-typedef struct lu_inspection_import_type_resource_info {
+typedef struct uasset_inspection_import_type_resource_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Type name reference. */
-    lu_name_ref type_name;
+    uasset_name_ref type_name;
     /** Package name reference. */
-    lu_name_ref package_name;
+    uasset_name_ref package_name;
     /** Class name reference. */
-    lu_name_ref class_name;
+    uasset_name_ref class_name;
     /** Class package name reference. */
-    lu_name_ref class_package_name;
-} lu_inspection_import_type_resource_info;
+    uasset_name_ref class_package_name;
+} uasset_inspection_import_type_resource_info;
 
 /**
  * Copies one import type hierarchy supertype resource and its resolved UTF-8
  * name strings. All output pointers are required and unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_import_type_resource(
-    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t resource_index,
-    lu_inspection_import_type_resource_info* out_info, lu_string* out_type_name,
-    lu_string* out_package_name, lu_string* out_class_name, lu_string* out_class_package_name,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_import_type_resource(
+    const uasset_package_inspection* inspection, uint32_t entry_index, uint32_t resource_index,
+    uasset_inspection_import_type_resource_info* out_info, uasset_string* out_type_name,
+    uasset_string* out_package_name, uasset_string* out_class_name, uasset_string* out_class_package_name,
+    uasset_error* error);
 
 /** Returns the number of decoded gatherable text entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_gatherable_text_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_gatherable_text_count(const uasset_package_inspection* inspection);
 
 /** Copies one gatherable text entry summary and its namespace/source strings. */
-LU_API lu_status lu_package_inspection_get_gatherable_text(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_gatherable_text(const uasset_package_inspection* inspection,
                                                            uint32_t entry_index,
-                                                           lu_gatherable_text_info* out_info,
-                                                           lu_string* out_namespace,
-                                                           lu_string* out_source_string,
-                                                           lu_error* error);
+                                                           uasset_gatherable_text_info* out_info,
+                                                           uasset_string* out_namespace,
+                                                           uasset_string* out_source_string,
+                                                           uasset_error* error);
 
 /** Copies one gatherable text site context summary and its text fields. */
-LU_API lu_status lu_package_inspection_get_gatherable_text_context(
-    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t context_index,
-    lu_gatherable_text_context_info* out_info, lu_string* out_key_name,
-    lu_string* out_site_description, lu_string* out_dev_notes, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_gatherable_text_context(
+    const uasset_package_inspection* inspection, uint32_t entry_index, uint32_t context_index,
+    uasset_gatherable_text_context_info* out_info, uasset_string* out_key_name,
+    uasset_string* out_site_description, uasset_string* out_dev_notes, uasset_error* error);
 
 /** Returns the number of decoded package metadata object entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_metadata_object_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_metadata_object_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one package metadata object path (formatted from the decoded soft
  * object path) and its tag count.
  */
-LU_API lu_status lu_package_inspection_get_metadata_object(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_metadata_object(const uasset_package_inspection* inspection,
                                                            uint32_t object_index,
-                                                           lu_string* out_object_path,
+                                                           uasset_string* out_object_path,
                                                            uint32_t* out_tag_count,
-                                                           lu_error* error);
+                                                           uasset_error* error);
 
 /** Copies one key/value tag of a package metadata object entry. */
-LU_API lu_status lu_package_inspection_get_metadata_object_tag(
-    const lu_package_inspection* inspection, uint32_t object_index, uint32_t tag_index,
-    lu_string* out_key, lu_string* out_value, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_metadata_object_tag(
+    const uasset_package_inspection* inspection, uint32_t object_index, uint32_t tag_index,
+    uasset_string* out_key, uasset_string* out_value, uasset_error* error);
 
 /** Returns the number of decoded package metadata root entries, or 0 when not loaded. */
-LU_API uint32_t lu_package_inspection_metadata_root_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_metadata_root_count(const uasset_package_inspection* inspection);
 
 /** Copies one package metadata root key/value entry. */
-LU_API lu_status lu_package_inspection_get_metadata_root(const lu_package_inspection* inspection,
-                                                         uint32_t root_index, lu_string* out_key,
-                                                         lu_string* out_value, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_metadata_root(const uasset_package_inspection* inspection,
+                                                         uint32_t root_index, uasset_string* out_key,
+                                                         uasset_string* out_value, uasset_error* error);
 
 /** Returns the number of decoded thumbnail entries, or 0 when not loaded. */
-LU_API uint32_t lu_package_inspection_thumbnail_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_thumbnail_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one thumbnail entry summary, object class name and object path.
  *
  * Outputs are unchanged on error; all output pointers are required.
  */
-LU_API lu_status lu_package_inspection_get_thumbnail(const lu_package_inspection* inspection,
-                                                     uint32_t index, lu_thumbnail_info* out_info,
-                                                     lu_string* out_object_class_name,
-                                                     lu_string* out_object_path, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_thumbnail(const uasset_package_inspection* inspection,
+                                                     uint32_t index, uasset_thumbnail_info* out_info,
+                                                     uasset_string* out_object_class_name,
+                                                     uasset_string* out_object_path, uasset_error* error);
 
 /**
  * Copies decoded world tile info metadata, layer name and parent tile name.
@@ -463,105 +465,105 @@ LU_API lu_status lu_package_inspection_get_thumbnail(const lu_package_inspection
  * present as zero and both output strings are empty. Outputs are unchanged on
  * error.
  */
-LU_API lu_status lu_package_inspection_world_tile_info(const lu_package_inspection* inspection,
-                                                       lu_world_tile_info* out_info,
-                                                       lu_string* out_layer_name,
-                                                       lu_string* out_parent_tile_package_name,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_world_tile_info(const uasset_package_inspection* inspection,
+                                                       uasset_world_tile_info* out_info,
+                                                       uasset_string* out_layer_name,
+                                                       uasset_string* out_parent_tile_package_name,
+                                                       uasset_error* error);
 
 /** Returns the number of decoded world tile LOD records, or 0 when unavailable. */
-LU_API uint32_t lu_package_inspection_world_tile_lod_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_world_tile_lod_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one world tile LOD record. The output is unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_world_tile_lod(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_world_tile_lod(const uasset_package_inspection* inspection,
                                                           uint32_t index,
-                                                          lu_world_tile_lod_info* out_info,
-                                                          lu_error* error);
+                                                          uasset_world_tile_lod_info* out_info,
+                                                          uasset_error* error);
 
 /** Returns the number of decoded asset registry objects, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_asset_registry_object_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_asset_registry_object_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one asset registry object path, class name and tag count.
  *
  * Outputs are unchanged on error; all output pointers are required.
  */
-LU_API lu_status lu_package_inspection_get_asset_registry_object(
-    const lu_package_inspection* inspection, uint32_t index, lu_string* out_object_path,
-    lu_string* out_class_name, uint32_t* out_tag_count, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_asset_registry_object(
+    const uasset_package_inspection* inspection, uint32_t index, uasset_string* out_object_path,
+    uasset_string* out_class_name, uint32_t* out_tag_count, uasset_error* error);
 
 /**
  * Copies one key/value tag for an asset registry object.
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_asset_registry_tag(
-    const lu_package_inspection* inspection, uint32_t object_index, uint32_t tag_index,
-    lu_string* out_key, lu_string* out_value, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_asset_registry_tag(
+    const uasset_package_inspection* inspection, uint32_t object_index, uint32_t tag_index,
+    uasset_string* out_key, uasset_string* out_value, uasset_error* error);
 
 /** Returns the number of 32-bit storage words in a loaded asset registry bitset. */
-LU_API uint32_t lu_package_inspection_asset_registry_bitset_word_count(
-    const lu_package_inspection* inspection, lu_asset_registry_bitset kind);
+UASSET_API uint32_t uasset_package_inspection_asset_registry_bitset_word_count(
+    const uasset_package_inspection* inspection, uasset_asset_registry_bitset kind);
 
 /**
  * Copies one raw asset registry bitset word.
  *
  * The section must be loaded; the output is unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_asset_registry_bitset_word(
-    const lu_package_inspection* inspection, lu_asset_registry_bitset kind, uint32_t word_index,
-    uint32_t* out_word, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_asset_registry_bitset_word(
+    const uasset_package_inspection* inspection, uasset_asset_registry_bitset kind, uint32_t word_index,
+    uint32_t* out_word, uasset_error* error);
 
 /** Returns the number of decoded extra package dependency records, or 0 when not loaded. */
-LU_API uint32_t lu_package_inspection_asset_registry_extra_dependency_count(
-    const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_asset_registry_extra_dependency_count(
+    const uasset_package_inspection* inspection);
 
 /**
  * Copies one extra package dependency name reference and flags mask.
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_asset_registry_extra_dependency(
-    const lu_package_inspection* inspection, uint32_t index, lu_name_ref* out_name,
-    uint32_t* out_flags, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_asset_registry_extra_dependency(
+    const uasset_package_inspection* inspection, uint32_t index, uasset_name_ref* out_name,
+    uint32_t* out_flags, uasset_error* error);
 
 /** Returns the number of decoded legacy offset-table rows, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_offset_table_row_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_offset_table_row_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded legacy offset-table row.
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_offset_table_row(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_offset_table_row(const uasset_package_inspection* inspection,
                                                             uint32_t index,
-                                                            lu_offset_table_row_info* out_info,
-                                                            lu_error* error);
+                                                            uasset_offset_table_row_info* out_info,
+                                                            uasset_error* error);
 
 /** Returns the number of decoded offset-table block ranges, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_offset_table_range_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_offset_table_range_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded offset-table block range. The output is unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_offset_table_range(
-    const lu_package_inspection* inspection, uint32_t index, lu_offset_table_range_info* out_info,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_offset_table_range(
+    const uasset_package_inspection* inspection, uint32_t index, uasset_offset_table_range_info* out_info,
+    uasset_error* error);
 
 /** Returns the number of decoded offset-table block offsets, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_offset_table_nested_offset_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t
+uasset_package_inspection_offset_table_nested_offset_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded offset-table block offset. The output is unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_offset_table_nested_offset(
-    const lu_package_inspection* inspection, uint32_t index, uint64_t* out_offset, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_get_offset_table_nested_offset(
+    const uasset_package_inspection* inspection, uint32_t index, uint64_t* out_offset, uasset_error* error);
 
 /**
  * Copies decoded package trailer summary metadata.
@@ -569,22 +571,22 @@ LU_API lu_status lu_package_inspection_get_offset_table_nested_offset(
  * When the trailer section was loaded but no trailer is located, present is
  * zero and the remaining fields are zero. Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_trailer_info(const lu_package_inspection* inspection,
-                                                    lu_trailer_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_package_inspection_trailer_info(const uasset_package_inspection* inspection,
+                                                    uasset_trailer_info* out_info, uasset_error* error);
 
 /** Returns the number of decoded trailer lookup entries, or 0 when unavailable. */
-LU_API uint32_t lu_package_inspection_trailer_entry_count(const lu_package_inspection* inspection);
+UASSET_API uint32_t uasset_package_inspection_trailer_entry_count(const uasset_package_inspection* inspection);
 
 /**
  * Copies one decoded trailer lookup entry and its access-mode label.
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_trailer_entry(const lu_package_inspection* inspection,
+UASSET_API uasset_status uasset_package_inspection_get_trailer_entry(const uasset_package_inspection* inspection,
                                                          uint32_t index,
-                                                         lu_trailer_entry_info* out_info,
-                                                         lu_string* out_access_mode_name,
-                                                         lu_error* error);
+                                                         uasset_trailer_entry_info* out_info,
+                                                         uasset_string* out_access_mode_name,
+                                                         uasset_error* error);
 
 #ifdef __cplusplus
 }

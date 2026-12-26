@@ -32,38 +32,38 @@ PackageOwner make_package() {
 }
 
 void test_create_and_limits() {
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(nullptr, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
+    CHECK(uasset_external_schema_context_create(nullptr, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
 
-    lu_external_schema_context* out = nullptr;
-    CHECK(lu_external_schema_context_create(nullptr, &out, &error) == LU_OK);
-    CHECK(out != nullptr && lu_external_schema_context_package_count(out) == 0U);
-    lu_external_schema_context_release(out);
+    uasset_external_schema_context* out = nullptr;
+    CHECK(uasset_external_schema_context_create(nullptr, &out, &error) == UASSET_OK);
+    CHECK(out != nullptr && uasset_external_schema_context_package_count(out) == 0U);
+    uasset_external_schema_context_release(out);
 
-    out = reinterpret_cast<lu_external_schema_context*>(static_cast<std::uintptr_t>(1U));
-    lu_external_schema_context_limits limits;
+    out = reinterpret_cast<uasset_external_schema_context*>(static_cast<std::uintptr_t>(1U));
+    uasset_external_schema_context_limits limits;
     std::memset(&limits, 0, sizeof(limits));
     limits.struct_size = sizeof(limits) - 1U;
-    CHECK(lu_external_schema_context_create(&limits, &out, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(out == reinterpret_cast<lu_external_schema_context*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(uasset_external_schema_context_create(&limits, &out, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(out == reinterpret_cast<uasset_external_schema_context*>(static_cast<std::uintptr_t>(1U)));
 
     std::memset(&limits, 0, sizeof(limits));
     limits.struct_size = sizeof(limits);
     limits.reserved = 1U;
-    CHECK(lu_external_schema_context_create(&limits, &out, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(out == reinterpret_cast<lu_external_schema_context*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(uasset_external_schema_context_create(&limits, &out, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(out == reinterpret_cast<uasset_external_schema_context*>(static_cast<std::uintptr_t>(1U)));
 
     std::memset(&limits, 0, sizeof(limits));
     limits.struct_size = sizeof(limits);
     limits.max_packages = 1U;
-    CHECK(lu_external_schema_context_create(&limits, &out, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(&limits, &out, &error) == UASSET_OK);
     CHECK(out != nullptr);
-    CHECK(lu_external_schema_context_package_count(out) == 0U);
-    CHECK(lu_external_schema_context_package_count(nullptr) == 0U);
-    lu_external_schema_context_release(out);
-    lu_external_schema_context_release(nullptr);
+    CHECK(uasset_external_schema_context_package_count(out) == 0U);
+    CHECK(uasset_external_schema_context_package_count(nullptr) == 0U);
+    uasset_external_schema_context_release(out);
+    uasset_external_schema_context_release(nullptr);
 }
 
 void test_registration_rules() {
@@ -74,64 +74,64 @@ void test_registration_rules() {
         return;
     }
 
-    lu_external_schema_context_limits limits;
+    uasset_external_schema_context_limits limits;
     std::memset(&limits, 0, sizeof(limits));
     limits.struct_size = sizeof(limits);
     limits.max_packages = 1U;
     ContextOwner owner;
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_external_schema_context_create(&limits, &owner.context, &error) == LU_OK);
+    CHECK(uasset_external_schema_context_create(&limits, &owner.context, &error) == UASSET_OK);
     CHECK(owner.context != nullptr);
     if (!owner.context) {
         return;
     }
 
-    CHECK(lu_external_schema_context_add_package(nullptr, "/Game/Foo", first.get(), &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_add_package(owner.context, nullptr, first.get(), &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_add_package(owner.context, "", first.get(), &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Foo", nullptr, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(nullptr, "/Game/Foo", first.get(), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(owner.context, nullptr, first.get(), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "", first.get(), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Foo", nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Foo", first.get(), &error) ==
-          LU_OK);
-    CHECK(lu_external_schema_context_package_count(owner.context) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Foo", first.get(), &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_package_count(owner.context) == 1U);
 
-    CHECK(lu_external_schema_context_add_package(owner.context, "/game/foo", first.get(), &error) ==
-          LU_OK);
-    CHECK(lu_external_schema_context_package_count(owner.context) == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/game/foo", first.get(), &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_package_count(owner.context) == 1U);
 
-    CHECK(lu_external_schema_context_add_package(owner.context, "/GAME/FOO", second.get(),
-                                                 &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/GAME/FOO", second.get(),
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
     CHECK(std::strstr(error.path, "/GAME/FOO") != nullptr);
 
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Bar", second.get(),
-                                                 &error) == LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(error.code == LU_ERROR_SCHEMA_UNRESOLVED && error.no_output == 1U);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Bar", second.get(),
+                                                 &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(error.code == UASSET_ERROR_SCHEMA_UNRESOLVED && error.no_output == 1U);
     CHECK(std::strcmp(error.limit, "1") == 0);
     CHECK(std::strstr(error.path, "/Game/Bar") != nullptr);
-    CHECK(lu_external_schema_context_package_count(owner.context) == 1U);
+    CHECK(uasset_external_schema_context_package_count(owner.context) == 1U);
 
-    CHECK(lu_external_schema_context_remove_package(nullptr, "/Game/Foo", &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_remove_package(owner.context, nullptr, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_remove_package(owner.context, "", &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_remove_package(owner.context, "/Game/Missing", &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_remove_package(owner.context, "/game/foo", &error) == LU_OK);
-    CHECK(lu_external_schema_context_package_count(owner.context) == 0U);
+    CHECK(uasset_external_schema_context_remove_package(nullptr, "/Game/Foo", &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_remove_package(owner.context, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_remove_package(owner.context, "", &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_remove_package(owner.context, "/Game/Missing", &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_remove_package(owner.context, "/game/foo", &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_package_count(owner.context) == 0U);
 
-    CHECK(lu_external_schema_context_clear(nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_external_schema_context_add_package(owner.context, "/Game/Foo", first.get(), &error) ==
-          LU_OK);
-    CHECK(lu_external_schema_context_clear(owner.context, &error) == LU_OK);
-    CHECK(lu_external_schema_context_package_count(owner.context) == 0U);
+    CHECK(uasset_external_schema_context_clear(nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Foo", first.get(), &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_clear(owner.context, &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_package_count(owner.context) == 0U);
 }
 
 } // namespace

@@ -15,7 +15,7 @@ extern "C" {
  * are validated against the package tables and returned unchanged. Missing or
  * skipped fields succeed with the corresponding presence bit clear.
  */
-typedef struct lu_behavior_tree_fields_info {
+typedef struct uasset_behavior_tree_fields_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored RootNode package index when has_root_node is nonzero. */
@@ -28,7 +28,7 @@ typedef struct lu_behavior_tree_fields_info {
     uint8_t has_blackboard_asset;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_behavior_tree_fields_info;
+} uasset_behavior_tree_fields_info;
 
 /**
  * Reads documented tagged fields from a /Script/AIModule.BehaviorTree export.
@@ -39,10 +39,10 @@ typedef struct lu_behavior_tree_fields_info {
  * on failure; error may be NULL. No subobject graph traversal or class
  * default resolution is inferred.
  */
-LU_API lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_behavior_tree_fields(const uasset_package* package,
                                                         uint32_t export_index,
-                                                        lu_behavior_tree_fields_info* out,
-                                                        lu_error* error);
+                                                        uasset_behavior_tree_fields_info* out,
+                                                        uasset_error* error);
 
 /**
  * Decoded tagged fields on a UBlackboardData export.
@@ -52,7 +52,7 @@ LU_API lu_status lu_package_decode_behavior_tree_fields(const lu_package* packag
  * array element count are exposed without decoding elements. The
  * bHasSynchronizedKeys tagged bool is decoded when present.
  */
-typedef struct lu_blackboard_data_fields_info {
+typedef struct uasset_blackboard_data_fields_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored Parent package index when has_parent is nonzero. */
@@ -73,7 +73,7 @@ typedef struct lu_blackboard_data_fields_info {
     uint8_t synchronized_keys;
     /** Reserved padding; zero. */
     uint8_t reserved[4];
-} lu_blackboard_data_fields_info;
+} uasset_blackboard_data_fields_info;
 
 /**
  * Reads documented tagged fields from a /Script/AIModule.BlackboardData export.
@@ -85,13 +85,13 @@ typedef struct lu_blackboard_data_fields_info {
  * property types and malformed values fail. Outputs are unchanged on failure;
  * error may be NULL.
  */
-LU_API lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_blackboard_data_fields(const uasset_package* package,
                                                           uint32_t export_index,
-                                                          lu_blackboard_data_fields_info* out,
-                                                          lu_error* error);
+                                                          uasset_blackboard_data_fields_info* out,
+                                                          uasset_error* error);
 
 /** Fixed counts for decoded UInputAction instanced-reference arrays. */
-typedef struct lu_input_action_info {
+typedef struct uasset_input_action_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of decoded Triggers object references. */
@@ -104,10 +104,10 @@ typedef struct lu_input_action_info {
     uint8_t has_modifiers;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_input_action_info;
+} uasset_input_action_info;
 
 /** Opaque decoded UInputAction Triggers and Modifiers reference arrays. */
-typedef struct lu_input_action lu_input_action;
+typedef struct uasset_input_action uasset_input_action;
 
 /**
  * Decodes tagged Triggers and Modifiers object-reference arrays from a
@@ -117,26 +117,26 @@ typedef struct lu_input_action lu_input_action;
  * package-table indices. Missing or skipped fields succeed with the
  * corresponding presence bit clear. Duplicate or array-indexed fields,
  * mismatched property types and malformed values fail. Outputs are unchanged
- * on failure; release success with lu_input_action_release. Trigger and
+ * on failure; release success with uasset_input_action_release. Trigger and
  * modifier subobject exports are referenced but not traversed or decoded.
  */
-LU_API lu_status lu_package_decode_input_action(const lu_package* package, uint32_t export_index,
-                                                lu_input_action** out, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_input_action(const uasset_package* package, uint32_t export_index,
+                                                uasset_input_action** out, uasset_error* error);
 
 /** Copies fixed input-action metadata and counts. */
-LU_API lu_status lu_input_action_get_info(const lu_input_action* action, lu_input_action_info* out,
-                                          lu_error* error);
+UASSET_API uasset_status uasset_input_action_get_info(const uasset_input_action* action, uasset_input_action_info* out,
+                                          uasset_error* error);
 
 /** Copies one stored Triggers package index. Out unchanged on error. */
-LU_API lu_status lu_input_action_get_trigger(const lu_input_action* action, uint32_t index,
-                                             int32_t* out_ref, lu_error* error);
+UASSET_API uasset_status uasset_input_action_get_trigger(const uasset_input_action* action, uint32_t index,
+                                             int32_t* out_ref, uasset_error* error);
 
 /** Copies one stored Modifiers package index. Out unchanged on error. */
-LU_API lu_status lu_input_action_get_modifier(const lu_input_action* action, uint32_t index,
-                                              int32_t* out_ref, lu_error* error);
+UASSET_API uasset_status uasset_input_action_get_modifier(const uasset_input_action* action, uint32_t index,
+                                              int32_t* out_ref, uasset_error* error);
 
 /** Releases a decoded input-action handle. NULL is accepted. */
-LU_API void lu_input_action_release(lu_input_action* action);
+UASSET_API void uasset_input_action_release(uasset_input_action* action);
 
 /**
  * Decoded opaque mapping fields on a UInputMappingContext export.
@@ -145,7 +145,7 @@ LU_API void lu_input_action_release(lu_input_action* action);
  * performing the post-load migration or decoding mapping struct internals.
  * Spans are export-payload-relative and element/member layouts remain opaque.
  */
-typedef struct lu_input_mapping_context_info {
+typedef struct uasset_input_mapping_context_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Export-payload offset of the opaque legacy Mappings array value. */
@@ -164,7 +164,7 @@ typedef struct lu_input_mapping_context_info {
     uint8_t has_default_key_mappings;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_input_mapping_context_info;
+} uasset_input_mapping_context_info;
 
 /**
  * Reads opaque mapping spans from a /Script/EnhancedInput.InputMappingContext
@@ -177,10 +177,10 @@ typedef struct lu_input_mapping_context_info {
  * or array-indexed fields, mismatched property types and malformed array
  * framing fail. Outputs are unchanged on failure; error may be NULL.
  */
-LU_API lu_status lu_package_decode_input_mapping_context(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_input_mapping_context(const uasset_package* package,
                                                          uint32_t export_index,
-                                                         lu_input_mapping_context_info* out,
-                                                         lu_error* error);
+                                                         uasset_input_mapping_context_info* out,
+                                                         uasset_error* error);
 
 #ifdef __cplusplus
 }

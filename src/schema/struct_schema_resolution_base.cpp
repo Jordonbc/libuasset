@@ -28,8 +28,8 @@ struct ActiveKeyGuard {
 /** Maps a child schema node index into the merged node array. */
 bool map_child_index(std::uint32_t old_index, std::uint32_t base, std::uint32_t child_size,
                      std::uint32_t& out) noexcept {
-    if (old_index == LU_SCHEMA_NO_INDEX) {
-        out = LU_SCHEMA_NO_INDEX;
+    if (old_index == UASSET_SCHEMA_NO_INDEX) {
+        out = UASSET_SCHEMA_NO_INDEX;
         return true;
     }
     if (old_index == 0U) {
@@ -101,7 +101,7 @@ bool validate_top_level_field_identities(const ParsedSchemaList& schema,
     std::set<std::pair<std::string, std::int32_t>> seen_text;
     std::uint32_t child = schema.nodes[0].info.first_child;
     std::size_t visited = 0U;
-    while (child != LU_SCHEMA_NO_INDEX) {
+    while (child != UASSET_SCHEMA_NO_INDEX) {
         if (child >= schema.nodes.size() || visited >= schema.nodes.size()) {
             error = make_error(ErrorCategory::malformed_property,
                                "Schema list tree links are malformed", GSection);
@@ -109,7 +109,7 @@ bool validate_top_level_field_identities(const ParsedSchemaList& schema,
         }
         ++visited;
         const SchemaNodeRecord& record = schema.nodes[child];
-        if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD)) {
+        if (record.info.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_FIELD)) {
             if (same_package) {
                 const std::pair<std::int32_t, std::int32_t> identity{record.info.name.index,
                                                                      record.info.name.number};
@@ -190,7 +190,7 @@ bool merge_schema_lists(const ParsedSchemaList& inherited, const ParsedSchemaLis
     }
     for (std::size_t index = 1U; index < child.nodes.size(); ++index) {
         SchemaNodeRecord record = child.nodes[index];
-        std::uint32_t mapped = LU_SCHEMA_NO_INDEX;
+        std::uint32_t mapped = UASSET_SCHEMA_NO_INDEX;
         if (!map_child_index(record.info.parent_index, base, child_node_count, mapped)) {
             error = make_error(ErrorCategory::malformed_property,
                                "Child schema parent link is malformed", GSection);
@@ -214,8 +214,8 @@ bool merge_schema_lists(const ParsedSchemaList& inherited, const ParsedSchemaLis
     }
     out.consumed = inherited.consumed + child.consumed;
 
-    const lu_schema_node_info parent_root = inherited.nodes[0].info;
-    const lu_schema_node_info child_root = child.nodes[0].info;
+    const uasset_schema_node_info parent_root = inherited.nodes[0].info;
+    const uasset_schema_node_info child_root = child.nodes[0].info;
     if (static_cast<std::uint64_t>(parent_root.property_count) + child_root.property_count >
             static_cast<std::uint64_t>(UINT32_MAX) ||
         static_cast<std::uint64_t>(parent_root.child_count) + child_root.child_count >
@@ -225,26 +225,26 @@ bool merge_schema_lists(const ParsedSchemaList& inherited, const ParsedSchemaLis
         return false;
     }
 
-    lu_schema_node_info& root = out.nodes[0].info;
+    uasset_schema_node_info& root = out.nodes[0].info;
     root.property_count = parent_root.property_count + child_root.property_count;
     root.child_count = parent_root.child_count + child_root.child_count;
     root.byte_size = parent_root.byte_size + child_root.byte_size;
     root.byte_offset = 0U;
 
-    if (child_root.first_child != LU_SCHEMA_NO_INDEX) {
-        std::uint32_t mapped_child_first = LU_SCHEMA_NO_INDEX;
+    if (child_root.first_child != UASSET_SCHEMA_NO_INDEX) {
+        std::uint32_t mapped_child_first = UASSET_SCHEMA_NO_INDEX;
         if (!map_child_index(child_root.first_child, base, child_node_count, mapped_child_first)) {
             error = make_error(ErrorCategory::malformed_property,
                                "Child schema root first-child link is malformed", GSection);
             return false;
         }
-        if (parent_root.first_child == LU_SCHEMA_NO_INDEX || parent_root.child_count == 0U) {
+        if (parent_root.first_child == UASSET_SCHEMA_NO_INDEX || parent_root.child_count == 0U) {
             root.first_child = mapped_child_first;
         } else {
             std::uint32_t last = parent_root.first_child;
             std::uint32_t steps = 0U;
             while (last < out.nodes.size() &&
-                   out.nodes[last].info.next_sibling != LU_SCHEMA_NO_INDEX) {
+                   out.nodes[last].info.next_sibling != UASSET_SCHEMA_NO_INDEX) {
                 last = out.nodes[last].info.next_sibling;
                 if (++steps > parent_root.child_count) {
                     error = make_error(ErrorCategory::malformed_property,
@@ -382,8 +382,8 @@ BaseResolution resolve_base_export_kind(const SchemaResolutionEnvironment* envir
                                  std::move(error));
     }
     if (kind == SchemaExportKind::class_or_struct &&
-        decoded->info.kind != static_cast<std::uint32_t>(LU_NATIVE_OBJECT_CLASS) &&
-        decoded->info.kind != static_cast<std::uint32_t>(LU_NATIVE_OBJECT_STRUCT)) {
+        decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_CLASS) &&
+        decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_STRUCT)) {
         return make_base_failure(export_index, StructSchemaResolutionStatus::not_class_or_struct,
                                  make_error(ErrorCategory::schema_unresolved,
                                             "Export " + std::to_string(export_index) +

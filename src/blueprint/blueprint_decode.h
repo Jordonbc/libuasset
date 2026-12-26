@@ -112,7 +112,7 @@ struct DecodedBlueprintPinType {
  */
 struct DecodedBlueprintPinRef {
     /** Pin reference kind (0 null, 1 record). */
-    std::uint32_t kind = LU_BLUEPRINT_PIN_REF_NULL;
+    std::uint32_t kind = UASSET_BLUEPRINT_PIN_REF_NULL;
     /** Raw OwningNode package index for non-null records. */
     std::int32_t owning_node = 0;
     /** Stored pin GUID. */
@@ -231,7 +231,7 @@ struct DecodedBlueprintPinList {
  *        public structure size and swapped must be 0 or 1.
  * @return Validated format or invalid_argument Error.
  */
-ValueResult<BlueprintFormat> parse_blueprint_format(const lu_blueprint_format& format);
+ValueResult<BlueprintFormat> parse_blueprint_format(const uasset_blueprint_format& format);
 
 /**
  * Decodes one FEdGraphPinType custom record.

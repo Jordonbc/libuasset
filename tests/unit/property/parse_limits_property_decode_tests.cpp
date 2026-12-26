@@ -53,7 +53,7 @@ void test_limits_defaults_and_node_budget() {
         CHECK(decoded.has_value());
         if (decoded) {
             CHECK(decoded->nodes.size() == 3U);
-            CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
+            CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
                   decoded->nodes[0].element_count == 2U);
         }
 
@@ -369,8 +369,8 @@ void populate_synthetic_map_chain(libuasset::DecodedPropertyValue& document, std
     document.nodes.reserve(pairs + 5U);
     for (std::size_t index = 0U; index < pairs; ++index) {
         libuasset::DecodedValueNode node;
-        node.kind = LU_VALUE_MAP_PAIR;
-        node.role = LU_VALUE_ROLE_MAP_ENTRY;
+        node.kind = UASSET_VALUE_MAP_PAIR;
+        node.role = UASSET_VALUE_ROLE_MAP_ENTRY;
         node.first_child = static_cast<std::uint32_t>(index + 1U);
         node.child_count = 1U;
         document.nodes.push_back(node);
@@ -381,29 +381,29 @@ void populate_synthetic_map_chain(libuasset::DecodedPropertyValue& document, std
     const std::uint32_t first_key = map_index + 3U;
     const std::uint32_t second_key = map_index + 4U;
     libuasset::DecodedValueNode map_node;
-    map_node.kind = LU_VALUE_MAP;
-    map_node.role = LU_VALUE_ROLE_ROOT;
+    map_node.kind = UASSET_VALUE_MAP;
+    map_node.role = UASSET_VALUE_ROLE_ROOT;
     map_node.first_child = first_pair;
     map_node.child_count = 2U;
     document.nodes.push_back(map_node);
     libuasset::DecodedValueNode pair1;
-    pair1.kind = LU_VALUE_MAP_PAIR;
-    pair1.role = LU_VALUE_ROLE_MAP_ENTRY;
+    pair1.kind = UASSET_VALUE_MAP_PAIR;
+    pair1.role = UASSET_VALUE_ROLE_MAP_ENTRY;
     pair1.first_child = first_key;
     pair1.next_sibling = second_pair;
     pair1.child_count = 1U;
     document.nodes.push_back(pair1);
     libuasset::DecodedValueNode pair2;
-    pair2.kind = LU_VALUE_MAP_PAIR;
-    pair2.role = LU_VALUE_ROLE_MAP_ENTRY;
+    pair2.kind = UASSET_VALUE_MAP_PAIR;
+    pair2.role = UASSET_VALUE_ROLE_MAP_ENTRY;
     pair2.first_child = second_key;
     pair2.child_count = 1U;
     document.nodes.push_back(pair2);
     for (std::size_t count = 0U; count < 2U; ++count) {
         libuasset::DecodedValueNode key;
-        key.kind = LU_VALUE_INT32;
-        key.role = LU_VALUE_ROLE_MAP_KEY;
-        key.numeric.kind = LU_NUMERIC_INT32;
+        key.kind = UASSET_VALUE_INT32;
+        key.role = UASSET_VALUE_ROLE_MAP_KEY;
+        key.numeric.kind = UASSET_NUMERIC_INT32;
         key.numeric.value.i32 = 7;
         document.nodes.push_back(key);
     }
@@ -431,9 +431,9 @@ void test_validation_physical_depth_ceiling() {
 void test_schema_type_descriptor_limits() {
     libuasset::ParseLimits limits;
     limits.max_nesting_depth = 1U;
-    lu_value_type_desc root{};
-    lu_value_type_desc child{};
-    lu_value_type_desc leaf{};
+    uasset_value_type_desc root{};
+    uasset_value_type_desc child{};
+    uasset_value_type_desc leaf{};
     root.struct_size = sizeof(root);
     root.type_name = "ArrayProperty";
     root.child_count = 1U;
@@ -454,10 +454,10 @@ void test_schema_type_descriptor_limits() {
     parsed = libuasset::value_detail::parse_value_type_descriptor(&root, limits);
     CHECK(parsed.has_value());
 
-    lu_value_type_desc enum_path{};
-    lu_value_type_desc enum_underlying{};
-    lu_value_type_desc enum_children[2] = {enum_path, enum_underlying};
-    lu_value_type_desc enum_root{};
+    uasset_value_type_desc enum_path{};
+    uasset_value_type_desc enum_underlying{};
+    uasset_value_type_desc enum_children[2] = {enum_path, enum_underlying};
+    uasset_value_type_desc enum_root{};
     enum_path.struct_size = sizeof(enum_path);
     enum_path.type_name = "/Script/Test.EState";
     enum_underlying.struct_size = sizeof(enum_underlying);

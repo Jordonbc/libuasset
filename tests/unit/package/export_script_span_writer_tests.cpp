@@ -1,3 +1,5 @@
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdio>
@@ -11,23 +13,23 @@
 #include "support/schema/class_import_fixture.h"
 
 namespace {
-using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 bool check_version(std::int32_t version, const std::filesystem::path& directory) {
-    Package package(lu_package_create(nullptr), lu_package_release);
+    Package package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return false;
     }
     // Fixture control only: public authoring targets UE5.9 by default.
     package->package.summary.versions.ue5 = version;
     const std::uint8_t payload[]{0x34, 0x12};
-    lu_export_info info{};
+    uasset_export_info info{};
     std::uint32_t name = 0, index = UINT32_MAX;
-    if (lu_package_add_name(package.get(), "ExactClass", &name, nullptr) != LU_OK) {
+    if (uasset_package_add_name(package.get(), "ExactClass", &name, nullptr) != UASSET_OK) {
         return false;
     }
     std::int32_t class_index = 0;
-    if (lu_test_add_object_class_import(package.get(), &class_index, nullptr) != LU_OK) {
+    if (uasset_test_add_object_class_import(package.get(), &class_index, nullptr) != UASSET_OK) {
         return false;
     }
     info.class_index = class_index;
@@ -38,19 +40,19 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     const char* diagnostic = stores_offsets ? "empty" : "does not store";
     info.script_serialization_start_offset = 1;
     info.script_serialization_end_offset = stores_offsets ? 1 : 2;
-    lu_error error{};
-    if (lu_package_add_export(package.get(), &info, payload, sizeof(payload), &index, &error) !=
-            LU_ERROR_INVALID_ARGUMENT ||
+    uasset_error error{};
+    if (uasset_package_add_export(package.get(), &info, payload, sizeof(payload), &index, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT ||
         index != UINT32_MAX || std::string(error.message).find(diagnostic) == std::string::npos ||
-        lu_package_export_count(package.get()) != 0) {
+        uasset_package_export_count(package.get()) != 0) {
         return false;
     }
 
     info.script_serialization_start_offset = 0;
     info.script_serialization_end_offset = 0;
-    if (lu_package_add_export(package.get(), &info, payload, sizeof(payload), &index, &error) !=
-            LU_OK ||
-        index != 0 || lu_package_get_export(package.get(), index, &info, &error) != LU_OK ||
+    if (uasset_package_add_export(package.get(), &info, payload, sizeof(payload), &index, &error) !=
+            UASSET_OK ||
+        index != 0 || uasset_package_get_export(package.get(), index, &info, &error) != UASSET_OK ||
         info.has_script_offsets != stores_offsets || info.script_serialization_start_offset != 0 ||
         info.script_serialization_end_offset != 0) {
         return false;
@@ -61,15 +63,15 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     auto& internal = package->package.exports.entries().front();
     internal.script_serialization_start_offset = 1;
     internal.script_serialization_end_offset = stores_offsets ? 1 : 2;
-    lu_write_options options{};
-    lu_write_options_init(&options);
+    uasset_write_options options{};
+    uasset_write_options_init(&options);
     options.verify_after_write = 0;
     std::uint8_t* result = nullptr;
     std::size_t size = 0;
-    const auto write = lu_package_write_memory(package.get(), &options, &result, &size, &error);
-    const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> holder(result,
-                                                                             lu_buffer_release);
-    if (write != LU_ERROR_MALFORMED_STRUCTURE || result != nullptr || size != 0 ||
+    const auto write = uasset_package_write_memory(package.get(), &options, &result, &size, &error);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(result,
+                                                                             uasset_buffer_release);
+    if (write != UASSET_ERROR_MALFORMED_STRUCTURE || result != nullptr || size != 0 ||
         std::string(error.message).find(diagnostic) == std::string::npos) {
         return false;
     }
@@ -87,8 +89,8 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
         }
     }
     const auto name_utf8 = output.u8string();
-    if (lu_package_write_file(package.get(), reinterpret_cast<const char*>(name_utf8.c_str()),
-                              &options, &error) != LU_ERROR_MALFORMED_STRUCTURE) {
+    if (uasset_package_write_file(package.get(), reinterpret_cast<const char*>(name_utf8.c_str()),
+                              &options, &error) != UASSET_ERROR_MALFORMED_STRUCTURE) {
         return false;
     }
     std::ifstream proof(output, std::ios::binary);

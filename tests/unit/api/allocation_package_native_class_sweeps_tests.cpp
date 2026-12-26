@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_payload.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/package/export_prefix.h>
@@ -24,14 +26,14 @@ using namespace allocation_test;
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using NativeOwner = std::unique_ptr<lu_native_object, decltype(&lu_native_object_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using NativeOwner = std::unique_ptr<uasset_native_object, decltype(&uasset_native_object_release)>;
 using DeltaOwner =
-    std::unique_ptr<lu_property_delta_result, decltype(&lu_property_delta_result_release)>;
+    std::unique_ptr<uasset_property_delta_result, decltype(&uasset_property_delta_result_release)>;
 using ClassSchemaOwner =
-    std::unique_ptr<lu_resolved_class_schema, decltype(&lu_resolved_class_schema_release)>;
+    std::unique_ptr<uasset_resolved_class_schema, decltype(&uasset_resolved_class_schema_release)>;
 using RegistryOwner =
-    std::unique_ptr<lu_class_schema_registry, decltype(&lu_class_schema_registry_release)>;
+    std::unique_ptr<uasset_class_schema_registry, decltype(&uasset_class_schema_registry_release)>;
 
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::uint32_t GModernUe5 = 1018U;
@@ -83,50 +85,50 @@ void sweep_class_layout() {
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = 0;
-    RegistryOwner registry(lu_class_schema_registry_create(nullptr),
-                           lu_class_schema_registry_release);
+    RegistryOwner registry(uasset_class_schema_registry_create(nullptr),
+                           uasset_class_schema_registry_release);
     CHECK(registry != nullptr);
     if (!registry) {
         return;
     }
-    const lu_class_layout_field fields[2] = {{"A", LU_CLASS_FIELD_UINT32, 1U, nullptr},
-                                             {"B", LU_CLASS_FIELD_UINT32, 1U, nullptr}};
-    CHECK(lu_class_schema_registry_register_layout(registry.get(), "two-fields", fields, 2U,
-                                                   nullptr) == LU_OK);
-    lu_class_layout_registration registration{};
+    const uasset_class_layout_field fields[2] = {{"A", UASSET_CLASS_FIELD_UINT32, 1U, nullptr},
+                                             {"B", UASSET_CLASS_FIELD_UINT32, 1U, nullptr}};
+    CHECK(uasset_class_schema_registry_register_layout(registry.get(), "two-fields", fields, 2U,
+                                                   nullptr) == UASSET_OK);
+    uasset_class_layout_registration registration{};
     registration.struct_size = static_cast<std::uint32_t>(sizeof(registration));
     registration.class_path = "/Script/MyGame.MyClass";
     registration.layout_name = "two-fields";
-    CHECK(lu_class_schema_registry_register_class(registry.get(), &registration, nullptr) == LU_OK);
+    CHECK(uasset_class_schema_registry_register_class(registry.get(), &registration, nullptr) == UASSET_OK);
     struct DecodeOutput {
-        lu_class_object_decode* decode = nullptr;
+        uasset_class_object_decode* decode = nullptr;
     };
     struct DecodeContext {
-        lu_package* package;
-        const lu_class_schema_registry* registry;
+        uasset_package* package;
+        const uasset_class_schema_registry* registry;
     };
     DecodeContext context{package.get(), registry.get()};
     sweep_package_case<DecodeOutput>(
-        "lu_package_decode_class_layout", &context,
-        [](DecodeContext* value, DecodeOutput& output, lu_error* error) {
-            return lu_package_decode_class_layout(value->package, value->registry, 0U,
+        "uasset_package_decode_class_layout", &context,
+        [](DecodeContext* value, DecodeOutput& output, uasset_error* error) {
+            return uasset_package_decode_class_layout(value->package, value->registry, 0U,
                                                   &output.decode, error);
         },
         [](const DecodeOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.decode != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.decode == nullptr);
             }
         },
-        [](DecodeOutput& output) { lu_class_object_decode_release(output.decode); });
+        [](DecodeOutput& output) { uasset_class_object_decode_release(output.decode); });
     (void)GClassFieldCount;
     (void)GClassScriptEnd;
     (void)GPreFPropertiesVersion;
 }
 
 struct NativeFixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
 };
 
 NativeFixture make_native_fixture() {
@@ -147,7 +149,7 @@ NativeFixture make_native_fixture() {
                                  "BlueprintGeneratedClass",
                                  "Field"};
     NativeFixture fixture;
-    fixture.package.reset(lu_package_create(nullptr));
+    fixture.package.reset(uasset_package_create(nullptr));
     if (!fixture.package) {
         return fixture;
     }
@@ -155,25 +157,25 @@ NativeFixture make_native_fixture() {
     fixture.package->package.summary.versions.ue5 = static_cast<std::int32_t>(GModernUe5);
     fixture.package->package.summary.byte_swapped = false;
     fixture.package->package.byte_swapped = false;
-    const lu_custom_version_key core_key{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
-    CHECK(lu_package_declare_custom_version(fixture.package.get(), core_key,
+    const uasset_custom_version_key core_key{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+    CHECK(uasset_package_declare_custom_version(fixture.package.get(), core_key,
                                             static_cast<std::int32_t>(GCoreFPropertiesVersion),
-                                            nullptr) == LU_OK);
+                                            nullptr) == UASSET_OK);
     for (std::size_t index = 0U; index < sizeof(names) / sizeof(names[0]); ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(fixture.package.get(), names[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(fixture.package.get(), names[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
     std::uint32_t added = 0U;
-    CHECK(lu_package_add_import(fixture.package.get(), &import, &added, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.package.get(), &import, &added, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.object_name.index = 6;
     import.outer_index = -1;
-    CHECK(lu_package_add_import(fixture.package.get(), &import, &added, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.package.get(), &import, &added, nullptr) == UASSET_OK);
     Bytes payload;
     payload.push_back(0U);
     put_name(payload, 0U);
@@ -199,14 +201,14 @@ NativeFixture make_native_fixture() {
     payload.push_back('B');
     payload.push_back('C');
     put_u32(payload, 0x12345678U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    CHECK(lu_package_add_export(fixture.package.get(), &entry, payload.data(), payload.size(),
-                                &added, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(fixture.package.get(), &entry, payload.data(), payload.size(),
+                                &added, nullptr) == UASSET_OK);
     return fixture;
 }
 
@@ -217,72 +219,72 @@ void sweep_native_object_decoders() {
         return;
     }
     struct NativeOutput {
-        lu_native_object* object = nullptr;
+        uasset_native_object* object = nullptr;
     };
     sweep_package_case<NativeOutput>(
-        "lu_package_decode_native_object", fixture.package.get(),
-        [](lu_package* package, NativeOutput& output, lu_error* error) {
-            return lu_package_decode_native_object(package, 0U, &output.object, error);
+        "uasset_package_decode_native_object", fixture.package.get(),
+        [](uasset_package* package, NativeOutput& output, uasset_error* error) {
+            return uasset_package_decode_native_object(package, 0U, &output.object, error);
         },
         [](const NativeOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.object != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.object == nullptr);
             }
         },
-        [](NativeOutput& output) { lu_native_object_release(output.object); });
+        [](NativeOutput& output) { uasset_native_object_release(output.object); });
 
     struct RegistryContext {
-        lu_package* package;
-        const lu_schema_registry* registry;
+        uasset_package* package;
+        const uasset_schema_registry* registry;
     };
     RegistryContext registry_context{fixture.package.get(), nullptr};
     sweep_package_case<NativeOutput>(
-        "lu_package_decode_native_object_with_registry", &registry_context,
-        [](RegistryContext* context, NativeOutput& output, lu_error* error) {
-            return lu_package_decode_native_object_with_registry(
+        "uasset_package_decode_native_object_with_registry", &registry_context,
+        [](RegistryContext* context, NativeOutput& output, uasset_error* error) {
+            return uasset_package_decode_native_object_with_registry(
                 context->package, 0U, context->registry, &output.object, error);
         },
         [](const NativeOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.object != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.object == nullptr);
             }
         },
-        [](NativeOutput& output) { lu_native_object_release(output.object); });
+        [](NativeOutput& output) { uasset_native_object_release(output.object); });
 
-    lu_native_object_decode_options options{};
+    uasset_native_object_decode_options options{};
     options.struct_size = static_cast<std::uint32_t>(sizeof(options));
     options.duplicate_archive = 0U;
     struct OptionsContext {
-        lu_package* package;
-        const lu_schema_registry* registry;
-        const lu_native_object_decode_options* options;
+        uasset_package* package;
+        const uasset_schema_registry* registry;
+        const uasset_native_object_decode_options* options;
     };
     OptionsContext options_context{fixture.package.get(), nullptr, &options};
     sweep_package_case<NativeOutput>(
-        "lu_package_decode_native_object_with_options", &options_context,
-        [](OptionsContext* context, NativeOutput& output, lu_error* error) {
-            return lu_package_decode_native_object_with_options(
+        "uasset_package_decode_native_object_with_options", &options_context,
+        [](OptionsContext* context, NativeOutput& output, uasset_error* error) {
+            return uasset_package_decode_native_object_with_options(
                 context->package, 0U, context->registry, context->options, &output.object, error);
         },
         [](const NativeOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.object != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.object == nullptr);
             }
         },
-        [](NativeOutput& output) { lu_native_object_release(output.object); });
+        [](NativeOutput& output) { uasset_native_object_release(output.object); });
 }
 
 void sweep_export_prefix() {
     const char* const names[] = {"None",   "/Script/CoreUObject", "Class",
                                  "Object", "/Script/Engine",      "UnknownDerived",
                                  "Health", "IntProperty",         "Asset"};
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -291,10 +293,10 @@ void sweep_export_prefix() {
     package->package.summary.versions.ue5 = static_cast<std::int32_t>(GModernUe5);
     for (std::size_t index = 0U; index < sizeof(names) / sizeof(names[0]); ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), names[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), names[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 5;
@@ -302,7 +304,7 @@ void sweep_export_prefix() {
     import.has_package_name = 1U;
     import.outer_index = 0;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
     Bytes script;
     script.push_back(0U);
     put_name(script, 6U);
@@ -319,7 +321,7 @@ void sweep_export_prefix() {
     put_u32(payload, 0U);
     payload.push_back(0xAAU);
     payload.push_back(0xBBU);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -static_cast<std::int32_t>(import_index) - 1;
     entry.object_name.index = 8;
     entry.first_export_dependency = -1;
@@ -327,32 +329,32 @@ void sweep_export_prefix() {
     entry.script_serialization_start_offset = static_cast<std::int64_t>(script_start);
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK);
     struct PrefixOutput {
-        lu_export_prefix_info info{};
+        uasset_export_prefix_info info{};
     };
     sweep_package_case<PrefixOutput>(
-        "lu_package_detect_export_property_prefix", package.get(),
-        [](lu_package* value, PrefixOutput& output, lu_error* error) {
-            return lu_package_detect_export_property_prefix(value, 0U, &output.info, error);
+        "uasset_package_detect_export_property_prefix", package.get(),
+        [](uasset_package* value, PrefixOutput& output, uasset_error* error) {
+            return uasset_package_detect_export_property_prefix(value, 0U, &output.info, error);
         },
         [](const PrefixOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
-                CHECK(output.info.framing == LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
+            if (result.status == UASSET_OK) {
+                CHECK(output.info.framing == UASSET_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
             }
         },
         [](PrefixOutput&) {});
 }
 
 struct CdoFixture {
-    PackageOwner package{nullptr, lu_package_release};
-    lu_property_delta_field fields[4]{};
+    PackageOwner package{nullptr, uasset_package_release};
+    uasset_property_delta_field fields[4]{};
 };
 
 CdoFixture make_cdo_fixture(bool cdo) {
     CdoFixture fixture;
-    fixture.package.reset(lu_package_create(nullptr));
+    fixture.package.reset(uasset_package_create(nullptr));
     if (!fixture.package) {
         return fixture;
     }
@@ -368,19 +370,19 @@ CdoFixture make_cdo_fixture(bool cdo) {
     fixture.package->package.byte_swapped = false;
     for (std::size_t index = 0U; index < 11U; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(fixture.package.get(), names[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(fixture.package.get(), names[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
     std::uint32_t added = 0U;
-    CHECK(lu_package_add_import(fixture.package.get(), &import, &added, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.package.get(), &import, &added, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.object_name.index = 4;
     import.outer_index = -1;
-    CHECK(lu_package_add_import(fixture.package.get(), &import, &added, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.package.get(), &import, &added, nullptr) == UASSET_OK);
     Bytes payload;
     payload.push_back(0U);
     put_name(payload, 7U);
@@ -397,7 +399,7 @@ CdoFixture make_cdo_fixture(bool cdo) {
         payload.push_back(0xAAU);
         payload.push_back(0xBBU);
     }
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 6;
     entry.object_flags = cdo ? GClassDefaultObjectFlag : 0U;
@@ -405,22 +407,22 @@ CdoFixture make_cdo_fixture(bool cdo) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(fixture.package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(fixture.package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK);
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         fixture.fields[index].struct_size =
-            static_cast<std::uint32_t>(sizeof(lu_property_delta_field));
+            static_cast<std::uint32_t>(sizeof(uasset_property_delta_field));
     }
-    fixture.fields[0].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fixture.fields[0].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fixture.fields[0].name.index = 7;
     fixture.fields[0].root_type.index = 5;
-    fixture.fields[1].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fixture.fields[1].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fixture.fields[1].name.index = 8;
     fixture.fields[1].root_type.index = 5;
-    fixture.fields[2].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fixture.fields[2].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fixture.fields[2].name.index = 9;
     fixture.fields[2].root_type.index = 5;
-    fixture.fields[3].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fixture.fields[3].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fixture.fields[3].name.index = 10;
     fixture.fields[3].root_type.index = 5;
     return fixture;
@@ -433,65 +435,65 @@ void sweep_cdo_and_delta() {
         return;
     }
     struct FrameOutput {
-        lu_object_payload_info info{};
+        uasset_object_payload_info info{};
     };
     sweep_package_case<FrameOutput>(
-        "lu_package_get_cdo_properties_frame", cdo.package.get(),
-        [](lu_package* value, FrameOutput& output, lu_error* error) {
-            return lu_package_get_cdo_properties_frame(value, 0U, &output.info, error);
+        "uasset_package_get_cdo_properties_frame", cdo.package.get(),
+        [](uasset_package* value, FrameOutput& output, uasset_error* error) {
+            return uasset_package_get_cdo_properties_frame(value, 0U, &output.info, error);
         },
         [](const FrameOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.info.is_class_default_object == 1U);
             }
         },
         [](FrameOutput&) {});
 
-    lu_property_delta_context context{};
+    uasset_property_delta_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
     context.field_count = 4U;
     context.fields = cdo.fields;
     struct DeltaOutput {
-        lu_property_delta_result* result = nullptr;
+        uasset_property_delta_result* result = nullptr;
     };
     struct CdoContext {
-        lu_package* package;
-        const lu_property_delta_context* context;
+        uasset_package* package;
+        const uasset_property_delta_context* context;
     };
     CdoContext cdo_context{cdo.package.get(), &context};
     sweep_package_case<DeltaOutput>(
-        "lu_package_resolve_cdo_properties", &cdo_context,
-        [](CdoContext* value, DeltaOutput& output, lu_error* error) {
-            return lu_package_resolve_cdo_properties(value->package, 0U, nullptr, value->context,
+        "uasset_package_resolve_cdo_properties", &cdo_context,
+        [](CdoContext* value, DeltaOutput& output, uasset_error* error) {
+            return uasset_package_resolve_cdo_properties(value->package, 0U, nullptr, value->context,
                                                      &output.result, error);
         },
         [](const DeltaOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.result != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.result == nullptr);
             }
         },
-        [](DeltaOutput& output) { lu_property_delta_result_release(output.result); });
+        [](DeltaOutput& output) { uasset_property_delta_result_release(output.result); });
 
     CdoFixture delta_fixture = make_cdo_fixture(false);
     CHECK(delta_fixture.package != nullptr);
     if (delta_fixture.package) {
         CdoContext delta_context{delta_fixture.package.get(), &context};
         sweep_package_case<DeltaOutput>(
-            "lu_package_resolve_property_delta", &delta_context,
-            [](CdoContext* value, DeltaOutput& output, lu_error* error) {
-                return lu_package_resolve_property_delta(value->package, 0U, nullptr,
+            "uasset_package_resolve_property_delta", &delta_context,
+            [](CdoContext* value, DeltaOutput& output, uasset_error* error) {
+                return uasset_package_resolve_property_delta(value->package, 0U, nullptr,
                                                          value->context, &output.result, error);
             },
             [](const DeltaOutput& output, const SweepResult& result) {
-                if (result.status == LU_OK) {
+                if (result.status == UASSET_OK) {
                     CHECK(output.result != nullptr);
                 } else if (!result.escaped_exception) {
                     CHECK(output.result == nullptr);
                 }
             },
-            [](DeltaOutput& output) { lu_property_delta_result_release(output.result); });
+            [](DeltaOutput& output) { uasset_property_delta_result_release(output.result); });
     }
 }
 
@@ -509,27 +511,27 @@ void sweep_class_resolution() {
     CHECK(class_res_fixture::add_class_export(package.get(), names, "DerivedClass", 0, {spec},
                                               class_index));
     struct SchemaOutput {
-        lu_resolved_class_schema* schema = nullptr;
+        uasset_resolved_class_schema* schema = nullptr;
     };
     struct SchemaContext {
-        lu_package* package;
+        uasset_package* package;
         std::int32_t reference;
     };
     SchemaContext schema_context{package.get(), static_cast<std::int32_t>(class_index + 1U)};
     sweep_package_case<SchemaOutput>(
-        "lu_package_resolve_class_schema", &schema_context,
-        [](SchemaContext* value, SchemaOutput& output, lu_error* error) {
-            return lu_package_resolve_class_schema(value->package, value->reference, nullptr,
+        "uasset_package_resolve_class_schema", &schema_context,
+        [](SchemaContext* value, SchemaOutput& output, uasset_error* error) {
+            return uasset_package_resolve_class_schema(value->package, value->reference, nullptr,
                                                    &output.schema, error);
         },
         [](const SchemaOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.schema != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.schema == nullptr);
             }
         },
-        [](SchemaOutput& output) { lu_resolved_class_schema_release(output.schema); });
+        [](SchemaOutput& output) { uasset_resolved_class_schema_release(output.schema); });
 
     const std::uint32_t field_name =
         class_res_fixture::ensure_name(package.get(), names, "ChildInt");
@@ -544,31 +546,31 @@ void sweep_class_resolution() {
     CHECK(class_res_fixture::add_export_with_flags(
         package.get(), names, static_cast<std::int32_t>(class_index + 1U), "Object", stream.payload,
         stream.script_end, 0U, &object_index));
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = static_cast<std::uint32_t>(sizeof(request));
     request.export_index = object_index;
     struct ResolveContext {
-        lu_package* package;
-        const lu_class_property_resolution_request* request;
+        uasset_package* package;
+        const uasset_class_property_resolution_request* request;
     };
     ResolveContext resolve_context{package.get(), &request};
     struct DeltaOutput {
-        lu_property_delta_result* result = nullptr;
+        uasset_property_delta_result* result = nullptr;
     };
     sweep_package_case<DeltaOutput>(
-        "lu_package_resolve_class_properties", &resolve_context,
-        [](ResolveContext* value, DeltaOutput& output, lu_error* error) {
-            return lu_package_resolve_class_properties(value->package, value->request,
+        "uasset_package_resolve_class_properties", &resolve_context,
+        [](ResolveContext* value, DeltaOutput& output, uasset_error* error) {
+            return uasset_package_resolve_class_properties(value->package, value->request,
                                                        &output.result, error);
         },
         [](const DeltaOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.result != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.result == nullptr);
             }
         },
-        [](DeltaOutput& output) { lu_property_delta_result_release(output.result); });
+        [](DeltaOutput& output) { uasset_property_delta_result_release(output.result); });
     (void)none_name;
 }
 

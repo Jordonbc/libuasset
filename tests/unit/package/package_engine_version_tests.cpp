@@ -279,38 +279,38 @@ std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& s
     return writer.bytes();
 }
 
-/** Takes ownership of a lu_string payload as std::string and releases it. */
-std::string take_lu_string(lu_string& value) {
+/** Takes ownership of a uasset_string payload as std::string and releases it. */
+std::string take_uasset_string(uasset_string& value) {
     std::string text;
     if (value.data != nullptr) {
         text.assign(value.data, value.length);
     }
-    lu_string_release(&value);
+    uasset_string_release(&value);
     return text;
 }
 
 /** Checks that a branch view is absent/empty. */
-void check_empty_branch_view(const lu_package* package, lu_engine_version_kind kind) {
-    lu_fstring_view view{};
-    lu_error error{};
-    CHECK(lu_package_get_engine_version_branch_view(package, kind, &view, &error) == LU_OK);
-    CHECK(view.form == LU_FSTRING_EMPTY);
+void check_empty_branch_view(const uasset_package* package, uasset_engine_version_kind kind) {
+    uasset_fstring_view view{};
+    uasset_error error{};
+    CHECK(uasset_package_get_engine_version_branch_view(package, kind, &view, &error) == UASSET_OK);
+    CHECK(view.form == UASSET_FSTRING_EMPTY);
     CHECK(view.units == 0U);
     CHECK(view.ansi == nullptr);
     CHECK(view.utf16 == nullptr);
 }
 
 /** Checks that a branch view is a UTF-16 view matching expected code units. */
-void check_utf16_branch_view(const lu_package* package, lu_engine_version_kind kind,
+void check_utf16_branch_view(const uasset_package* package, uasset_engine_version_kind kind,
                              const char16_t* expected) {
-    lu_fstring_view view{};
-    lu_error error{};
-    CHECK(lu_package_get_engine_version_branch_view(package, kind, &view, &error) == LU_OK);
+    uasset_fstring_view view{};
+    uasset_error error{};
+    CHECK(uasset_package_get_engine_version_branch_view(package, kind, &view, &error) == UASSET_OK);
     const std::u16string_view text(expected);
-    CHECK(view.form == LU_FSTRING_UTF16);
+    CHECK(view.form == UASSET_FSTRING_UTF16);
     CHECK(view.ansi == nullptr);
     CHECK(view.units == text.size());
-    if (view.form == LU_FSTRING_UTF16 && view.utf16 != nullptr) {
+    if (view.form == UASSET_FSTRING_UTF16 && view.utf16 != nullptr) {
         for (std::size_t index = 0U; index < text.size(); ++index) {
             CHECK(view.utf16[index] == static_cast<std::uint16_t>(text[index]));
         }
@@ -318,31 +318,31 @@ void check_utf16_branch_view(const lu_package* package, lu_engine_version_kind k
 }
 
 /** Checks that a branch view is an ANSI byte view matching expected UTF-8 bytes. */
-void check_ansi_branch_view(const lu_package* package, lu_engine_version_kind kind,
+void check_ansi_branch_view(const uasset_package* package, uasset_engine_version_kind kind,
                             const char* expected) {
-    lu_fstring_view view{};
-    lu_error error{};
-    CHECK(lu_package_get_engine_version_branch_view(package, kind, &view, &error) == LU_OK);
+    uasset_fstring_view view{};
+    uasset_error error{};
+    CHECK(uasset_package_get_engine_version_branch_view(package, kind, &view, &error) == UASSET_OK);
     const std::string_view text(expected);
-    CHECK(view.form == LU_FSTRING_ANSI);
+    CHECK(view.form == UASSET_FSTRING_ANSI);
     CHECK(view.utf16 == nullptr);
     CHECK(view.units == text.size());
-    if (view.form == LU_FSTRING_ANSI && view.ansi != nullptr) {
+    if (view.form == UASSET_FSTRING_ANSI && view.ansi != nullptr) {
         const std::string_view actual(reinterpret_cast<const char*>(view.ansi), view.units);
         CHECK(actual == text);
     }
 }
 
 /** Checks public engine-version info for one kind. */
-void check_public_engine_version(const lu_package* package, lu_engine_version_kind kind,
+void check_public_engine_version(const uasset_package* package, uasset_engine_version_kind kind,
                                  std::uint16_t major, std::uint16_t minor, std::uint16_t patch,
                                  std::uint32_t changelist, const char* expected_branch) {
-    lu_engine_version_info info{};
-    lu_string branch{};
-    lu_error error{};
-    CHECK(lu_package_get_engine_version(const_cast<lu_package*>(package), kind, &info, &branch,
-                                        &error) == LU_OK);
-    CHECK(info.struct_size == sizeof(lu_engine_version_info));
+    uasset_engine_version_info info{};
+    uasset_string branch{};
+    uasset_error error{};
+    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info, &branch,
+                                        &error) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(uasset_engine_version_info));
     CHECK(info.present == 1U);
     CHECK(info.major == major);
     CHECK(info.minor == minor);
@@ -350,17 +350,17 @@ void check_public_engine_version(const lu_package* package, lu_engine_version_ki
     CHECK(info.changelist == changelist);
     CHECK(info.changelist_number == (changelist & kChangelistNumberMask));
     CHECK((info.is_licensee_build != 0U) == ((changelist & kChangelistHighBit) != 0U));
-    CHECK(take_lu_string(branch) == expected_branch);
+    CHECK(take_uasset_string(branch) == expected_branch);
 }
 
 /** Checks that public raw accessors are absent for derived/legacy versions. */
-void check_absent_raw_engine_version(const lu_package* package, lu_engine_version_kind kind) {
-    lu_engine_version_info info{};
-    lu_string branch{};
-    lu_error error{};
-    CHECK(lu_package_get_engine_version(const_cast<lu_package*>(package), kind, &info, &branch,
-                                        &error) == LU_OK);
-    CHECK(info.struct_size == sizeof(lu_engine_version_info));
+void check_absent_raw_engine_version(const uasset_package* package, uasset_engine_version_kind kind) {
+    uasset_engine_version_info info{};
+    uasset_string branch{};
+    uasset_error error{};
+    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info, &branch,
+                                        &error) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(uasset_engine_version_info));
     CHECK(info.present == 0U);
     CHECK(info.major == 0U);
     CHECK(info.minor == 0U);
@@ -368,7 +368,7 @@ void check_absent_raw_engine_version(const lu_package* package, lu_engine_versio
     CHECK(info.changelist == 0U);
     CHECK(info.changelist_number == 0U);
     CHECK(info.is_licensee_build == 0U);
-    CHECK(take_lu_string(branch).empty());
+    CHECK(take_uasset_string(branch).empty());
     check_empty_branch_view(package, kind);
 }
 
@@ -389,19 +389,19 @@ void test_raw_engine_version_exposure() {
     CHECK(parsed->raw_compatible_with_engine_version.changelist ==
           (kChangelistHighBit | kChangelistNumber));
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package.summary = *parsed;
 
-    for (const lu_engine_version_kind kind :
-         {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_RAW_SAVED, LU_ENGINE_VERSION_COMPATIBLE,
-          LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
-        lu_engine_version_info info{};
-        lu_string branch{};
-        lu_error error{};
-        CHECK(lu_package_get_engine_version(&handle, kind, &info, &branch, &error) == LU_OK);
+    for (const uasset_engine_version_kind kind :
+         {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_RAW_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE,
+          UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
+        uasset_engine_version_info info{};
+        uasset_string branch{};
+        uasset_error error{};
+        CHECK(uasset_package_get_engine_version(&handle, kind, &info, &branch, &error) == UASSET_OK);
         const bool raw =
-            kind == LU_ENGINE_VERSION_RAW_SAVED || kind == LU_ENGINE_VERSION_RAW_COMPATIBLE;
-        CHECK(info.struct_size == sizeof(lu_engine_version_info));
+            kind == UASSET_ENGINE_VERSION_RAW_SAVED || kind == UASSET_ENGINE_VERSION_RAW_COMPATIBLE;
+        CHECK(info.struct_size == sizeof(uasset_engine_version_info));
         CHECK(info.present == 1U);
         CHECK(info.major == kCorrectionMajor);
         CHECK(info.minor == kCorrectionMinor);
@@ -415,7 +415,7 @@ void test_raw_engine_version_exposure() {
             CHECK(info.changelist == kChangelistNumber);
             CHECK(info.changelist_number == kChangelistNumber);
         }
-        CHECK(take_lu_string(branch) == kCorrectionBranch);
+        CHECK(take_uasset_string(branch) == kCorrectionBranch);
     }
 }
 
@@ -483,24 +483,24 @@ void test_correction_boundaries_and_branch_preservation() {
             CHECK(parsed->raw_compatible_with_engine_version.branch.to_utf8() == kWideBranchUtf8);
             CHECK(write_summary_bytes(*parsed) == original);
 
-            lu_package handle{};
+            uasset_package handle{};
             handle.package.summary = *parsed;
-            check_public_engine_version(&handle, LU_ENGINE_VERSION_SAVED, test_case.major,
+            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_SAVED, test_case.major,
                                         test_case.minor, test_case.patch, expected_changelist,
                                         kWideBranchUtf8);
-            check_public_engine_version(&handle, LU_ENGINE_VERSION_COMPATIBLE, test_case.major,
+            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_COMPATIBLE, test_case.major,
                                         test_case.minor, test_case.patch, expected_changelist,
                                         kWideBranchUtf8);
-            check_public_engine_version(&handle, LU_ENGINE_VERSION_RAW_SAVED, test_case.major,
+            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_RAW_SAVED, test_case.major,
                                         test_case.minor, test_case.patch, test_case.changelist,
                                         kWideBranchUtf8);
-            check_public_engine_version(&handle, LU_ENGINE_VERSION_RAW_COMPATIBLE, test_case.major,
+            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_RAW_COMPATIBLE, test_case.major,
                                         test_case.minor, test_case.patch, test_case.changelist,
                                         kWideBranchUtf8);
-            check_utf16_branch_view(&handle, LU_ENGINE_VERSION_SAVED, kWideBranch);
-            check_ansi_branch_view(&handle, LU_ENGINE_VERSION_COMPATIBLE, kWideBranchUtf8);
-            check_utf16_branch_view(&handle, LU_ENGINE_VERSION_RAW_SAVED, kWideBranch);
-            check_ansi_branch_view(&handle, LU_ENGINE_VERSION_RAW_COMPATIBLE, kWideBranchUtf8);
+            check_utf16_branch_view(&handle, UASSET_ENGINE_VERSION_SAVED, kWideBranch);
+            check_ansi_branch_view(&handle, UASSET_ENGINE_VERSION_COMPATIBLE, kWideBranchUtf8);
+            check_utf16_branch_view(&handle, UASSET_ENGINE_VERSION_RAW_SAVED, kWideBranch);
+            check_ansi_branch_view(&handle, UASSET_ENGINE_VERSION_RAW_COMPATIBLE, kWideBranchUtf8);
         }
     }
 }
@@ -522,12 +522,12 @@ void test_engine_version_decode_branches() {
             std::vector<std::uint8_t> bytes = encode_engine_version(spec, swapped);
             bytes.push_back(kTrailingByte);
 
-            lu_engine_version_info info{};
-            lu_string branch{};
+            uasset_engine_version_info info{};
+            uasset_string branch{};
             std::size_t consumed = 0U;
-            CHECK(lu_engine_version_decode(swapped ? 1U : 0U, bytes.data(), bytes.size(), &info,
-                                           &branch, &consumed, nullptr) == LU_OK);
-            CHECK(info.struct_size == sizeof(lu_engine_version_info));
+            CHECK(uasset_engine_version_decode(swapped ? 1U : 0U, bytes.data(), bytes.size(), &info,
+                                           &branch, &consumed, nullptr) == UASSET_OK);
+            CHECK(info.struct_size == sizeof(uasset_engine_version_info));
             CHECK(info.present == 1U);
             CHECK(info.major == kDecodeMajor);
             CHECK(info.minor == kDecodeMinor);
@@ -535,7 +535,7 @@ void test_engine_version_decode_branches() {
             CHECK(info.is_licensee_build == 1U);
             CHECK(info.changelist == (kChangelistHighBit | kDecodeChangelist));
             CHECK(info.changelist_number == kDecodeChangelist);
-            CHECK(take_lu_string(branch) == kWideBranchUtf8);
+            CHECK(take_uasset_string(branch) == kWideBranchUtf8);
             CHECK(consumed == bytes.size() - 1U);
         }
     }
@@ -588,40 +588,40 @@ void test_pre_444_compatible_fallback_preserves_bytes() {
         if (original.empty()) {
             continue;
         }
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(original.data(), original.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(original.data(), original.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package == nullptr) {
             continue;
         }
-        lu_package_details details{};
-        CHECK(lu_package_get_details(package, &details, &error) == LU_OK);
+        uasset_package_details details{};
+        CHECK(uasset_package_get_details(package, &details, &error) == UASSET_OK);
         CHECK(details.has_saved_engine_version == 1U);
         CHECK(details.has_legacy_engine_changelist == 0U);
 
-        check_public_engine_version(package, LU_ENGINE_VERSION_SAVED, kFallbackMajor,
+        check_public_engine_version(package, UASSET_ENGINE_VERSION_SAVED, kFallbackMajor,
                                     kFallbackMinor, kFallbackPatch, kFallbackChangelist,
                                     kFallbackBranchUtf8);
-        check_public_engine_version(package, LU_ENGINE_VERSION_COMPATIBLE, kFallbackMajor,
+        check_public_engine_version(package, UASSET_ENGINE_VERSION_COMPATIBLE, kFallbackMajor,
                                     kFallbackMinor, kFallbackPatch, kFallbackChangelist,
                                     kFallbackBranchUtf8);
-        check_public_engine_version(package, LU_ENGINE_VERSION_RAW_SAVED, kFallbackMajor,
+        check_public_engine_version(package, UASSET_ENGINE_VERSION_RAW_SAVED, kFallbackMajor,
                                     kFallbackMinor, kFallbackPatch, kFallbackChangelist,
                                     kFallbackBranchUtf8);
-        check_absent_raw_engine_version(package, LU_ENGINE_VERSION_RAW_COMPATIBLE);
-        check_utf16_branch_view(package, LU_ENGINE_VERSION_SAVED, kFallbackBranchWide);
-        check_utf16_branch_view(package, LU_ENGINE_VERSION_COMPATIBLE, kFallbackBranchWide);
-        check_utf16_branch_view(package, LU_ENGINE_VERSION_RAW_SAVED, kFallbackBranchWide);
-        check_empty_branch_view(package, LU_ENGINE_VERSION_RAW_COMPATIBLE);
+        check_absent_raw_engine_version(package, UASSET_ENGINE_VERSION_RAW_COMPATIBLE);
+        check_utf16_branch_view(package, UASSET_ENGINE_VERSION_SAVED, kFallbackBranchWide);
+        check_utf16_branch_view(package, UASSET_ENGINE_VERSION_COMPATIBLE, kFallbackBranchWide);
+        check_utf16_branch_view(package, UASSET_ENGINE_VERSION_RAW_SAVED, kFallbackBranchWide);
+        check_empty_branch_view(package, UASSET_ENGINE_VERSION_RAW_COMPATIBLE);
 
         std::uint8_t* written = nullptr;
         std::size_t size = 0U;
-        CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+        CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
         CHECK(written != nullptr && size == original.size() &&
               std::equal(original.begin(), original.end(), written));
-        lu_buffer_release(written);
-        lu_package_release(package);
+        uasset_buffer_release(written);
+        uasset_package_release(package);
     }
 }
 
@@ -638,40 +638,40 @@ void test_legacy_changelist_public_views() {
         if (original.empty()) {
             continue;
         }
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(original.data(), original.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(original.data(), original.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package == nullptr) {
             continue;
         }
-        lu_package_details details{};
-        CHECK(lu_package_get_details(package, &details, &error) == LU_OK);
+        uasset_package_details details{};
+        CHECK(uasset_package_get_details(package, &details, &error) == UASSET_OK);
         CHECK(details.has_legacy_engine_changelist == 1U);
         CHECK(details.has_saved_engine_version == 0U);
         CHECK(details.has_compatible_engine_version == 0U);
         CHECK(std::bit_cast<std::uint32_t>(details.legacy_engine_changelist) ==
               expected_changelist);
 
-        check_public_engine_version(package, LU_ENGINE_VERSION_SAVED, 4U, 0U, 0U,
+        check_public_engine_version(package, UASSET_ENGINE_VERSION_SAVED, 4U, 0U, 0U,
                                     expected_changelist, "");
-        check_public_engine_version(package, LU_ENGINE_VERSION_COMPATIBLE, 4U, 0U, 0U,
+        check_public_engine_version(package, UASSET_ENGINE_VERSION_COMPATIBLE, 4U, 0U, 0U,
                                     expected_changelist, "");
-        check_absent_raw_engine_version(package, LU_ENGINE_VERSION_RAW_SAVED);
-        check_absent_raw_engine_version(package, LU_ENGINE_VERSION_RAW_COMPATIBLE);
-        for (const lu_engine_version_kind kind :
-             {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE, LU_ENGINE_VERSION_RAW_SAVED,
-              LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
+        check_absent_raw_engine_version(package, UASSET_ENGINE_VERSION_RAW_SAVED);
+        check_absent_raw_engine_version(package, UASSET_ENGINE_VERSION_RAW_COMPATIBLE);
+        for (const uasset_engine_version_kind kind :
+             {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE, UASSET_ENGINE_VERSION_RAW_SAVED,
+              UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
             check_empty_branch_view(package, kind);
         }
 
         std::uint8_t* written = nullptr;
         std::size_t size = 0U;
-        CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+        CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
         CHECK(written != nullptr && size == original.size() &&
               std::equal(original.begin(), original.end(), written));
-        lu_buffer_release(written);
-        lu_package_release(package);
+        uasset_buffer_release(written);
+        uasset_package_release(package);
     }
 }
 

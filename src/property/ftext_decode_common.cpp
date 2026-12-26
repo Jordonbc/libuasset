@@ -77,7 +77,7 @@ ValueResult<std::uint32_t> decode_archive_bool_field(DecodeState& state, BinaryR
     if (!read)
         return std::unexpected(normalized(read.error()));
     const ValueResult<std::uint32_t> node = create_named_node(
-        state, parent, LU_VALUE_BOOL, LU_VALUE_ROLE_TEXT_FIELD, field_name, "bool");
+        state, parent, UASSET_VALUE_BOOL, UASSET_VALUE_ROLE_TEXT_FIELD, field_name, "bool");
     if (!node)
         return std::unexpected(node.error());
     state.doc.nodes[*node].boolean = value ? 1U : 0U;
@@ -123,7 +123,7 @@ ValueResult<std::uint32_t> decode_format_argument_value(DecodeState& state, Bina
                                                         std::size_t depth,
                                                         const DecodeGates& gates) {
     const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_STRUCT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_STRUCT, role, 0);
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t argument_node = *created;
@@ -139,10 +139,10 @@ ValueResult<std::uint32_t> decode_format_argument_value(DecodeState& state, Bina
         return std::unexpected(malformed("Format argument type is outside 0..5",
                                          base_offset + reader.position() - 1U));
     const ValueResult<std::uint32_t> type_node = create_named_node(
-        state, argument_node, LU_VALUE_INT8, LU_VALUE_ROLE_FIELD, "Type", "Int8Property");
+        state, argument_node, UASSET_VALUE_INT8, UASSET_VALUE_ROLE_FIELD, "Type", "Int8Property");
     if (!type_node)
         return std::unexpected(type_node.error());
-    state.doc.nodes[*type_node].numeric.kind = LU_NUMERIC_INT8;
+    state.doc.nodes[*type_node].numeric.kind = UASSET_NUMERIC_INT8;
     state.doc.nodes[*type_node].numeric.value.i8 = argument_type;
     state.finish_value(*type_node, type_offset, 1U);
     state.attach_child(argument_node, *type_node);
@@ -168,13 +168,13 @@ ValueResult<std::uint32_t> decode_format_argument_value(DecodeState& state, Bina
         break;
     }
     const ValueResult<std::uint32_t> value_node =
-        decode_typed_field(state, reader, base_offset, argument_node, LU_VALUE_ROLE_FIELD, "Value",
+        decode_typed_field(state, reader, base_offset, argument_node, UASSET_VALUE_ROLE_FIELD, "Value",
                            leaf_type(value_type), depth, gates);
     if (!value_node)
         return std::unexpected(value_node.error());
     state.doc.nodes[argument_node].value_offset = start;
     state.doc.nodes[argument_node].value_size = base_offset + reader.position() - start;
-    if (parent != LU_VALUE_NO_INDEX)
+    if (parent != UASSET_VALUE_NO_INDEX)
         state.attach_child(parent, argument_node);
     return argument_node;
 }
@@ -191,7 +191,7 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
                                                        std::size_t depth,
                                                        const DecodeGates& gates) {
     const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_STRUCT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_STRUCT, role, 0);
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t data_node = *created;
@@ -208,7 +208,7 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
     if (!name_gate)
         return std::unexpected(name_gate.error());
     const ValueResult<std::uint32_t> name_node = decode_typed_field(
-        state, reader, base_offset, data_node, LU_VALUE_ROLE_FIELD, "ArgumentName",
+        state, reader, base_offset, data_node, UASSET_VALUE_ROLE_FIELD, "ArgumentName",
         leaf_type(name_is_fstring ? "StrProperty" : "TextProperty"), depth, gates);
     if (!name_node)
         return std::unexpected(name_node.error());
@@ -226,7 +226,7 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
     std::uint8_t resolved_type = static_cast<std::uint8_t>(GArgumentTypeText);
     if (has_variant) {
         const ValueResult<std::uint32_t> type_node =
-            decode_typed_field(state, reader, base_offset, data_node, LU_VALUE_ROLE_FIELD, "Type",
+            decode_typed_field(state, reader, base_offset, data_node, UASSET_VALUE_ROLE_FIELD, "Type",
                                leaf_type("ByteProperty"), depth, gates);
         if (!type_node)
             return std::unexpected(type_node.error());
@@ -279,14 +279,14 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
             malformed("FormatArgumentData Type is outside 0..5", base_offset + reader.position()));
     }
     const ValueResult<std::uint32_t> value_node =
-        decode_typed_field(state, reader, base_offset, data_node, LU_VALUE_ROLE_FIELD, "Value",
+        decode_typed_field(state, reader, base_offset, data_node, UASSET_VALUE_ROLE_FIELD, "Value",
                            leaf_type(value_type), depth, gates);
     if (!value_node)
         return std::unexpected(value_node.error());
 
     state.doc.nodes[data_node].value_offset = start;
     state.doc.nodes[data_node].value_size = base_offset + reader.position() - start;
-    if (parent != LU_VALUE_NO_INDEX)
+    if (parent != UASSET_VALUE_NO_INDEX)
         state.attach_child(parent, data_node);
     return data_node;
 }
@@ -321,7 +321,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     const Status history_read = reader.read_i8(history);
     if (!history_read)
         return std::unexpected(normalized(history_read.error()));
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_TEXT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_TEXT, role, 0);
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t root = *created;
@@ -342,7 +342,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
                 return std::unexpected(marker.error());
             if (state.doc.nodes[*marker].boolean != 0U) {
                 const ValueResult<std::uint32_t> invariant = decode_typed_field(
-                    state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                    state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                     "CultureInvariantString", leaf_type("StrProperty"), depth, gates);
                 if (!invariant)
                     return std::unexpected(invariant.error());
@@ -363,7 +363,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
         const char* const fields[] = {"Namespace", "Key", "SourceString"};
         for (const char* field : fields) {
             const ValueResult<std::uint32_t> node =
-                decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                    field, leaf_type("StrProperty"), depth, gates);
             if (!node)
                 return std::unexpected(node.error());
@@ -371,7 +371,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
         if (state.versions.add_dev_notes_to_ftext() &&
             !state.package.summary.is_filter_editor_only()) {
             const ValueResult<std::uint32_t> notes =
-                decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                    "DevNotes", leaf_type("StrProperty"), depth, gates);
             if (!notes)
                 return std::unexpected(notes.error());
@@ -380,7 +380,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryNamedFormat: {
         const ValueResult<std::uint32_t> format =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "FormatText", leaf_type("TextProperty"), depth, gates);
         if (!format)
             return std::unexpected(format.error());
@@ -392,7 +392,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryOrderedFormat: {
         const ValueResult<std::uint32_t> format =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "FormatText", leaf_type("TextProperty"), depth, gates);
         if (!format)
             return std::unexpected(format.error());
@@ -410,13 +410,13 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
             return std::unexpected(
                 malformed("OrderedFormat argument count is invalid", args_start));
         const ValueResult<std::uint32_t> args = create_named_node(
-            state, root, LU_VALUE_ARRAY, LU_VALUE_ROLE_TEXT_FIELD, "Arguments", "Array");
+            state, root, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_TEXT_FIELD, "Arguments", "Array");
         if (!args)
             return std::unexpected(args.error());
         state.doc.nodes[*args].element_count = static_cast<std::uint64_t>(count);
         for (std::int32_t index = 0; index < count; ++index) {
             const ValueResult<std::uint32_t> argument = decode_format_argument_value(
-                state, reader, base_offset, *args, LU_VALUE_ROLE_ELEMENT, depth, gates);
+                state, reader, base_offset, *args, UASSET_VALUE_ROLE_ELEMENT, depth, gates);
             if (!argument)
                 return std::unexpected(argument.error());
         }
@@ -426,7 +426,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryArgumentFormat: {
         const ValueResult<std::uint32_t> format =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "FormatText", leaf_type("TextProperty"), depth, gates);
         if (!format)
             return std::unexpected(format.error());
@@ -444,13 +444,13 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
             return std::unexpected(
                 malformed("ArgumentFormat argument count is invalid", args_start));
         const ValueResult<std::uint32_t> args = create_named_node(
-            state, root, LU_VALUE_ARRAY, LU_VALUE_ROLE_TEXT_FIELD, "Arguments", "Array");
+            state, root, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_TEXT_FIELD, "Arguments", "Array");
         if (!args)
             return std::unexpected(args.error());
         state.doc.nodes[*args].element_count = static_cast<std::uint64_t>(count);
         for (std::int32_t index = 0; index < count; ++index) {
             const ValueResult<std::uint32_t> argument = decode_format_argument_data(
-                state, reader, base_offset, *args, LU_VALUE_ROLE_ELEMENT, depth, gates);
+                state, reader, base_offset, *args, UASSET_VALUE_ROLE_ELEMENT, depth, gates);
             if (!argument)
                 return std::unexpected(argument.error());
         }
@@ -476,7 +476,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
             return std::unexpected(currency_gate.error());
         if (has_currency) {
             const ValueResult<std::uint32_t> currency =
-                decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                    "CurrencyCode", leaf_type("StrProperty"), depth, gates);
             if (!currency)
                 return std::unexpected(currency.error());
@@ -488,12 +488,12 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryAsDate: {
         const ValueResult<std::uint32_t> ticks =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "SourceDateTime", leaf_type("Int64Property"), depth, gates);
         if (!ticks)
             return std::unexpected(ticks.error());
         const ValueResult<std::uint32_t> style =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "DateStyle", leaf_type("Int8Property"), depth, gates);
         if (!style)
             return std::unexpected(style.error());
@@ -503,13 +503,13 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
                 malformed("FText DateStyle is outside 0..5", base_offset + reader.position()));
         if (state.versions.ue4_at_least(ue4_version::kTextHistoryDateTimeZone)) {
             const ValueResult<std::uint32_t> zone =
-                decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                    "TimeZone", leaf_type("StrProperty"), depth, gates);
             if (!zone)
                 return std::unexpected(zone.error());
         }
         const ValueResult<std::uint32_t> culture =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "CultureName", leaf_type("StrProperty"), depth, gates);
         if (!culture)
             return std::unexpected(culture.error());
@@ -517,12 +517,12 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryAsTime: {
         const ValueResult<std::uint32_t> ticks =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "SourceDateTime", leaf_type("Int64Property"), depth, gates);
         if (!ticks)
             return std::unexpected(ticks.error());
         const ValueResult<std::uint32_t> style =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TimeStyle", leaf_type("Int8Property"), depth, gates);
         if (!style)
             return std::unexpected(style.error());
@@ -531,12 +531,12 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
             return std::unexpected(
                 malformed("FText TimeStyle is outside 0..5", base_offset + reader.position()));
         const ValueResult<std::uint32_t> zone =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TimeZone", leaf_type("StrProperty"), depth, gates);
         if (!zone)
             return std::unexpected(zone.error());
         const ValueResult<std::uint32_t> culture =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "CultureName", leaf_type("StrProperty"), depth, gates);
         if (!culture)
             return std::unexpected(culture.error());
@@ -544,17 +544,17 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryAsDateTime: {
         const ValueResult<std::uint32_t> ticks =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "SourceDateTime", leaf_type("Int64Property"), depth, gates);
         if (!ticks)
             return std::unexpected(ticks.error());
         const ValueResult<std::uint32_t> date_style =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "DateStyle", leaf_type("Int8Property"), depth, gates);
         if (!date_style)
             return std::unexpected(date_style.error());
         const ValueResult<std::uint32_t> time_style =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TimeStyle", leaf_type("Int8Property"), depth, gates);
         if (!time_style)
             return std::unexpected(time_style.error());
@@ -566,18 +566,18 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
                                              base_offset + reader.position()));
         if (date_style_value == GDateStyleCustom) {
             const ValueResult<std::uint32_t> pattern =
-                decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                    "CustomPattern", leaf_type("StrProperty"), depth, gates);
             if (!pattern)
                 return std::unexpected(pattern.error());
         }
         const ValueResult<std::uint32_t> zone =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TimeZone", leaf_type("StrProperty"), depth, gates);
         if (!zone)
             return std::unexpected(zone.error());
         const ValueResult<std::uint32_t> culture =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "CultureName", leaf_type("StrProperty"), depth, gates);
         if (!culture)
             return std::unexpected(culture.error());
@@ -585,12 +585,12 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryTransform: {
         const ValueResult<std::uint32_t> source =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "SourceText", leaf_type("TextProperty"), depth, gates);
         if (!source)
             return std::unexpected(source.error());
         const ValueResult<std::uint32_t> transform_type =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TransformType", leaf_type("ByteProperty"), depth, gates);
         if (!transform_type)
             return std::unexpected(transform_type.error());
@@ -601,12 +601,12 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryStringTableEntry: {
         const ValueResult<std::uint32_t> table_id =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "TableId", leaf_type("NameProperty"), depth, gates);
         if (!table_id)
             return std::unexpected(table_id.error());
         const ValueResult<std::uint32_t> key =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, "Key",
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD, "Key",
                                leaf_type("StrProperty"), depth, gates);
         if (!key)
             return std::unexpected(key.error());
@@ -614,7 +614,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
     }
     case GHistoryTextGenerator: {
         const ValueResult<std::uint32_t> generator_id =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "GeneratorTypeID", leaf_type("NameProperty"), depth, gates);
         if (!generator_id)
             return std::unexpected(generator_id.error());
@@ -636,7 +636,7 @@ decode_text_value_with_gates(DecodeState& state, BinaryReader& reader, std::uint
             if (!bytes)
                 return std::unexpected(normalized(bytes.error()));
             const ValueResult<std::uint32_t> contents =
-                create_named_node(state, root, LU_VALUE_BYTE_ARRAY, LU_VALUE_ROLE_TEXT_FIELD,
+                create_named_node(state, root, UASSET_VALUE_BYTE_ARRAY, UASSET_VALUE_ROLE_TEXT_FIELD,
                                   "GeneratorContents", "Array<uint8>");
             if (!contents)
                 return std::unexpected(contents.error());

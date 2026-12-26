@@ -237,7 +237,7 @@ std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>&
 // Validate the public reader against independently encoded little- and big-endian
 // current-version packages, not only bytes emitted by the builder.
 void test_world_setting_custom_version() {
-    constexpr lu_custom_version_key world{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+    constexpr uasset_custom_version_key world{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
     for (const bool swapped : {false, true}) {
         for (const std::int32_t version : {-1, 0, 1, 2}) {
             auto bytes = test_fixtures::build_f1_package();
@@ -249,23 +249,23 @@ void test_world_setting_custom_version() {
             if (swapped) {
                 bytes = convert_f1_to_swapped(bytes);
             }
-            lu_error error{};
-            lu_package* package =
-                lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+            uasset_error error{};
+            uasset_package* package =
+                uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
             if (version < 0 || version > 1) {
                 CHECK(package == nullptr);
                 CHECK(error.code ==
-                      (version < 0 ? LU_ERROR_MALFORMED_STRUCTURE : LU_ERROR_UNSUPPORTED_VERSION));
+                      (version < 0 ? UASSET_ERROR_MALFORMED_STRUCTURE : UASSET_ERROR_UNSUPPORTED_VERSION));
             } else {
                 CHECK(package != nullptr);
                 std::uint8_t found = 0;
                 std::int32_t stored = -99;
-                CHECK(lu_package_find_custom_version(package, world, &found, &stored, &error) ==
-                      LU_OK);
+                CHECK(uasset_package_find_custom_version(package, world, &found, &stored, &error) ==
+                      UASSET_OK);
                 CHECK(found == 1 && stored == version);
                 std::uint8_t* written = nullptr;
                 std::size_t size = 0;
-                CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+                CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
                 CHECK(size == bytes.size());
                 if (size == bytes.size() && written != nullptr) {
                     // Synthetic fixture's hash placeholder is replaced by a real SavedHash.
@@ -273,9 +273,9 @@ void test_world_setting_custom_version() {
                     const auto first = kSavedHashOffset + kSavedHashSize;
                     CHECK(std::equal(bytes.begin() + first, bytes.end(), written + first));
                 }
-                lu_buffer_release(written);
+                uasset_buffer_release(written);
             }
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
 }
@@ -526,11 +526,11 @@ void test_version_and_flag_rejections() {
         CHECK(loaded->set_package_flags(libuasset::package_flags::kContainsMap).has_value());
     }
 }
-void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
+void check_legacy_engine_metadata(uasset_package* package, std::uint32_t changelist,
                                   bool legacy_layout) {
-    lu_error error{};
-    lu_package_details details{};
-    CHECK(lu_package_get_details(package, &details, &error) == LU_OK);
+    uasset_error error{};
+    uasset_package_details details{};
+    CHECK(uasset_package_get_details(package, &details, &error) == UASSET_OK);
     CHECK((details.has_legacy_engine_changelist != 0U) == legacy_layout);
     CHECK((details.has_saved_engine_version == 0U) == legacy_layout);
     if (legacy_layout) {
@@ -538,20 +538,20 @@ void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
         CHECK(std::bit_cast<std::uint32_t>(details.legacy_engine_changelist) == changelist);
     }
 
-    lu_engine_version_info untouched{};
+    uasset_engine_version_info untouched{};
     untouched.major = 123U;
-    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED, &untouched, nullptr,
-                                        &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, &untouched, nullptr,
+                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched.major == 123U);
-    lu_string untouched_branch{};
-    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED, nullptr,
-                                        &untouched_branch, &error) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_string untouched_branch{};
+    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, nullptr,
+                                        &untouched_branch, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched_branch.data == nullptr && untouched_branch.length == 0U);
 
-    for (const auto kind : {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE}) {
-        lu_engine_version_info version{};
-        lu_string branch{};
-        CHECK(lu_package_get_engine_version(package, kind, &version, &branch, &error) == LU_OK);
+    for (const auto kind : {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE}) {
+        uasset_engine_version_info version{};
+        uasset_string branch{};
+        CHECK(uasset_package_get_engine_version(package, kind, &version, &branch, &error) == UASSET_OK);
         const bool present = !legacy_layout || changelist != 0U;
         CHECK((version.present != 0U) == present);
         CHECK(version.major == (legacy_layout ? (present ? 4U : 0U) : 5U));
@@ -561,7 +561,7 @@ void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
         CHECK(version.changelist_number == (changelist & 0x7FFFFFFFU));
         CHECK((version.is_licensee_build != 0U) == ((changelist & 0x80000000U) != 0U));
         CHECK(branch.length == 0U);
-        lu_string_release(&branch);
+        uasset_string_release(&branch);
     }
 }
 
@@ -589,8 +589,8 @@ void test_legacy_engine_metadata_view() {
             if (!encoded) {
                 continue;
             }
-            lu_error error{};
-            lu_package* package = lu_package_open_memory(encoded->bytes.data(),
+            uasset_error error{};
+            uasset_package* package = uasset_package_open_memory(encoded->bytes.data(),
                                                          encoded->bytes.size(), nullptr, &error);
             CHECK(package != nullptr);
             if (!package) {
@@ -599,19 +599,19 @@ void test_legacy_engine_metadata_view() {
             check_legacy_engine_metadata(package, changelist, ue4 == 335);
             std::uint8_t* written = nullptr;
             std::size_t size = 0U;
-            CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+            CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
             if (written) {
                 CHECK(size == encoded->bytes.size() &&
                       std::equal(encoded->bytes.begin(), encoded->bytes.end(), written));
-                lu_package* reopened = lu_package_open_memory(written, size, nullptr, &error);
+                uasset_package* reopened = uasset_package_open_memory(written, size, nullptr, &error);
                 CHECK(reopened != nullptr);
                 if (reopened) {
                     check_legacy_engine_metadata(reopened, changelist, ue4 == 335);
-                    lu_package_release(reopened);
+                    uasset_package_release(reopened);
                 }
             }
-            lu_buffer_release(written);
-            lu_package_release(package);
+            uasset_buffer_release(written);
+            uasset_package_release(package);
         }
     }
 }

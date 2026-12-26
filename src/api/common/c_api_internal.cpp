@@ -1,4 +1,6 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <array>
 #include <cstdlib>
@@ -26,39 +28,39 @@ namespace libuasset::c_api_detail {
 namespace {
 
 /**
- * Owns staged string allocations until make_lu_strings commits them.
+ * Owns staged string allocations until make_uasset_strings commits them.
  *
  * The destructor releases every still-owned buffer, so allocation failures or
  * exceptions during staging cannot leak previously allocated strings.
  */
-class StagedLuStrings {
+class StagedUassetStrings {
   public:
     /** Allocates staging slots before any string buffer is allocated. */
-    explicit StagedLuStrings(std::size_t count) : values_(count) {}
-    StagedLuStrings(const StagedLuStrings&) = delete;
-    StagedLuStrings& operator=(const StagedLuStrings&) = delete;
+    explicit StagedUassetStrings(std::size_t count) : values_(count) {}
+    StagedUassetStrings(const StagedUassetStrings&) = delete;
+    StagedUassetStrings& operator=(const StagedUassetStrings&) = delete;
 
     /** Releases all uncommitted string buffers. */
-    ~StagedLuStrings() {
-        for (lu_string& value : values_) {
-            lu_string_release(&value);
+    ~StagedUassetStrings() {
+        for (uasset_string& value : values_) {
+            uasset_string_release(&value);
         }
     }
 
     /** Returns the staging slot for one output. */
-    lu_string* slot(std::size_t index) noexcept {
+    uasset_string* slot(std::size_t index) noexcept {
         return &values_[index];
     }
 
     /** Transfers ownership of one staged buffer to the caller. */
-    lu_string take(std::size_t index) noexcept {
-        lu_string value = values_[index];
-        values_[index] = lu_string{};
+    uasset_string take(std::size_t index) noexcept {
+        uasset_string value = values_[index];
+        values_[index] = uasset_string{};
         return value;
     }
 
   private:
-    std::vector<lu_string> values_;
+    std::vector<uasset_string> values_;
 };
 
 } // namespace
@@ -74,13 +76,13 @@ void copy_c_string(char* destination, std::size_t capacity, std::string_view sou
     destination[count] = '\0';
 }
 
-void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexcept {
+void fill_export_info(const ExportEntry& entry, uasset_export_info& out_info) noexcept {
     std::memset(&out_info, 0, sizeof(out_info));
     out_info.class_index = entry.class_index;
     out_info.super_index = entry.super_index;
     out_info.template_index = entry.template_index;
     out_info.outer_index = entry.outer_index;
-    out_info.object_name = lu_name_ref{entry.object_name.index, entry.object_name.number};
+    out_info.object_name = uasset_name_ref{entry.object_name.index, entry.object_name.number};
     out_info.object_flags = entry.object_flags;
     out_info.serial_size = entry.serial_size;
     out_info.serial_offset = entry.serial_offset;
@@ -110,54 +112,54 @@ void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexce
     out_info.has_package_guid = entry.has_package_guid ? 1U : 0U;
 }
 
-lu_status status_from_category(ErrorCategory category) {
+uasset_status status_from_category(ErrorCategory category) {
     switch (category) {
     case ErrorCategory::none:
-        return LU_OK;
+        return UASSET_OK;
     case ErrorCategory::invalid_argument:
-        return LU_ERROR_INVALID_ARGUMENT;
+        return UASSET_ERROR_INVALID_ARGUMENT;
     case ErrorCategory::io_error:
-        return LU_ERROR_IO;
+        return UASSET_ERROR_IO;
     case ErrorCategory::unsupported_version:
-        return LU_ERROR_UNSUPPORTED_VERSION;
+        return UASSET_ERROR_UNSUPPORTED_VERSION;
     case ErrorCategory::unsupported_cooked:
-        return LU_ERROR_UNSUPPORTED_COOKED;
+        return UASSET_ERROR_UNSUPPORTED_COOKED;
     case ErrorCategory::unsupported_segment:
-        return LU_ERROR_UNSUPPORTED_SEGMENT;
+        return UASSET_ERROR_UNSUPPORTED_SEGMENT;
     case ErrorCategory::unsupported_unversioned:
-        return LU_ERROR_UNSUPPORTED_UNVERSIONED;
+        return UASSET_ERROR_UNSUPPORTED_UNVERSIONED;
     case ErrorCategory::unsupported_container:
-        return LU_ERROR_UNSUPPORTED_CONTAINER;
+        return UASSET_ERROR_UNSUPPORTED_CONTAINER;
     case ErrorCategory::unsupported_text_format:
-        return LU_ERROR_UNSUPPORTED_TEXT_FORMAT;
+        return UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT;
     case ErrorCategory::unsupported_compression:
-        return LU_ERROR_UNSUPPORTED_COMPRESSION;
+        return UASSET_ERROR_UNSUPPORTED_COMPRESSION;
     case ErrorCategory::malformed_structure:
-        return LU_ERROR_MALFORMED_STRUCTURE;
+        return UASSET_ERROR_MALFORMED_STRUCTURE;
     case ErrorCategory::malformed_property:
-        return LU_ERROR_MALFORMED_PROPERTY;
+        return UASSET_ERROR_MALFORMED_PROPERTY;
     case ErrorCategory::schema_unresolved:
-        return LU_ERROR_SCHEMA_UNRESOLVED;
+        return UASSET_ERROR_SCHEMA_UNRESOLVED;
     case ErrorCategory::hash_mismatch:
-        return LU_ERROR_HASH_MISMATCH;
+        return UASSET_ERROR_HASH_MISMATCH;
     case ErrorCategory::preservation:
-        return LU_ERROR_PRESERVATION;
+        return UASSET_ERROR_PRESERVATION;
     case ErrorCategory::unsupported_operation:
-        return LU_ERROR_UNSUPPORTED_OPERATION;
+        return UASSET_ERROR_UNSUPPORTED_OPERATION;
     case ErrorCategory::internal_error:
-        return LU_ERROR_INTERNAL;
+        return UASSET_ERROR_INTERNAL;
     }
-    return LU_ERROR_INTERNAL;
+    return UASSET_ERROR_INTERNAL;
 }
 
-lu_status set_error(lu_error* error, const Error& source) {
+uasset_status set_error(uasset_error* error, const Error& source) {
     if (error == nullptr) {
         return status_from_category(source.category);
     }
-    lu_error_clear(error);
+    uasset_error_clear(error);
     error->code = status_from_category(source.category);
-    error->severity = LU_SEVERITY_ERROR;
-    error->struct_size = static_cast<std::uint32_t>(sizeof(lu_error));
+    error->severity = UASSET_SEVERITY_ERROR;
+    error->struct_size = static_cast<std::uint32_t>(sizeof(uasset_error));
     copy_c_string(error->category, sizeof(error->category),
                   libuasset::error_category_name(source.category));
     copy_c_string(error->message, sizeof(error->message), source.message);
@@ -181,17 +183,17 @@ lu_status set_error(lu_error* error, const Error& source) {
     return error->code;
 }
 
-lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory category,
+uasset_status make_error_status(uasset_error* error, uasset_status status, ErrorCategory category,
                             std::string message, std::string section) {
     Error source;
     source.category = category;
     source.message = std::move(message);
     source.section = std::move(section);
-    const lu_status result = status;
+    const uasset_status result = status;
     if (error != nullptr) {
         set_error(error, source);
         error->code = result;
-        error->severity = LU_SEVERITY_ERROR;
+        error->severity = UASSET_SEVERITY_ERROR;
         return result;
     }
     return result;
@@ -199,13 +201,13 @@ lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory cat
 
 bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept {
     switch (raw) {
-    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_LENIENT):
+    case static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT):
         out = ValidationMode::lenient;
         return true;
-    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_STRICT):
+    case static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT):
         out = ValidationMode::strict;
         return true;
-    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_SUPPRESS_WARNINGS):
+    case static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS):
         out = ValidationMode::suppress_warnings;
         return true;
     default:
@@ -213,14 +215,14 @@ bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept
     }
 }
 
-bool parse_open_options(const lu_open_options* options, OpenOptions& out, const char** out_error) {
+bool parse_open_options(const uasset_open_options* options, OpenOptions& out, const char** out_error) {
     if (options == nullptr) {
         out.validation_mode = ValidationMode::lenient;
         return true;
     }
-    if (options->struct_size != 0U && options->struct_size < sizeof(lu_open_options)) {
+    if (options->struct_size != 0U && options->struct_size < sizeof(uasset_open_options)) {
         if (out_error != nullptr) {
-            *out_error = "lu_open_options.struct_size is too small";
+            *out_error = "uasset_open_options.struct_size is too small";
         }
         return false;
     }
@@ -230,14 +232,14 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out, const 
     out.validation_mode = ValidationMode::lenient;
     if (!parse_validation_mode_value(options->validation_mode, out.validation_mode)) {
         if (out_error != nullptr) {
-            *out_error = "lu_open_options.validation_mode is not a valid lu_validation_mode";
+            *out_error = "uasset_open_options.validation_mode is not a valid uasset_validation_mode";
         }
         return false;
     }
     for (std::size_t index = 0U; index < sizeof(options->reserved3); ++index) {
         if (options->reserved3[index] != 0U) {
             if (out_error != nullptr) {
-                *out_error = "lu_open_options reserved padding must be zero";
+                *out_error = "uasset_open_options reserved padding must be zero";
             }
             return false;
         }
@@ -247,7 +249,7 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out, const 
     }
     if (options->reserved[0] != 0U || options->reserved[1] != 0U || options->reserved2 != 0U) {
         if (out_error != nullptr) {
-            *out_error = "lu_open_options reserved padding must be zero";
+            *out_error = "uasset_open_options reserved padding must be zero";
         }
         return false;
     }
@@ -260,7 +262,7 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out, const 
         ValueResult<FString> branch = FString::from_utf8(options->target_engine_branch);
         if (!branch) {
             if (out_error != nullptr) {
-                *out_error = "lu_open_options.target_engine_branch is not valid UTF-8";
+                *out_error = "uasset_open_options.target_engine_branch is not valid UTF-8";
             }
             return false;
         }
@@ -269,21 +271,21 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out, const 
     return true;
 }
 
-bool parse_write_options(const lu_write_options* options, WriteOptions& out,
+bool parse_write_options(const uasset_write_options* options, WriteOptions& out,
                          const char** out_error) {
     if (options == nullptr) {
         return true;
     }
-    if (options->struct_size != 0 && options->struct_size < sizeof(lu_write_options)) {
+    if (options->struct_size != 0 && options->struct_size < sizeof(uasset_write_options)) {
         if (out_error != nullptr) {
-            *out_error = "lu_write_options.struct_size is too small";
+            *out_error = "uasset_write_options.struct_size is too small";
         }
         return false;
     }
     for (std::size_t index = 0U; index < sizeof(options->reserved); ++index) {
         if (options->reserved[index] != 0U) {
             if (out_error != nullptr) {
-                *out_error = "lu_write_options reserved padding must be zero";
+                *out_error = "uasset_write_options reserved padding must be zero";
             }
             return false;
         }
@@ -319,13 +321,13 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
 #endif
 }
 
-lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error) {
+uasset_status make_uasset_string(const std::string& text, uasset_string* out, uasset_error* error) {
     if (out == nullptr) {
-        return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Output lu_string is NULL");
+        return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output uasset_string is NULL");
     }
     char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
     if (buffer == nullptr) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate string result");
+        return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate string result");
     }
     if (!text.empty()) {
         std::memcpy(buffer, text.data(), text.size());
@@ -333,48 +335,48 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
     buffer[text.size()] = '\0';
     out->data = buffer;
     out->length = text.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status publish_lu_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
+uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
                            std::size_t* out_size, const char* message, const char* section,
-                           lu_error* error) {
+                           uasset_error* error) {
     std::uint8_t* buffer =
         static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
     if (buffer == nullptr) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL, message, section);
+        return set_bounded_error(error, UASSET_ERROR_INTERNAL, message, section);
     }
     if (!bytes.empty()) {
         std::memcpy(buffer, bytes.data(), bytes.size());
     }
     *out_data = buffer;
     *out_size = bytes.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, const char* section,
-                              lu_error* error) {
+uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, const char* section,
+                              uasset_error* error) {
     if (value == nullptr) {
         out = FString::empty();
-        return LU_OK;
+        return UASSET_OK;
     }
-    lu_fstring_view view{};
-    const lu_status status = lu_fstring_get_view(value, &view, error);
-    if (status != LU_OK) {
+    uasset_fstring_view view{};
+    const uasset_status status = uasset_fstring_get_view(value, &view, error);
+    if (status != UASSET_OK) {
         return status;
     }
-    if (view.form > LU_FSTRING_UTF16 || (view.form == LU_FSTRING_EMPTY && view.units != 0U) ||
-        (view.form == LU_FSTRING_UTF16 ? view.utf16 == nullptr && view.units != 0U
+    if (view.form > UASSET_FSTRING_UTF16 || (view.form == UASSET_FSTRING_EMPTY && view.units != 0U) ||
+        (view.form == UASSET_FSTRING_UTF16 ? view.utf16 == nullptr && view.units != 0U
                                        : view.ansi == nullptr && view.units != 0U)) {
-        return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Malformed FString view",
+        return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Malformed FString view",
                                  section);
     }
     FString converted;
-    if (view.form == LU_FSTRING_EMPTY) {
+    if (view.form == UASSET_FSTRING_EMPTY) {
         converted = FString::empty();
     } else {
         converted.encoding =
-            view.form == LU_FSTRING_UTF16 ? FString::Encoding::utf16 : FString::Encoding::ansi;
+            view.form == UASSET_FSTRING_UTF16 ? FString::Encoding::utf16 : FString::Encoding::ansi;
         converted.encoded_as_zero_length = false;
         if (view.units != 0U) {
             if (converted.encoding == FString::Encoding::utf16) {
@@ -385,46 +387,46 @@ lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, const
         }
     }
     out = std::move(converted);
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
-                          lu_error* error) {
-    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+uasset_status make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                          uasset_error* error) {
+    for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         if (entry.second == nullptr) {
-            return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Output lu_string is NULL");
+            return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output uasset_string is NULL");
         }
     }
     std::size_t current_index = 0U;
-    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+    for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         std::size_t prior_index = 0U;
-        for (const std::pair<const std::string*, lu_string*>& prior : outputs) {
+        for (const std::pair<const std::string*, uasset_string*>& prior : outputs) {
             if (prior_index == current_index) {
                 break;
             }
             if (prior.second == entry.second) {
-                return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                         "Output lu_string destinations must be distinct");
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Output uasset_string destinations must be distinct");
             }
             ++prior_index;
         }
         ++current_index;
     }
-    StagedLuStrings staged(outputs.size());
+    StagedUassetStrings staged(outputs.size());
     std::size_t index = 0U;
-    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
-        const lu_status status = make_lu_string(*entry.first, staged.slot(index), error);
-        if (status != LU_OK) {
+    for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
+        const uasset_status status = make_uasset_string(*entry.first, staged.slot(index), error);
+        if (status != UASSET_OK) {
             return status;
         }
         ++index;
     }
     index = 0U;
-    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+    for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         *entry.second = staged.take(index);
         ++index;
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 std::string format_soft_object_path(const Package& package, const SoftObjectPath& path) {

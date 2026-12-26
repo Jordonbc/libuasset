@@ -20,16 +20,16 @@ constexpr std::size_t GReservedCount = 3U;
 
 } // namespace
 
-lu_status lu_package_encode_static_mesh_export_payload(const lu_package* package,
-                                                       const lu_static_mesh_export_write_desc* desc,
+uasset_status uasset_package_encode_static_mesh_export_payload(const uasset_package* package,
+                                                       const uasset_static_mesh_export_write_desc* desc,
                                                        std::uint8_t** out_data,
-                                                       std::size_t* out_size, lu_error* error) {
+                                                       std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, StaticMesh description and outputs are required",
                                     GSection);
             }
@@ -38,25 +38,25 @@ lu_status lu_package_encode_static_mesh_export_payload(const lu_package* package
                 if (desc->reserved[index] != 0U)
                     reserved_zero = false;
             }
-            if (desc->struct_size != sizeof(lu_static_mesh_export_write_desc) || !reserved_zero ||
+            if (desc->struct_size != sizeof(uasset_static_mesh_export_write_desc) || !reserved_zero ||
                 desc->has_nav_collision_ref > 1U || desc->is_class_default_object > 1U ||
                 desc->has_lazy_guid > 1U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid StaticMesh payload descriptor size, flags or padding",
                                     GSection);
             }
             if (desc->has_nav_collision_ref == 0U && desc->nav_collision_ref != 0) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "NavCollision reference supplied while the gate is clear",
                                     GSection);
             }
             if (desc->opaque_tail_size != 0U && desc->opaque_tail == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "StaticMesh opaque tail bytes are missing", GSection);
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK)
+            if (marker != UASSET_OK)
                 return marker;
             BinaryWriter tail_writer(package->package.byte_swapped);
             tail_writer.write_u8(desc->global_strip_flags);

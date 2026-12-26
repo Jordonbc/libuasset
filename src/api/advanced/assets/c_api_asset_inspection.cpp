@@ -26,17 +26,17 @@ bool span_within(std::uint64_t offset, std::uint64_t length, std::uint64_t total
 }
 } // namespace
 
-lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* inspection,
-                                          lu_error* error) {
+uasset_status uasset_asset_export_validate_layout(const uasset_asset_export_inspection* inspection,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (inspection == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Inspection is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Inspection is required",
                                     GLayoutSection);
             }
             const auto malformed = [&](const char* message) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE, message, GLayoutSection);
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, message, GLayoutSection);
             };
             const std::uint64_t payload_size = inspection->payload_size;
             if (inspection->has_property_frame != 0U) {
@@ -105,23 +105,23 @@ lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* insp
                     return malformed("DataTable section does not cover the remaining native tail");
                 }
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GLayoutSection, "Unexpected asset export layout validation failure");
 }
 
-lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t export_index,
-                                          lu_asset_export_inspection* out, lu_error* error) {
+uasset_status uasset_package_inspect_asset_export(const uasset_package* package, uint32_t export_index,
+                                          uasset_asset_export_inspection* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
             const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
@@ -130,33 +130,33 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            lu_asset_class_info classification;
+            uasset_asset_class_info classification;
             std::memset(&classification, 0, sizeof(classification));
-            const lu_status classify_status =
-                lu_asset_classify_class_path(class_path->c_str(), &classification, error);
-            if (classify_status != LU_OK) {
+            const uasset_status classify_status =
+                uasset_asset_classify_class_path(class_path->c_str(), &classification, error);
+            if (classify_status != UASSET_OK) {
                 return classify_status;
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Export payload is unavailable", GSection);
             }
-            lu_asset_export_inspection result;
+            uasset_asset_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             result.family = classification.family;
             result.payload_size = payload.size();
 
-            lu_object_property_frame frame;
+            uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            const lu_status discovery = lu_package_read_export_properties(
-                const_cast<lu_package*>(package), export_index, &frame, &list, error);
-            result.tagged_property_count = lu_tagged_property_list_count(list);
-            lu_tagged_property_list_release(list);
+            uasset_tagged_property_list* list = nullptr;
+            const uasset_status discovery = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            result.tagged_property_count = uasset_tagged_property_list_count(list);
+            uasset_tagged_property_list_release(list);
             std::size_t tail = 0U;
-            if (discovery == LU_OK && frame.native_tail_offset <= payload.size()) {
+            if (discovery == UASSET_OK && frame.native_tail_offset <= payload.size()) {
                 result.has_property_frame = 1U;
                 result.native_tail_offset = frame.native_tail_offset;
                 if (frame.stream.offset <= payload.size() &&
@@ -178,12 +178,12 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                     result.opaque_native_size = payload.size();
                 }
                 result.opaque_is_cooked_only = classification.reject_if_cooked;
-                const lu_status layout_status = lu_asset_export_validate_layout(&result, error);
-                if (layout_status != LU_OK) {
+                const uasset_status layout_status = uasset_asset_export_validate_layout(&result, error);
+                if (layout_status != UASSET_OK) {
                     return layout_status;
                 }
                 *out = result;
-                return LU_OK;
+                return UASSET_OK;
             }
             const std::size_t tail_size = payload.size() - tail;
             const std::uint8_t* tail_data = payload.data() + tail;
@@ -197,14 +197,14 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 result.opaque_is_cooked_only = cooked_only ? 1U : 0U;
             };
             switch (classification.family) {
-            case LU_ASSET_FAMILY_DATA_TABLE: {
-                lu_object_property_frame data_frame;
+            case UASSET_ASSET_FAMILY_DATA_TABLE: {
+                uasset_object_property_frame data_frame;
                 std::memset(&data_frame, 0, sizeof(data_frame));
-                lu_tagged_property_list* data_list = nullptr;
-                if (lu_package_read_export_properties(const_cast<lu_package*>(package),
+                uasset_tagged_property_list* data_list = nullptr;
+                if (uasset_package_read_export_properties(const_cast<uasset_package*>(package),
                                                       export_index, &data_frame, &data_list,
-                                                      nullptr) == LU_OK) {
-                    lu_tagged_property_list_release(data_list);
+                                                      nullptr) == UASSET_OK) {
+                    uasset_tagged_property_list_release(data_list);
                     if (data_frame.native_tail_offset + 4U <= payload.size()) {
                         libuasset::BinaryReader reader(payload, source.byte_swapped);
                         libuasset::Status seek = reader.seek(data_frame.native_tail_offset);
@@ -226,8 +226,8 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_TEXTURE:
-            case LU_ASSET_FAMILY_TEXTURE2D: {
+            case UASSET_ASSET_FAMILY_TEXTURE:
+            case UASSET_ASSET_FAMILY_TEXTURE2D: {
                 if (tail_size >= 6U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
                         std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
@@ -253,7 +253,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_STATIC_MESH: {
+            case UASSET_ASSET_FAMILY_STATIC_MESH: {
                 if (tail_size >= 6U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
                         std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
@@ -279,13 +279,13 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_MATERIAL: {
+            case UASSET_ASSET_FAMILY_MATERIAL: {
                 std::uint32_t count = 0U;
                 std::uint64_t consumed = 0U;
-                const lu_status maps_status = lu_material_shader_maps_decode(
+                const uasset_status maps_status = uasset_material_shader_maps_decode(
                     source.byte_swapped ? 1U : 0U, tail_data, tail_size, nullptr, 0U, &count,
                     &consumed, nullptr);
-                if (maps_status == LU_OK) {
+                if (maps_status == UASSET_OK) {
                     result.has_shader_map_blocks = 1U;
                     result.shader_map_block_count = count;
                     const std::size_t opaque_offset = tail + static_cast<std::size_t>(consumed);
@@ -299,7 +299,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_ANIM_SEQUENCE: {
+            case UASSET_ASSET_FAMILY_ANIM_SEQUENCE: {
                 if (tail_size >= 4U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
                         std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
@@ -321,7 +321,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_SOUND_WAVE: {
+            case UASSET_ASSET_FAMILY_SOUND_WAVE: {
                 if (tail_size >= 4U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
                         std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
@@ -340,18 +340,18 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 }
                 break;
             }
-            case LU_ASSET_FAMILY_MATERIAL_INSTANCE:
-            case LU_ASSET_FAMILY_SKELETON:
-            case LU_ASSET_FAMILY_SKELETAL_MESH:
-            case LU_ASSET_FAMILY_ANIM_SEQUENCE_BASE:
-            case LU_ASSET_FAMILY_SOUND_CUE:
-            case LU_ASSET_FAMILY_WIDGET_BG_CLASS:
-            case LU_ASSET_FAMILY_WORLD:
-            case LU_ASSET_FAMILY_LEVEL:
-            case LU_ASSET_FAMILY_WORLD_COMPOSITION:
-            case LU_ASSET_FAMILY_LEVEL_SEQUENCE:
-            case LU_ASSET_FAMILY_CONTROL_RIG:
-            case LU_ASSET_FAMILY_NIAGARA: {
+            case UASSET_ASSET_FAMILY_MATERIAL_INSTANCE:
+            case UASSET_ASSET_FAMILY_SKELETON:
+            case UASSET_ASSET_FAMILY_SKELETAL_MESH:
+            case UASSET_ASSET_FAMILY_ANIM_SEQUENCE_BASE:
+            case UASSET_ASSET_FAMILY_SOUND_CUE:
+            case UASSET_ASSET_FAMILY_WIDGET_BG_CLASS:
+            case UASSET_ASSET_FAMILY_WORLD:
+            case UASSET_ASSET_FAMILY_LEVEL:
+            case UASSET_ASSET_FAMILY_WORLD_COMPOSITION:
+            case UASSET_ASSET_FAMILY_LEVEL_SEQUENCE:
+            case UASSET_ASSET_FAMILY_CONTROL_RIG:
+            case UASSET_ASSET_FAMILY_NIAGARA: {
                 mark_tail_opaque(classification.reject_if_cooked != 0U);
                 break;
             }
@@ -360,23 +360,23 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 break;
             }
             }
-            const lu_status layout_status = lu_asset_export_validate_layout(&result, error);
-            if (layout_status != LU_OK) {
+            const uasset_status layout_status = uasset_asset_export_validate_layout(&result, error);
+            if (layout_status != UASSET_OK) {
                 return layout_status;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected asset export inspection failure");
 }
 
-lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* inspection,
-                                            lu_error* error) {
+uasset_status uasset_asset_export_validate_uncooked(const uasset_asset_export_inspection* inspection,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (inspection == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Inspection is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Inspection is required",
                                     GSection);
             }
             const bool cooked_flag =
@@ -384,11 +384,11 @@ lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* in
             const bool cooked_opaque = inspection->has_opaque_native_block != 0U &&
                                        inspection->opaque_is_cooked_only != 0U;
             if (cooked_flag || cooked_opaque) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "Asset contains cooked-only data outside uncooked scope",
                                     GSection);
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected asset uncooked validation failure");
 }

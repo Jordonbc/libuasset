@@ -24,15 +24,15 @@ Error malformed(const std::string& message, std::uint64_t offset) {
 
 bool has_top_level_boundary(const ClassLayoutSpec& layout) noexcept {
     for (const ClassFieldSpec& field : layout.fields) {
-        if (field.kind == LU_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
+        if (field.kind == UASSET_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
             return true;
         }
     }
     return false;
 }
 
-bool is_supported_kind(lu_class_field_kind kind) noexcept {
-    return kind >= LU_CLASS_FIELD_UINT8 && kind <= LU_CLASS_FIELD_NESTED_LAYOUT;
+bool is_supported_kind(uasset_class_field_kind kind) noexcept {
+    return kind >= UASSET_CLASS_FIELD_UINT8 && kind <= UASSET_CLASS_FIELD_NESTED_LAYOUT;
 }
 
 class LayoutDecoder {
@@ -110,7 +110,7 @@ class LayoutDecoder {
             malformed(std::string(field) + " is truncated or malformed", offset));
     }
 
-    Status add_node(lu_class_decoded_field_info info, const std::string& name,
+    Status add_node(uasset_class_decoded_field_info info, const std::string& name,
                     const std::string& string_value) {
         const std::size_t max_nodes =
             bounded_limit(effective_max_value_nodes(package_.limits), GClassMaxDecodedNodes);
@@ -136,7 +136,7 @@ class LayoutDecoder {
         }
         for (std::uint32_t field_index = 0U; field_index < layout.fields.size(); ++field_index) {
             const ClassFieldSpec& field = layout.fields[field_index];
-            if (field.kind == LU_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
+            if (field.kind == UASSET_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
                 if (depth != 0U || boundary_seen_) {
                     return std::unexpected(
                         malformed("Tagged stream boundary is invalid here", reader_.position()));
@@ -179,7 +179,7 @@ class LayoutDecoder {
                         std::uint32_t repeat_index, std::uint32_t depth,
                         std::uint32_t parent_node) {
         const std::uint64_t start = reader_.position();
-        lu_class_decoded_field_info info{};
+        uasset_class_decoded_field_info info{};
         info.struct_size = static_cast<std::uint32_t>(sizeof(info));
         info.kind = static_cast<std::uint32_t>(field.kind);
         info.field_index = field_index;
@@ -190,74 +190,74 @@ class LayoutDecoder {
         std::string string_value;
         Status status;
         switch (field.kind) {
-        case LU_CLASS_FIELD_UINT8: {
+        case UASSET_CLASS_FIELD_UINT8: {
             std::uint8_t value = 0U;
             status = reader_.read_u8(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_CLASS_FIELD_INT8: {
+        case UASSET_CLASS_FIELD_INT8: {
             std::int8_t value = 0;
             status = reader_.read_i8(value);
             info.signed_value = value;
             break;
         }
-        case LU_CLASS_FIELD_UINT16: {
+        case UASSET_CLASS_FIELD_UINT16: {
             std::uint16_t value = 0U;
             status = reader_.read_u16(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_CLASS_FIELD_INT16: {
+        case UASSET_CLASS_FIELD_INT16: {
             std::int16_t value = 0;
             status = reader_.read_i16(value);
             info.signed_value = value;
             break;
         }
-        case LU_CLASS_FIELD_UINT32: {
+        case UASSET_CLASS_FIELD_UINT32: {
             std::uint32_t value = 0U;
             status = reader_.read_u32(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_CLASS_FIELD_INT32: {
+        case UASSET_CLASS_FIELD_INT32: {
             std::int32_t value = 0;
             status = reader_.read_i32(value);
             info.signed_value = value;
             break;
         }
-        case LU_CLASS_FIELD_UINT64: {
+        case UASSET_CLASS_FIELD_UINT64: {
             std::uint64_t value = 0U;
             status = reader_.read_u64(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_CLASS_FIELD_INT64: {
+        case UASSET_CLASS_FIELD_INT64: {
             std::int64_t value = 0;
             status = reader_.read_i64(value);
             info.signed_value = value;
             break;
         }
-        case LU_CLASS_FIELD_FLOAT32: {
+        case UASSET_CLASS_FIELD_FLOAT32: {
             float value = 0.0F;
             status = reader_.read_f32(value);
             info.floating_value = value;
             break;
         }
-        case LU_CLASS_FIELD_FLOAT64: {
+        case UASSET_CLASS_FIELD_FLOAT64: {
             double value = 0.0;
             status = reader_.read_f64(value);
             info.floating_value = value;
             break;
         }
-        case LU_CLASS_FIELD_BOOL32: {
+        case UASSET_CLASS_FIELD_BOOL32: {
             bool value = false;
             status = reader_.read_bool32(value);
             info.bool_value = value ? 1U : 0U;
             info.unsigned_value = value ? 1U : 0U;
             break;
         }
-        case LU_CLASS_FIELD_FNAME: {
+        case UASSET_CLASS_FIELD_FNAME: {
             NameRef reference;
             status = reader_.read_name_ref(reference);
             if (status) {
@@ -270,7 +270,7 @@ class LayoutDecoder {
             }
             break;
         }
-        case LU_CLASS_FIELD_FSTRING: {
+        case UASSET_CLASS_FIELD_FSTRING: {
             ValueResult<FString> value = reader_.read_fstring(package_.limits);
             if (!value) {
                 std::uint64_t offset = reader_.position();
@@ -284,7 +284,7 @@ class LayoutDecoder {
             status = {};
             break;
         }
-        case LU_CLASS_FIELD_PACKAGE_REF: {
+        case UASSET_CLASS_FIELD_PACKAGE_REF: {
             std::int32_t reference = 0;
             status = reader_.read_i32(reference);
             if (status) {
@@ -301,7 +301,7 @@ class LayoutDecoder {
             }
             break;
         }
-        case LU_CLASS_FIELD_NESTED_LAYOUT: {
+        case UASSET_CLASS_FIELD_NESTED_LAYOUT: {
             const ClassLayoutSpec* nested = registry_.find_layout(field.nested_layout_name);
             if (nested == nullptr) {
                 return std::unexpected(make_error(ErrorCategory::unsupported_operation,

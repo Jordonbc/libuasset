@@ -1,4 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/cdo_properties.h>
 #include <libuasset/advanced/property/property_delta.h>
 
@@ -23,7 +26,7 @@ int GFailures = 0;
     } while (false)
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t kUe4Version = 522;
 constexpr std::uint32_t kModernUe5Version = 1018;
@@ -93,19 +96,19 @@ void put_legacy_tag(Bytes& out, std::uint32_t name, std::int32_t value, bool swa
     put_i32(out, value, swapped);
 }
 
-void add_import(lu_package* package, std::uint32_t class_name, std::uint32_t object_name,
+void add_import(uasset_package* package, std::uint32_t class_name, std::uint32_t object_name,
                 std::int32_t outer) {
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = static_cast<std::int32_t>(class_name);
     import.object_name.index = static_cast<std::int32_t>(object_name);
     import.outer_index = outer;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package, &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package, &import, &index, nullptr) == UASSET_OK);
 }
 
 PackageOwner make_cdo_package(bool swapped, bool modern, std::uint32_t& out_script_end) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -116,7 +119,7 @@ PackageOwner make_cdo_package(bool swapped, bool modern, std::uint32_t& out_scri
     package->package.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
     add_import(package.get(), N_PACKAGE, N_CORE, 0);
@@ -136,7 +139,7 @@ PackageOwner make_cdo_package(bool swapped, bool modern, std::uint32_t& out_scri
     payload.push_back(0xADU);
     payload.push_back(0xBEU);
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.object_flags = kClassDefaultObjectFlag;
@@ -144,8 +147,8 @@ PackageOwner make_cdo_package(bool swapped, bool modern, std::uint32_t& out_scri
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(out_script_end);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK &&
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == UASSET_OK &&
           index == 0U);
     return package;
 }
@@ -156,17 +159,17 @@ void test_case(bool swapped, bool modern) {
     if (!package) {
         return;
     }
-    lu_object_payload_info frame{};
-    lu_error error{};
-    CHECK(lu_package_get_cdo_properties_frame(package.get(), 0U, &frame, &error) == LU_OK);
+    uasset_object_payload_info frame{};
+    uasset_error error{};
+    CHECK(uasset_package_get_cdo_properties_frame(package.get(), 0U, &frame, &error) == UASSET_OK);
     CHECK(frame.is_class_default_object == 1U && frame.has_script_block == 1U &&
           frame.marker_size == 0U && frame.script_offset == 0U && frame.script_size == script_end &&
           frame.native_tail_offset == script_end && frame.native_tail_size == 3U);
 
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(lu_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
+          UASSET_OK);
     Bytes before;
     if (before_data != nullptr) {
         before.assign(before_data, before_data + before_size);
@@ -179,85 +182,85 @@ void test_case(bool swapped, bool modern) {
         default_skipped[index] = static_cast<std::uint8_t>((7U >> shift) & kByteMask);
         default_omitted[index] = static_cast<std::uint8_t>((9U >> shift) & kByteMask);
     }
-    lu_property_delta_field fields[4]{};
+    uasset_property_delta_field fields[4]{};
     fields[0].struct_size = sizeof(fields[0]);
-    fields[0].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[0].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[0].name.index = N_PRESENT;
     fields[0].root_type.index = N_INT;
     fields[0].default_value = default_skipped;
     fields[0].default_value_size = sizeof(default_skipped);
     fields[1].struct_size = sizeof(fields[1]);
-    fields[1].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[1].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[1].name.index = N_DEFAULT;
     fields[1].root_type.index = N_INT;
     fields[1].default_value = default_omitted;
     fields[1].default_value_size = sizeof(default_omitted);
     fields[2].struct_size = sizeof(fields[2]);
-    fields[2].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[2].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE |
+                      UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[2].default_value = default_skipped;
     fields[2].default_value_size = sizeof(default_skipped);
     fields[2].name.index = N_SKIPPED;
     fields[2].root_type.index = N_INT;
     fields[3].struct_size = sizeof(fields[3]);
-    fields[3].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fields[3].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fields[3].name.index = N_MISSING;
     fields[3].root_type.index = N_INT;
 
-    lu_property_delta_context context{};
+    uasset_property_delta_context context{};
     context.struct_size = sizeof(context);
     context.field_count = 4U;
     context.fields = fields;
-    lu_property_delta_result* result = nullptr;
-    CHECK(lu_package_resolve_cdo_properties(package.get(), 0U, nullptr, &context, &result,
-                                            &error) == LU_OK &&
+    uasset_property_delta_result* result = nullptr;
+    CHECK(uasset_package_resolve_cdo_properties(package.get(), 0U, nullptr, &context, &result,
+                                            &error) == UASSET_OK &&
           result != nullptr);
     if (result == nullptr) {
         return;
     }
-    lu_property_delta_summary summary{};
-    CHECK(lu_property_delta_result_get_summary(result, &summary, &error) == LU_OK &&
+    uasset_property_delta_summary summary{};
+    CHECK(uasset_property_delta_result_get_summary(result, &summary, &error) == UASSET_OK &&
           summary.present_count == 1U && summary.reconstructed_default_count == 2U &&
           summary.skipped_tag_count == (modern ? 1U : 0U) && summary.unresolved_count == 1U);
     for (std::uint32_t index = 0U; index < 4U; ++index) {
-        lu_property_delta_field_result field_result{};
-        CHECK(lu_property_delta_result_get_field(result, index, &field_result, &error) == LU_OK);
+        uasset_property_delta_field_result field_result{};
+        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) == UASSET_OK);
         if (index == 0U) {
-            CHECK((field_result.flags & LU_PROPERTY_DELTA_PRESENT) != 0U);
+            CHECK((field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
         } else if (index == 1U) {
-            CHECK((field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
+            CHECK((field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
         } else if (index == 2U) {
             if (modern) {
-                CHECK((field_result.flags & LU_PROPERTY_DELTA_SKIPPED_SERIALIZE) != 0U &&
-                      (field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
+                CHECK((field_result.flags & UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE) != 0U &&
+                      (field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
             } else {
-                CHECK((field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
+                CHECK((field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) != 0U);
             }
         } else {
-            CHECK((field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) != 0U);
+            CHECK((field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) != 0U);
         }
     }
-    const lu_property_value* value = nullptr;
-    lu_value_node_info node{};
-    CHECK(lu_property_delta_result_get_value(result, 0U, &value, &error) == LU_OK &&
-          value != nullptr && lu_property_value_get_node(value, 0U, &node, &error) == LU_OK &&
-          node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == 42);
-    CHECK(lu_property_delta_result_get_value(result, 1U, &value, &error) == LU_OK &&
-          value != nullptr && lu_property_value_get_node(value, 0U, &node, &error) == LU_OK &&
-          node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == 9);
+    const uasset_property_value* value = nullptr;
+    uasset_value_node_info node{};
+    CHECK(uasset_property_delta_result_get_value(result, 0U, &value, &error) == UASSET_OK &&
+          value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+          node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 42);
+    CHECK(uasset_property_delta_result_get_value(result, 1U, &value, &error) == UASSET_OK &&
+          value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+          node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 9);
     if (modern) {
-        CHECK(lu_property_delta_result_get_value(result, 2U, &value, &error) == LU_OK &&
-              value != nullptr && lu_property_value_get_node(value, 0U, &node, &error) == LU_OK &&
-              node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == 7);
+        CHECK(uasset_property_delta_result_get_value(result, 2U, &value, &error) == UASSET_OK &&
+              value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+              node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 7);
     }
-    lu_property_delta_result_release(result);
+    uasset_property_delta_result_release(result);
 
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
-    CHECK(lu_package_get_export_payload(package.get(), 0U, &after_data, &after_size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &after_data, &after_size, nullptr) ==
+          UASSET_OK);
     CHECK(after_size == before.size());
     if (after_data != nullptr && after_size == before.size()) {
         CHECK(std::memcmp(after_data, before.data(), before.size()) == 0);

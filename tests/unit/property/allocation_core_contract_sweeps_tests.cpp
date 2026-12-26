@@ -1,4 +1,5 @@
 #include <libuasset/advanced/blueprint/kismet.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/schema/class_resolution.h>
@@ -31,73 +32,73 @@ using class_res_fixture::NameMap;
 using class_res_fixture::PackageOwner;
 
 struct SchemaOwner {
-    lu_resolved_class_schema* schema = nullptr;
+    uasset_resolved_class_schema* schema = nullptr;
 
     ~SchemaOwner() {
-        lu_resolved_class_schema_release(schema);
+        uasset_resolved_class_schema_release(schema);
     }
 };
 
 template <typename Getter>
-void sweep_resolved_schema_string(const char* label, const lu_resolved_class_schema* schema,
+void sweep_resolved_schema_string(const char* label, const uasset_resolved_class_schema* schema,
                                   Getter getter) {
     char sentinel = 0;
     struct StringOutputs {
-        lu_string text{};
+        uasset_string text{};
     };
     StringOutputs initial{};
     initial.text.data = &sentinel;
     initial.text.length = 77U;
     sweep_core_operation<StringOutputs>(
         label, initial,
-        [schema, getter](StringOutputs& o, lu_error* e) -> lu_status {
+        [schema, getter](StringOutputs& o, uasset_error* e) -> uasset_status {
             return getter(schema, &o.text, e);
         },
         [&sentinel](StringOutputs& o) {
             if (o.text.data != &sentinel) {
-                lu_string_release(&o.text);
+                uasset_string_release(&o.text);
             }
         });
 }
 
 void sweep_enum_resolution() {
-    const lu_enum_member members[2] = {
+    const uasset_enum_member members[2] = {
         {"AllocationFailureEnumMemberAlpha", 1},
         {"AllocationFailureEnumMemberBeta", 2},
     };
-    lu_enum_schema schema{};
+    uasset_enum_schema schema{};
     schema.struct_size = static_cast<std::uint32_t>(sizeof(schema));
     schema.members = members;
     schema.member_count = 2U;
     schema.underlying_width = 4U;
     struct ResolutionOutputs {
-        lu_enum_resolved_value value{};
+        uasset_enum_resolved_value value{};
     };
     ResolutionOutputs initial{};
     std::memset(&initial.value, 0x5A, sizeof(initial.value));
     sweep_core_operation<ResolutionOutputs>(
-        "lu_enum_resolve_name", initial,
-        [&schema](ResolutionOutputs& o, lu_error* e) -> lu_status {
-            return lu_enum_resolve_name(kLongEnumEntryName, &schema, &o.value, e);
+        "uasset_enum_resolve_name", initial,
+        [&schema](ResolutionOutputs& o, uasset_error* e) -> uasset_status {
+            return uasset_enum_resolve_name(kLongEnumEntryName, &schema, &o.value, e);
         },
         [](ResolutionOutputs&) {});
 }
 
 void sweep_schema_registry_fields() {
     sweep_core_pointer(
-        "lu_schema_registry_create",
-        [](lu_error* error) { return lu_schema_registry_create(error); },
-        [](lu_schema_registry* registry) { lu_schema_registry_release(registry); });
-    lu_schema_field_registration registration{};
+        "uasset_schema_registry_create",
+        [](uasset_error* error) { return uasset_schema_registry_create(error); },
+        [](uasset_schema_registry* registry) { uasset_schema_registry_release(registry); });
+    uasset_schema_field_registration registration{};
     registration.struct_size = static_cast<std::uint32_t>(sizeof(registration));
     registration.extra_count = 0U;
     registration.field_type_name = kLongFieldTypeName;
     registration.extras = nullptr;
-    sweep_core_resource_status<lu_schema_registry*>(
-        "lu_schema_registry_register_field", []() { return lu_schema_registry_create(nullptr); },
-        [](lu_schema_registry* registry) { lu_schema_registry_release(registry); },
-        [&registration](lu_schema_registry* registry, lu_error* error) {
-            return lu_schema_registry_register_field(registry, &registration, error);
+    sweep_core_resource_status<uasset_schema_registry*>(
+        "uasset_schema_registry_register_field", []() { return uasset_schema_registry_create(nullptr); },
+        [](uasset_schema_registry* registry) { uasset_schema_registry_release(registry); },
+        [&registration](uasset_schema_registry* registry, uasset_error* error) {
+            return uasset_schema_registry_register_field(registry, &registration, error);
         });
 }
 
@@ -135,14 +136,14 @@ void sweep_kismet_bytecode() {
                                        blueprint_fixture_tag_name(&fixture, "FuncA"), payload.data,
                                        payload.size, script_end, 0U) == 0);
     struct KismetOutputs {
-        lu_kismet_bytecode* bytecode = nullptr;
+        uasset_kismet_bytecode* bytecode = nullptr;
     };
     sweep_core_operation<KismetOutputs>(
-        "lu_kismet_decode_bytecode", KismetOutputs{},
-        [&fixture](KismetOutputs& o, lu_error* e) -> lu_status {
-            return lu_kismet_decode_bytecode(fixture.package, 0U, &o.bytecode, e);
+        "uasset_kismet_decode_bytecode", KismetOutputs{},
+        [&fixture](KismetOutputs& o, uasset_error* e) -> uasset_status {
+            return uasset_kismet_decode_bytecode(fixture.package, 0U, &o.bytecode, e);
         },
-        [](KismetOutputs& o) { lu_kismet_bytecode_release(o.bytecode); });
+        [](KismetOutputs& o) { uasset_kismet_bytecode_release(o.bytecode); });
     blueprint_fixture_release_package(&fixture);
 }
 
@@ -172,127 +173,127 @@ void sweep_resolved_class_schema_getters() {
     CHECK(class_res_fixture::add_class_export(package.get(), names, "AllocationFailureOwnerClass",
                                               0, {long_field, struct_field}, class_index));
     SchemaOwner owner;
-    lu_error error{};
-    const lu_status resolve_status = lu_package_resolve_class_schema(
+    uasset_error error{};
+    const uasset_status resolve_status = uasset_package_resolve_class_schema(
         package.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &owner.schema, &error);
-    if (resolve_status != LU_OK) {
+    if (resolve_status != UASSET_OK) {
         std::fprintf(stderr, "resolve failed: %d %s %s\n", static_cast<int>(resolve_status),
                      error.section, error.message);
     }
-    CHECK(resolve_status == LU_OK);
+    CHECK(resolve_status == UASSET_OK);
     if (owner.schema == nullptr) {
         return;
     }
     sweep_resolved_schema_string(
-        "lu_resolved_class_schema_get_field_name", owner.schema,
-        [](const lu_resolved_class_schema* schema, lu_string* out, lu_error* e) {
-            return lu_resolved_class_schema_get_field_name(schema, 0U, out, e);
+        "uasset_resolved_class_schema_get_field_name", owner.schema,
+        [](const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* e) {
+            return uasset_resolved_class_schema_get_field_name(schema, 0U, out, e);
         });
     sweep_resolved_schema_string(
-        "lu_resolved_class_schema_get_field_root_type", owner.schema,
-        [](const lu_resolved_class_schema* schema, lu_string* out, lu_error* e) {
-            return lu_resolved_class_schema_get_field_root_type(schema, 0U, out, e);
+        "uasset_resolved_class_schema_get_field_root_type", owner.schema,
+        [](const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* e) {
+            return uasset_resolved_class_schema_get_field_root_type(schema, 0U, out, e);
         });
     sweep_resolved_schema_string(
-        "lu_resolved_class_schema_get_nested_struct_field_name", owner.schema,
-        [](const lu_resolved_class_schema* schema, lu_string* out, lu_error* e) {
-            return lu_resolved_class_schema_get_nested_struct_field_name(schema, 0U, 0U, out, e);
+        "uasset_resolved_class_schema_get_nested_struct_field_name", owner.schema,
+        [](const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* e) {
+            return uasset_resolved_class_schema_get_nested_struct_field_name(schema, 0U, 0U, out, e);
         });
     std::uint32_t long_node = 0U;
-    const std::uint32_t node_count = lu_resolved_class_schema_schema_node_count(owner.schema);
+    const std::uint32_t node_count = uasset_resolved_class_schema_schema_node_count(owner.schema);
     for (std::uint32_t index = 0U; index < node_count; ++index) {
-        lu_string name{};
-        if (lu_resolved_class_schema_get_schema_node_name(owner.schema, index, &name, nullptr) ==
-                LU_OK &&
+        uasset_string name{};
+        if (uasset_resolved_class_schema_get_schema_node_name(owner.schema, index, &name, nullptr) ==
+                UASSET_OK &&
             name.length > 15U) {
             long_node = index;
-            lu_string_release(&name);
+            uasset_string_release(&name);
             break;
         }
-        lu_string_release(&name);
+        uasset_string_release(&name);
     }
     sweep_resolved_schema_string(
-        "lu_resolved_class_schema_get_schema_node_name", owner.schema,
-        [long_node](const lu_resolved_class_schema* schema, lu_string* out, lu_error* e) {
-            return lu_resolved_class_schema_get_schema_node_name(schema, long_node, out, e);
+        "uasset_resolved_class_schema_get_schema_node_name", owner.schema,
+        [long_node](const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* e) {
+            return uasset_resolved_class_schema_get_schema_node_name(schema, long_node, out, e);
         });
     sweep_resolved_schema_string(
-        "lu_resolved_class_schema_get_schema_node_type", owner.schema,
-        [long_node](const lu_resolved_class_schema* schema, lu_string* out, lu_error* e) {
-            return lu_resolved_class_schema_get_schema_node_type(schema, long_node, out, e);
+        "uasset_resolved_class_schema_get_schema_node_type", owner.schema,
+        [long_node](const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* e) {
+            return uasset_resolved_class_schema_get_schema_node_type(schema, long_node, out, e);
         });
 }
 
 void sweep_semantic_report_get() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
-    lu_error error{};
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
     package->package.metadata.object_entries.clear();
     package->package.metadata.root_entries.clear();
-    lu_semantic_validation_report* report = nullptr;
-    CHECK(lu_package_validate_semantic_consistency(package, &report, &error) == LU_OK);
+    uasset_semantic_validation_report* report = nullptr;
+    CHECK(uasset_package_validate_semantic_consistency(package, &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
-        CHECK(lu_semantic_validation_report_count(report) >= 1U);
+        CHECK(uasset_semantic_validation_report_count(report) >= 1U);
         struct SemanticOutputs {
-            lu_severity severity = LU_SEVERITY_INFO;
-            lu_string section{};
-            lu_string message{};
+            uasset_severity severity = UASSET_SEVERITY_INFO;
+            uasset_string section{};
+            uasset_string message{};
         };
         sweep_core_operation<SemanticOutputs>(
-            "lu_semantic_validation_report_get", SemanticOutputs{},
-            [report](SemanticOutputs& o, lu_error* e) -> lu_status {
-                return lu_semantic_validation_report_get(report, 0U, &o.severity, &o.section,
+            "uasset_semantic_validation_report_get", SemanticOutputs{},
+            [report](SemanticOutputs& o, uasset_error* e) -> uasset_status {
+                return uasset_semantic_validation_report_get(report, 0U, &o.severity, &o.section,
                                                          &o.message, e);
             },
             [](SemanticOutputs& o) {
-                lu_string_release(&o.section);
-                lu_string_release(&o.message);
+                uasset_string_release(&o.section);
+                uasset_string_release(&o.message);
             });
-        lu_semantic_validation_report_release(report);
+        uasset_semantic_validation_report_release(report);
     }
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 void sweep_soft_dependency_report_get() {
-    CorePackageOwner package(lu_package_create(nullptr), lu_package_release);
+    CorePackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return;
     }
     std::uint32_t name_index = 0U;
-    CHECK(lu_package_add_name(package.get(), kLongSoftPackagePath, &name_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_name(package.get(), kLongSoftPackagePath, &name_index, nullptr) == UASSET_OK);
     libuasset::NameRef reference;
     reference.index = static_cast<std::int32_t>(name_index);
     reference.number = 0;
     package->package.soft_package_references.present = true;
     package->package.soft_package_references.references.push_back(reference);
-    lu_soft_dependency_report* report = nullptr;
-    lu_error error{};
-    CHECK(lu_package_validate_soft_dependencies(package.get(), &report, &error) == LU_OK);
+    uasset_soft_dependency_report* report = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_validate_soft_dependencies(package.get(), &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
-        CHECK(lu_soft_dependency_report_count(report) >= 1U);
+        CHECK(uasset_soft_dependency_report_count(report) >= 1U);
         struct SoftOutputs {
-            lu_soft_dependency_finding_info info{};
-            lu_string package_name{};
-            lu_string detail{};
+            uasset_soft_dependency_finding_info info{};
+            uasset_string package_name{};
+            uasset_string detail{};
         };
         sweep_core_operation<SoftOutputs>(
-            "lu_soft_dependency_report_get", SoftOutputs{},
-            [report](SoftOutputs& o, lu_error* e) -> lu_status {
-                return lu_soft_dependency_report_get(report, 0U, &o.info, &o.package_name,
+            "uasset_soft_dependency_report_get", SoftOutputs{},
+            [report](SoftOutputs& o, uasset_error* e) -> uasset_status {
+                return uasset_soft_dependency_report_get(report, 0U, &o.info, &o.package_name,
                                                      &o.detail, e);
             },
             [](SoftOutputs& o) {
-                lu_string_release(&o.package_name);
-                lu_string_release(&o.detail);
+                uasset_string_release(&o.package_name);
+                uasset_string_release(&o.detail);
             });
-        lu_soft_dependency_report_release(report);
+        uasset_soft_dependency_report_release(report);
     }
 }
 

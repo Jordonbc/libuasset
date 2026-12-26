@@ -68,13 +68,13 @@ void test_animation_curve_name_bounds() {
             append_i32(bytes, 0, swapped);
             append_i32(bytes, 0, swapped);
             append_i32(bytes, GMalformedCurveCount, swapped);
-            lu_anim_compressed_header_info info = {};
+            uasset_anim_compressed_header_info info = {};
             std::size_t consumed = GUnchangedAnimationConsumed;
-            lu_error error = {};
-            const lu_status status = lu_anim_compressed_header_decode(
+            uasset_error error = {};
+            const uasset_status status = uasset_anim_compressed_header_decode(
                 swapped ? 1U : 0U, bytes.data(), bytes.size(), ddc_curve_names ? 1U : 0U, 0U, &info,
                 &consumed, &error);
-            CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
+            CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
             CHECK(consumed == GUnchangedAnimationConsumed && info.struct_size == 0U);
             CHECK(std::string(error.section) == "asset-animation");
             CHECK(std::string(error.message).find("Curve name array is truncated") !=
@@ -95,12 +95,12 @@ void test_world_composition_lod_name_bounds() {
         append_i32(bytes, 0, swapped);                      // LOD entry count
         append_i32(bytes, 0, swapped);                      // ZOrder
         append_i32(bytes, GMalformedLodNameCount, swapped); // LOD names, no entries
-        lu_world_composition_tile* tile = nullptr;
+        uasset_world_composition_tile* tile = nullptr;
         std::size_t consumed = GUnchangedTileConsumed;
-        lu_error error = {};
-        const lu_status status = lu_world_composition_tile_decode(
+        uasset_error error = {};
+        const uasset_status status = uasset_world_composition_tile_decode(
             swapped ? 1U : 0U, bytes.data(), bytes.size(), 0U, &tile, &consumed, &error);
-        CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(tile == nullptr && consumed == GUnchangedTileConsumed);
         CHECK(std::string(error.section) == "world-composition");
         CHECK(std::string(error.message).find("LOD package names are truncated") !=
@@ -121,11 +121,11 @@ void test_world_levels_count_bounds() {
         }
         package->package.byte_swapped = swapped;
         package->package.summary.byte_swapped = swapped;
-        lu_world_native* native = nullptr;
-        lu_error error = {};
-        const lu_status status = lu_package_decode_world_native(
-            package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING, &native, &error);
-        CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_world_native* native = nullptr;
+        uasset_error error = {};
+        const uasset_status status = uasset_package_decode_world_native(
+            package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &native, &error);
+        CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(native == nullptr);
         CHECK(std::string(error.section) == "world-levels");
         CHECK(std::string(error.message).find("entries are truncated") != std::string::npos);
@@ -146,13 +146,13 @@ void test_world_partition_generated_name_bounds() {
         append_i32(data, -1, swapped);                           // DataLayerManager import ref
         append_i32(data, -1, swapped);                           // StreamingPolicy import ref
         append_i32(data, GMalformedGeneratedNameCount, swapped); // Names, no entries
-        lu_wp_native_state* state = nullptr;
+        uasset_wp_native_state* state = nullptr;
         std::size_t consumed = GUnchangedNativeConsumed;
-        lu_error error = {};
-        const lu_status status = lu_package_decode_world_partition_native(
-            package.get(), data.data(), data.size(), LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U, &state,
+        uasset_error error = {};
+        const uasset_status status = uasset_package_decode_world_partition_native(
+            package.get(), data.data(), data.size(), UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U, &state,
             &consumed, &error);
-        CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(state == nullptr && consumed == GUnchangedNativeConsumed);
         CHECK(std::string(error.section) == "wp-native");
         CHECK(std::string(error.message)
@@ -176,11 +176,11 @@ void test_data_table_row_count_bounds() {
         }
         package->package.byte_swapped = swapped;
         package->package.summary.byte_swapped = swapped;
-        lu_data_table_rows* rows = nullptr;
-        lu_error error = {};
-        const lu_status status =
-            lu_package_decode_data_table_rows(package.get(), 0U, &rows, &error);
-        CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
+        uasset_data_table_rows* rows = nullptr;
+        uasset_error error = {};
+        const uasset_status status =
+            uasset_package_decode_data_table_rows(package.get(), 0U, &rows, &error);
+        CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(rows == nullptr);
         CHECK(std::string(error.section) == "data-table-rows");
         CHECK(std::string(error.message).find("DataTable row array is truncated") !=

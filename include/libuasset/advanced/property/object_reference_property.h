@@ -11,21 +11,21 @@ extern "C" {
 
 /** Exact stored tag kinds, not the target object/class identity. */
 enum {
-    LU_OBJECT_REF_PROPERTY_HARD = 1,
-    LU_OBJECT_REF_PROPERTY_WEAK = 2,
-    LU_OBJECT_REF_PROPERTY_LAZY = 3
+    UASSET_OBJECT_REF_PROPERTY_HARD = 1,
+    UASSET_OBJECT_REF_PROPERTY_WEAK = 2,
+    UASSET_OBJECT_REF_PROPERTY_LAZY = 3
 };
 
 /** A validated stored package index and its same-package table classification.
  * table_index is zero-based within its export or import table and -1 for null.
  * Import names, class/subclass constraints, and lazy target annotations are not
  * resolved. Hard values include ordinary object and class-reference wire forms. */
-typedef struct lu_object_ref_property_value {
+typedef struct uasset_object_ref_property_value {
     uint32_t property_kind;
     int32_t package_index;
-    lu_reference_kind reference_kind;
+    uasset_reference_kind reference_kind;
     int32_t table_index;
-} lu_object_ref_property_value;
+} uasset_object_ref_property_value;
 
 /** Read exactly one plain modern ObjectProperty, WeakObjectProperty or
  * LazyObjectProperty from a caller-verified tagged range in a stock-version
@@ -33,12 +33,12 @@ typedef struct lu_object_ref_property_value {
  * package index must be null or exist in the export/import table. A lazy
  * value is a package index, not a GUID. Out remains unchanged on error.
  * InterfaceProperty and historical tag generations are exposed through
- * lu_package_get_reference_property_value in libuasset_reference_values.h. */
-LU_API lu_status lu_package_get_object_ref_property(lu_package* package,
-                                                    const lu_tagged_stream_range* range,
+ * uasset_package_get_reference_property_value in libuasset_reference_values.h. */
+UASSET_API uasset_status uasset_package_get_object_ref_property(uasset_package* package,
+                                                    const uasset_tagged_stream_range* range,
                                                     uint32_t ordinal,
-                                                    lu_object_ref_property_value* out,
-                                                    lu_error* error);
+                                                    uasset_object_ref_property_value* out,
+                                                    uasset_error* error);
 
 /** Replace only the four stored bytes of an existing supported reference.
  * expected_property_kind must match the actual tag. For hard/weak values,
@@ -48,11 +48,11 @@ LU_API lu_status lu_package_get_object_ref_property(lu_package* package,
  * retargeting would require proof of the target's GUID annotation. No
  * annotation, table, property tag, dependency or adjacent bytes are edited.
  * Failure leaves the original export unchanged. */
-LU_API lu_status lu_package_set_object_ref_property(lu_package* package,
-                                                    const lu_tagged_stream_range* range,
+UASSET_API uasset_status uasset_package_set_object_ref_property(uasset_package* package,
+                                                    const uasset_tagged_stream_range* range,
                                                     uint32_t ordinal,
                                                     uint32_t expected_property_kind,
-                                                    int32_t package_index, lu_error* error);
+                                                    int32_t package_index, uasset_error* error);
 
 #ifdef __cplusplus
 }

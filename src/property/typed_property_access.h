@@ -12,6 +12,14 @@
 
 namespace libuasset {
 
+/** Private caller-declared tagged stream range in one export payload. */
+struct PropertyStreamRange {
+std::uint64_t offset = 0;
+std::uint64_t length = 0;
+std::uint32_t export_index = 0;
+std::uint8_t class_stream = 0;
+};
+
 /** Parsed caller-declared tagged stream and its export payload. */
 struct ParsedPropertyStreamView {
     std::span<const std::uint8_t> payload;
@@ -21,7 +29,11 @@ struct ParsedPropertyStreamView {
 
 /** Parses and validates one exact caller-declared tagged stream range. */
 ValueResult<ParsedPropertyStreamView>
-parse_property_stream_range(const Package& package, const lu_tagged_stream_range& range);
+parse_property_stream_range(const Package& package, PropertyStreamRange range);
+
+/** C boundary translation for legacy private callers using the public range shape. */
+ValueResult<ParsedPropertyStreamView>
+parse_property_stream_range(const Package& package, const uasset_tagged_stream_range& range);
 
 /** Located inline bool bit in an export payload. */
 struct BoolPropertyField {
@@ -43,7 +55,7 @@ ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package
 
 /** Locates a supported inline BoolProperty in a caller-declared stream range. */
 ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
-                                                          const lu_tagged_stream_range& range,
+                                                          const uasset_tagged_stream_range& range,
                                                           uint32_t ordinal);
 
 /** Locates a supported plain numeric scalar by discovered root-stream ordinal. */
@@ -52,7 +64,7 @@ locate_numeric_property_field(const Package& package, uint32_t export_index, uin
 
 /** Locates a supported plain numeric scalar in a caller-declared stream range. */
 ValueResult<NumericPropertyField> locate_numeric_property_field(const Package& package,
-                                                                const lu_tagged_stream_range& range,
+                                                                const uasset_tagged_stream_range& range,
                                                                 uint32_t ordinal);
 
 /** Commits replacement export bytes while preserving recorded script offsets. */

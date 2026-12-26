@@ -10,6 +10,7 @@
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/stream.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <cerrno>
@@ -87,7 +88,7 @@ inline bool sparse_package_layout(std::uint64_t file_size,
 /**
  * Checks the shared public views of an opened sparse package fixture.
  *
- * The caller opens the package and checks lu_package_is_memory_mapped
+ * The caller opens the package and checks uasset_package_is_memory_mapped
  * separately because mapped and copying paths require opposite values.
  *
  * @param package Opened package handle to inspect.
@@ -98,20 +99,20 @@ inline bool sparse_package_layout(std::uint64_t file_size,
  * @param check_original_contents True to compare original prefix and end-tag bytes.
  * @param failed Set to true when any check fails.
  */
-inline void verify_sparse_package_views(lu_package* package, const char* label,
+inline void verify_sparse_package_views(uasset_package* package, const char* label,
                                         const std::string& target, std::uint64_t expected_size,
                                         const std::vector<std::uint8_t>& package_prefix,
                                         bool check_original_contents, bool& failed) {
-    lu_error error{};
-    lu_package_details details{};
-    if (lu_package_get_details(package, &details, &error) != LU_OK ||
+    uasset_error error{};
+    uasset_package_details details{};
+    if (uasset_package_get_details(package, &details, &error) != UASSET_OK ||
         details.file_size != expected_size ||
         details.end_tag_offset != expected_size - kSparseEndTagBytes) {
         std::fprintf(stderr, "[FAIL] %s details mismatch for %s\n", label, target.c_str());
         failed = true;
     }
-    lu_package_info info{};
-    if (lu_package_get_info(package, &info, &error) != LU_OK || info.export_count != 1U ||
+    uasset_package_info info{};
+    if (uasset_package_get_info(package, &info, &error) != UASSET_OK || info.export_count != 1U ||
         info.name_count != 6U) {
         std::fprintf(stderr, "[FAIL] %s info mismatch for %s\n", label, target.c_str());
         failed = true;
@@ -119,7 +120,7 @@ inline void verify_sparse_package_views(lu_package* package, const char* label,
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
     bool original_ok =
-        lu_package_get_original_bytes(package, &original, &original_size, &error) == LU_OK &&
+        uasset_package_get_original_bytes(package, &original, &original_size, &error) == UASSET_OK &&
         original != nullptr && static_cast<std::uint64_t>(original_size) == expected_size;
     if (original_ok && check_original_contents) {
         original_ok =
@@ -135,7 +136,7 @@ inline void verify_sparse_package_views(lu_package* package, const char* label,
     }
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0U;
-    if (lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) != LU_OK ||
+    if (uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) != UASSET_OK ||
         payload == nullptr || payload_size != kF1PayloadSize ||
         std::memcmp(payload, package_prefix.data() + kF1PayloadOffset, kF1PayloadSize) != 0) {
         std::fprintf(stderr, "[FAIL] %s export payload mismatch for %s\n", label, target.c_str());

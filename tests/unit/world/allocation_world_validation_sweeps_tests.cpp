@@ -36,11 +36,11 @@ namespace {
 PackageOwner make_long_name_ownership_report_package() {
     PackageOwner package = make_ownership_report_package();
     if (!package) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     if (!set_fstring(package->package.summary.package_name,
                      "/Game/Maps/WorldOwnershipValidationPackage")) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -51,29 +51,29 @@ void test_level_instance_report_exact_probes() {
     if (package == nullptr) {
         return;
     }
-    lu_level_instance_validation_report* report = nullptr;
-    const lu_status validate_status =
-        lu_package_validate_level_instance_guids(package.get(), &report, nullptr);
-    CHECK(validate_status == LU_OK);
+    uasset_level_instance_validation_report* report = nullptr;
+    const uasset_status validate_status =
+        uasset_package_validate_level_instance_guids(package.get(), &report, nullptr);
+    CHECK(validate_status == UASSET_OK);
     if (report == nullptr) {
         return;
     }
-    CHECK(lu_level_instance_validation_report_finding_count(report) > 0U);
-    check_zero_alloc("lu_level_instance_validation_report_get_summary", [report](lu_error* error) {
-        lu_level_instance_validation_summary summary{};
-        const lu_status status =
-            lu_level_instance_validation_report_get_summary(report, &summary, error);
-        CHECK(status == LU_OK);
+    CHECK(uasset_level_instance_validation_report_finding_count(report) > 0U);
+    check_zero_alloc("uasset_level_instance_validation_report_get_summary", [report](uasset_error* error) {
+        uasset_level_instance_validation_summary summary{};
+        const uasset_status status =
+            uasset_level_instance_validation_report_get_summary(report, &summary, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("lu_level_instance_validation_report_get_finding", [report](lu_error* error) {
-        lu_level_instance_guid_finding_info finding{};
-        const lu_status status =
-            lu_level_instance_validation_report_get_finding(report, 0U, &finding, error);
-        CHECK(status == LU_OK);
+    check_zero_alloc("uasset_level_instance_validation_report_get_finding", [report](uasset_error* error) {
+        uasset_level_instance_guid_finding_info finding{};
+        const uasset_status status =
+            uasset_level_instance_validation_report_get_finding(report, 0U, &finding, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    lu_level_instance_validation_report_release(report);
+    uasset_level_instance_validation_report_release(report);
 }
 
 void test_ownership_report_exact_probes() {
@@ -82,30 +82,30 @@ void test_ownership_report_exact_probes() {
     if (package == nullptr) {
         return;
     }
-    lu_world_ownership_report* report = nullptr;
-    const lu_status validate_status =
-        lu_package_validate_world_ownership(package.get(), &report, nullptr);
-    CHECK(validate_status == LU_OK);
+    uasset_world_ownership_report* report = nullptr;
+    const uasset_status validate_status =
+        uasset_package_validate_world_ownership(package.get(), &report, nullptr);
+    CHECK(validate_status == UASSET_OK);
     if (report == nullptr) {
         return;
     }
-    CHECK(lu_world_ownership_report_finding_count(report) > 0U);
-    check_zero_alloc("lu_world_ownership_report_get_summary", [report](lu_error* error) {
-        lu_world_ownership_summary summary{};
-        const lu_status status = lu_world_ownership_report_get_summary(report, &summary, error);
-        CHECK(status == LU_OK);
+    CHECK(uasset_world_ownership_report_finding_count(report) > 0U);
+    check_zero_alloc("uasset_world_ownership_report_get_summary", [report](uasset_error* error) {
+        uasset_world_ownership_summary summary{};
+        const uasset_status status = uasset_world_ownership_report_get_summary(report, &summary, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("lu_world_ownership_report_get_finding", [report](lu_error* error) {
-        lu_world_ownership_finding_info finding{};
-        lu_string detail{};
-        const lu_status status =
-            lu_world_ownership_report_get_finding(report, 0U, &finding, &detail, error);
-        CHECK(status == LU_OK && detail.data != nullptr);
-        lu_string_release(&detail);
+    check_zero_alloc("uasset_world_ownership_report_get_finding", [report](uasset_error* error) {
+        uasset_world_ownership_finding_info finding{};
+        uasset_string detail{};
+        const uasset_status status =
+            uasset_world_ownership_report_get_finding(report, 0U, &finding, &detail, error);
+        CHECK(status == UASSET_OK && detail.data != nullptr);
+        uasset_string_release(&detail);
         return status;
     });
-    lu_world_ownership_report_release(report);
+    uasset_world_ownership_report_release(report);
 }
 
 void test_consistency_report_exact_probes() {
@@ -114,32 +114,32 @@ void test_consistency_report_exact_probes() {
     if (package == nullptr) {
         return;
     }
-    lu_world_data_layers_consistency_report* report = nullptr;
-    const lu_status validate_status = lu_package_validate_data_layer_membership_consistency(
+    uasset_world_data_layers_consistency_report* report = nullptr;
+    const uasset_status validate_status = uasset_package_validate_data_layer_membership_consistency(
         package.get(), nullptr, &report, nullptr);
-    CHECK(validate_status == LU_OK);
+    CHECK(validate_status == UASSET_OK);
     if (report == nullptr) {
         return;
     }
-    CHECK(lu_world_data_layers_consistency_report_entry_count(report) > 0U);
-    check_zero_alloc("lu_world_data_layers_consistency_report_get_info", [report](lu_error* error) {
-        lu_world_data_layers_consistency_info info{};
-        const lu_status status =
-            lu_world_data_layers_consistency_report_get_info(report, &info, error);
-        CHECK(status == LU_OK);
+    CHECK(uasset_world_data_layers_consistency_report_entry_count(report) > 0U);
+    check_zero_alloc("uasset_world_data_layers_consistency_report_get_info", [report](uasset_error* error) {
+        uasset_world_data_layers_consistency_info info{};
+        const uasset_status status =
+            uasset_world_data_layers_consistency_report_get_info(report, &info, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
     check_zero_alloc(
-        "lu_world_data_layers_consistency_report_get_entry", [report](lu_error* error) {
-            lu_data_layer_membership_entry_info info{};
-            lu_string text{};
-            const lu_status status =
-                lu_world_data_layers_consistency_report_get_entry(report, 0U, &info, &text, error);
-            CHECK(status == LU_OK && text.data != nullptr);
-            lu_string_release(&text);
+        "uasset_world_data_layers_consistency_report_get_entry", [report](uasset_error* error) {
+            uasset_data_layer_membership_entry_info info{};
+            uasset_string text{};
+            const uasset_status status =
+                uasset_world_data_layers_consistency_report_get_entry(report, 0U, &info, &text, error);
+            CHECK(status == UASSET_OK && text.data != nullptr);
+            uasset_string_release(&text);
             return status;
         });
-    lu_world_data_layers_consistency_report_release(report);
+    uasset_world_data_layers_consistency_report_release(report);
 }
 
 void test_ofpa_external_report_exact_probes() {
@@ -148,30 +148,30 @@ void test_ofpa_external_report_exact_probes() {
     if (package == nullptr) {
         return;
     }
-    lu_ofpa_external_package_report* report = nullptr;
-    const lu_status validate_status = lu_package_validate_ofpa_external_packages(
+    uasset_ofpa_external_package_report* report = nullptr;
+    const uasset_status validate_status = uasset_package_validate_ofpa_external_packages(
         package.get(), nullptr, missing_package_probe, nullptr, &report, nullptr);
-    CHECK(validate_status == LU_OK);
+    CHECK(validate_status == UASSET_OK);
     if (report == nullptr) {
         return;
     }
-    CHECK(lu_ofpa_external_package_report_missing_count(report) > 0U);
-    check_zero_alloc("lu_ofpa_external_package_report_get_info", [report](lu_error* error) {
-        lu_ofpa_external_package_validation_info info{};
-        const lu_status status = lu_ofpa_external_package_report_get_info(report, &info, error);
-        CHECK(status == LU_OK);
+    CHECK(uasset_ofpa_external_package_report_missing_count(report) > 0U);
+    check_zero_alloc("uasset_ofpa_external_package_report_get_info", [report](uasset_error* error) {
+        uasset_ofpa_external_package_validation_info info{};
+        const uasset_status status = uasset_ofpa_external_package_report_get_info(report, &info, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("lu_ofpa_external_package_report_get_missing", [report](lu_error* error) {
-        lu_ofpa_external_package_missing_info info{};
-        lu_string path{};
-        const lu_status status =
-            lu_ofpa_external_package_report_get_missing(report, 0U, &info, &path, error);
-        CHECK(status == LU_OK && path.data != nullptr);
-        lu_string_release(&path);
+    check_zero_alloc("uasset_ofpa_external_package_report_get_missing", [report](uasset_error* error) {
+        uasset_ofpa_external_package_missing_info info{};
+        uasset_string path{};
+        const uasset_status status =
+            uasset_ofpa_external_package_report_get_missing(report, 0U, &info, &path, error);
+        CHECK(status == UASSET_OK && path.data != nullptr);
+        uasset_string_release(&path);
         return status;
     });
-    lu_ofpa_external_package_report_release(report);
+    uasset_ofpa_external_package_report_release(report);
 }
 
 void test_ownership_report_allocation_sweep() {
@@ -181,15 +181,15 @@ void test_ownership_report_allocation_sweep() {
         return;
     }
     struct OwnershipOutputs {
-        lu_world_ownership_report* report = nullptr;
+        uasset_world_ownership_report* report = nullptr;
     };
     sweep_package_case<OwnershipOutputs>(
-        "lu_package_validate_world_ownership", package.get(),
-        [](const lu_package* p, OwnershipOutputs& o, lu_error* e) {
-            return lu_package_validate_world_ownership(p, &o.report, e);
+        "uasset_package_validate_world_ownership", package.get(),
+        [](const uasset_package* p, OwnershipOutputs& o, uasset_error* e) {
+            return uasset_package_validate_world_ownership(p, &o.report, e);
         },
         [](const OwnershipOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.report != nullptr);
             } else if (!r.escaped_exception) {
                 CHECK(o.report == nullptr);
@@ -197,7 +197,7 @@ void test_ownership_report_allocation_sweep() {
         },
         [](OwnershipOutputs& o) {
             if (o.report != nullptr) {
-                lu_world_ownership_report_release(o.report);
+                uasset_world_ownership_report_release(o.report);
             }
         });
 }
@@ -209,24 +209,24 @@ void test_data_layer_membership_consistency_allocation_sweep() {
         return;
     }
     struct ConsistencyOutputs {
-        lu_world_data_layers_consistency_report* report = nullptr;
+        uasset_world_data_layers_consistency_report* report = nullptr;
     };
     sweep_package_case<ConsistencyOutputs>(
-        "lu_package_validate_data_layer_membership_consistency", package.get(),
-        [](const lu_package* p, ConsistencyOutputs& o, lu_error* e) {
-            return lu_package_validate_data_layer_membership_consistency(p, nullptr, &o.report, e);
+        "uasset_package_validate_data_layer_membership_consistency", package.get(),
+        [](const uasset_package* p, ConsistencyOutputs& o, uasset_error* e) {
+            return uasset_package_validate_data_layer_membership_consistency(p, nullptr, &o.report, e);
         },
         [](const ConsistencyOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.report != nullptr);
-                CHECK(lu_world_data_layers_consistency_report_entry_count(o.report) > 0U);
+                CHECK(uasset_world_data_layers_consistency_report_entry_count(o.report) > 0U);
             } else if (!r.escaped_exception) {
                 CHECK(o.report == nullptr);
             }
         },
         [](ConsistencyOutputs& o) {
             if (o.report != nullptr) {
-                lu_world_data_layers_consistency_report_release(o.report);
+                uasset_world_data_layers_consistency_report_release(o.report);
             }
         });
 }
@@ -238,15 +238,15 @@ void test_world_composition_consistency_allocation_sweep() {
         return;
     }
     struct CompositionOutputs {
-        lu_world_composition_validation info{};
+        uasset_world_composition_validation info{};
     };
     sweep_package_case<CompositionOutputs>(
-        "lu_package_validate_world_composition_consistency", package.get(),
-        [](const lu_package* p, CompositionOutputs& o, lu_error* e) {
-            return lu_package_validate_world_composition_consistency(p, &o.info, e);
+        "uasset_package_validate_world_composition_consistency", package.get(),
+        [](const uasset_package* p, CompositionOutputs& o, uasset_error* e) {
+            return uasset_package_validate_world_composition_consistency(p, &o.info, e);
         },
         [](const CompositionOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.info.struct_size == sizeof(o.info));
                 CHECK(o.info.issue_flags == 0U);
                 CHECK(o.info.has_world_tile_section == 1U);
@@ -263,15 +263,15 @@ void test_ofpa_package_metadata_allocation_sweep() {
         return;
     }
     struct OfpaMetadataOutputs {
-        lu_ofpa_package_validation info{};
+        uasset_ofpa_package_validation info{};
     };
     sweep_package_case<OfpaMetadataOutputs>(
-        "lu_package_validate_ofpa_package_metadata", package.get(),
-        [](const lu_package* p, OfpaMetadataOutputs& o, lu_error* e) {
-            return lu_package_validate_ofpa_package_metadata(p, nullptr, &o.info, e);
+        "uasset_package_validate_ofpa_package_metadata", package.get(),
+        [](const uasset_package* p, OfpaMetadataOutputs& o, uasset_error* e) {
+            return uasset_package_validate_ofpa_package_metadata(p, nullptr, &o.info, e);
         },
         [](const OfpaMetadataOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.info.struct_size == sizeof(o.info));
             }
         },
@@ -286,19 +286,19 @@ void test_ofpa_external_packages_allocation_sweep() {
         return;
     }
     struct ExternalPackageOutputs {
-        lu_ofpa_external_package_report* report = nullptr;
+        uasset_ofpa_external_package_report* report = nullptr;
     };
     sweep_package_case<ExternalPackageOutputs>(
-        "lu_package_validate_ofpa_external_packages", package.get(),
-        [](const lu_package* p, ExternalPackageOutputs& o, lu_error* e) {
-            return lu_package_validate_ofpa_external_packages(p, nullptr, missing_package_probe,
+        "uasset_package_validate_ofpa_external_packages", package.get(),
+        [](const uasset_package* p, ExternalPackageOutputs& o, uasset_error* e) {
+            return uasset_package_validate_ofpa_external_packages(p, nullptr, missing_package_probe,
                                                               nullptr, &o.report, e);
         },
         [](const ExternalPackageOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.report != nullptr);
                 if (o.report != nullptr) {
-                    CHECK(lu_ofpa_external_package_report_missing_count(o.report) > 0U);
+                    CHECK(uasset_ofpa_external_package_report_missing_count(o.report) > 0U);
                 }
             } else if (!r.escaped_exception) {
                 CHECK(o.report == nullptr);
@@ -306,7 +306,7 @@ void test_ofpa_external_packages_allocation_sweep() {
         },
         [](ExternalPackageOutputs& o) {
             if (o.report != nullptr) {
-                lu_ofpa_external_package_report_release(o.report);
+                uasset_ofpa_external_package_report_release(o.report);
             }
         });
 }

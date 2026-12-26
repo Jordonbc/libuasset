@@ -33,39 +33,39 @@ bool GSparsePassed = false;
 /** Opens a large sparse file through the mapped path and checks borrowed views. */
 void verify_mapped_package(const std::string& path, std::uint64_t expected_size,
                            const std::vector<std::uint8_t>& package_prefix, bool& failed) {
-    lu_error error{};
-    lu_package* mapped = lu_package_open_file_mapped(path.c_str(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* mapped = uasset_package_open_file_mapped(path.c_str(), nullptr, &error);
     if (mapped == nullptr) {
         std::fprintf(stderr, "[FAIL] open mapped %s failed: %s\n", path.c_str(), error.message);
         failed = true;
         return;
     }
-    if (lu_package_is_memory_mapped(mapped) != 1U) {
+    if (uasset_package_is_memory_mapped(mapped) != 1U) {
         std::fprintf(stderr, "[FAIL] %s is not memory mapped\n", path.c_str());
         failed = true;
     }
     test_fixtures::verify_sparse_package_views(mapped, "mapped", path, expected_size,
                                                package_prefix, false, failed);
-    lu_package_release(mapped);
+    uasset_package_release(mapped);
 }
 
 /** Opens a moderate sparse file through the copying path and checks its layout. */
 void verify_regular_package(const std::string& path, std::uint64_t expected_size,
                             const std::vector<std::uint8_t>& package_prefix, bool& failed) {
-    lu_error error{};
-    lu_package* regular = lu_package_open_file(path.c_str(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* regular = uasset_package_open_file(path.c_str(), nullptr, &error);
     if (regular == nullptr) {
         std::fprintf(stderr, "[FAIL] open regular %s failed: %s\n", path.c_str(), error.message);
         failed = true;
         return;
     }
-    if (lu_package_is_memory_mapped(regular) != 0U) {
+    if (uasset_package_is_memory_mapped(regular) != 0U) {
         std::fprintf(stderr, "[FAIL] %s unexpectedly mapped\n", path.c_str());
         failed = true;
     }
     test_fixtures::verify_sparse_package_views(regular, "regular", path, expected_size,
                                                package_prefix, true, failed);
-    lu_package_release(regular);
+    uasset_package_release(regular);
 }
 
 /** Runs the multi-GiB mapped and moderate regular sparse-file probes once. */
@@ -103,7 +103,7 @@ bool run_sparse_probe(const std::string& base_path) {
         test_fixtures::sparse_remove_package(path);
     }
 
-    // lu_package_open_file copies the complete file into memory, so multi-GiB
+    // uasset_package_open_file copies the complete file into memory, so multi-GiB
     // regular opens would require multi-GiB resident memory by design. Exercise
     // the regular path at a moderate sparse boundary and leave the multi-GiB
     // coverage to the memory-mapped path.

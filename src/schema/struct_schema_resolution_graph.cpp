@@ -107,8 +107,8 @@ SchemaGraphResult resolve_schema_graph(const Package& package, std::int32_t obje
             static_cast<std::uint32_t>(entries[entry_index].schema.nodes.size());
         const std::uint32_t owner_export = entries[entry_index].export_index;
         for (std::uint32_t node_index = 0U; node_index < node_count; ++node_index) {
-            const lu_schema_node_info info = entries[entry_index].schema.nodes[node_index].info;
-            if (info.property_kind != static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_STRUCT)) {
+            const uasset_schema_node_info info = entries[entry_index].schema.nodes[node_index].info;
+            if (info.property_kind != static_cast<std::uint32_t>(UASSET_SCHEMA_PROPERTY_STRUCT)) {
                 continue;
             }
             const SchemaPackageRef owner_package = entries[entry_index].package;

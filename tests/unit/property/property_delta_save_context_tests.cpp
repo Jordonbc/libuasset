@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/property_delta.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -21,7 +23,7 @@ int GFailures = 0;
     } while (false)
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t kWordsPerName = 2U;
 constexpr std::uint32_t kBytesPerWord = 4U;
@@ -77,20 +79,20 @@ void put_tag(Bytes& out, std::uint32_t name, bool skipped, std::uint32_t value, 
     }
 }
 
-void add_import(lu_package* package, std::uint32_t class_name, std::uint32_t object_name,
+void add_import(uasset_package* package, std::uint32_t class_name, std::uint32_t object_name,
                 std::int32_t outer) {
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = static_cast<std::int32_t>(class_name);
     import.object_name.index = static_cast<std::int32_t>(object_name);
     import.outer_index = outer;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package, &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package, &import, &index, nullptr) == UASSET_OK);
 }
 
-void add_export(lu_package* package, const Bytes& stream, std::size_t script_end,
+void add_export(uasset_package* package, const Bytes& stream, std::size_t script_end,
                 const char* object_name) {
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 6;
     entry.first_export_dependency = -1;
@@ -98,13 +100,13 @@ void add_export(lu_package* package, const Bytes& stream, std::size_t script_end
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package, &entry, stream.data(), stream.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(package, &entry, stream.data(), stream.size(), &index, nullptr) ==
+          UASSET_OK);
     (void)object_name;
 }
 
 PackageOwner make_package(bool swapped) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -115,7 +117,7 @@ PackageOwner make_package(bool swapped) {
     package->package.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
     add_import(package.get(), N_PACKAGE, N_CORE, 0);
@@ -143,59 +145,59 @@ void test_endian(bool swapped) {
     if (!package) {
         return;
     }
-    lu_property_delta_field fields[2]{};
+    uasset_property_delta_field fields[2]{};
     fields[0].struct_size = sizeof(fields[0]);
-    fields[0].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fields[0].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fields[0].name.index = N_TRANSIENT;
     fields[0].root_type.index = N_INT;
-    fields[0].save_property_flags = LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT;
+    fields[0].save_property_flags = UASSET_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT;
     fields[1].struct_size = sizeof(fields[1]);
-    fields[1].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    fields[1].flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fields[1].name.index = N_EDITOR_ONLY;
     fields[1].root_type.index = N_INT;
-    fields[1].save_property_flags = LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
+    fields[1].save_property_flags = UASSET_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
-    lu_property_delta_context context{};
+    uasset_property_delta_context context{};
     context.struct_size = sizeof(context);
     context.field_count = 2U;
     context.fields = fields;
-    context.save_context_flags = LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER |
-                                 LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING;
-    lu_property_delta_result* result = nullptr;
-    lu_error error{};
-    CHECK(lu_package_resolve_property_delta(package.get(), 0U, nullptr, &context, &result,
-                                            &error) == LU_OK &&
+    context.save_context_flags = UASSET_PROPERTY_DELTA_SAVE_CONTEXT_FILTER |
+                                 UASSET_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING;
+    uasset_property_delta_result* result = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_resolve_property_delta(package.get(), 0U, nullptr, &context, &result,
+                                            &error) == UASSET_OK &&
           result != nullptr);
     if (result == nullptr) {
         return;
     }
-    lu_property_delta_filter_summary filter_summary{};
-    CHECK(lu_property_delta_result_get_filter_summary(result, &filter_summary, &error) == LU_OK &&
+    uasset_property_delta_filter_summary filter_summary{};
+    CHECK(uasset_property_delta_result_get_filter_summary(result, &filter_summary, &error) == UASSET_OK &&
           filter_summary.classified_count == 2U && filter_summary.filtered_count == 2U &&
           filter_summary.transient_count == 1U && filter_summary.editor_only_count == 1U);
     for (std::uint32_t index = 0U; index < 2U; ++index) {
-        lu_property_delta_field_result field_result{};
-        CHECK(lu_property_delta_result_get_field(result, index, &field_result, &error) == LU_OK &&
-              (field_result.flags & LU_PROPERTY_DELTA_FILTERED) != 0U &&
-              (field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) == 0U);
+        uasset_property_delta_field_result field_result{};
+        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) == UASSET_OK &&
+              (field_result.flags & UASSET_PROPERTY_DELTA_FILTERED) != 0U &&
+              (field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) == 0U);
     }
-    lu_property_delta_result_release(result);
+    uasset_property_delta_result_release(result);
     result = nullptr;
 
-    lu_property_delta_field skipped_field{};
+    uasset_property_delta_field skipped_field{};
     skipped_field.struct_size = sizeof(skipped_field);
-    skipped_field.flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
+    skipped_field.flags = UASSET_PROPERTY_DELTA_HAS_NAME | UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE;
     skipped_field.name.index = N_NO_DEFAULT;
     skipped_field.root_type.index = N_INT;
     context.field_count = 1U;
     context.fields = &skipped_field;
     context.save_context_flags = 0U;
-    result = reinterpret_cast<lu_property_delta_result*>(0x1234U);
-    const lu_status status =
-        lu_package_resolve_property_delta(package.get(), 1U, nullptr, &context, &result, &error);
-    CHECK(status == LU_ERROR_SCHEMA_UNRESOLVED &&
-          result == reinterpret_cast<lu_property_delta_result*>(0x1234U) &&
-          error.code == LU_ERROR_SCHEMA_UNRESOLVED);
+    result = reinterpret_cast<uasset_property_delta_result*>(0x1234U);
+    const uasset_status status =
+        uasset_package_resolve_property_delta(package.get(), 1U, nullptr, &context, &result, &error);
+    CHECK(status == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+          result == reinterpret_cast<uasset_property_delta_result*>(0x1234U) &&
+          error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);
 }
 
 } // namespace

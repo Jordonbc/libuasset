@@ -46,7 +46,7 @@ Status resolve_tag_name(const Context& context, NameRef ref, std::string& out) {
 
 ValueResult<std::vector<std::uint8_t>>
 build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
-                 const lu_typed_container_legacy_tag* tag_desc, const Context& context,
+                 const uasset_typed_container_legacy_tag* tag_desc, const Context& context,
                  std::size_t value_size) {
     if (context.package == nullptr) {
         return std::unexpected(container_error(ErrorCategory::unsupported_operation,
@@ -87,7 +87,7 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         return {};
     };
     switch (inner_type.kind) {
-    case LU_TYPED_CONTAINER_STRUCT: {
+    case UASSET_TYPED_CONTAINER_STRUCT: {
         const NameRef struct_name{tag_desc->struct_name.index, tag_desc->struct_name.number};
         const Status checked = write_extra_name(struct_name);
         if (!checked)
@@ -104,7 +104,7 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         }
         break;
     }
-    case LU_TYPED_CONTAINER_BOOL:
+    case UASSET_TYPED_CONTAINER_BOOL:
         if (inner_value == nullptr) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Legacy bool inner tag requires a value"));
@@ -115,15 +115,15 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         }
         writer.write_u8(inner_value->boolean);
         break;
-    case LU_TYPED_CONTAINER_BYTE:
-    case LU_TYPED_CONTAINER_ENUM: {
+    case UASSET_TYPED_CONTAINER_BYTE:
+    case UASSET_TYPED_CONTAINER_ENUM: {
         const Status checked =
             write_extra_name({tag_desc->enum_name.index, tag_desc->enum_name.number});
         if (!checked)
             return std::unexpected(checked.error());
         break;
     }
-    case LU_TYPED_CONTAINER_ARRAY:
+    case UASSET_TYPED_CONTAINER_ARRAY:
         if (ue4 >= ue4_version::kArrayPropertyInnerTags) {
             const Status checked = write_extra_name(
                 {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
@@ -131,7 +131,7 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
                 return std::unexpected(checked.error());
         }
         break;
-    case LU_TYPED_CONTAINER_SET:
+    case UASSET_TYPED_CONTAINER_SET:
         if (ue4 >= ue4_version::kSetMapTagSupport) {
             const Status checked = write_extra_name(
                 {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
@@ -139,7 +139,7 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
                 return std::unexpected(checked.error());
         }
         break;
-    case LU_TYPED_CONTAINER_MAP:
+    case UASSET_TYPED_CONTAINER_MAP:
         if (ue4 >= ue4_version::kSetMapTagSupport) {
             Status checked = write_extra_name(
                 {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
@@ -151,7 +151,7 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
                 return std::unexpected(checked.error());
         }
         break;
-    case LU_TYPED_CONTAINER_OPTIONAL: {
+    case UASSET_TYPED_CONTAINER_OPTIONAL: {
         const Status checked =
             write_extra_name({tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
         if (!checked)

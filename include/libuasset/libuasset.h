@@ -10,17 +10,17 @@
 #if defined(_WIN32) || defined(__CYGWIN__)
 #if defined(LIBUASSET_BUILD_SHARED)
 #if defined(LIBUASSET_EXPORTS)
-#define LU_API __declspec(dllexport)
+#define UASSET_API __declspec(dllexport)
 #else
-#define LU_API __declspec(dllimport)
+#define UASSET_API __declspec(dllimport)
 #endif
 #else
-#define LU_API
+#define UASSET_API
 #endif
 #elif defined(__GNUC__) || defined(__clang__)
-#define LU_API __attribute__((visibility("default")))
+#define UASSET_API __attribute__((visibility("default")))
 #else
-#define LU_API
+#define UASSET_API
 #endif
 
 #ifdef __cplusplus
@@ -30,98 +30,95 @@ extern "C" {
 /**
  * Version of the public package-info structure layout.
  */
-#define LU_PACKAGE_INFO_VERSION 1U
+#define UASSET_PACKAGE_INFO_VERSION 1U
 
 /**
  * Status codes returned by the public C API.
  */
-typedef enum lu_status {
+typedef enum uasset_status {
     /** Operation succeeded. */
-    LU_OK = 0,
+    UASSET_OK = 0,
     /** A required pointer, index, option, or input value was invalid. */
-    LU_ERROR_INVALID_ARGUMENT = 1,
+    UASSET_ERROR_INVALID_ARGUMENT = 1,
     /** A filesystem, stream, or memory operation failed. */
-    LU_ERROR_IO = 2,
+    UASSET_ERROR_IO = 2,
     /** Package or custom version is outside the supported range. */
-    LU_ERROR_UNSUPPORTED_VERSION = 3,
+    UASSET_ERROR_UNSUPPORTED_VERSION = 3,
     /** Cooked package content or cooked/filtered package flags are unsupported. */
-    LU_ERROR_UNSUPPORTED_COOKED = 4,
+    UASSET_ERROR_UNSUPPORTED_COOKED = 4,
     /** A cooked split segment or companion segment is unsupported. */
-    LU_ERROR_UNSUPPORTED_SEGMENT = 5,
+    UASSET_ERROR_UNSUPPORTED_SEGMENT = 5,
     /** Unversioned properties or a zero-version package are unsupported. */
-    LU_ERROR_UNSUPPORTED_UNVERSIONED = 6,
+    UASSET_ERROR_UNSUPPORTED_UNVERSIONED = 6,
     /** A container format or sidecar input type is unsupported. */
-    LU_ERROR_UNSUPPORTED_CONTAINER = 7,
+    UASSET_ERROR_UNSUPPORTED_CONTAINER = 7,
     /** A text structured-archive input format is unsupported. */
-    LU_ERROR_UNSUPPORTED_TEXT_FORMAT = 8,
+    UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT = 8,
     /** Legacy package compression fields or chunks are unsupported. */
-    LU_ERROR_UNSUPPORTED_COMPRESSION = 9,
+    UASSET_ERROR_UNSUPPORTED_COMPRESSION = 9,
     /** Input bytes violate package structure or bounds. */
-    LU_ERROR_MALFORMED_STRUCTURE = 10,
+    UASSET_ERROR_MALFORMED_STRUCTURE = 10,
     /** A tagged property stream violates property encoding rules. */
-    LU_ERROR_MALFORMED_PROPERTY = 11,
+    UASSET_ERROR_MALFORMED_PROPERTY = 11,
     /** A schema required to interpret the requested data is unresolved. */
-    LU_ERROR_SCHEMA_UNRESOLVED = 12,
+    UASSET_ERROR_SCHEMA_UNRESOLVED = 12,
     /** Recomputed SavedHash does not match the stored value. */
-    LU_ERROR_HASH_MISMATCH = 13,
+    UASSET_ERROR_HASH_MISMATCH = 13,
     /** The operation could not preserve opaque or original package bytes. */
-    LU_ERROR_PRESERVATION = 14,
+    UASSET_ERROR_PRESERVATION = 14,
     /** The requested mutation is unsupported for this package. */
-    LU_ERROR_UNSUPPORTED_OPERATION = 15,
+    UASSET_ERROR_UNSUPPORTED_OPERATION = 15,
     /** Internal failure, including output allocation failure. */
-    LU_ERROR_INTERNAL = 16
-} lu_status;
+    UASSET_ERROR_INTERNAL = 16
+} uasset_status;
 
 /**
  * Severity of a package diagnostic.
  */
-typedef enum lu_severity {
-    LU_SEVERITY_INFO = 0,
-    LU_SEVERITY_WARNING = 1,
-    LU_SEVERITY_ERROR = 2
-} lu_severity;
+typedef enum uasset_severity {
+    UASSET_SEVERITY_INFO = 0,
+    UASSET_SEVERITY_WARNING = 1,
+    UASSET_SEVERITY_ERROR = 2
+} uasset_severity;
 
 /**
  * Classification of an index in the package import/export tables.
  */
-typedef enum lu_reference_kind {
-    LU_REFERENCE_NULL = 0,
-    LU_REFERENCE_EXPORT = 1,
-    LU_REFERENCE_IMPORT = 2,
-    LU_REFERENCE_INVALID = 3
-} lu_reference_kind;
+typedef enum uasset_reference_kind {
+    UASSET_REFERENCE_NULL = 0,
+    UASSET_REFERENCE_EXPORT = 1,
+    UASSET_REFERENCE_IMPORT = 2,
+    UASSET_REFERENCE_INVALID = 3
+} uasset_reference_kind;
 
 /**
  * Semantic validation policy used when opening packages and building reports.
- *
- * Lenient mode keeps semantic anomalies as warnings and accepts otherwise
- * structurally valid packages. Strict mode escalates semantic diagnostics to
- * errors and rejects at open. Suppress-warnings hides semantic warning
- * diagnostics without failing while retaining findings for later reports.
  */
-typedef enum lu_validation_mode {
-    /** Keep semantic anomalies as warnings (default). */
-    LU_VALIDATION_MODE_LENIENT = 0,
+typedef enum uasset_validation_mode {
+    /** Keep semantic anomalies as warnings (default) and accept otherwise structurally valid
+       packages. */
+    UASSET_VALIDATION_MODE_LENIENT = 0,
     /** Escalate semantic anomalies to errors and reject on open. */
-    LU_VALIDATION_MODE_STRICT = 1,
-    /** Suppress semantic warning diagnostics without failing. */
-    LU_VALIDATION_MODE_SUPPRESS_WARNINGS = 2
-} lu_validation_mode;
+    UASSET_VALIDATION_MODE_STRICT = 1,
+    /** Suppress semantic warning diagnostics without failing while retaining findings for later
+       reports. */
+    UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS = 2
+} uasset_validation_mode;
 
 /**
  * Bounded error diagnostic returned by public API functions.
  *
- * Library functions initialize the struct (or lu_error_clear does); callers
+ * Library functions initialize the struct (or uasset_error_clear does); callers
  * may pass NULL wherever an error output is accepted. String fields are
  * NUL-terminated and truncated to their fixed capacities when necessary.
  */
-typedef struct lu_error {
+typedef struct uasset_error {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Status code corresponding to category. */
-    lu_status code;
-    /** Severity of the recorded failure (LU_SEVERITY_ERROR for failures). */
-    lu_severity severity;
+    uasset_status code;
+    /** Severity of the recorded failure (UASSET_SEVERITY_ERROR for failures). */
+    uasset_severity severity;
     /** Short machine-readable error category name. */
     char category[64];
     /** Human-readable error message. */
@@ -152,37 +149,27 @@ typedef struct lu_error {
     int32_t custom_version_stored;
     /** Allowed custom-version bound when has_custom_version_bound is nonzero. */
     int32_t custom_version_bound;
-} lu_error;
+} uasset_error;
 
 /**
  * UTF-8 string whose data buffer is owned by the library.
  *
- * Results allocated by the library must be released with lu_string_release.
+ * Results allocated by the library must be released with uasset_string_release.
  */
-typedef struct lu_string {
+typedef struct uasset_string {
     /** NUL-terminated UTF-8 bytes; NULL after release. */
     char* data;
     /** Length of data in bytes, excluding the NUL terminator. */
     size_t length;
-} lu_string;
-
-/**
- * In-package FName reference: a name-table index plus a disambiguating number.
- */
-typedef struct lu_name_ref {
-    /** Name table index; must be non-negative. */
-    int32_t index;
-    /** FName number suffix; zero for an unsuffixed name. */
-    int32_t number;
-} lu_name_ref;
+} uasset_string;
 
 /**
  * Options controlling how a package is opened.
  *
- * Initialize with lu_open_options_init; zero-initialization is also accepted.
- * struct_size may be 0 or at least sizeof(lu_open_options).
+ * Initialize with uasset_open_options_init; zero-initialization is also accepted.
+ * struct_size may be 0 or at least sizeof(uasset_open_options).
  */
-typedef struct lu_open_options {
+typedef struct uasset_open_options {
     /** Size of this structure in bytes. */
     uint32_t struct_size;
     /** Nonzero requests verification of the stored SavedHash while opening. */
@@ -206,19 +193,19 @@ typedef struct lu_open_options {
      * Compatibility compares numeric versions and changelist ordering.
      */
     const char* target_engine_branch;
-    /** lu_validation_mode value; zero selects lenient validation. */
+    /** uasset_validation_mode value; zero selects lenient validation. */
     uint8_t validation_mode;
     /** Reserved padding; must be zero. */
     uint8_t reserved3[7];
-} lu_open_options;
+} uasset_open_options;
 
 /**
  * Options controlling package serialization.
  *
- * Initialize with lu_write_options_init; zero-initialization is also accepted.
- * struct_size may be 0 or at least sizeof(lu_write_options).
+ * Initialize with uasset_write_options_init; zero-initialization is also accepted.
+ * struct_size may be 0 or at least sizeof(uasset_write_options).
  */
-typedef struct lu_write_options {
+typedef struct uasset_write_options {
     /** Size of this structure in bytes. */
     uint32_t struct_size;
     /** Nonzero re-parses and validates serialized bytes before returning. */
@@ -232,375 +219,578 @@ typedef struct lu_write_options {
     uint8_t allow_opaque_export_relocation;
     /** Reserved padding; must be zero. */
     uint8_t reserved[5];
-} lu_write_options;
+} uasset_write_options;
 
 /**
- * Snapshot of package summary metadata returned by lu_package_get_info.
- *
- * All fields are filled by the library, which also sets struct_size.
+ * Opaque handle to a parsed or programmatically created package.
  */
-typedef struct lu_package_info {
+typedef struct uasset_package uasset_package;
+
+/* Version, error, string, and option helpers. */
+/** Returns the static project name constant ("libuasset"). */
+UASSET_API const char* uasset_project_name(void);
+/** Returns the static library version string. */
+UASSET_API const char* uasset_version_string(void);
+/** Returns a stable machine-readable name for a status code. */
+UASSET_API const char* uasset_status_name(uasset_status status);
+/** Clears an error struct and sets its struct_size; NULL is ignored. */
+UASSET_API void uasset_error_clear(uasset_error* error);
+/** Releases a library-allocated uasset_string; NULL is ignored. */
+UASSET_API void uasset_string_release(uasset_string* string);
+/** Releases a buffer returned by uasset_package_write_memory; NULL is ignored. */
+UASSET_API void uasset_buffer_release(uint8_t* data);
+/** Initializes open options to defaults (all zero); NULL is ignored. */
+UASSET_API void uasset_open_options_init(uasset_open_options* options);
+/** Initializes write options with verification enabled; NULL is ignored. */
+UASSET_API void uasset_write_options_init(uasset_write_options* options);
+
+/*
+ * Package lifetime and thread safety:
+ * - A uasset_package returned by open/create is owned by the caller and must be
+ * released with uasset_package_release. Functions taking uasset_package* do not
+ * transfer ownership.
+ * - Error outputs may be NULL; when non-NULL they are cleared on success and
+ * filled with a bounded diagnostic on failure. Unless documented otherwise,
+ * output parameters are unchanged on error.
+ * - Operations on independent handles are safe to run concurrently. Read-only
+ * queries on one handle are safe concurrently while no thread mutates or
+ * releases it. Concurrent mutation or mutation mixed with any other access
+ * requires caller serialization. Custom-version registration is internally
+ * synchronized. Error structs, owned outputs, callback contexts and returned
+ * borrowed pointers must not be shared between concurrent calls.
+ */
+/** Opens and parses a package from a UTF-8 file path. */
+UASSET_API uasset_package* uasset_package_open_file(const char* path_utf8,
+                                                    const uasset_open_options* options,
+                                                    uasset_error* error);
+/** Opens and parses a package from a copied in-memory buffer. */
+UASSET_API uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size,
+                                                      const uasset_open_options* options,
+                                                      uasset_error* error);
+/** Creates an empty programmatic package suitable for table additions. */
+UASSET_API uasset_package* uasset_package_create(uasset_error* error);
+/** Releases a package handle and all memory it owns; NULL is ignored. */
+UASSET_API void uasset_package_release(uasset_package* package);
+
+/* Reference and dependency queries. */
+/** Classifies a raw package index as null, local export, import, or invalid. */
+UASSET_API uasset_status uasset_package_classify_reference(uasset_package* package,
+                                                           int32_t package_index,
+                                                           uasset_reference_kind* out_kind,
+                                                           int32_t* out_resolved_index,
+                                                           uasset_error* error);
+/** Resolves a package index to its stored canonical dotted object path. */
+UASSET_API uasset_status uasset_package_resolve_reference(uasset_package* package,
+                                                          int32_t package_index,
+                                                          uasset_string* out_path,
+                                                          uasset_error* error);
+/**
+ * Resolves a zero-based export index to its stored canonical dotted/colon path.
+ * On success out_path owns a UTF-8 buffer released with uasset_string_release;
+ * redirects and external loading are not applied. Fails with
+ * UASSET_ERROR_INVALID_ARGUMENT for NULL outputs or an out-of-range export and
+ * UASSET_ERROR_MALFORMED_STRUCTURE for an unresolvable name or outer chain.
+ */
+UASSET_API uasset_status uasset_package_get_export_path(uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uasset_string* out_path,
+                                                        uasset_error* error);
+/**
+ * Finds the first export whose canonical path equals path (ASCII
+ * case-insensitive, no redirects or external loading). On match out_found is 1
+ * and out_export_index receives the zero-based index; when not found out_found
+ * is 0 and out_export_index is unchanged; both return UASSET_OK. NULL arguments are
+ * invalid; unresolvable export paths return UASSET_ERROR_MALFORMED_STRUCTURE.
+ */
+UASSET_API uasset_status uasset_package_find_export_by_path(uasset_package* package,
+                                                            const char* path, uint8_t* out_found,
+                                                            uint32_t* out_export_index,
+                                                            uasset_error* error);
+/** Compares canonical object/package paths ASCII case-insensitively. */
+UASSET_API uasset_status uasset_object_paths_equal(const char* left, const char* right,
+                                                   uint8_t* out_equal, uasset_error* error);
+
+/**
+ * Hard: imports, class packages and DependsMap imports. Soft: soft package
+ * declarations, soft object path package parts and registry-derived non-hard names.
+ */
+typedef enum uasset_dependency_category {
+    /** Hard dependencies. */
+    UASSET_DEPENDENCY_CATEGORY_HARD = 0,
+    /** Soft and registry-derived non-hard dependencies. */
+    UASSET_DEPENDENCY_CATEGORY_SOFT = 1
+} uasset_dependency_category;
+
+/** Opaque immutable snapshot of one package's aggregated external dependencies. */
+typedef struct uasset_dependency_snapshot uasset_dependency_snapshot;
+
+/**
+ * Builds an owned dependency snapshot from parsed sections only without loading
+ * external packages; names are deduplicated ASCII case-insensitively within and
+ * across categories in first-discovery order, excluding self-names. A non-NULL
+ * out_snapshot is rejected without modification.
+ */
+UASSET_API uasset_status uasset_package_read_dependencies(const uasset_package* package,
+                                                          uasset_dependency_snapshot** out_snapshot,
+                                                          uasset_error* error);
+/** Releases a dependency snapshot; NULL is ignored. */
+UASSET_API void uasset_dependency_snapshot_release(uasset_dependency_snapshot* snapshot);
+/** Returns the deduplicated dependency count for a category, or 0 for NULL/invalid. */
+UASSET_API uint32_t uasset_dependency_snapshot_count(const uasset_dependency_snapshot* snapshot,
+                                                     uasset_dependency_category category);
+/** Copies one deduplicated dependency name as a caller-owned UTF-8 string. */
+UASSET_API uasset_status uasset_dependency_snapshot_get(const uasset_dependency_snapshot* snapshot,
+                                                        uasset_dependency_category category,
+                                                        uint32_t index,
+                                                        uasset_string* out_package_name,
+                                                        uasset_error* error);
+
+/* Diagnostics and validation. */
+/** Returns the diagnostic count, or 0 for NULL package. */
+UASSET_API uint32_t uasset_package_diagnostic_count(uasset_package* package);
+/** Copies a diagnostic's severity and message. */
+UASSET_API uasset_status uasset_package_get_diagnostic(uasset_package* package, uint32_t index,
+                                                       uasset_severity* out_severity,
+                                                       uasset_string* out_message,
+                                                       uasset_error* error);
+/**
+ * Validates the package's effective in-memory structure and semantics.
+ *
+ * Validation checks structure and semantics and returns UASSET_OK when valid;
+ * verify_saved_hash additionally verifies the stored SavedHash digest and is
+ * unsupported on modified or programmatic packages. Validation never writes the
+ * package or loads external packages; fresh details are exposed only by the
+ * advanced layered report and are not persisted into the package.
+ */
+UASSET_API uasset_status uasset_package_validate(uasset_package* package, uint8_t verify_saved_hash,
+                                                 uasset_error* error);
+
+/*
+ * Serialization. uasset_package_write_memory allocates a buffer released with
+ * uasset_buffer_release. uasset_package_write_file writes a sibling temporary file
+ * and atomically replaces the destination only after verification succeeds.
+ */
+/** Serializes a package into a newly allocated memory buffer. */
+UASSET_API uasset_status uasset_package_write_memory(uasset_package* package,
+                                                     const uasset_write_options* options,
+                                                     uint8_t** out_data, size_t* out_size,
+                                                     uasset_error* error);
+/** Serializes a package and atomically replaces a destination file. */
+UASSET_API uasset_status uasset_package_write_file(uasset_package* package, const char* path_utf8,
+                                                   const uasset_write_options* options,
+                                                   uasset_error* error);
+
+/* Semantic object metadata, lookup, property access and safe edits. */
+
+/** Outcome of a lookup that distinguishes absence from ambiguity. */
+typedef enum uasset_lookup_result {
+    /** No entry matched the query. */
+    UASSET_LOOKUP_ABSENT = 0,
+    /** Exactly one entry matched the query. */
+    UASSET_LOOKUP_FOUND = 1,
+    /** More than one entry matched the query. */
+    UASSET_LOOKUP_AMBIGUOUS = 2
+} uasset_lookup_result;
+
+/** Package object table selected by object metadata and lookup helpers. */
+typedef enum uasset_object_kind {
+    /** Import table entry. */
+    UASSET_OBJECT_IMPORT = 1,
+    /** Export table entry. */
+    UASSET_OBJECT_EXPORT = 2
+} uasset_object_kind;
+
+/**
+ * Semantic package-level metadata from the effective in-memory package state.
+ */
+typedef struct uasset_package_metadata {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Raw package flags stored in the summary. */
+    /** Stored package flags. */
     uint32_t package_flags;
     /** Package flags with transient bits masked out. */
     uint32_t effective_package_flags;
-    /** Legacy (-9 style) file version value. */
-    int32_t legacy_file_version;
-    /** Legacy UE3 version value. */
-    int32_t legacy_ue3_version;
-    /** UE4 object version, or 0 when not present. */
+    /** UE4 object version, or 0 when absent. */
     int32_t file_version_ue4;
-    /** UE5 object version, or 0 when not present. */
+    /** UE5 object version, or 0 when absent. */
     int32_t file_version_ue5;
-    /** Licensee version. */
-    int32_t file_version_licensee;
-    /** Number of custom version entries. */
-    uint32_t custom_version_count;
     /** Number of name table entries. */
     uint32_t name_count;
     /** Number of import table entries. */
     uint32_t import_count;
     /** Number of export table entries. */
     uint32_t export_count;
-    /** Number of per-export dependency lists present in the depends map. */
-    uint32_t depends_export_count;
-    /** Number of soft package references. */
-    uint32_t soft_package_reference_count;
-    /** Number of soft object paths. */
-    uint32_t soft_object_path_count;
-    /** Total serialized header size in bytes. */
-    int32_t total_header_size;
-    /** File offset of bulk data, or negative when absent. */
-    int64_t bulk_data_start_offset;
-    /** File offset of the payload TOC, or negative when absent. */
-    int64_t payload_toc_offset;
-    /**
-     * File offset of data resources. Both -1 and 0 are treated as absent for
-     * accepted packages; positive values are rejected as cooked.
-     */
-    int32_t data_resource_offset;
-    /** Nonzero when the package carries a SavedHash field. */
-    uint32_t has_saved_hash;
-    /** Nonzero when the SavedHash was verified during load or validation. */
-    uint32_t saved_hash_verified;
-    /** Stored 20-byte Blake3 SavedHash digest. */
-    uint8_t saved_hash[20];
-    /** Nonzero when a package trailer is present. */
-    uint8_t has_trailer;
-    /** Nonzero when the package uses byte-swapped encoding. */
-    uint8_t byte_swapped;
-    /** Reserved padding. */
-    uint8_t reserved[2];
-    /** Number of diagnostics attached to the package. */
-    uint32_t diagnostic_count;
-} lu_package_info;
+    /** Owned UTF-8 package name; release with uasset_string_release. */
+    uasset_string package_name;
+} uasset_package_metadata;
 
-/**
- * Import table entry exposed through the public C ABI.
- */
-typedef struct lu_import_info {
-    /** Class package name. */
-    lu_name_ref class_package;
-    /** Class name. */
-    lu_name_ref class_name;
-    /** Outer import/export index, negative for imports, positive for exports. */
-    int32_t outer_index;
-    /** Object name. */
-    lu_name_ref object_name;
-    /** Package name when has_package_name is nonzero. */
-    lu_name_ref package_name;
-    /** Nonzero when package_name is serialized. */
-    uint8_t has_package_name;
-    /** Nonzero when the import is optional. */
-    uint8_t import_optional;
-    /** Reserved padding. */
-    uint8_t reserved[2];
-} lu_import_info;
-
-/**
- * Export table entry exposed through the public C ABI.
- */
-typedef struct lu_export_info {
-    /** Class object package index. */
-    int32_t class_index;
-    /** Super object package index. */
-    int32_t super_index;
-    /** Template object package index. */
-    int32_t template_index;
-    /** Outer object package index. */
-    int32_t outer_index;
-    /** Object name. */
-    lu_name_ref object_name;
-    /** Raw object flags. */
-    uint32_t object_flags;
-    /** Serialized payload size in bytes. */
-    int64_t serial_size;
-    /** Serialized payload file offset. */
-    int64_t serial_offset;
-    /** Nonzero when the export is forced. */
-    uint8_t forced_export;
-    /** Nonzero when the export is not for client. */
-    uint8_t not_for_client;
-    /** Nonzero when the export is not for server. */
-    uint8_t not_for_server;
-    /** Nonzero when the export is a localized (inherited) instance. */
-    uint8_t is_inherited_instance;
-    /** Nonzero when not always loaded for editor game. */
-    uint8_t not_always_loaded_for_editor_game;
-    /** Nonzero when the export is an asset. */
+/** Semantic metadata for one import or export object. */
+typedef struct uasset_object_metadata {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** uasset_object_kind value. */
+    uint32_t kind;
+    /** Zero-based index in the selected object table. */
+    uint32_t index;
+    /** Nonzero when the export is marked as an asset (exports only). */
     uint8_t is_asset;
-    /** Nonzero when a public hash should be generated. */
-    uint8_t generate_public_hash;
-    /** Nonzero when script serialization offsets are present. */
-    uint8_t has_script_offsets;
-    /** Export-level package flags. */
-    uint32_t package_flags;
-    /** First preload index in a loaded export, or -1 when none. When creating an
-     * uncooked export, explicitly set this to -1 and keep all four counts zero. */
-    int32_t first_export_dependency;
-    /** Count of serialization-before-serialization dependencies. */
-    int32_t serialization_before_serialization_dependencies;
-    /** Count of create-before-serialization dependencies. */
-    int32_t create_before_serialization_dependencies;
-    /** Count of serialization-before-create dependencies. */
-    int32_t serialization_before_create_dependencies;
-    /** Count of create-before-create dependencies. */
-    int32_t create_before_create_dependencies;
-    /** Script serialization start offset within the payload. */
-    int64_t script_serialization_start_offset;
-    /** Script serialization end offset within the payload. */
-    int64_t script_serialization_end_offset;
-    /** Legacy per-export PackageGuid words A..D when has_package_guid is nonzero. */
-    uint32_t package_guid_words[4];
-    /** Nonzero when the legacy PackageGuid field was serialized (UE5 < 1005). */
-    uint8_t has_package_guid;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_export_info;
+    /** Owned UTF-8 short object name. */
+    uasset_string name;
+    /** Owned UTF-8 canonical object path. */
+    uasset_string path;
+    /** Owned UTF-8 canonical class path; empty when absent. */
+    uasset_string class_path;
+} uasset_object_metadata;
+
+/** Copies semantic package metadata; outputs are unchanged on error. */
+UASSET_API uasset_status uasset_package_get_metadata(uasset_package* package,
+                                                     uasset_package_metadata* out_metadata,
+                                                     uasset_error* error);
+
+/** Copies semantic metadata for one import or export object; strings are caller-owned. */
+UASSET_API uasset_status uasset_package_get_object_metadata(uasset_package* package,
+                                                            uasset_object_kind kind, uint32_t index,
+                                                            uasset_object_metadata* out_metadata,
+                                                            uasset_error* error);
 
 /**
- * Opaque handle to a parsed or programmatically created package.
+ * Looks up a name table entry by exact UTF-8 name text.
+ *
+ * out_result and out_match_count are always written on success. out_name_index
+ * receives the first matching index when the result is FOUND or AMBIGUOUS and is
+ * unchanged when ABSENT.
  */
-typedef struct lu_package lu_package;
+UASSET_API uasset_status uasset_package_find_name(uasset_package* package, const char* name,
+                                                  uasset_lookup_result* out_result,
+                                                  uint32_t* out_name_index,
+                                                  uint32_t* out_match_count, uasset_error* error);
 
-/* Version, error, string, and option helpers. */
-/** Returns the static project name constant ("libuasset"). */
-LU_API const char* lu_project_name(void);
-/** Returns the static library version string. */
-LU_API const char* lu_version_string(void);
-/** Returns a stable machine-readable name for a status code. */
-LU_API const char* lu_status_name(lu_status status);
-/** Clears an error struct and sets its struct_size; NULL is ignored. */
-LU_API void lu_error_clear(lu_error* error);
-/** Releases a library-allocated lu_string; NULL is ignored. */
-LU_API void lu_string_release(lu_string* string);
-/** Releases a buffer returned by lu_package_write_memory; NULL is ignored. */
-LU_API void lu_buffer_release(uint8_t* data);
-/** Initializes open options to defaults (all zero); NULL is ignored. */
-LU_API void lu_open_options_init(lu_open_options* options);
-/** Initializes write options with verification enabled; NULL is ignored. */
-LU_API void lu_write_options_init(lu_write_options* options);
+/**
+ * Looks up import and export objects by exact resolved object name.
+ *
+ * Imports are scanned in table order and then exports in table order; the first
+ * match is reported with out_kind and out_index, which are unchanged when ABSENT.
+ * out_result and out_match_count are always written on success.
+ */
+UASSET_API uasset_status uasset_package_find_object_by_name(
+    uasset_package* package, const char* name, uasset_lookup_result* out_result,
+    uasset_object_kind* out_kind, uint32_t* out_index, uint32_t* out_match_count,
+    uasset_error* error);
 
-/*
- * Package lifetime and thread safety:
- * - A lu_package returned by open/create is owned by the caller and must be
- *   released with lu_package_release. Functions taking lu_package* do not
- *   transfer ownership.
- * - Error outputs may be NULL; when non-NULL they are cleared on success and
- *   filled with a bounded diagnostic on failure.
- * - Operations on independent handles are safe to run concurrently. Read-only
- *   queries on one handle are safe concurrently while no thread mutates or
- *   releases it. Concurrent mutation or mutation mixed with any other access
- *   requires caller serialization. Custom-version registration is internally
- *   synchronized. Error structs, owned outputs, callback contexts and returned
- *   borrowed pointers must not be shared between concurrent calls.
+/**
+ * Looks up import and export objects by canonical object path using the scan
+ * order and output rules of uasset_package_find_object_by_name.
  */
-/** Opens and parses a package from a UTF-8 file path. */
-LU_API lu_package* lu_package_open_file(const char* path_utf8, const lu_open_options* options,
-                                        lu_error* error);
-/** Opens and parses a package from a copied in-memory buffer. */
-LU_API lu_package* lu_package_open_memory(const uint8_t* data, size_t size,
-                                          const lu_open_options* options, lu_error* error);
-/** Creates an empty programmatic package suitable for table additions. */
-LU_API lu_package* lu_package_create(lu_error* error);
-/** Releases a package handle and all memory it owns; NULL is ignored. */
-LU_API void lu_package_release(lu_package* package);
+UASSET_API uasset_status uasset_package_find_object_by_path(
+    uasset_package* package, const char* path, uasset_lookup_result* out_result,
+    uasset_object_kind* out_kind, uint32_t* out_index, uint32_t* out_match_count,
+    uasset_error* error);
 
-/* Package summary and table queries. */
-/** Copies summary metadata for a package into out_info. */
-LU_API lu_status lu_package_get_info(lu_package* package, lu_package_info* out_info,
-                                     lu_error* error);
-/** Returns the name count, or 0 for NULL package. */
-LU_API uint32_t lu_package_name_count(lu_package* package);
-/** Returns the import count, or 0 for NULL package. */
-LU_API uint32_t lu_package_import_count(lu_package* package);
-/** Returns the export count, or 0 for NULL package. */
-LU_API uint32_t lu_package_export_count(lu_package* package);
-/** Resolves a raw name table index to a UTF-8 string. */
-LU_API lu_status lu_package_get_name(lu_package* package, uint32_t name_index,
-                                     lu_string* out_string, lu_error* error);
-/** Resolves an FName reference, appending "_<number>" when number is nonzero. */
-LU_API lu_status lu_package_resolve_name(lu_package* package, lu_name_ref name,
-                                         lu_string* out_string, lu_error* error);
-/** Copies an import table entry into out_info. */
-LU_API lu_status lu_package_get_import(lu_package* package, uint32_t import_index,
-                                       lu_import_info* out_info, lu_error* error);
-/** Copies an export table entry into out_info. */
-LU_API lu_status lu_package_get_export(lu_package* package, uint32_t export_index,
-                                       lu_export_info* out_info, lu_error* error);
-/*
- * Returns a borrowed view of an export's raw serialized payload. The pointer is
- * owned by the package and remains valid until release or any modification.
+/**
+ * Immutable snapshot of one export's top-level properties, owning the retained
+ * parsed stream and resolved names. Release with uasset_property_snapshot_release.
+ * Decoding and edits require the originating live package and revalidate the
+ * complete authoritative stream; a successful edit stales the snapshot.
  */
-/** Returns a borrowed raw export payload view. */
-LU_API lu_status lu_package_get_export_payload(lu_package* package, uint32_t export_index,
-                                               const uint8_t** out_data, size_t* out_size,
-                                               lu_error* error);
+typedef struct uasset_property_snapshot uasset_property_snapshot;
 
-/* Reference and dependency queries. */
-/** Classifies a raw package index as null, local export, import, or invalid. */
-LU_API lu_status lu_package_classify_reference(lu_package* package, int32_t package_index,
-                                               lu_reference_kind* out_kind,
-                                               int32_t* out_resolved_index, lu_error* error);
-/** Resolves a package index to its stored canonical dotted object path. */
-LU_API lu_status lu_package_resolve_reference(lu_package* package, int32_t package_index,
-                                              lu_string* out_path, lu_error* error);
-/**
- * Resolves a zero-based export index to its stored canonical dotted/colon path.
- * On success out_path owns a UTF-8 buffer released with lu_string_release;
- * redirects and external loading are not applied. Fails with
- * LU_ERROR_INVALID_ARGUMENT for NULL outputs or an out-of-range export and
- * LU_ERROR_MALFORMED_STRUCTURE for an unresolvable name or outer chain. Outputs
- * are unchanged on error.
- */
-LU_API lu_status lu_package_get_export_path(lu_package* package, uint32_t export_index,
-                                            lu_string* out_path, lu_error* error);
-/**
- * Finds the first export whose canonical path equals path (ASCII
- * case-insensitive, no redirects or external loading). On match out_found is 1
- * and out_export_index receives the zero-based index; when not found out_found
- * is 0 and out_export_index is unchanged; both return LU_OK. NULL arguments are
- * invalid; unresolvable export paths return LU_ERROR_MALFORMED_STRUCTURE.
- * Outputs are unchanged on error.
- */
-LU_API lu_status lu_package_find_export_by_path(lu_package* package, const char* path,
-                                                uint8_t* out_found, uint32_t* out_export_index,
-                                                lu_error* error);
-/**
- * Compares canonical object/package paths case-insensitively (ASCII).
- * Redirects and external package loading are never applied implicitly.
- */
-LU_API lu_status lu_object_paths_equal(const char* left, const char* right, uint8_t* out_equal,
-                                       lu_error* error);
-/** Returns the number of exports with dependency lists, or 0 for NULL package. */
-LU_API uint32_t lu_package_depends_export_count(lu_package* package);
-/** Returns the dependency count for an export, or 0 on NULL/invalid input. */
-LU_API uint32_t lu_package_depends_count(lu_package* package, uint32_t export_index,
-                                         lu_error* error);
-/** Returns one package index from an export's dependency list. */
-LU_API lu_status lu_package_get_depends(lu_package* package, uint32_t export_index,
-                                        uint32_t dependency_index, int32_t* out_package_index,
-                                        lu_error* error);
-/** Returns the soft package reference count, or 0 for NULL package. */
-LU_API uint32_t lu_package_soft_package_reference_count(lu_package* package);
-/** Copies a soft package reference name. */
-LU_API lu_status lu_package_get_soft_package_reference(lu_package* package, uint32_t index,
-                                                       lu_name_ref* out_name, lu_error* error);
-/** Returns the soft object path count, or 0 for NULL package. */
-LU_API uint32_t lu_package_soft_object_path_count(lu_package* package);
-/** Formats a soft object path as a UTF-8 string. */
-LU_API lu_status lu_package_get_soft_object_path(lu_package* package, uint32_t index,
-                                                 lu_string* out_path, lu_error* error);
+/** One top-level property descriptor. */
+typedef struct uasset_property_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Zero-based non-terminating property ordinal in wire order. */
+    uint32_t ordinal;
+    /** Effective static array index; zero when absent. */
+    int32_t array_index;
+    /** Nonzero when the tag formally carried an ArrayIndex field. */
+    uint8_t has_array_index;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Owned UTF-8 resolved property name. */
+    uasset_string name;
+    /** Owned UTF-8 resolved root property type name. */
+    uasset_string type_name;
+} uasset_property_info;
 
-/* Diagnostics and validation. */
-/** Returns the diagnostic count, or 0 for NULL package. */
-LU_API uint32_t lu_package_diagnostic_count(lu_package* package);
-/** Copies a diagnostic's severity and message. */
-LU_API lu_status lu_package_get_diagnostic(lu_package* package, uint32_t index,
-                                           lu_severity* out_severity, lu_string* out_message,
-                                           lu_error* error);
 /**
- * Validates the package, optionally recomputing its SavedHash. A zero
- * verify_saved_hash returns LU_OK.
+ * Named property query with optional static array index; name matches the
+ * resolved property name text exactly. struct_size may be 0 or at least
+ * sizeof(uasset_property_query).
  */
-LU_API lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash,
-                                     lu_error* error);
+typedef struct uasset_property_query {
+    /** Size of this structure in bytes, or 0. */
+    uint32_t struct_size;
+    /** Required UTF-8 resolved property name. */
+    const char* name;
+    /** Nonzero to require array_index to match. */
+    uint8_t has_array_index;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Required effective static array index when has_array_index is nonzero. */
+    int32_t array_index;
+} uasset_property_query;
 
-/* Supported package modifications and safe append helpers. */
 /**
- * Replaces an export's payload and script range. Use exactly (0,0) for no
- * script; otherwise the package must store these fields and
- * 0 <= script_start < script_end <= size.
+ * Reads one immutable property snapshot for an export using the authoritative
+ * object framing and top-level property list; release success with
+ * uasset_property_snapshot_release.
  */
-LU_API lu_status lu_package_set_export_payload(lu_package* package, uint32_t export_index,
-                                               const uint8_t* data, size_t size,
-                                               int64_t script_start, int64_t script_end,
-                                               lu_error* error);
-/** Sets package flags, rejecting unversioned/cooked flags. */
-LU_API lu_status lu_package_set_package_flags(lu_package* package, uint32_t flags, lu_error* error);
-/**
- * Adds or reuses a UTF-8 name. Loaded packages append new entries at the end
- * of the name table so existing indices, slots and bytes stay valid; existing
- * names return their index unchanged.
- */
-LU_API lu_status lu_package_add_name(lu_package* package, const char* utf8_name,
-                                     uint32_t* out_name_index, lu_error* error);
-/**
- * Appends an import entry. Loaded packages accept append-only imports only
- * when the existing layout satisfies the writer's safe relocation proof;
- * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
- */
-LU_API lu_status lu_package_add_import(lu_package* package, const lu_import_info* info,
-                                       uint32_t* out_import_index, lu_error* error);
-/**
- * Appends an export and payload. Loaded packages require the canonical
- * offset-independent UObject payload proof; arbitrary opaque bytes and
- * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
- */
-LU_API lu_status lu_package_add_export(lu_package* package, const lu_export_info* info,
-                                       const uint8_t* payload, size_t payload_size,
-                                       uint32_t* out_export_index, lu_error* error);
+UASSET_API uasset_status uasset_package_read_properties(uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uasset_property_snapshot** out_snapshot,
+                                                        uasset_error* error);
 
-/*
- * Serialization. lu_package_write_memory allocates a buffer released with
- * lu_buffer_release. lu_package_write_file writes a sibling temporary file
- * and atomically replaces the destination only after verification succeeds.
- */
-/** Serializes a package into a newly allocated memory buffer. */
-LU_API lu_status lu_package_write_memory(lu_package* package, const lu_write_options* options,
-                                         uint8_t** out_data, size_t* out_size, lu_error* error);
-/** Serializes a package and atomically replaces a destination file. */
-LU_API lu_status lu_package_write_file(lu_package* package, const char* path_utf8,
-                                       const lu_write_options* options, lu_error* error);
+/** Releases a property snapshot; NULL is ignored. */
+UASSET_API void uasset_property_snapshot_release(uasset_property_snapshot* snapshot);
 
-/* Simple typed property access on the current export payload. */
+/** Returns the number of top-level properties, or 0 for NULL. */
+UASSET_API uint32_t uasset_property_snapshot_count(const uasset_property_snapshot* snapshot);
+
+/** Copies one top-level property descriptor into out_info; strings are caller-owned. */
+UASSET_API uasset_status uasset_property_snapshot_get_info(const uasset_property_snapshot* snapshot,
+                                                           uint32_t ordinal,
+                                                           uasset_property_info* out_info,
+                                                           uasset_error* error);
+
 /**
- * Counts top-level tagged properties of an export using the same authoritative
- * object framing as the advanced property API. out_count is unchanged on error.
+ * Finds a top-level property by name and optional static array index.
+ *
+ * out_result and out_match_count are always written on success. out_ordinal
+ * receives the first matching ordinal when the result is FOUND or AMBIGUOUS and
+ * is unchanged when ABSENT.
  */
-LU_API lu_status lu_package_property_count(lu_package* package, uint32_t export_index,
-                                           uint32_t* out_count, lu_error* error);
-/** Copies one property's resolved name; ordinal zero is the first property. */
-LU_API lu_status lu_package_get_property_name(lu_package* package, uint32_t export_index,
-                                              uint32_t ordinal, lu_string* out_name,
-                                              lu_error* error);
-/** Reads one plain inline BoolProperty as 0 or 1. */
-LU_API lu_status lu_package_get_property_bool(lu_package* package, uint32_t export_index,
-                                              uint32_t ordinal, uint8_t* out_value,
-                                              lu_error* error);
-/** Edits one plain inline BoolProperty in place; value must be 0 or 1. */
-LU_API lu_status lu_package_set_property_bool(lu_package* package, uint32_t export_index,
-                                              uint32_t ordinal, uint8_t value, lu_error* error);
-/** Reads one exact plain IntProperty as a 32-bit signed integer. */
-LU_API lu_status lu_package_get_property_int32(lu_package* package, uint32_t export_index,
-                                               uint32_t ordinal, int32_t* out_value,
-                                               lu_error* error);
-/** Edits one exact plain IntProperty in place without moving offsets or bytes. */
-LU_API lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_index,
-                                               uint32_t ordinal, int32_t value, lu_error* error);
+UASSET_API uasset_status uasset_property_snapshot_find(const uasset_property_snapshot* snapshot,
+                                                       const uasset_property_query* query,
+                                                       uasset_lookup_result* out_result,
+                                                       uint32_t* out_ordinal,
+                                                       uint32_t* out_match_count,
+                                                       uasset_error* error);
 
+/**
+ * Opaque immutable decoded value tree for one property. It owns all decoded text
+ * and wire bytes, can outlive the package and is indexed depth-first with node
+ * zero as the root; release with uasset_value_tree_release.
+ */
+typedef struct uasset_value_tree uasset_value_tree;
+
+/** Semantic category of a decoded value node. */
+typedef enum uasset_value_category {
+    /** No value. */
+    UASSET_VALUE_CATEGORY_NONE = 0,
+    /** Boolean scalar. */
+    UASSET_VALUE_CATEGORY_BOOL,
+    /** Signed integer scalar. */
+    UASSET_VALUE_CATEGORY_INTEGER,
+    /** Unsigned integer scalar. */
+    UASSET_VALUE_CATEGORY_UNSIGNED,
+    /** Floating-point scalar. */
+    UASSET_VALUE_CATEGORY_FLOAT,
+    /** String scalar (FString, UTF-8 string or ANSI string). */
+    UASSET_VALUE_CATEGORY_STRING,
+    /** Name scalar. */
+    UASSET_VALUE_CATEGORY_NAME,
+    /** Enum name scalar. */
+    UASSET_VALUE_CATEGORY_ENUM,
+    /** Text value with decoded text fields as children. */
+    UASSET_VALUE_CATEGORY_TEXT,
+    /** Object or soft object reference. */
+    UASSET_VALUE_CATEGORY_REFERENCE,
+    /** Delegate value. */
+    UASSET_VALUE_CATEGORY_DELEGATE,
+    /** Field path value. */
+    UASSET_VALUE_CATEGORY_FIELD_PATH,
+    /** Struct value. */
+    UASSET_VALUE_CATEGORY_STRUCT,
+    /** Array value. */
+    UASSET_VALUE_CATEGORY_ARRAY,
+    /** Set value. */
+    UASSET_VALUE_CATEGORY_SET,
+    /** Map value. */
+    UASSET_VALUE_CATEGORY_MAP,
+    /** Single map entry pair. */
+    UASSET_VALUE_CATEGORY_MAP_ENTRY,
+    /** Optional value. */
+    UASSET_VALUE_CATEGORY_OPTIONAL,
+    /** Byte array value. */
+    UASSET_VALUE_CATEGORY_BYTE_ARRAY,
+    /** Unsupported or unknown value preserving exact wire bytes. */
+    UASSET_VALUE_CATEGORY_UNKNOWN
+} uasset_value_category;
+
+/** Semantic role of a decoded value node inside its parent. */
+typedef enum uasset_value_node_role {
+    /** Root of the decoded value tree. */
+    UASSET_VALUE_NODE_ROLE_ROOT = 0,
+    /** Array element. */
+    UASSET_VALUE_NODE_ROLE_ELEMENT,
+    /** Removed set element. */
+    UASSET_VALUE_NODE_ROLE_SET_REMOVAL,
+    /** Set element. */
+    UASSET_VALUE_NODE_ROLE_SET_ELEMENT,
+    /** Removed map entry. */
+    UASSET_VALUE_NODE_ROLE_MAP_REMOVAL,
+    /** Map entry pair. */
+    UASSET_VALUE_NODE_ROLE_MAP_ENTRY,
+    /** Map key child. */
+    UASSET_VALUE_NODE_ROLE_MAP_KEY,
+    /** Map value child. */
+    UASSET_VALUE_NODE_ROLE_MAP_VALUE,
+    /** Optional value child. */
+    UASSET_VALUE_NODE_ROLE_OPTIONAL_VALUE,
+    /** Struct field. */
+    UASSET_VALUE_NODE_ROLE_FIELD,
+    /** Text field. */
+    UASSET_VALUE_NODE_ROLE_TEXT_FIELD,
+    /** Delegate field. */
+    UASSET_VALUE_NODE_ROLE_DELEGATE_FIELD,
+    /** Replaced override value. */
+    UASSET_VALUE_NODE_ROLE_OVERRIDE_REPLACED,
+    /** Removed override value. */
+    UASSET_VALUE_NODE_ROLE_OVERRIDE_REMOVED,
+    /** Modified override value. */
+    UASSET_VALUE_NODE_ROLE_OVERRIDE_MODIFIED,
+    /** Shadowed override value. */
+    UASSET_VALUE_NODE_ROLE_OVERRIDE_SHADOWED,
+    /** Added override value. */
+    UASSET_VALUE_NODE_ROLE_OVERRIDE_ADDED,
+    /** Field path segment. */
+    UASSET_VALUE_NODE_ROLE_PATH_SEGMENT
+} uasset_value_node_role;
+
+/** Structural description and scalar value of one decoded value node. */
+typedef struct uasset_value_node {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** uasset_value_category value. */
+    uint32_t category;
+    /** uasset_value_node_role value. */
+    uint32_t role;
+    /** Parent node index, or UINT32_MAX for the root. */
+    uint32_t parent_index;
+    /** First child node index, or UINT32_MAX when none. */
+    uint32_t first_child;
+    /** Next sibling node index, or UINT32_MAX when none. */
+    uint32_t next_sibling;
+    /** Number of direct children. */
+    uint32_t child_count;
+    /** Effective static array index of the property tag carrying this node. */
+    int32_t array_index;
+    /** Declared element count for container and byte-array nodes; else zero. */
+    uint64_t element_count;
+    /** Boolean value as 0 or 1 for BOOL nodes; else zero. */
+    uint8_t boolean;
+    /** Nonzero when array_index was formally serialized. */
+    uint8_t has_array_index;
+    /** Reserved padding; zero. */
+    uint8_t reserved[6];
+    /** Signed value for INTEGER nodes widened to 64 bits; else zero. */
+    int64_t signed_integer;
+    /** Unsigned value for UNSIGNED nodes widened to 64 bits; else zero. */
+    uint64_t unsigned_integer;
+    /** Floating-point value as double for FLOAT nodes; else zero. */
+    double floating_point;
+} uasset_value_node;
+
+/**
+ * Decodes one property value into an immutable value tree. The snapshot must
+ * still belong to the live, unmutated package. Decoding applies the package
+ * value limits (maximum 64 levels of depth, 65536 nodes, 8 MiB of saved bytes
+ * and 4 MiB of text); release success with uasset_value_tree_release.
+ */
+UASSET_API uasset_status uasset_property_snapshot_decode(uasset_package* package,
+                                                         const uasset_property_snapshot* snapshot,
+                                                         uint32_t ordinal,
+                                                         uasset_value_tree** out_tree,
+                                                         uasset_error* error);
+
+/** Releases a decoded value tree; NULL is ignored. */
+UASSET_API void uasset_value_tree_release(uasset_value_tree* tree);
+
+/** Returns the number of nodes in the decoded tree, or 0 for NULL. */
+UASSET_API uint32_t uasset_value_tree_node_count(const uasset_value_tree* tree);
+
+/** Copies the structural description of one decoded node into out_node. */
+UASSET_API uasset_status uasset_value_tree_get_node(const uasset_value_tree* tree,
+                                                    uint32_t node_index,
+                                                    uasset_value_node* out_node,
+                                                    uasset_error* error);
+
+/** Text aspect selected by uasset_value_tree_get_text. */
+typedef enum uasset_value_text_field {
+    /** Decoded string text of a STRING node; unsupported for other categories. */
+    UASSET_VALUE_TEXT_STRING = 0,
+    /** Resolved name text of a NAME, ENUM or DELEGATE node; unsupported otherwise. */
+    UASSET_VALUE_TEXT_NAME = 1,
+    /** Resolved canonical path of a REFERENCE node (empty for null references). */
+    UASSET_VALUE_TEXT_REFERENCE = 2,
+    /** Resolved field name of a struct field or root node; empty when absent. */
+    UASSET_VALUE_TEXT_FIELD_NAME = 3
+} uasset_value_text_field;
+
+/** Copies one text aspect of a decoded node as a caller-owned UTF-8 string. */
+UASSET_API uasset_status uasset_value_tree_get_text(const uasset_value_tree* tree,
+                                                    uint32_t node_index,
+                                                    uasset_value_text_field field,
+                                                    uasset_string* out_text, uasset_error* error);
+
+/** Kinds of supported scalar and text edits. */
+typedef enum uasset_property_edit_kind {
+    /** Boolean replacement in boolean. */
+    UASSET_PROPERTY_EDIT_BOOL = 1,
+    /** Signed integer replacement in integer. */
+    UASSET_PROPERTY_EDIT_INT64 = 2,
+    /** Unsigned integer replacement in unsigned_integer. */
+    UASSET_PROPERTY_EDIT_UINT64 = 3,
+    /** Floating-point replacement in floating_point. */
+    UASSET_PROPERTY_EDIT_FLOAT64 = 4,
+    /** Same-width string replacement in text (UTF-8); differing width is allowed
+     * only when unrelated package layout and data can be preserved. */
+    UASSET_PROPERTY_EDIT_STRING = 5,
+    /** Existing package name replacement in text (UTF-8). */
+    UASSET_PROPERTY_EDIT_NAME = 6
+} uasset_property_edit_kind;
+
+/**
+ * One typed replacement for a selected top-level property. struct_size may be 0
+ * or at least sizeof(uasset_property_edit); the stored type must match the edit
+ * kind. Nested, container, skipped, extended and unsupported layouts and
+ * unverifiable different-size FString edits are refused unchanged.
+ */
+typedef struct uasset_property_edit {
+    /** Size of this structure in bytes, or 0. */
+    uint32_t struct_size;
+    /** uasset_property_edit_kind value. */
+    uint32_t kind;
+    /** Replacement for UASSET_PROPERTY_EDIT_BOOL; must be 0 or 1. */
+    uint8_t boolean;
+    /** Reserved padding; zero. */
+    uint8_t reserved[7];
+    /** Replacement for UASSET_PROPERTY_EDIT_INT64. */
+    int64_t integer;
+    /** Replacement for UASSET_PROPERTY_EDIT_UINT64. */
+    uint64_t unsigned_integer;
+    /** Replacement for UASSET_PROPERTY_EDIT_FLOAT64. */
+    double floating_point;
+    /** NUL-terminated UTF-8 text for STRING or NAME edits. */
+    const char* text;
+} uasset_property_edit;
+
+/**
+ * Applies one typed edit to a top-level property. Fixed scalars and names are
+ * same-size; FString may resize when preservation can be verified. A stale
+ * snapshot or other handle returns UASSET_ERROR_PRESERVATION unchanged;
+ * unsupported layouts return UASSET_ERROR_UNSUPPORTED_OPERATION.
+ */
+UASSET_API uasset_status uasset_property_snapshot_apply_edit(
+    uasset_package* package, const uasset_property_snapshot* snapshot, uint32_t ordinal,
+    const uasset_property_edit* edit, uasset_error* error);
+/** Applies one numeric leaf edit to a node decoded from that exact snapshot. */
+UASSET_API uasset_status uasset_property_snapshot_apply_nested_numeric_edit(
+    uasset_package* package, const uasset_property_snapshot* snapshot,
+    const uasset_value_tree* tree, uint32_t node_index, const uasset_property_edit* edit,
+    uasset_error* error);
 #ifdef __cplusplus
 }
 #endif

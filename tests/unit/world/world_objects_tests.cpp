@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 
@@ -142,28 +144,28 @@ void test_world_members_cases() {
         "/Script/Engine", "World", payload, static_cast<std::int64_t>(script_end),
         {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty", "Layers"});
     CHECK(package != nullptr);
-    lu_world_members* valid = nullptr;
+    uasset_world_members* valid = nullptr;
     if (package) {
-        CHECK(lu_package_decode_world_members(package.get(), 0U, &valid, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_world_members(package.get(), 0U, &valid, nullptr) == UASSET_OK);
         CHECK(valid != nullptr);
         if (valid != nullptr) {
-            lu_world_members_info info;
+            uasset_world_members_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_world_members_get_info(valid, &info, nullptr) == LU_OK);
+            CHECK(uasset_world_members_get_info(valid, &info, nullptr) == UASSET_OK);
             CHECK(info.has_streaming_levels == 1U && info.streaming_level_count == 2U &&
                   info.has_extra_referenced_objects == 1U &&
                   info.extra_referenced_object_count == 1U && info.has_layers == 1U &&
                   info.layer_count == 1U);
             int32_t ref = 0;
-            CHECK(lu_world_members_get_streaming_level(valid, 1U, &ref, nullptr) == LU_OK &&
+            CHECK(uasset_world_members_get_streaming_level(valid, 1U, &ref, nullptr) == UASSET_OK &&
                   ref == 0);
-            CHECK(lu_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) == LU_OK &&
+            CHECK(uasset_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) == UASSET_OK &&
                   ref == -1);
-            CHECK(lu_world_members_get_layer(valid, 0U, &ref, nullptr) == LU_OK && ref == -1);
-            CHECK(lu_world_members_get_layer(valid, 1U, &ref, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_world_members_get_streaming_level(valid, 2U, &ref, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_world_members_get_layer(valid, 0U, &ref, nullptr) == UASSET_OK && ref == -1);
+            CHECK(uasset_world_members_get_layer(valid, 1U, &ref, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_world_members_get_streaming_level(valid, 2U, &ref, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
     // Absent fields.
@@ -173,22 +175,22 @@ void test_world_members_cases() {
                                               static_cast<std::int64_t>(script_end), {});
     CHECK(empty != nullptr);
     if (empty) {
-        lu_world_members* members = nullptr;
-        CHECK(lu_package_decode_world_members(empty.get(), 0U, &members, nullptr) == LU_OK);
+        uasset_world_members* members = nullptr;
+        CHECK(uasset_package_decode_world_members(empty.get(), 0U, &members, nullptr) == UASSET_OK);
         CHECK(members != nullptr);
         if (members != nullptr) {
-            lu_world_members_info info;
+            uasset_world_members_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_world_members_get_info(members, &info, nullptr) == LU_OK);
+            CHECK(uasset_world_members_get_info(members, &info, nullptr) == UASSET_OK);
             CHECK(info.has_streaming_levels == 0U && info.streaming_level_count == 0U &&
                   info.has_extra_referenced_objects == 0U &&
                   info.extra_referenced_object_count == 0U && info.has_layers == 0U &&
                   info.layer_count == 0U);
             int32_t ref = 9;
-            CHECK(lu_world_members_get_streaming_level(members, 0U, &ref, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT &&
+            CHECK(uasset_world_members_get_streaming_level(members, 0U, &ref, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT &&
                   ref == 9);
-            lu_world_members_release(members);
+            uasset_world_members_release(members);
         }
     }
     // Wrong identity: actor export carrying world property names is refused.
@@ -198,9 +200,9 @@ void test_world_members_cases() {
         {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty"});
     CHECK(wrong != nullptr);
     if (wrong) {
-        lu_world_members* sentinel = valid;
-        CHECK(lu_package_decode_world_members(wrong.get(), 0U, &sentinel, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION &&
+        uasset_world_members* sentinel = valid;
+        CHECK(uasset_package_decode_world_members(wrong.get(), 0U, &sentinel, nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
               sentinel == valid);
     }
     // Wrong property type.
@@ -212,20 +214,20 @@ void test_world_members_cases() {
                                             {"StreamingLevels", "IntProperty"});
     CHECK(bad != nullptr);
     if (bad) {
-        lu_world_members* sentinel = valid;
-        CHECK(lu_package_decode_world_members(bad.get(), 0U, &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        uasset_world_members* sentinel = valid;
+        CHECK(uasset_package_decode_world_members(bad.get(), 0U, &sentinel, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               sentinel == valid);
-        CHECK(lu_package_decode_world_members(bad.get(), 2U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_world_members(NULL, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_world_members(bad.get(), 0U, NULL, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_world_members(bad.get(), 2U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_world_members(NULL, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_world_members(bad.get(), 0U, NULL, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
-    CHECK(lu_world_members_get_info(NULL, NULL, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_world_members_release(valid);
-    lu_world_members_release(NULL);
+    CHECK(uasset_world_members_get_info(NULL, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_members_release(valid);
+    uasset_world_members_release(NULL);
 }
 
 void test_level_reflected_cases() {
@@ -298,9 +300,9 @@ void test_level_reflected_cases() {
                                                 true, 192U);
     CHECK(package != nullptr);
     if (package) {
-        lu_level_reflected_info info;
+        uasset_level_reflected_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_level_reflected(package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_level_reflected(package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_level_script_actor == 1U && info.level_script_actor_ref == -1 &&
               info.has_world_settings == 1U && info.world_settings_ref == 0 &&
               info.has_world_data_layers == 1U && info.world_data_layers_ref == -1 &&
@@ -313,32 +315,32 @@ void test_level_reflected_cases() {
               info.map_build_data_ref == -1 && info.has_static_navigable_geometry == 1U &&
               info.static_navigable_geometry_decoded == 1U &&
               info.static_navigable_geometry_size == 3U && info.has_nav_data_chunks == 1U &&
-              info.nav_data_chunks_kind == LU_VALUE_ARRAY && info.nav_data_chunks_count == 2U &&
+              info.nav_data_chunks_kind == UASSET_VALUE_ARRAY && info.nav_data_chunks_count == 2U &&
               info.nav_data_chunks_value_size > 0U && info.has_world_partition_runtime_cell == 1U &&
               info.world_partition_runtime_cell_decoded == 1U &&
               info.world_partition_runtime_cell_has_soft_path_names == 1U &&
               info.world_partition_runtime_cell_package_name.index == 25 &&
               info.world_partition_runtime_cell_asset_name.index == 26);
-        lu_level_reflected_extras* extras = nullptr;
-        CHECK(lu_package_decode_level_reflected_extras(package.get(), 0U, &extras, nullptr) ==
-              LU_OK);
+        uasset_level_reflected_extras* extras = nullptr;
+        CHECK(uasset_package_decode_level_reflected_extras(package.get(), 0U, &extras, nullptr) ==
+              UASSET_OK);
         CHECK(extras != nullptr);
         if (extras != nullptr) {
             const uint8_t* raw = nullptr;
             size_t raw_size = 0U;
-            CHECK(lu_level_reflected_extras_get_nav_data_chunks_raw(extras, &raw, &raw_size,
-                                                                    nullptr) == LU_OK &&
+            CHECK(uasset_level_reflected_extras_get_nav_data_chunks_raw(extras, &raw, &raw_size,
+                                                                    nullptr) == UASSET_OK &&
                   raw != nullptr && raw_size > 0U);
-            CHECK(lu_level_reflected_extras_get_static_navigable_geometry(extras, &raw, &raw_size,
-                                                                          nullptr) == LU_OK &&
+            CHECK(uasset_level_reflected_extras_get_static_navigable_geometry(extras, &raw, &raw_size,
+                                                                          nullptr) == UASSET_OK &&
                   raw != nullptr && raw_size == 3U && raw[0] == 1U && raw[2] == 3U);
-            lu_string path = {nullptr, 0U};
-            CHECK(lu_level_reflected_extras_get_world_partition_runtime_cell_path(
-                      extras, &path, nullptr) == LU_OK &&
+            uasset_string path = {nullptr, 0U};
+            CHECK(uasset_level_reflected_extras_get_world_partition_runtime_cell_path(
+                      extras, &path, nullptr) == UASSET_OK &&
                   path.data != nullptr &&
                   std::string(path.data, path.length).find("Cell") != std::string::npos);
-            lu_string_release(&path);
-            lu_level_reflected_extras_release(extras);
+            uasset_string_release(&path);
+            uasset_level_reflected_extras_release(extras);
         }
     }
     // Absent fields.
@@ -347,9 +349,9 @@ void test_level_reflected_cases() {
     PackageOwner empty = make_swapped_package("/Script/Engine", "Level", empty_payload,
                                               static_cast<std::int64_t>(script_end), {});
     if (empty) {
-        lu_level_reflected_info info;
+        uasset_level_reflected_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_level_reflected(empty.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_level_reflected(empty.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_level_script_actor == 0U &&
               info.has_world_settings == 0U && info.has_world_data_layers == 0U &&
               info.has_level_build_data_id == 0U && info.has_light_build_level_offset == 0U &&
@@ -364,18 +366,18 @@ void test_level_reflected_cases() {
         "/Script/Engine", "Level", bad_payload, static_cast<std::int64_t>(script_end),
         {"LevelBuildDataId", "StructProperty", "Guid", "CoreUObject"});
     if (bad) {
-        lu_level_reflected_info sentinel;
+        uasset_level_reflected_info sentinel;
         std::memset(&sentinel, 0x5A, sizeof(sentinel));
-        const lu_level_reflected_info unchanged = sentinel;
-        CHECK(lu_package_decode_level_reflected(bad.get(), 0U, &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        const uasset_level_reflected_info unchanged = sentinel;
+        CHECK(uasset_package_decode_level_reflected(bad.get(), 0U, &sentinel, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               std::memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
-        CHECK(lu_package_decode_level_reflected(bad.get(), 3U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_level_reflected(NULL, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_level_reflected(bad.get(), 0U, NULL, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_level_reflected(bad.get(), 3U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_level_reflected(NULL, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_level_reflected(bad.get(), 0U, NULL, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -392,9 +394,9 @@ void test_partition_discovery_cases() {
             uint8_t has_settings = 9U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 9, partition_ref = 9;
             uint32_t settings_export = 9U;
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
-                      &has_partition, &partition_ref, nullptr) == LU_OK);
+                      &has_partition, &partition_ref, nullptr) == UASSET_OK);
             CHECK(has_settings == 0U && settings_ref == 0 && is_local == 0U &&
                   settings_export == 0U && has_partition == 0U && partition_ref == 0);
         }
@@ -412,9 +414,9 @@ void test_partition_discovery_cases() {
             uint8_t has_settings = 0U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 0, partition_ref = 9;
             uint32_t settings_export = 9U;
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
-                      &has_partition, &partition_ref, nullptr) == LU_OK);
+                      &has_partition, &partition_ref, nullptr) == UASSET_OK);
             CHECK(has_settings == 1U && settings_ref == -1 && is_local == 0U &&
                   settings_export == 0U && has_partition == 0U && partition_ref == 0);
         }
@@ -432,19 +434,19 @@ void test_partition_discovery_cases() {
             uint8_t has_settings = 9U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 9, partition_ref = 9;
             uint32_t settings_export = 9U;
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
-                      &has_partition, &partition_ref, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                      &has_partition, &partition_ref, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
                   has_settings == 9U && settings_ref == 9 && is_local == 9U &&
                   settings_export == 9U && has_partition == 9U && partition_ref == 9);
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       NULL, 0U, &has_settings, &settings_ref, &is_local, &settings_export,
-                      &has_partition, &partition_ref, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                      &has_partition, &partition_ref, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
     // Swapped Level -> local WorldSettings -> WorldPartition chain.
     {
-        PackageOwner package(lu_package_create(nullptr), lu_package_release);
+        PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
         CHECK(package != nullptr);
         if (package) {
             const char* names[] = {
@@ -454,7 +456,7 @@ void test_partition_discovery_cases() {
             for (const char* name : names) {
                 CHECK(add_name(package.get(), name) != 0xFFFFFFFFU);
             }
-            lu_import_info import;
+            uasset_import_info import;
             std::memset(&import, 0, sizeof(import));
             import.class_package.index = 1;
             import.class_name.index = 2;
@@ -462,13 +464,13 @@ void test_partition_discovery_cases() {
             import.package_name.index = 3;
             import.has_package_name = 1U;
             uint32_t import_index = 0U;
-            CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+            CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
             std::vector<uint8_t> level_tags;
             stag_object(level_tags, 5U, 7U, 2);
             std::size_t level_end = 0U;
             const std::vector<uint8_t> level_payload =
                 sbuild_payload(level_tags, empty_tail, level_end);
-            lu_export_info level_export;
+            uasset_export_info level_export;
             std::memset(&level_export, 0, sizeof(level_export));
             level_export.class_index = -static_cast<int32_t>(import_index) - 1;
             level_export.object_name.index = 8;
@@ -477,14 +479,14 @@ void test_partition_discovery_cases() {
             level_export.script_serialization_start_offset = 0;
             level_export.script_serialization_end_offset = static_cast<int64_t>(level_end);
             uint32_t level_index = 0U;
-            CHECK(lu_package_add_export(package.get(), &level_export, level_payload.data(),
-                                        level_payload.size(), &level_index, nullptr) == LU_OK);
+            CHECK(uasset_package_add_export(package.get(), &level_export, level_payload.data(),
+                                        level_payload.size(), &level_index, nullptr) == UASSET_OK);
             std::vector<uint8_t> settings_tags;
             stag_object(settings_tags, 6U, 7U, -1);
             std::size_t settings_end = 0U;
             const std::vector<uint8_t> settings_payload =
                 sbuild_payload(settings_tags, empty_tail, settings_end);
-            lu_export_info settings_export;
+            uasset_export_info settings_export;
             std::memset(&settings_export, 0, sizeof(settings_export));
             settings_export.class_index = -static_cast<int32_t>(import_index) - 1;
             settings_export.object_name.index = 9;
@@ -493,16 +495,16 @@ void test_partition_discovery_cases() {
             settings_export.script_serialization_start_offset = 0;
             settings_export.script_serialization_end_offset = static_cast<int64_t>(settings_end);
             uint32_t settings_index = 0U;
-            CHECK(lu_package_add_export(package.get(), &settings_export, settings_payload.data(),
+            CHECK(uasset_package_add_export(package.get(), &settings_export, settings_payload.data(),
                                         settings_payload.size(), &settings_index,
-                                        nullptr) == LU_OK);
+                                        nullptr) == UASSET_OK);
             package->package.byte_swapped = true;
             uint8_t has_settings = 0U, is_local = 0U, has_partition = 0U;
             int32_t settings_ref = 0, partition_ref = 0;
             uint32_t settings_export_index = 0U;
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       package.get(), level_index, &has_settings, &settings_ref, &is_local,
-                      &settings_export_index, &has_partition, &partition_ref, nullptr) == LU_OK);
+                      &settings_export_index, &has_partition, &partition_ref, nullptr) == UASSET_OK);
             CHECK(has_settings == 1U && settings_ref == 2 && is_local == 1U &&
                   settings_export_index == settings_index && has_partition == 1U &&
                   partition_ref == -1);
@@ -541,14 +543,14 @@ void test_actor_fields_cases() {
          "ObjectProperty", "NameProperty", "StructProperty", "Guid", "CoreUObject",
          "ArrayProperty"});
     CHECK(package != nullptr);
-    lu_actor_fields* valid = nullptr;
+    uasset_actor_fields* valid = nullptr;
     if (package) {
-        CHECK(lu_package_decode_actor_fields(package.get(), 0U, &valid, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_actor_fields(package.get(), 0U, &valid, nullptr) == UASSET_OK);
         CHECK(valid != nullptr);
         if (valid != nullptr) {
-            lu_actor_fields_info info;
+            uasset_actor_fields_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_actor_fields_get_info(valid, &info, nullptr) == LU_OK);
+            CHECK(uasset_actor_fields_get_info(valid, &info, nullptr) == UASSET_OK);
             CHECK(info.has_root_component == 1U && info.root_component_ref == -1 &&
                   info.has_parent_component == 1U && info.parent_component_ref == 0 &&
                   info.has_folder_path == 1U && info.folder_path.index == 3 &&
@@ -556,10 +558,10 @@ void test_actor_fields_cases() {
                   info.has_content_bundle_guid == 1U &&
                   info.content_bundle_guid_words[3] == 0x34U && info.has_tags == 1U &&
                   info.tag_count == 2U);
-            lu_name_ref tag;
-            CHECK(lu_actor_fields_get_tag(valid, 1U, &tag, nullptr) == LU_OK && tag.index == 4 &&
+            uasset_name_ref tag;
+            CHECK(uasset_actor_fields_get_tag(valid, 1U, &tag, nullptr) == UASSET_OK && tag.index == 4 &&
                   tag.number == 1);
-            CHECK(lu_actor_fields_get_tag(valid, 2U, &tag, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_actor_fields_get_tag(valid, 2U, &tag, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
     // Absent fields.
@@ -568,18 +570,18 @@ void test_actor_fields_cases() {
     PackageOwner empty = make_swapped_package("/Script/Engine", "Actor", empty_payload,
                                               static_cast<std::int64_t>(script_end), {});
     if (empty) {
-        lu_actor_fields* actor = nullptr;
-        CHECK(lu_package_decode_actor_fields(empty.get(), 0U, &actor, nullptr) == LU_OK);
+        uasset_actor_fields* actor = nullptr;
+        CHECK(uasset_package_decode_actor_fields(empty.get(), 0U, &actor, nullptr) == UASSET_OK);
         CHECK(actor != nullptr);
         if (actor != nullptr) {
-            lu_actor_fields_info info;
+            uasset_actor_fields_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_actor_fields_get_info(actor, &info, nullptr) == LU_OK);
+            CHECK(uasset_actor_fields_get_info(actor, &info, nullptr) == UASSET_OK);
             CHECK(info.has_root_component == 0U && info.has_parent_component == 0U &&
                   info.has_folder_path == 0U && info.has_actor_guid == 0U &&
                   info.has_content_bundle_guid == 0U && info.has_tags == 0U &&
                   info.tag_count == 0U);
-            lu_actor_fields_release(actor);
+            uasset_actor_fields_release(actor);
         }
     }
     // Wrong field value type fails without replacing a prior handle.
@@ -590,18 +592,18 @@ void test_actor_fields_cases() {
                                             static_cast<std::int64_t>(script_end),
                                             {"RootComponent", "IntProperty"});
     if (bad) {
-        lu_actor_fields* sentinel = valid;
-        CHECK(lu_package_decode_actor_fields(bad.get(), 0U, &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        uasset_actor_fields* sentinel = valid;
+        CHECK(uasset_package_decode_actor_fields(bad.get(), 0U, &sentinel, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               sentinel == valid);
-        CHECK(lu_package_decode_actor_fields(NULL, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_actor_fields(bad.get(), 0U, NULL, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_fields(NULL, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_fields(bad.get(), 0U, NULL, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
-    CHECK(lu_actor_fields_get_info(NULL, NULL, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_actor_fields_release(valid);
-    lu_actor_fields_release(NULL);
+    CHECK(uasset_actor_fields_get_info(NULL, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_actor_fields_release(valid);
+    uasset_actor_fields_release(NULL);
 }
 
 void test_main_package_actor_cases() {
@@ -616,11 +618,11 @@ void test_main_package_actor_cases() {
                                                     {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      UASSET_OK &&
                   result == 1U);
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 0U, &result, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 0U, &result, nullptr) ==
+                      UASSET_OK &&
                   result == 0U);
         }
     }
@@ -635,8 +637,8 @@ void test_main_package_actor_cases() {
                                                     {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      UASSET_OK &&
                   result == 1U);
         }
     }
@@ -651,11 +653,11 @@ void test_main_package_actor_cases() {
                                                     {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      UASSET_OK &&
                   result == 0U);
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 2U, &result, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 2U, &result, nullptr) ==
+                      UASSET_OK &&
                   result == 0U);
         }
     }
@@ -670,13 +672,13 @@ void test_main_package_actor_cases() {
                                                     {"ParentComponent", "IntProperty"});
         if (package) {
             uint8_t result = 9U;
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
-                      LU_ERROR_MALFORMED_PROPERTY &&
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      UASSET_ERROR_MALFORMED_PROPERTY &&
                   result == 9U);
-            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, nullptr, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_actor_is_main_package_actor(nullptr, 0U, 1U, &result, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_actor_is_main_package_actor(package.get(), 0U, 1U, nullptr, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_actor_is_main_package_actor(nullptr, 0U, 1U, &result, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
 }
@@ -693,9 +695,9 @@ void test_actor_component_cases() {
         {"CreationMethod", "bIsEditorOnly", "NameProperty", "BoolProperty"});
     CHECK(package != nullptr);
     if (package) {
-        lu_actor_component_fields_info info;
+        uasset_actor_component_fields_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_creation_method == 1U && info.has_creation_method_name == 1U &&
               info.creation_method_name.index == 3 && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 1U && info.is_editor_only == 1U);
@@ -706,9 +708,9 @@ void test_actor_component_cases() {
     PackageOwner empty = make_swapped_package("/Script/Engine", "ActorComponent", empty_payload,
                                               static_cast<std::int64_t>(script_end), {});
     if (empty) {
-        lu_actor_component_fields_info info;
+        uasset_actor_component_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_creation_method == 0U &&
               info.has_creation_method_name == 0U && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 0U && info.is_editor_only == 0U);
@@ -721,16 +723,16 @@ void test_actor_component_cases() {
                                             static_cast<std::int64_t>(script_end),
                                             {"CreationMethod", "BoolProperty"});
     if (bad) {
-        lu_actor_component_fields_info sentinel;
+        uasset_actor_component_fields_info sentinel;
         std::memset(&sentinel, 0x5A, sizeof(sentinel));
-        const lu_actor_component_fields_info unchanged = sentinel;
-        CHECK(lu_package_decode_actor_component_fields(bad.get(), 0U, &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        const uasset_actor_component_fields_info unchanged = sentinel;
+        CHECK(uasset_package_decode_actor_component_fields(bad.get(), 0U, &sentinel, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               std::memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
-        CHECK(lu_package_decode_actor_component_fields(NULL, 0U, &sentinel, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_actor_component_fields(bad.get(), 0U, NULL, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_component_fields(NULL, 0U, &sentinel, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_actor_component_fields(bad.get(), 0U, NULL, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 

@@ -3,6 +3,8 @@
 
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/property/values.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <stddef.h>
@@ -26,15 +28,15 @@ typedef struct pv_type_node {
 } pv_type_node;
 
 typedef struct pv_package {
-    lu_package* package;
+    uasset_package* package;
     uint8_t* payload;
     size_t payload_size;
-    lu_tagged_stream_range range;
+    uasset_tagged_stream_range range;
 } pv_package;
 
-static const lu_custom_version_key pv_fortnite_key = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+static const uasset_custom_version_key pv_fortnite_key = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
                                                       0x0deac7d6U};
-static const lu_custom_version_key pv_editor_key = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU,
+static const uasset_custom_version_key pv_editor_key = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU,
                                                     0x2e46bb41U};
 
 static inline size_t pv_word(uint8_t* out, size_t pos, uint32_t word) {
@@ -110,38 +112,38 @@ static inline pv_package pv_make_package(const char* const* extra_names, size_t 
     memset(&result, 0, sizeof(result));
     static const char* const fixed_names[] = {
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset"};
-    lu_package* package = lu_package_create(NULL);
+    uasset_package* package = uasset_package_create(NULL);
     result.package = package;
     if (package == NULL) {
         return result;
     }
-    if (lu_package_declare_custom_version(package, pv_fortnite_key, 273, NULL) != LU_OK ||
-        lu_package_declare_custom_version(package, pv_editor_key, 64, NULL) != LU_OK) {
+    if (uasset_package_declare_custom_version(package, pv_fortnite_key, 273, NULL) != UASSET_OK ||
+        uasset_package_declare_custom_version(package, pv_editor_key, 64, NULL) != UASSET_OK) {
         return result;
     }
     uint32_t index = 0U;
     for (size_t i = 0; i < sizeof(fixed_names) / sizeof(fixed_names[0]); ++i) {
-        if (lu_package_add_name(package, fixed_names[i], &index, NULL) != LU_OK) {
+        if (uasset_package_add_name(package, fixed_names[i], &index, NULL) != UASSET_OK) {
             return result;
         }
     }
     for (size_t i = 0; i < extra_count; ++i) {
-        if (lu_package_add_name(package, extra_names[i], &index, NULL) != LU_OK) {
+        if (uasset_package_add_name(package, extra_names[i], &index, NULL) != UASSET_OK) {
             return result;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     memset(&import, 0, sizeof(import));
     import.class_package.index = PV_CORE;
     import.class_name.index = PV_PACKAGE;
     import.object_name.index = PV_CORE;
-    if (lu_package_add_import(package, &import, &index, NULL) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, NULL) != UASSET_OK) {
         return result;
     }
     import.class_name.index = PV_CLASS;
     import.outer_index = -1;
     import.object_name.index = PV_OBJECT;
-    if (lu_package_add_import(package, &import, &index, NULL) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, NULL) != UASSET_OK) {
         return result;
     }
     uint8_t* copied = (uint8_t*)malloc(payload_size);
@@ -151,14 +153,14 @@ static inline pv_package pv_make_package(const char* const* extra_names, size_t 
     memcpy(copied, payload, payload_size);
     result.payload = copied;
     result.payload_size = payload_size;
-    lu_export_info entry;
+    uasset_export_info entry;
     memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = PV_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream_length;
-    if (lu_package_add_export(package, &entry, copied, payload_size, &index, NULL) != LU_OK) {
+    if (uasset_package_add_export(package, &entry, copied, payload_size, &index, NULL) != UASSET_OK) {
         return result;
     }
     result.range.offset = 0U;
@@ -186,25 +188,25 @@ static inline pv_package pv_make_framed_package(const char* const* extra_names, 
 }
 
 static inline void pv_release(pv_package* fixture) {
-    lu_package_release(fixture->package);
+    uasset_package_release(fixture->package);
     free(fixture->payload);
     fixture->package = NULL;
     fixture->payload = NULL;
 }
 
 static inline uint32_t pv_child(const pv_package* fixture, uint32_t ordinal,
-                                lu_property_value** out) {
+                                uasset_property_value** out) {
     *out = NULL;
     if (fixture->package == NULL) {
-        return LU_ERROR_INTERNAL;
+        return UASSET_ERROR_INTERNAL;
     }
-    return lu_package_decode_property_value(fixture->package, &fixture->range, ordinal, out, NULL);
+    return uasset_package_decode_property_value(fixture->package, &fixture->range, ordinal, out, NULL);
 }
 
-static inline int pv_text_equals(lu_string* text, const char* expected) {
+static inline int pv_text_equals(uasset_string* text, const char* expected) {
     const int equal = text->data != NULL && text->length == strlen(expected) &&
                       memcmp(text->data, expected, text->length) == 0;
-    lu_string_release(text);
+    uasset_string_release(text);
     return equal;
 }
 

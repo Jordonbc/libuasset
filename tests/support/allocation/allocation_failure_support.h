@@ -165,13 +165,13 @@ inline long live_allocations() {
 }
 
 /** Verifies an exported operation reported a structured internal failure. */
-inline void check_structured_internal(const lu_error& error) {
-    if (error.code != LU_ERROR_INTERNAL) {
+inline void check_structured_internal(const uasset_error& error) {
+    if (error.code != UASSET_ERROR_INTERNAL) {
         std::fprintf(stderr, "unexpected error code %d category '%s' message '%s'\n",
                      static_cast<int>(error.code), error.category, error.message);
     }
-    check(error.code == LU_ERROR_INTERNAL, "error.code == LU_ERROR_INTERNAL", __LINE__);
-    check(error.severity == LU_SEVERITY_ERROR, "error.severity == LU_SEVERITY_ERROR", __LINE__);
+    check(error.code == UASSET_ERROR_INTERNAL, "error.code == UASSET_ERROR_INTERNAL", __LINE__);
+    check(error.severity == UASSET_SEVERITY_ERROR, "error.severity == UASSET_SEVERITY_ERROR", __LINE__);
     check(error.category[0] != '\0', "error.category[0] != '\\0'", __LINE__);
     check(error.message[0] != '\0', "error.message[0] != '\\0'", __LINE__);
     check(error.section[0] != '\0', "error.section[0] != '\\0'", __LINE__);
@@ -180,7 +180,7 @@ inline void check_structured_internal(const lu_error& error) {
 
 /** Result of one guarded operation invocation under armed failure injection. */
 struct SweepResult {
-    lu_status status = LU_ERROR_INTERNAL;
+    uasset_status status = UASSET_ERROR_INTERNAL;
     bool escaped_exception = false;
     long allocation_attempts = 0;
 };
@@ -226,10 +226,10 @@ void sweep_allocation_failures(const char* label, Operation operation,
         }
         const bool failure_injected = result.allocation_attempts > failure_index;
         if (!failure_injected) {
-            saw_success = result.status == LU_OK;
+            saw_success = result.status == UASSET_OK;
             break;
         }
-        if (result.status == LU_OK) {
+        if (result.status == UASSET_OK) {
             saw_success = true;
             continue;
         }
@@ -243,16 +243,16 @@ void sweep_allocation_failures(const char* label, Operation operation,
 template <typename Operation>
 void sweep_package_pointer(const char* label, long baseline, Operation operation) {
     sweep_allocation_failures(label, [&](long failure_index) {
-        lu_package* package = nullptr;
-        lu_error error{};
+        uasset_package* package = nullptr;
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
+        SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
             package = operation(&error);
-            return package != nullptr ? LU_OK : error.code;
+            return package != nullptr ? UASSET_OK : error.code;
         });
-        if (result.status == LU_OK) {
+        if (result.status == UASSET_OK) {
             check(package != nullptr, "package != nullptr", __LINE__);
-            lu_package_release(package);
+            uasset_package_release(package);
         } else if (!result.escaped_exception) {
             check(package == nullptr, "package == nullptr", __LINE__);
             if (error.section[0] == '\0') {
@@ -268,19 +268,19 @@ void sweep_package_pointer(const char* label, long baseline, Operation operation
 
 /** Sweeps one string-producing export and verifies output ownership restoration. */
 template <typename Operation>
-void sweep_string_getter(const char* label, lu_package* package, Operation operation) {
+void sweep_string_getter(const char* label, uasset_package* package, Operation operation) {
     const long baseline = live_allocations();
     char sentinel_char = 0;
     sweep_allocation_failures(label, [&](long failure_index) {
-        lu_string output{&sentinel_char, 77U};
-        lu_error error{};
+        uasset_string output{&sentinel_char, 77U};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(package, &output, &error); });
-        if (result.status == LU_OK) {
+            failure_index, [&]() -> uasset_status { return operation(package, &output, &error); });
+        if (result.status == UASSET_OK) {
             check(output.data != &sentinel_char, "output.data != &sentinel_char", __LINE__);
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
-            lu_string_release(&output);
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
+            uasset_string_release(&output);
         } else if (!result.escaped_exception) {
             check(output.data == &sentinel_char && output.length == 77U,
                   "output unchanged on failure", __LINE__);

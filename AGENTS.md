@@ -18,21 +18,22 @@
 - Keep the public C ABI C11-compatible and internals C++23. Support Linux and Windows,
   static and shared builds, and never expose third-party types.
 - The simple API is exactly `include/libuasset/libuasset.h`. It must stay self-contained
-  (only standard C headers), expose the complete ordinary package workflow, and remain at
-  most 800 physical lines including documentation, comments and whitespace. Do not add
-  another simple header, hide documentation in transitive includes, compress formatting,
-  or reduce documentation quality to stay within this limit.
+  (only standard C headers), expose the complete ordinary semantic package workflow
+  without requiring raw table or payload APIs, and remain at most 800 physical lines
+  including documentation, comments and whitespace. Do not add another simple header,
+  hide documentation in transitive includes, compress formatting, or reduce
+  documentation quality to stay within this limit.
 - All specialist and low-level APIs live under `include/libuasset/advanced/<domain>/`,
   where domains are `package`, `property`, `schema`, `objects`, `blueprint`, `world`,
   `assets` and `validation`. Each public header is self-contained, includes
-  `<libuasset/libuasset.h>` directly, and uses `LU_API` declarations with `lu_*` names.
+  `<libuasset/libuasset.h>` directly, and uses `UASSET_API` declarations with `uasset_*` names.
 - Review public declarations for necessity. Keep format details, implementation types,
   internal helpers and Unreal wire concepts out of the simple API. Both public layers
   translate into the same private C++ implementation; never duplicate codec or package
   behaviour in C ABI adapters.
 - Pre-release API/ABI breaks are allowed for concrete engineering benefits. Update tests,
   docs and CLI callers directly; do not add compatibility aliases, wrappers or duplicate
-  APIs. Keep `LU_ABI_VERSION` and `LU_PACKAGE_INFO_VERSION` at 1; only the maintainer may
+  APIs. Keep `UASSET_ABI_VERSION` and `UASSET_PACKAGE_INFO_VERSION` at 1; only the maintainer may
   authorise library version changes.
 
 ## Private implementation and naming
@@ -48,7 +49,7 @@
   alongside their implementation; no `.hpp` files; public headers are installed from
   `include/libuasset/` and private headers never enter the install tree.
 - Use `auto` only for lambdas. Name numeric constants and prefix globals with `G`.
-  Use Doxygen without `@brief`. Use snake_case files, `lu_*` C symbols,
+  Use Doxygen without `@brief`. Use snake_case files, `uasset_*` C symbols,
   `libuasset::` PascalCase C++ types and `c_api_detail` only for C boundary helpers.
 - Name files, symbols, targets and tests by technical purpose. Keep agent names, task IDs,
   phases and filler suffixes out of permanent work. Organise implementation files by

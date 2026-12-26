@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/frame_time.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <stdio.h>
@@ -165,46 +168,46 @@ static struct Fixture fixture(enum Scenario mode) {
     return f;
 }
 
-static lu_package* reopen(const struct Fixture* f) {
-    lu_package* p = lu_package_create(NULL);
+static uasset_package* reopen(const struct Fixture* f) {
+    uasset_package* p = uasset_package_create(NULL);
     CHECK(p != NULL);
     if (!p)
         return NULL;
     uint32_t index = 0;
     for (uint32_t i = 0; i < N_COUNT; ++i)
-        CHECK(lu_package_add_name(p, GNames[i], &index, NULL) == LU_OK && index == i);
-    lu_import_info imp = {0};
+        CHECK(uasset_package_add_name(p, GNames[i], &index, NULL) == UASSET_OK && index == i);
+    uasset_import_info imp = {0};
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(p, &imp, &index, NULL) == LU_OK && index == 0);
+    CHECK(uasset_package_add_import(p, &imp, &index, NULL) == UASSET_OK && index == 0);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(p, &imp, &index, NULL) == LU_OK && index == 1);
+    CHECK(uasset_package_add_import(p, &imp, &index, NULL) == UASSET_OK && index == 1);
 
-    lu_export_info exp = {0};
+    uasset_export_info exp = {0};
     exp.class_index = -2;
     exp.object_name.index = N_EXPORT;
     exp.first_export_dependency = -1;
     exp.script_serialization_start_offset = (int64_t)f->begin;
     exp.script_serialization_end_offset = (int64_t)f->end;
-    CHECK(lu_package_add_export(p, &exp, f->bytes, f->size, &index, NULL) == LU_OK && index == 0);
+    CHECK(uasset_package_add_export(p, &exp, f->bytes, f->size, &index, NULL) == UASSET_OK && index == 0);
     uint8_t* wire = NULL;
     size_t size = 0;
-    lu_error error;
-    if (lu_package_write_memory(p, NULL, &wire, &size, &error) != LU_OK) {
+    uasset_error error;
+    if (uasset_package_write_memory(p, NULL, &wire, &size, &error) != UASSET_OK) {
         fprintf(stderr, "Save: %s\n", error.message);
         ++GFailures;
-        lu_package_release(p);
+        uasset_package_release(p);
         return NULL;
     }
-    lu_package_release(p);
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_package_release(p);
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    p = lu_package_open_memory(wire, size, &options, &error);
-    lu_buffer_release(wire);
+    p = uasset_package_open_memory(wire, size, &options, &error);
+    uasset_buffer_release(wire);
     if (!p) {
         fprintf(stderr, "Open: %s\n", error.message);
         ++GFailures;
@@ -212,61 +215,61 @@ static lu_package* reopen(const struct Fixture* f) {
     return p;
 }
 
-static void check(enum Scenario mode, lu_status expected, uint32_t presence, int32_t frame_number,
+static void check(enum Scenario mode, uasset_status expected, uint32_t presence, int32_t frame_number,
                   uint32_t sub_frame_bits) {
     const struct Fixture f = fixture(mode);
-    lu_package* p = reopen(&f);
+    uasset_package* p = reopen(&f);
     if (!p)
         return;
-    lu_object_property_frame frame = {0};
-    lu_tagged_property_list* properties = NULL;
-    CHECK(lu_package_read_export_properties(p, 0, &frame, &properties, NULL) == LU_OK &&
-          properties && lu_tagged_property_list_count(properties) == 1 &&
+    uasset_object_property_frame frame = {0};
+    uasset_tagged_property_list* properties = NULL;
+    CHECK(uasset_package_read_export_properties(p, 0, &frame, &properties, NULL) == UASSET_OK &&
+          properties && uasset_tagged_property_list_count(properties) == 1 &&
           frame.stream.offset == f.begin && frame.stream.length == f.end - f.begin);
-    lu_tagged_property_list_release(properties);
+    uasset_tagged_property_list_release(properties);
 
-    lu_frame_time_value result;
+    uasset_frame_time_value result;
     unsigned char before[sizeof(result)];
     memset(&result, 0xcd, sizeof(result));
     memcpy(before, &result, sizeof(result));
-    CHECK(lu_package_get_frame_time_property(p, &frame.stream, 0, &result, NULL) == expected);
-    if (expected == LU_OK)
+    CHECK(uasset_package_get_frame_time_property(p, &frame.stream, 0, &result, NULL) == expected);
+    if (expected == UASSET_OK)
         CHECK(result.present == presence && result.frame_number == frame_number &&
               result.sub_frame_bits == sub_frame_bits);
     else
         CHECK(!memcmp(before, &result, sizeof(result)));
 
-    CHECK(lu_package_get_frame_time_property(p, &frame.stream, 1, &result, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_frame_time_property(p, &frame.stream, 1, &result, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     const uint8_t* actual = NULL;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(p, 0, &actual, &size, NULL) == LU_OK && actual != NULL &&
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &size, NULL) == UASSET_OK && actual != NULL &&
           size == f.size && !memcmp(actual, f.bytes, size));
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
 int main(void) {
-    const uint32_t both = LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME;
+    const uint32_t both = UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME;
     const uint32_t quarter = UINT32_C(0x3e800000);
-    check(BOTH, LU_OK, both, -42, quarter);
-    check(OMIT_FRAME, LU_OK, LU_FRAME_TIME_SUB_FRAME, 0, quarter);
-    check(SKIP_FRAME, LU_OK, LU_FRAME_TIME_SUB_FRAME, 0, quarter);
-    check(SKIP_SUB_FRAME, LU_OK, LU_FRAME_TIME_FRAME_NUMBER, -42, 0);
-    check(EXPLICIT_ZERO, LU_OK, both, 0, 0);
-    check(RAW_NAN, LU_OK, both, -42, UINT32_C(0x7fc54321));
-    check(RAW_NEGATIVE_ZERO, LU_OK, both, -42, UINT32_C(0x80000000));
-    check(DUPLICATE_FRAME, LU_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
-    check(ARRAY_SUB_FRAME, LU_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
-    check(WRONG_SUB_FRAME_TYPE, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(WRONG_FRAME_OWNER, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(NONNATIVE_FRAME, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(SHORT_SCALAR, LU_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
-    check(UNKNOWN_FIELD_FLAG, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(EXTRA_AFTER_NONE, LU_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
-    check(MISSING_NONE, LU_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
-    check(WRONG_OWNER, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(WRONG_OUTER_TYPE, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
-    check(NATIVE_OUTER, LU_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(BOTH, UASSET_OK, both, -42, quarter);
+    check(OMIT_FRAME, UASSET_OK, UASSET_FRAME_TIME_SUB_FRAME, 0, quarter);
+    check(SKIP_FRAME, UASSET_OK, UASSET_FRAME_TIME_SUB_FRAME, 0, quarter);
+    check(SKIP_SUB_FRAME, UASSET_OK, UASSET_FRAME_TIME_FRAME_NUMBER, -42, 0);
+    check(EXPLICIT_ZERO, UASSET_OK, both, 0, 0);
+    check(RAW_NAN, UASSET_OK, both, -42, UINT32_C(0x7fc54321));
+    check(RAW_NEGATIVE_ZERO, UASSET_OK, both, -42, UINT32_C(0x80000000));
+    check(DUPLICATE_FRAME, UASSET_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
+    check(ARRAY_SUB_FRAME, UASSET_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
+    check(WRONG_SUB_FRAME_TYPE, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(WRONG_FRAME_OWNER, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(NONNATIVE_FRAME, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(SHORT_SCALAR, UASSET_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
+    check(UNKNOWN_FIELD_FLAG, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(EXTRA_AFTER_NONE, UASSET_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
+    check(MISSING_NONE, UASSET_ERROR_MALFORMED_PROPERTY, 0, 0, 0);
+    check(WRONG_OWNER, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(WRONG_OUTER_TYPE, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
+    check(NATIVE_OUTER, UASSET_ERROR_UNSUPPORTED_OPERATION, 0, 0, 0);
     return GFailures ? 1 : 0;
 }

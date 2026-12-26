@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/struct_serialization.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -79,12 +81,12 @@ constexpr std::size_t GSmallValueBytes = 4U;
 constexpr std::uint32_t GInvalidModeSentinel = 999U;
 constexpr std::uint32_t GInvalidSizeSentinel = 777U;
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
@@ -170,42 +172,42 @@ void put_terminator(std::vector<std::uint8_t>& out, bool swapped) {
 Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32_t ue5_version,
                      std::uint32_t ue4_version = GCurrentUe4) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
             return Fixture{};
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4_version);
@@ -218,10 +220,10 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     return fixture;
 }
 
-lu_status classify(const Fixture& fixture, std::uint32_t ordinal, std::uint8_t caller_immutable,
-                   lu_struct_serialization_info& out, lu_error& error) {
+uasset_status classify(const Fixture& fixture, std::uint32_t ordinal, std::uint8_t caller_immutable,
+                   uasset_struct_serialization_info& out, uasset_error& error) {
     std::memset(&error, 0, sizeof(error));
-    return lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, ordinal,
+    return uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, ordinal,
                                                caller_immutable, &out, &error);
 }
 
@@ -262,12 +264,12 @@ void test_modern_classification(bool swapped) {
     Fixture fixture = make_fixture(std::move(stream), swapped, GModernUe5);
     CHECK(fixture.owner != nullptr);
 
-    lu_struct_serialization_info info;
-    lu_error error;
+    uasset_struct_serialization_info info;
+    uasset_error error;
     std::memset(&info, 0, sizeof(info));
 
-    CHECK(classify(fixture, 0U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+    CHECK(classify(fixture, 0U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.has_struct_name == 1U && info.struct_name.index == static_cast<int32_t>(N_VECTOR));
     CHECK(info.has_modern_guid == 0U);
@@ -284,59 +286,59 @@ void test_modern_classification(bool swapped) {
     CHECK(info.immutable_schema_gate_open == 1U);
     CHECK(info.schema_required == 0U && info.selected_from_caller_schema == 0U);
 
-    CHECK(classify(fixture, 1U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_TAGGED);
+    CHECK(classify(fixture, 1U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_TAGGED);
     CHECK(info.known_native_serializer == 1U);
     CHECK(info.has_binary_or_native_serialize == 0U);
     CHECK(info.immutable_schema_gate_open == 0U);
     CHECK(info.schema_required == 0U && info.selected_from_caller_schema == 0U);
 
-    CHECK(classify(fixture, 2U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
+    CHECK(classify(fixture, 2U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
     CHECK(info.core_stock_identity == 0U);
     CHECK(info.known_native_serializer == 0U && info.known_tagged_only == 0U);
     CHECK(info.has_binary_or_native_serialize == 1U);
     CHECK(info.immutable_schema_gate_open == 1U);
     CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 0U);
 
-    CHECK(classify(fixture, 2U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_BINARY);
+    CHECK(classify(fixture, 2U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_BINARY);
     CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 1U);
 
-    CHECK(classify(fixture, 3U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_TAGGED);
+    CHECK(classify(fixture, 3U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_TAGGED);
     CHECK(info.immutable_schema_gate_open == 0U);
     CHECK(info.schema_required == 0U && info.selected_from_caller_schema == 0U);
 
-    CHECK(classify(fixture, 4U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_TAGGED);
+    CHECK(classify(fixture, 4U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_TAGGED);
     CHECK(info.core_stock_identity == 1U && info.known_tagged_only == 1U);
     CHECK(info.known_native_serializer == 0U);
 
-    CHECK(classify(fixture, 5U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
+    CHECK(classify(fixture, 5U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
     CHECK(info.known_tagged_only == 1U);
-    CHECK(classify(fixture, 5U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_BINARY);
+    CHECK(classify(fixture, 5U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_BINARY);
 
-    CHECK(classify(fixture, 6U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+    CHECK(classify(fixture, 6U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
     CHECK(info.core_stock_identity == 1U && info.known_native_serializer == 1U);
 
-    CHECK(classify(fixture, 7U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
+    CHECK(classify(fixture, 7U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
     CHECK(info.has_modern_guid == 1U);
     CHECK(info.modern_guid_name.index == static_cast<int32_t>(N_GUID_NAME));
     CHECK(info.struct_name.index == static_cast<int32_t>(N_MY_STRUCT));
 
-    CHECK(classify(fixture, 8U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_UNKNOWN);
+    CHECK(classify(fixture, 8U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_UNKNOWN);
     CHECK(info.has_unknown_flags == 1U);
     CHECK(info.has_binary_or_native_serialize == 1U);
     CHECK(info.schema_required == 1U);
 
-    CHECK(classify(fixture, 9U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+    CHECK(classify(fixture, 9U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
     CHECK(info.skipped_serialize == 1U && info.has_value_bytes == 0U);
     CHECK(info.value_offset == 0U && info.value_size == 0U);
     CHECK(info.declared_size == 0);
@@ -344,28 +346,28 @@ void test_modern_classification(bool swapped) {
     std::memset(&info, 0, sizeof(info));
     info.mode = GInvalidModeSentinel;
     info.struct_size = GInvalidSizeSentinel;
-    CHECK(lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U, &info,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U, &info,
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(info.mode == GInvalidModeSentinel && info.struct_size == GInvalidSizeSentinel);
-    CHECK(classify(fixture, 11U, 0U, info, error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(classify(fixture, 12U, 0U, info, error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(classify(fixture, 0U, 0U, info, error) == LU_OK);
+    CHECK(classify(fixture, 11U, 0U, info, error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(classify(fixture, 12U, 0U, info, error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(classify(fixture, 0U, 0U, info, error) == UASSET_OK);
 
-    lu_struct_serialization_info unchanged;
+    uasset_struct_serialization_info unchanged;
     std::memset(&unchanged, 0, sizeof(unchanged));
     unchanged.mode = GInvalidModeSentinel;
     unchanged.struct_size = GInvalidSizeSentinel;
-    CHECK(lu_package_classify_struct_property(nullptr, &fixture.range, 0U, 0U, &unchanged,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(nullptr, &fixture.range, 0U, 0U, &unchanged,
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged.mode == GInvalidModeSentinel && unchanged.struct_size == GInvalidSizeSentinel);
-    CHECK(lu_package_classify_struct_property(fixture.owner.get(), nullptr, 0U, 0U, &unchanged,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, 0U, 0U, nullptr,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
-    lu_tagged_stream_range invalid_range = fixture.range;
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), nullptr, 0U, 0U, &unchanged,
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 0U, 0U, nullptr,
+                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_tagged_stream_range invalid_range = fixture.range;
     invalid_range.export_index = 99U;
-    CHECK(lu_package_classify_struct_property(fixture.owner.get(), &invalid_range, 0U, 0U,
-                                              &unchanged, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &invalid_range, 0U, 0U,
+                                              &unchanged, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged.mode == GInvalidModeSentinel);
 }
 
@@ -387,12 +389,12 @@ void test_legacy_classification(bool swapped) {
     Fixture fixture = make_fixture(std::move(stream), swapped, GLegacyUe5);
     CHECK(fixture.owner != nullptr);
 
-    lu_struct_serialization_info info;
-    lu_error error;
+    uasset_struct_serialization_info info;
+    uasset_error error;
     std::memset(&info, 0, sizeof(info));
 
-    CHECK(classify(fixture, 0U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+    CHECK(classify(fixture, 0U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
     CHECK(info.modern == 0U && info.tag_flags == 0U);
     CHECK(info.has_legacy_struct_guid == 1U);
     CHECK(info.has_modern_guid == 0U);
@@ -401,23 +403,23 @@ void test_legacy_classification(bool swapped) {
     CHECK(info.schema_required == 0U && info.selected_from_caller_schema == 0U);
     CHECK(info.struct_name.index == static_cast<int32_t>(N_VECTOR));
 
-    CHECK(classify(fixture, 1U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_TAGGED);
+    CHECK(classify(fixture, 1U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_TAGGED);
     CHECK(info.known_tagged_only == 1U && info.known_native_serializer == 0U);
 
-    CHECK(classify(fixture, 2U, 0U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_UNKNOWN);
+    CHECK(classify(fixture, 2U, 0U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_UNKNOWN);
     CHECK(info.core_stock_identity == 1U);
     CHECK(info.known_native_serializer == 0U && info.known_tagged_only == 0U);
     CHECK(info.immutable_schema_gate_open == 1U);
     CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 0U);
 
-    CHECK(classify(fixture, 2U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_BINARY);
+    CHECK(classify(fixture, 2U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_BINARY);
     CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 1U);
 
-    CHECK(classify(fixture, 3U, 1U, info, error) == LU_OK);
-    CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+    CHECK(classify(fixture, 3U, 1U, info, error) == UASSET_OK);
+    CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
     CHECK(info.selected_from_caller_schema == 0U);
 }
 
@@ -435,15 +437,15 @@ void test_missing_modern_struct_child() {
         CHECK(fixture.owner != nullptr);
         return;
     }
-    lu_struct_serialization_info info;
-    lu_error error;
-    CHECK(classify(fixture, 0U, 0U, info, error) == LU_ERROR_SCHEMA_UNRESOLVED);
+    uasset_struct_serialization_info info;
+    uasset_error error;
+    CHECK(classify(fixture, 0U, 0U, info, error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
 }
 
 void test_native_serializer_version_gate(bool swapped) {
     const std::vector<std::uint8_t> native_value = value_bytes(GVectorNativeBytes, 0x51U);
-    lu_struct_serialization_info info;
-    lu_error error;
+    uasset_struct_serialization_info info;
+    uasset_error error;
 
     std::vector<std::uint8_t> legacy_stream;
     put_legacy_struct_tag(legacy_stream, swapped, N_PROP0, N_VECTOR,
@@ -454,14 +456,14 @@ void test_native_serializer_version_gate(bool swapped) {
     CHECK(legacy_pre.owner != nullptr);
     if (legacy_pre.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(classify(legacy_pre, 0U, 0U, info, error) == LU_OK);
-        CHECK(info.mode == LU_STRUCT_SERIALIZATION_UNKNOWN);
+        CHECK(classify(legacy_pre, 0U, 0U, info, error) == UASSET_OK);
+        CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_UNKNOWN);
         CHECK(info.core_stock_identity == 1U);
         CHECK(info.known_native_serializer == 0U && info.known_tagged_only == 0U);
         CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 0U);
         CHECK(info.immutable_schema_gate_open == 1U);
-        CHECK(classify(legacy_pre, 0U, 1U, info, error) == LU_OK);
-        CHECK(info.mode == LU_STRUCT_SERIALIZATION_BINARY);
+        CHECK(classify(legacy_pre, 0U, 1U, info, error) == UASSET_OK);
+        CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_BINARY);
         CHECK(info.schema_required == 1U && info.selected_from_caller_schema == 1U);
     }
 
@@ -475,8 +477,8 @@ void test_native_serializer_version_gate(bool swapped) {
     CHECK(legacy_native.owner != nullptr);
     if (legacy_native.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(classify(legacy_native, 0U, 0U, info, error) == LU_OK);
-        CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+        CHECK(classify(legacy_native, 0U, 0U, info, error) == UASSET_OK);
+        CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
         CHECK(info.core_stock_identity == 1U && info.known_native_serializer == 1U);
         CHECK(info.schema_required == 0U && info.selected_from_caller_schema == 0U);
     }
@@ -490,8 +492,8 @@ void test_native_serializer_version_gate(bool swapped) {
     CHECK(modern_pre.owner != nullptr);
     if (modern_pre.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(classify(modern_pre, 0U, 0U, info, error) == LU_OK);
-        CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
+        CHECK(classify(modern_pre, 0U, 0U, info, error) == UASSET_OK);
+        CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY);
         CHECK(info.known_native_serializer == 0U && info.schema_required == 1U);
         CHECK(info.has_binary_or_native_serialize == 1U);
     }
@@ -499,8 +501,8 @@ void test_native_serializer_version_gate(bool swapped) {
     CHECK(modern_native.owner != nullptr);
     if (modern_native.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(classify(modern_native, 0U, 0U, info, error) == LU_OK);
-        CHECK(info.mode == LU_STRUCT_SERIALIZATION_NATIVE);
+        CHECK(classify(modern_native, 0U, 0U, info, error) == UASSET_OK);
+        CHECK(info.mode == UASSET_STRUCT_SERIALIZATION_NATIVE);
         CHECK(info.core_stock_identity == 1U && info.known_native_serializer == 1U);
         CHECK(info.schema_required == 0U);
     }

@@ -123,22 +123,22 @@ libuasset::Package make_source_package(std::uint64_t summary_end, std::uint64_t 
     return package;
 }
 
-std::vector<lu_alignment_span_info> read_spans(const lu_package* package) {
-    std::vector<lu_alignment_span_info> spans;
-    const uint32_t count = lu_package_alignment_span_count(package);
+std::vector<uasset_alignment_span_info> read_spans(const uasset_package* package) {
+    std::vector<uasset_alignment_span_info> spans;
+    const uint32_t count = uasset_package_alignment_span_count(package);
     spans.resize(count);
     for (uint32_t index = 0U; index < count; ++index) {
-        lu_error error{};
-        const lu_status status =
-            lu_package_get_alignment_span(package, index, &spans[index], &error);
-        CHECK(status == LU_OK);
+        uasset_error error{};
+        const uasset_status status =
+            uasset_package_get_alignment_span(package, index, &spans[index], &error);
+        CHECK(status == UASSET_OK);
     }
     return spans;
 }
 
-const lu_alignment_span_info* find_span(const std::vector<lu_alignment_span_info>& spans,
+const uasset_alignment_span_info* find_span(const std::vector<uasset_alignment_span_info>& spans,
                                         uint32_t kind, uint32_t item_index) {
-    for (const lu_alignment_span_info& span : spans) {
+    for (const uasset_alignment_span_info& span : spans) {
         if (span.kind == kind && span.item_index == item_index) {
             return &span;
         }
@@ -164,51 +164,51 @@ void test_span_inspection_and_report() {
     CHECK(report.spans.size() == kExpectedSpanCount);
     CHECK(libuasset::validate_package_alignment(package).has_value());
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(package);
-    const std::vector<lu_alignment_span_info> spans = read_spans(&handle);
+    const std::vector<uasset_alignment_span_info> spans = read_spans(&handle);
     CHECK(spans.size() == kExpectedSpanCount);
     if (spans.size() == kExpectedSpanCount) {
-        CHECK(spans[0].kind == LU_ALIGNMENT_SPAN_SUMMARY && spans[0].offset == 0U &&
+        CHECK(spans[0].kind == UASSET_ALIGNMENT_SPAN_SUMMARY && spans[0].offset == 0U &&
               spans[0].size == kSummaryEnd && spans[0].aligned == 1U &&
-              spans[0].requirement == LU_ALIGNMENT_REQUIREMENT_NONE);
-        CHECK(spans[1].kind == LU_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING &&
+              spans[0].requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE);
+        CHECK(spans[1].kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING &&
               spans[1].offset == kSummaryEnd && spans[1].size == kPrimaryOffset - kSummaryEnd &&
-              spans[1].requirement == LU_ALIGNMENT_REQUIREMENT_NONE);
-        CHECK(spans[2].kind == LU_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY &&
+              spans[1].requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE);
+        CHECK(spans[2].kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY &&
               spans[2].offset == kPrimaryOffset && spans[2].size == kTableBlockBytes &&
-              spans[2].requirement == LU_ALIGNMENT_REQUIREMENT_4_BYTE && spans[2].aligned == 1U);
-        CHECK(spans[3].kind == LU_ALIGNMENT_SPAN_OFFSET_TABLE_OVERFLOW &&
+              spans[2].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE && spans[2].aligned == 1U);
+        CHECK(spans[3].kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_OVERFLOW &&
               spans[3].offset == kOverflowOffset && spans[3].item_index == 0U &&
-              spans[3].requirement == LU_ALIGNMENT_REQUIREMENT_4_BYTE && spans[3].aligned == 1U);
+              spans[3].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE && spans[3].aligned == 1U);
         for (std::size_t index = 4U; index < spans.size(); ++index) {
-            CHECK(spans[index].requirement == LU_ALIGNMENT_REQUIREMENT_NONE &&
+            CHECK(spans[index].requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE &&
                   spans[index].aligned == 1U);
         }
     }
-    const lu_alignment_span_info* name = find_span(spans, LU_ALIGNMENT_SPAN_NAME_TABLE, 0U);
+    const uasset_alignment_span_info* name = find_span(spans, UASSET_ALIGNMENT_SPAN_NAME_TABLE, 0U);
     CHECK(name != nullptr && name->offset == kNameOffset && name->size == kNameEnd - kNameOffset);
-    const lu_alignment_span_info* payload0 = find_span(spans, LU_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 0U);
-    const lu_alignment_span_info* payload1 = find_span(spans, LU_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 1U);
+    const uasset_alignment_span_info* payload0 = find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 0U);
+    const uasset_alignment_span_info* payload1 = find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 1U);
     CHECK(payload0 != nullptr && payload0->offset == kExportPayload0Offset &&
           payload0->size == kExportPayload0Size &&
-          payload0->requirement == LU_ALIGNMENT_REQUIREMENT_NONE);
+          payload0->requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE);
     CHECK(payload1 != nullptr && payload1->offset == kExportPayload1Offset &&
           payload1->size == kExportPayload1Size && (payload1->offset % kFourByteAlignment) != 0U &&
           payload1->aligned == 1U);
-    const lu_alignment_span_info* thumb0 =
-        find_span(spans, LU_ALIGNMENT_SPAN_THUMBNAIL_PAYLOAD, 0U);
-    const lu_alignment_span_info* thumb1 =
-        find_span(spans, LU_ALIGNMENT_SPAN_THUMBNAIL_PAYLOAD, 1U);
+    const uasset_alignment_span_info* thumb0 =
+        find_span(spans, UASSET_ALIGNMENT_SPAN_THUMBNAIL_PAYLOAD, 0U);
+    const uasset_alignment_span_info* thumb1 =
+        find_span(spans, UASSET_ALIGNMENT_SPAN_THUMBNAIL_PAYLOAD, 1U);
     CHECK(thumb0 != nullptr && thumb0->offset == kThumbnailPayload0Offset);
     CHECK(thumb1 != nullptr && thumb1->offset == kThumbnailPayload1Offset &&
           (thumb1->offset % kFourByteAlignment) != 0U && thumb1->aligned == 1U);
-    CHECK(find_span(spans, LU_ALIGNMENT_SPAN_SOFT_OBJECT_PATHS, 0U) == nullptr);
-    CHECK(find_span(spans, LU_ALIGNMENT_SPAN_METADATA, 0U) == nullptr);
+    CHECK(find_span(spans, UASSET_ALIGNMENT_SPAN_SOFT_OBJECT_PATHS, 0U) == nullptr);
+    CHECK(find_span(spans, UASSET_ALIGNMENT_SPAN_METADATA, 0U) == nullptr);
 
-    lu_alignment_report_info public_report{};
-    lu_error error{};
-    CHECK(lu_package_get_alignment_report(&handle, &public_report, &error) == LU_OK);
+    uasset_alignment_report_info public_report{};
+    uasset_error error{};
+    CHECK(uasset_package_get_alignment_report(&handle, &public_report, &error) == UASSET_OK);
     CHECK(public_report.struct_size == sizeof(public_report));
     CHECK(public_report.applicable == 1U && public_report.alignment_checks_passed == 1U);
     CHECK(public_report.offset_table_present == 1U && public_report.offset_table_block_count == 2U);
@@ -219,7 +219,7 @@ void test_span_inspection_and_report() {
     CHECK(public_report.offset_table_offset == kPrimaryOffset);
     CHECK(public_report.offset_table_end_offset == kPrimaryOffset + kTableBlockBytes);
     CHECK(public_report.bulk_data_start_offset == kBulkStartOffset);
-    CHECK(lu_package_validate_alignment(&handle, &error) == LU_OK);
+    CHECK(uasset_package_validate_alignment(&handle, &error) == UASSET_OK);
     CHECK(handle.package.original_bytes.copy() == original);
 }
 
@@ -231,7 +231,7 @@ void test_unspecified_gap_not_classified_as_padding() {
     CHECK(report.offset_table_offset == kAlignedPadPrimaryOffset);
     bool has_padding = false;
     for (const libuasset::AlignmentSpan& span : report.spans) {
-        if (span.kind == LU_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING) {
+        if (span.kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING) {
             has_padding = true;
         }
     }
@@ -251,56 +251,56 @@ void test_misaligned_offset_table_rejected_by_validation() {
         CHECK(status.error().offset == kMisalignedPrimaryOffset);
     }
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(package);
-    const std::vector<lu_alignment_span_info> spans = read_spans(&handle);
-    const lu_alignment_span_info* primary =
-        find_span(spans, LU_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY, 0U);
+    const std::vector<uasset_alignment_span_info> spans = read_spans(&handle);
+    const uasset_alignment_span_info* primary =
+        find_span(spans, UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY, 0U);
     CHECK(primary != nullptr && primary->offset == kMisalignedPrimaryOffset &&
-          primary->requirement == LU_ALIGNMENT_REQUIREMENT_4_BYTE && primary->aligned == 0U);
-    lu_error error{};
-    CHECK(lu_package_validate_alignment(&handle, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+          primary->requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE && primary->aligned == 0U);
+    uasset_error error{};
+    CHECK(uasset_package_validate_alignment(&handle, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.offset == kMisalignedPrimaryOffset);
 }
 
 void test_invalid_arguments_and_non_source_package() {
     libuasset::Package empty;
     empty.programmatic = true;
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(empty);
-    CHECK(lu_package_alignment_span_count(&handle) == 0U);
-    CHECK(lu_package_alignment_span_count(nullptr) == 0U);
-    lu_alignment_span_info span{};
+    CHECK(uasset_package_alignment_span_count(&handle) == 0U);
+    CHECK(uasset_package_alignment_span_count(nullptr) == 0U);
+    uasset_alignment_span_info span{};
     std::memset(&span, 0x5A, sizeof(span));
-    const lu_alignment_span_info sentinel_span = span;
-    lu_error error{};
-    CHECK(lu_package_get_alignment_span(nullptr, 0U, &span, &error) == LU_ERROR_INVALID_ARGUMENT);
+    const uasset_alignment_span_info sentinel_span = span;
+    uasset_error error{};
+    CHECK(uasset_package_get_alignment_span(nullptr, 0U, &span, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&span, &sentinel_span, sizeof(span)) == 0);
-    CHECK(lu_package_get_alignment_span(nullptr, 0U, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
-    lu_alignment_report_info report{};
+    CHECK(uasset_package_get_alignment_span(nullptr, 0U, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_alignment_report_info report{};
     std::memset(&report, 0x5A, sizeof(report));
-    const lu_alignment_report_info sentinel_report = report;
-    CHECK(lu_package_get_alignment_report(nullptr, &report, &error) == LU_ERROR_INVALID_ARGUMENT);
+    const uasset_alignment_report_info sentinel_report = report;
+    CHECK(uasset_package_get_alignment_report(nullptr, &report, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&report, &sentinel_report, sizeof(report)) == 0);
-    CHECK(lu_package_get_alignment_report(nullptr, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_validate_alignment(nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_report(nullptr, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_alignment(nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 
-    CHECK(lu_package_get_alignment_report(&handle, &report, &error) == LU_OK);
+    CHECK(uasset_package_get_alignment_report(&handle, &report, &error) == UASSET_OK);
     CHECK(report.struct_size == sizeof(report));
     CHECK(report.applicable == 0U && report.alignment_checks_passed == 0U);
     CHECK(report.offset_table_present == 0U && report.span_count == 0U);
     CHECK(report.file_size == 0U && report.summary_end_offset == 0U);
     CHECK(report.bulk_data_start_offset == -1);
-    CHECK(lu_package_get_alignment_span(&handle, 0U, &span, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_span(&handle, 0U, &span, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&span, &sentinel_span, sizeof(span)) == 0);
-    CHECK(lu_package_validate_alignment(&handle, &error) == LU_OK);
+    CHECK(uasset_package_validate_alignment(&handle, &error) == UASSET_OK);
 
     libuasset::Package source = make_source_package(kSummaryEnd, kPrimaryOffset, true);
-    lu_package source_handle{};
+    uasset_package source_handle{};
     source_handle.package = std::move(source);
-    CHECK(lu_package_get_alignment_span(&source_handle, 18U, &span, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_alignment_span_count(&source_handle) == kExpectedSpanCount);
+    CHECK(uasset_package_get_alignment_span(&source_handle, 18U, &span, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_alignment_span_count(&source_handle) == kExpectedSpanCount);
 }
 
 } // namespace

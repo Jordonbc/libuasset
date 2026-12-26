@@ -32,81 +32,81 @@ const ExternalFieldSpec* SchemaRegistry::find(const std::string& type_name) cons
 
 Status parse_external_field_extras(
     BinaryReader& reader, const Package& package, const ParseLimits& limits,
-    const ExternalFieldSpec& spec, lu_schema_node_info& node,
-    std::vector<lu_schema_extra_info>& out_extras,
+    const ExternalFieldSpec& spec, uasset_schema_node_info& node,
+    std::vector<uasset_schema_extra_info>& out_extras,
     const std::function<Status(std::uint32_t role, std::uint32_t& child_index)>& parse_nested) {
     (void)limits;
     for (const ExternalExtraSpec& extra : spec.extras) {
-        lu_schema_extra_info info{};
+        uasset_schema_extra_info info{};
         info.struct_size = static_cast<std::uint32_t>(sizeof(info));
         info.kind = static_cast<std::uint32_t>(extra.kind);
         info.role = extra.role;
-        info.child_node_index = LU_SCHEMA_NO_INDEX;
+        info.child_node_index = UASSET_SCHEMA_NO_INDEX;
         info.package_ref = 0;
         Status status;
         switch (extra.kind) {
-        case LU_SCHEMA_EXTRA_UINT8: {
+        case UASSET_SCHEMA_EXTRA_UINT8: {
             std::uint8_t value = 0U;
             status = reader.read_u8(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_INT16: {
+        case UASSET_SCHEMA_EXTRA_INT16: {
             std::int16_t value = 0;
             status = reader.read_i16(value);
             info.signed_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_UINT16: {
+        case UASSET_SCHEMA_EXTRA_UINT16: {
             std::uint16_t value = 0U;
             status = reader.read_u16(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_INT32: {
+        case UASSET_SCHEMA_EXTRA_INT32: {
             std::int32_t value = 0;
             status = reader.read_i32(value);
             info.signed_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_UINT32: {
+        case UASSET_SCHEMA_EXTRA_UINT32: {
             std::uint32_t value = 0U;
             status = reader.read_u32(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_INT64: {
+        case UASSET_SCHEMA_EXTRA_INT64: {
             std::int64_t value = 0;
             status = reader.read_i64(value);
             info.signed_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_UINT64: {
+        case UASSET_SCHEMA_EXTRA_UINT64: {
             std::uint64_t value = 0U;
             status = reader.read_u64(value);
             info.unsigned_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_FLOAT32: {
+        case UASSET_SCHEMA_EXTRA_FLOAT32: {
             float value = 0.0F;
             status = reader.read_f32(value);
             info.floating_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_FLOAT64: {
+        case UASSET_SCHEMA_EXTRA_FLOAT64: {
             double value = 0.0;
             status = reader.read_f64(value);
             info.floating_value = value;
             break;
         }
-        case LU_SCHEMA_EXTRA_BOOL32: {
+        case UASSET_SCHEMA_EXTRA_BOOL32: {
             bool value = false;
             status = reader.read_bool32(value);
             info.bool_value = value ? 1U : 0U;
             info.unsigned_value = value ? 1U : 0U;
             break;
         }
-        case LU_SCHEMA_EXTRA_FNAME: {
+        case UASSET_SCHEMA_EXTRA_FNAME: {
             NameRef reference;
             status = reader.read_name_ref(reference);
             if (status) {
@@ -119,7 +119,7 @@ Status parse_external_field_extras(
             }
             break;
         }
-        case LU_SCHEMA_EXTRA_PACKAGE_REF: {
+        case UASSET_SCHEMA_EXTRA_PACKAGE_REF: {
             std::int32_t reference = 0;
             status = reader.read_i32(reference);
             if (status) {
@@ -133,24 +133,24 @@ Status parse_external_field_extras(
                 info.package_ref = reference;
                 info.has_package_ref = 1U;
                 info.signed_value = reference;
-                if (extra.slot == static_cast<std::uint32_t>(LU_SCHEMA_PACKAGE_REF_PRIMARY)) {
+                if (extra.slot == static_cast<std::uint32_t>(UASSET_SCHEMA_PACKAGE_REF_PRIMARY)) {
                     node.object_ref = reference;
                     node.has_object_ref = 1U;
                 } else if (extra.slot ==
-                           static_cast<std::uint32_t>(LU_SCHEMA_PACKAGE_REF_SECONDARY)) {
+                           static_cast<std::uint32_t>(UASSET_SCHEMA_PACKAGE_REF_SECONDARY)) {
                     node.secondary_object_ref = reference;
                     node.has_secondary_object_ref = 1U;
                 }
             }
             break;
         }
-        case LU_SCHEMA_EXTRA_NESTED_FIELD: {
+        case UASSET_SCHEMA_EXTRA_NESTED_FIELD: {
             if (!parse_nested) {
                 return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                   "Missing nested field parser", GSection,
                                                   reader.position()));
             }
-            std::uint32_t child_index = LU_SCHEMA_NO_INDEX;
+            std::uint32_t child_index = UASSET_SCHEMA_NO_INDEX;
             const Status nested = parse_nested(extra.role, child_index);
             if (!nested) {
                 return std::unexpected(nested.error());

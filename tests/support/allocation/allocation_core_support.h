@@ -12,6 +12,8 @@
  * output restoration.
  */
 
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -32,7 +34,7 @@
 namespace allocation_test {
 
 using CoreBytes = std::vector<std::uint8_t>;
-using CorePackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using CorePackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 /** Verifies one operation succeeds without issuing any tracked allocation attempt. */
 template <typename Operation> void check_zero_allocations(const char* label, Operation operation) {
@@ -42,11 +44,11 @@ template <typename Operation> void check_zero_allocations(const char* label, Ope
         std::fprintf(stderr, "allocation-free export %s leaked an exception\n", label);
     }
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
-    if (result.status != LU_OK) {
+    if (result.status != UASSET_OK) {
         std::fprintf(stderr, "allocation-free export %s failed with status %d\n", label,
                      static_cast<int>(result.status));
     }
-    check(result.status == LU_OK, "result.status == LU_OK", __LINE__);
+    check(result.status == UASSET_OK, "result.status == UASSET_OK", __LINE__);
     if (result.allocation_attempts != 0) {
         std::fprintf(stderr, "allocation-free export %s issued %ld allocation attempt(s)\n", label,
                      result.allocation_attempts);
@@ -69,12 +71,12 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs = initial;
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result =
-            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
-        if (result.status == LU_OK) {
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
+        if (result.status == UASSET_OK) {
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
         } else if (!result.escaped_exception) {
             check(object_bytes_equal(outputs, before), "outputs unchanged on failure", __LINE__);
             check_structured_internal(error);
@@ -93,12 +95,12 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
 template <typename Operation> void sweep_core_status(const char* label, Operation operation) {
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result =
-            injected_call(failure_index, [&]() -> lu_status { return operation(&error); });
-        if (result.status == LU_OK) {
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            injected_call(failure_index, [&]() -> uasset_status { return operation(&error); });
+        if (result.status == UASSET_OK) {
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
         } else if (!result.escaped_exception) {
             check_structured_internal(error);
         }
@@ -116,11 +118,11 @@ void check_zero_allocations_releasing(const char* label, Operation operation) {
         std::fprintf(stderr, "allocation-free export %s leaked an exception\n", label);
     }
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
-    if (result.status != LU_OK) {
+    if (result.status != UASSET_OK) {
         std::fprintf(stderr, "allocation-free export %s failed with status %d\n", label,
                      static_cast<int>(result.status));
     }
-    check(result.status == LU_OK, "result.status == LU_OK", __LINE__);
+    check(result.status == UASSET_OK, "result.status == UASSET_OK", __LINE__);
     if (result.allocation_attempts != 0) {
         std::fprintf(stderr, "allocation-free export %s issued %ld allocation attempt(s)\n", label,
                      result.allocation_attempts);
@@ -146,12 +148,12 @@ void sweep_core_resource_status(const char* label, Create create, Release releas
             SweepResult failed{};
             return failed;
         }
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(resource, &error); });
-        if (result.status == LU_OK) {
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            failure_index, [&]() -> uasset_status { return operation(resource, &error); });
+        if (result.status == UASSET_OK) {
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
         } else if (!result.escaped_exception) {
             check_structured_internal(error);
         }
@@ -171,12 +173,12 @@ template <typename Operation>
 void sweep_core_status_retaining(const char* label, Operation operation) {
     sweep_allocation_failures(label, [&](long failure_index) {
         const long baseline = live_allocations();
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result =
-            injected_call(failure_index, [&]() -> lu_status { return operation(&error); });
-        if (result.status == LU_OK) {
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            injected_call(failure_index, [&]() -> uasset_status { return operation(&error); });
+        if (result.status == UASSET_OK) {
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
             check(live_allocations() >= baseline, "live_allocations() >= baseline", __LINE__);
         } else if (!result.escaped_exception) {
             check_structured_internal(error);
@@ -192,11 +194,11 @@ void check_zero_allocations_with_cleanup(const char* label, Operation operation,
     const long baseline = live_allocations();
     SweepResult result = injected_call(0, operation);
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
-    if (result.status != LU_OK) {
+    if (result.status != UASSET_OK) {
         std::fprintf(stderr, "allocation-free export %s failed with status %d\n", label,
                      static_cast<int>(result.status));
     }
-    check(result.status == LU_OK, "result.status == LU_OK", __LINE__);
+    check(result.status == UASSET_OK, "result.status == UASSET_OK", __LINE__);
     check(result.allocation_attempts == 0, "result.allocation_attempts == 0", __LINE__);
     cleanup();
     check(live_allocations() == baseline, "live_allocations() == baseline", __LINE__);
@@ -205,19 +207,19 @@ void check_zero_allocations_with_cleanup(const char* label, Operation operation,
 /** Sweeps one pointer-returning create export with caller-supplied release. */
 template <typename Operation, typename Release>
 void sweep_core_pointer(const char* label, Operation operation, Release release) {
-    using Pointer = std::invoke_result_t<Operation, lu_error*>;
+    using Pointer = std::invoke_result_t<Operation, uasset_error*>;
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         Pointer pointer = nullptr;
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
+        SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
             pointer = operation(&error);
-            return pointer != nullptr ? LU_OK : error.code;
+            return pointer != nullptr ? UASSET_OK : error.code;
         });
-        if (result.status == LU_OK) {
+        if (result.status == UASSET_OK) {
             check(pointer != nullptr, "pointer != nullptr", __LINE__);
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
             release(pointer);
         } else if (!result.escaped_exception) {
             check(pointer == nullptr, "pointer == nullptr", __LINE__);
@@ -265,7 +267,7 @@ inline CorePackageOwner make_core_enum_package() {
         "NameProperty",   "StrProperty",         "KeyOne",          "Enum",
     };
     constexpr std::size_t kNameCount = sizeof(names) / sizeof(names[0]);
-    CorePackageOwner package(lu_package_create(nullptr), lu_package_release);
+    CorePackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -273,24 +275,24 @@ inline CorePackageOwner make_core_enum_package() {
     package->package.summary.versions.ue5 = 1018;
     for (std::size_t index = 0U; index < kNameCount; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), names[index], &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), names[index], &added, nullptr) != UASSET_OK ||
             added != index) {
-            return CorePackageOwner(nullptr, lu_package_release);
+            return CorePackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 5;
     std::uint32_t added = 0U;
-    if (lu_package_add_import(package.get(), &import, &added, nullptr) != LU_OK || added != 0U) {
-        return CorePackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 0U) {
+        return CorePackageOwner(nullptr, uasset_package_release);
     }
     import.class_name.index = 3;
     import.object_name.index = 6;
     import.outer_index = -1;
-    if (lu_package_add_import(package.get(), &import, &added, nullptr) != LU_OK || added != 1U) {
-        return CorePackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 1U) {
+        return CorePackageOwner(nullptr, uasset_package_release);
     }
     CoreBytes stream;
     stream.push_back(0U);
@@ -316,16 +318,16 @@ inline CorePackageOwner make_core_enum_package() {
     core_put_name(stream, 0U);
     const std::int64_t script_end = static_cast<std::int64_t>(stream.size());
     core_put_u32(stream, 0U);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 7;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    if (lu_package_add_export(package.get(), &entry, stream.data(), stream.size(), &added,
-                              nullptr) != LU_OK ||
+    if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &added,
+                              nullptr) != UASSET_OK ||
         added != 0U) {
-        return CorePackageOwner(nullptr, lu_package_release);
+        return CorePackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }

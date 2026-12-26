@@ -33,54 +33,54 @@ inline std::string bounded_error_text(const char* data, std::size_t capacity) {
  * @return Corresponding internal error category; unknown values map to internal_error.
  */
 inline ErrorCategory
-hook_error_category_bits(std::underlying_type_t<lu_status> status_bits) noexcept {
-    using StatusBits = std::underlying_type_t<lu_status>;
+hook_error_category_bits(std::underlying_type_t<uasset_status> status_bits) noexcept {
+    using StatusBits = std::underlying_type_t<uasset_status>;
     switch (status_bits) {
-    case static_cast<StatusBits>(LU_OK):
+    case static_cast<StatusBits>(UASSET_OK):
         return ErrorCategory::none;
-    case static_cast<StatusBits>(LU_ERROR_INVALID_ARGUMENT):
+    case static_cast<StatusBits>(UASSET_ERROR_INVALID_ARGUMENT):
         return ErrorCategory::invalid_argument;
-    case static_cast<StatusBits>(LU_ERROR_IO):
+    case static_cast<StatusBits>(UASSET_ERROR_IO):
         return ErrorCategory::io_error;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_VERSION):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_VERSION):
         return ErrorCategory::unsupported_version;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_COOKED):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_COOKED):
         return ErrorCategory::unsupported_cooked;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_SEGMENT):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_SEGMENT):
         return ErrorCategory::unsupported_segment;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_UNVERSIONED):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_UNVERSIONED):
         return ErrorCategory::unsupported_unversioned;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_CONTAINER):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_CONTAINER):
         return ErrorCategory::unsupported_container;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_TEXT_FORMAT):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_TEXT_FORMAT):
         return ErrorCategory::unsupported_text_format;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_COMPRESSION):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_COMPRESSION):
         return ErrorCategory::unsupported_compression;
-    case static_cast<StatusBits>(LU_ERROR_MALFORMED_STRUCTURE):
+    case static_cast<StatusBits>(UASSET_ERROR_MALFORMED_STRUCTURE):
         return ErrorCategory::malformed_structure;
-    case static_cast<StatusBits>(LU_ERROR_MALFORMED_PROPERTY):
+    case static_cast<StatusBits>(UASSET_ERROR_MALFORMED_PROPERTY):
         return ErrorCategory::malformed_property;
-    case static_cast<StatusBits>(LU_ERROR_SCHEMA_UNRESOLVED):
+    case static_cast<StatusBits>(UASSET_ERROR_SCHEMA_UNRESOLVED):
         return ErrorCategory::schema_unresolved;
-    case static_cast<StatusBits>(LU_ERROR_HASH_MISMATCH):
+    case static_cast<StatusBits>(UASSET_ERROR_HASH_MISMATCH):
         return ErrorCategory::hash_mismatch;
-    case static_cast<StatusBits>(LU_ERROR_PRESERVATION):
+    case static_cast<StatusBits>(UASSET_ERROR_PRESERVATION):
         return ErrorCategory::preservation;
-    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_OPERATION):
+    case static_cast<StatusBits>(UASSET_ERROR_UNSUPPORTED_OPERATION):
         return ErrorCategory::unsupported_operation;
-    case static_cast<StatusBits>(LU_ERROR_INTERNAL):
+    case static_cast<StatusBits>(UASSET_ERROR_INTERNAL):
         return ErrorCategory::internal_error;
     }
     return ErrorCategory::internal_error;
 }
 
 /** Maps a public callback status code to the internal error taxonomy. */
-inline ErrorCategory hook_error_category(lu_status status) noexcept {
+inline ErrorCategory hook_error_category(uasset_status status) noexcept {
     return hook_error_category_bits(enum_storage_bits(status));
 }
 
 /** Converts a public callback status/error into an internal Error. */
-inline Error hook_error_from_status(lu_status status, const lu_error& public_error,
+inline Error hook_error_from_status(uasset_status status, const uasset_error& public_error,
                                     const char* default_section, std::uint64_t default_offset) {
     Error result;
     result.category = hook_error_category_bits(enum_storage_bits(status));

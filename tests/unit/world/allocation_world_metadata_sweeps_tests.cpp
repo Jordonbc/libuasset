@@ -23,7 +23,7 @@ constexpr const char* kExternalActorsPath =
 constexpr const char* kActorPath = "PersistentLevel.Actor";
 
 struct OneString {
-    lu_string value{};
+    uasset_string value{};
 };
 
 struct Base36Buffer {
@@ -39,65 +39,65 @@ struct ClassifyPathOutputs {
     uint32_t scheme = 0U;
     uint8_t has_scheme = 0U;
     uint8_t reserved[7]{};
-    lu_string prefix{};
-    lu_string base_filename{};
+    uasset_string prefix{};
+    uasset_string base_filename{};
 };
 
 struct ClassifyDescriptorOutputs {
     uint8_t opaque_required = 0U;
     uint8_t reserved[7]{};
-    lu_string reason{};
+    uasset_string reason{};
 };
 
 void release_classify_path(ClassifyPathOutputs& outputs) {
-    lu_string_release(&outputs.prefix);
-    lu_string_release(&outputs.base_filename);
+    uasset_string_release(&outputs.prefix);
+    uasset_string_release(&outputs.base_filename);
 }
 
 void release_classify_descriptor(ClassifyDescriptorOutputs& outputs) {
-    lu_string_release(&outputs.reason);
+    uasset_string_release(&outputs.reason);
 }
 
 void test_ofpa_string_sweeps() {
     sweep_checked_case<Base36Buffer>(
-        "lu_ofpa_actor_key_base36",
-        [](Base36Buffer& outputs, lu_error* error) {
-            return lu_ofpa_actor_key_base36(kActorPath, outputs.text, error);
+        "uasset_ofpa_actor_key_base36",
+        [](Base36Buffer& outputs, uasset_error* error) {
+            return uasset_ofpa_actor_key_base36(kActorPath, outputs.text, error);
         },
         NoopCleanup{});
     sweep_checked_case<GuidWords>(
-        "lu_ofpa_actor_path_guid",
-        [](GuidWords& outputs, lu_error* error) {
-            return lu_ofpa_actor_path_guid(kActorPath, outputs.words, error);
+        "uasset_ofpa_actor_path_guid",
+        [](GuidWords& outputs, uasset_error* error) {
+            return uasset_ofpa_actor_path_guid(kActorPath, outputs.words, error);
         },
         NoopCleanup{});
     sweep_checked_case<OneString>(
-        "lu_ofpa_actor_package_path",
-        [](OneString& outputs, lu_error* error) {
-            return lu_ofpa_actor_package_path(kActorPath, "/Game/", "Maps/MyMap/", "MyMap", 0U, 0U,
+        "uasset_ofpa_actor_package_path",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_ofpa_actor_package_path(kActorPath, "/Game/", "Maps/MyMap/", "MyMap", 0U, 0U,
                                               &outputs.value, error);
         },
-        [](OneString& outputs) { lu_string_release(&outputs.value); });
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<OneString>(
-        "lu_ofpa_content_bundle_prefix",
-        [](OneString& outputs, lu_error* error) {
-            return lu_ofpa_content_bundle_prefix("/Game/__ExternalActors__",
+        "uasset_ofpa_content_bundle_prefix",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_ofpa_content_bundle_prefix("/Game/__ExternalActors__",
                                                  "11111111-2222-3333-4444-555555555555",
                                                  "Maps/MyMap", &outputs.value, error);
         },
-        [](OneString& outputs) { lu_string_release(&outputs.value); });
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<OneString>(
-        "lu_ofpa_edl_prefix",
-        [](OneString& outputs, lu_error* error) {
-            return lu_ofpa_edl_prefix("/Game/__ExternalActors__",
+        "uasset_ofpa_edl_prefix",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_ofpa_edl_prefix("/Game/__ExternalActors__",
                                       "11111111-2222-3333-4444-555555555555", "Maps/MyMap",
                                       "PersistentLevel", &outputs.value, error);
         },
-        [](OneString& outputs) { lu_string_release(&outputs.value); });
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<ClassifyPathOutputs>(
-        "lu_ofpa_classify_package_path",
-        [](ClassifyPathOutputs& outputs, lu_error* error) {
-            return lu_ofpa_classify_package_path(kExternalActorsPath, &outputs.kind,
+        "uasset_ofpa_classify_package_path",
+        [](ClassifyPathOutputs& outputs, uasset_error* error) {
+            return uasset_ofpa_classify_package_path(kExternalActorsPath, &outputs.kind,
                                                  &outputs.scheme, &outputs.has_scheme,
                                                  &outputs.prefix, &outputs.base_filename, error);
         },
@@ -106,9 +106,9 @@ void test_ofpa_string_sweeps() {
         uint8_t matches = 0U;
     };
     sweep_checked_case<MatchOutput>(
-        "lu_ofpa_validate_external_package_name",
-        [](MatchOutput& outputs, lu_error* error) {
-            return lu_ofpa_validate_external_package_name(kExternalActorsPath, kActorPath,
+        "uasset_ofpa_validate_external_package_name",
+        [](MatchOutput& outputs, uasset_error* error) {
+            return uasset_ofpa_validate_external_package_name(kExternalActorsPath, kActorPath,
                                                           &outputs.matches, error);
         },
         NoopCleanup{});
@@ -116,23 +116,23 @@ void test_ofpa_string_sweeps() {
 
 void test_world_partition_string_sweeps() {
     sweep_checked_case<OneString>(
-        "lu_world_partition_format_cell_name",
-        [](OneString& outputs, lu_error* error) {
-            return lu_world_partition_format_cell_name("Map", "MainGrid", 1, 2, 3, 1U, 0xA1B2C3D4U,
+        "uasset_world_partition_format_cell_name",
+        [](OneString& outputs, uasset_error* error) {
+            return uasset_world_partition_format_cell_name("Map", "MainGrid", 1, 2, 3, 1U, 0xA1B2C3D4U,
                                                        1U, 0x12345678U, &outputs.value, error);
         },
-        [](OneString& outputs) { lu_string_release(&outputs.value); });
+        [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<Base36Buffer>(
-        "lu_world_partition_guid_base36",
-        [](Base36Buffer& outputs, lu_error* error) {
+        "uasset_world_partition_guid_base36",
+        [](Base36Buffer& outputs, uasset_error* error) {
             const uint32_t words[4] = {0x11U, 0x22U, 0x33U, 0x44U};
-            return lu_world_partition_guid_base36(words, outputs.text, error);
+            return uasset_world_partition_guid_base36(words, outputs.text, error);
         },
         NoopCleanup{});
     sweep_checked_case<GuidWords>(
-        "lu_world_partition_spatial_cell_guid",
-        [](GuidWords& outputs, lu_error* error) {
-            return lu_world_partition_spatial_cell_guid("MainGrid", 1, 2, 3, 5U, 7U, 25600,
+        "uasset_world_partition_spatial_cell_guid",
+        [](GuidWords& outputs, uasset_error* error) {
+            return uasset_world_partition_spatial_cell_guid("MainGrid", 1, 2, 3, 5U, 7U, 25600,
                                                         outputs.words, error);
         },
         NoopCleanup{});
@@ -141,34 +141,34 @@ void test_world_partition_string_sweeps() {
 void test_descriptor_classification_sweeps() {
     const uint8_t descriptor[3] = {1U, 2U, 3U};
     sweep_checked_case<ClassifyDescriptorOutputs>(
-        "lu_world_partition_descriptor_classify",
-        [&descriptor](ClassifyDescriptorOutputs& outputs, lu_error* error) {
-            return lu_world_partition_descriptor_classify(descriptor, sizeof(descriptor), nullptr,
+        "uasset_world_partition_descriptor_classify",
+        [&descriptor](ClassifyDescriptorOutputs& outputs, uasset_error* error) {
+            return uasset_world_partition_descriptor_classify(descriptor, sizeof(descriptor), nullptr,
                                                           0U, &outputs.opaque_required,
                                                           &outputs.reason, error);
         },
         release_classify_descriptor);
     struct MetadataOutput {
-        lu_actor_metadata* metadata = nullptr;
+        uasset_actor_metadata* metadata = nullptr;
     };
     sweep_checked_case<MetadataOutput>(
-        "lu_actor_metadata_parse",
-        [](MetadataOutput& outputs, lu_error* error) {
-            return lu_actor_metadata_parse(kMetadataBase64, &outputs.metadata, error);
+        "uasset_actor_metadata_parse",
+        [](MetadataOutput& outputs, uasset_error* error) {
+            return uasset_actor_metadata_parse(kMetadataBase64, &outputs.metadata, error);
         },
-        [](MetadataOutput& outputs) { lu_actor_metadata_release(outputs.metadata); });
+        [](MetadataOutput& outputs) { uasset_actor_metadata_release(outputs.metadata); });
 
-    lu_actor_metadata* metadata = nullptr;
-    CHECK(lu_actor_metadata_parse(kMetadataBase64, &metadata, nullptr) == LU_OK);
+    uasset_actor_metadata* metadata = nullptr;
+    CHECK(uasset_actor_metadata_parse(kMetadataBase64, &metadata, nullptr) == UASSET_OK);
     if (metadata != nullptr) {
         sweep_checked_case<ClassifyDescriptorOutputs>(
-            "lu_actor_metadata_classify_descriptor",
-            [metadata](ClassifyDescriptorOutputs& outputs, lu_error* error) {
-                return lu_actor_metadata_classify_descriptor(metadata, &outputs.opaque_required,
+            "uasset_actor_metadata_classify_descriptor",
+            [metadata](ClassifyDescriptorOutputs& outputs, uasset_error* error) {
+                return uasset_actor_metadata_classify_descriptor(metadata, &outputs.opaque_required,
                                                              &outputs.reason, error);
             },
             release_classify_descriptor);
-        lu_actor_metadata_release(metadata);
+        uasset_actor_metadata_release(metadata);
     }
 }
 
@@ -182,52 +182,52 @@ void test_actor_predicate_sweep() {
         uint8_t is_main = 0U;
     };
     sweep_checked_case<MainActorOutput>(
-        "lu_actor_is_main_package_actor",
-        [&package](MainActorOutput& outputs, lu_error* error) {
-            return lu_actor_is_main_package_actor(package.get(), 0U, 1U, &outputs.is_main, error);
+        "uasset_actor_is_main_package_actor",
+        [&package](MainActorOutput& outputs, uasset_error* error) {
+            return uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &outputs.is_main, error);
         },
         NoopCleanup{});
 }
 
 void test_scalar_exact_probes() {
-    check_zero_alloc("lu_ofpa_infer_packaging_scheme", [](lu_error* error) {
+    check_zero_alloc("uasset_ofpa_infer_packaging_scheme", [](uasset_error* error) {
         uint32_t scheme = UINT32_MAX;
-        const lu_status status =
-            lu_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, error);
-        CHECK(status == LU_OK);
-        CHECK(scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+        const uasset_status status =
+            uasset_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, error);
+        CHECK(status == UASSET_OK);
+        CHECK(scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
         return status;
     });
-    check_zero_alloc("lu_ofpa_resolve_packaging_scheme", [](lu_error* error) {
+    check_zero_alloc("uasset_ofpa_resolve_packaging_scheme", [](uasset_error* error) {
         uint32_t scheme = UINT32_MAX;
-        const lu_status status =
-            lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, &scheme, error);
-        CHECK(status == LU_OK);
-        CHECK(scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+        const uasset_status status =
+            uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, &scheme, error);
+        CHECK(status == UASSET_OK);
+        CHECK(scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
         return status;
     });
-    check_zero_alloc("lu_ofpa_should_level_keep_ref_if_external", [](lu_error* error) {
+    check_zero_alloc("uasset_ofpa_should_level_keep_ref_if_external", [](uasset_error* error) {
         uint8_t keep = 0U;
-        const lu_status status = lu_ofpa_should_level_keep_ref_if_external(
+        const uasset_status status = uasset_ofpa_should_level_keep_ref_if_external(
             "/Script/Engine.WorldDataLayers", &keep, error);
-        CHECK(status == LU_OK);
+        CHECK(status == UASSET_OK);
         CHECK(keep == 1U);
         return status;
     });
-    check_zero_alloc("lu_ofpa_loading_tags_allow_external", [](lu_error* error) {
+    check_zero_alloc("uasset_ofpa_loading_tags_allow_external", [](uasset_error* error) {
         const char* tags[1] = {"DontLoadExternalObjectsTag"};
         uint8_t allow_objects = 1U;
         uint8_t allow_folders = 1U;
-        const lu_status status =
-            lu_ofpa_loading_tags_allow_external(tags, 1U, &allow_objects, &allow_folders, error);
-        CHECK(status == LU_OK);
+        const uasset_status status =
+            uasset_ofpa_loading_tags_allow_external(tags, 1U, &allow_objects, &allow_folders, error);
+        CHECK(status == UASSET_OK);
         CHECK(allow_objects == 0U && allow_folders == 1U);
         return status;
     });
-    check_zero_alloc("lu_data_layer_runtime_state_from_cvar", [](lu_error* error) {
+    check_zero_alloc("uasset_data_layer_runtime_state_from_cvar", [](uasset_error* error) {
         uint32_t state = UINT32_MAX;
-        const lu_status status = lu_data_layer_runtime_state_from_cvar(1, &state, error);
-        CHECK(status == LU_OK);
+        const uasset_status status = uasset_data_layer_runtime_state_from_cvar(1, &state, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
 }
@@ -237,71 +237,71 @@ void test_guid_and_actor_exact_decoders() {
     for (uint32_t index = 0U; index < bytes.size(); ++index) {
         bytes[index] = static_cast<uint8_t>(index);
     }
-    check_zero_alloc("lu_actor_instance_guid_decode", [&bytes](lu_error* error) {
+    check_zero_alloc("uasset_actor_instance_guid_decode", [&bytes](uasset_error* error) {
         uint32_t words[8] = {};
         size_t consumed = 0U;
-        const lu_status status =
-            lu_actor_instance_guid_decode(0U, bytes.data(), bytes.size(), words, &consumed, error);
-        CHECK(status == LU_OK && consumed == bytes.size());
+        const uasset_status status =
+            uasset_actor_instance_guid_decode(0U, bytes.data(), bytes.size(), words, &consumed, error);
+        CHECK(status == UASSET_OK && consumed == bytes.size());
         CHECK(words[0] == 0x03020100U && words[7] == 0x1F1E1D1CU);
         return status;
     });
-    check_zero_alloc("lu_level_instance_actor_guid_decode", [&bytes](lu_error* error) {
+    check_zero_alloc("uasset_level_instance_actor_guid_decode", [&bytes](uasset_error* error) {
         uint32_t words[4] = {};
         size_t consumed = 0U;
-        const lu_status status =
-            lu_level_instance_actor_guid_decode(0U, bytes.data(), 16U, words, &consumed, error);
-        CHECK(status == LU_OK && consumed == 16U);
+        const uasset_status status =
+            uasset_level_instance_actor_guid_decode(0U, bytes.data(), 16U, words, &consumed, error);
+        CHECK(status == UASSET_OK && consumed == 16U);
         CHECK(words[0] == 0x03020100U && words[3] == 0x0F0E0D0CU);
         return status;
     });
     const uint8_t actors[12] = {2U, 0U, 0U, 0U, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 1U, 0U, 0U, 0U};
-    check_zero_alloc("lu_level_native_actors_decode", [&actors](lu_error* error) {
-        lu_level_actors_info info{};
+    check_zero_alloc("uasset_level_native_actors_decode", [&actors](uasset_error* error) {
+        uasset_level_actors_info info{};
         size_t consumed = 0U;
-        const lu_status status =
-            lu_level_native_actors_decode(0U, actors, sizeof(actors), 0U, &info, &consumed, error);
-        CHECK(status == LU_OK && consumed == sizeof(actors));
+        const uasset_status status =
+            uasset_level_native_actors_decode(0U, actors, sizeof(actors), 0U, &info, &consumed, error);
+        CHECK(status == UASSET_OK && consumed == sizeof(actors));
         CHECK(info.actor_count == 2U && info.actors_offset == 4U);
         return status;
     });
-    check_zero_alloc("lu_level_native_actor_ref", [&actors](lu_error* error) {
+    check_zero_alloc("uasset_level_native_actor_ref", [&actors](uasset_error* error) {
         int32_t ref = 0;
-        const lu_status status =
-            lu_level_native_actor_ref(actors, sizeof(actors), 0U, 1U, &ref, error);
-        CHECK(status == LU_OK && ref == 1);
+        const uasset_status status =
+            uasset_level_native_actor_ref(actors, sizeof(actors), 0U, 1U, &ref, error);
+        CHECK(status == UASSET_OK && ref == 1);
         return status;
     });
 }
 
 void test_metadata_exact_probes() {
-    lu_actor_metadata* metadata = nullptr;
-    CHECK(lu_actor_metadata_parse(kMetadataBase64, &metadata, nullptr) == LU_OK);
+    uasset_actor_metadata* metadata = nullptr;
+    CHECK(uasset_actor_metadata_parse(kMetadataBase64, &metadata, nullptr) == UASSET_OK);
     if (metadata == nullptr) {
         return;
     }
-    check_zero_alloc("lu_actor_metadata_get_version", [metadata](lu_error* error) {
-        lu_actor_metadata_version version{};
-        const lu_status status = lu_actor_metadata_get_version(metadata, 0U, &version, error);
-        CHECK(status == LU_OK);
+    check_zero_alloc("uasset_actor_metadata_get_version", [metadata](uasset_error* error) {
+        uasset_actor_metadata_version version{};
+        const uasset_status status = uasset_actor_metadata_get_version(metadata, 0U, &version, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("lu_actor_metadata_get_descriptor", [metadata](lu_error* error) {
+    check_zero_alloc("uasset_actor_metadata_get_descriptor", [metadata](uasset_error* error) {
         const uint8_t* data = nullptr;
         size_t size = 0U;
-        const lu_status status = lu_actor_metadata_get_descriptor(metadata, &data, &size, error);
-        CHECK(status == LU_OK);
+        const uasset_status status = uasset_actor_metadata_get_descriptor(metadata, &data, &size, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("lu_actor_metadata_resolve_wp_versions", [metadata](lu_error* error) {
-        lu_world_partition_versions versions{};
+    check_zero_alloc("uasset_actor_metadata_resolve_wp_versions", [metadata](uasset_error* error) {
+        uasset_world_partition_versions versions{};
         uint8_t complete = 1U;
-        const lu_status status =
-            lu_actor_metadata_resolve_wp_versions(metadata, &versions, &complete, error);
-        CHECK(status == LU_OK);
+        const uasset_status status =
+            uasset_actor_metadata_resolve_wp_versions(metadata, &versions, &complete, error);
+        CHECK(status == UASSET_OK);
         return status;
     });
-    lu_actor_metadata_release(metadata);
+    uasset_actor_metadata_release(metadata);
 }
 
 } // namespace

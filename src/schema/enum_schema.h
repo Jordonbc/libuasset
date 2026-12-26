@@ -45,7 +45,7 @@ bool bounded_enum_length(const char* text, std::size_t limit, std::size_t& out) 
  * @param section Section name used for validation errors.
  * @return Empty Status or invalid_argument.
  */
-Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& limits,
+Status build_enum_schema_index(const uasset_enum_schema* schema, const ParseLimits& limits,
                                EnumSchemaIndex& index, const char* section = "stored-enum");
 
 /** Resolves one stored entry name through the validated member index.
@@ -59,7 +59,7 @@ Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& 
  * @param out Receives the resolution result; always overwritten.
  */
 void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaIndex& index,
-                       lu_enum_resolved_value& out) noexcept;
+                       uasset_enum_resolved_value& out) noexcept;
 
 /** Returns true when a signed logical value fits a storage width/signedness. */
 bool enum_value_fits_storage(int64_t value, uint32_t width, bool is_unsigned) noexcept;
@@ -76,7 +76,7 @@ Status validate_conversion_schema(const EnumSchemaIndex& index,
                                   const char* section = "stored-enum");
 
 /** Resolves one stored numeric value through validated enum schema rules. */
-lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
+uasset_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
                                                         uint64_t raw_bits, int64_t stored_value,
                                                         bool stored_unsigned,
                                                         bool stored_negative) noexcept;
@@ -86,7 +86,7 @@ struct EnumSchemaResolver {
     /** Opaque caller pointer passed unchanged to the callback. */
     void* user_data = nullptr;
     /** Optional resolver callback; null leaves enum values name-only. */
-    lu_value_enum_schema_resolver callback = nullptr;
+    uasset_value_enum_schema_resolver callback = nullptr;
 
     /** True when a resolver callback has been configured. */
     bool present() const noexcept {

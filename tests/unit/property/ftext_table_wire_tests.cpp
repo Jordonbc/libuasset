@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <algorithm>
@@ -10,7 +13,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -77,7 +80,7 @@ std::vector<std::uint8_t> build_stream(std::uint32_t ue5, bool swapped, std::siz
 
 Owner fixture(std::uint32_t ue5, bool swapped, const std::vector<std::uint8_t>& payload,
               std::size_t stream_length) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (!p)
         return p;
@@ -88,24 +91,24 @@ Owner fixture(std::uint32_t ue5, bool swapped, const std::vector<std::uint8_t>& 
                         "Caption", "TextProperty",        "StoryTable"};
     std::uint32_t index = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(p.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info import{};
+        CHECK(uasset_package_add_name(p.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &import, &index, nullptr) == LU_OK);
-    lu_export_info entry{};
+    CHECK(uasset_package_add_import(p.get(), &import, &index, nullptr) == UASSET_OK);
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -118,57 +121,57 @@ void test_legacy_table_edit(std::uint32_t ue5, bool swapped) {
     Owner p = fixture(ue5, swapped, payload, stream_length);
     if (!p)
         return;
-    const lu_tagged_stream_range range{0, stream_length, 0, 0};
+    const uasset_tagged_stream_range range{0, stream_length, 0, 0};
 
-    lu_ftext_table_value* value = nullptr;
-    CHECK(lu_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == LU_OK && value);
+    uasset_ftext_table_value* value = nullptr;
+    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK && value);
     if (value != nullptr) {
-        lu_ftext_table_view view{};
-        CHECK(lu_ftext_table_get_view(value, &view, nullptr) == LU_OK && view.flags == GTextFlags &&
+        uasset_ftext_table_view view{};
+        CHECK(uasset_ftext_table_get_view(value, &view, nullptr) == UASSET_OK && view.flags == GTextFlags &&
               view.table_id.index == static_cast<std::int32_t>(GTableName) &&
               view.table_id.number == GTableNumber);
-        lu_fstring_view key{};
-        CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.ansi &&
+        uasset_fstring_view key{};
+        CHECK(uasset_fstring_get_view(view.key, &key, nullptr) == UASSET_OK && key.ansi &&
               key.units == 3U && std::memcmp(key.ansi, "old", 3U) == 0);
-        CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, view.key, nullptr) == LU_OK);
-        lu_ftext_table_release(value);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, view.key, nullptr) == UASSET_OK);
+        uasset_ftext_table_release(value);
         value = nullptr;
     }
 
-    lu_fstring_value* shorter = nullptr;
-    const lu_fstring_view shorter_view{LU_FSTRING_ANSI, 1U,
+    uasset_fstring_value* shorter = nullptr;
+    const uasset_fstring_view shorter_view{UASSET_FSTRING_ANSI, 1U,
                                        reinterpret_cast<const std::uint8_t*>("x"), nullptr};
-    CHECK(lu_fstring_create(&shorter_view, &shorter, nullptr) == LU_OK && shorter);
+    CHECK(uasset_fstring_create(&shorter_view, &shorter, nullptr) == UASSET_OK && shorter);
     if (shorter != nullptr) {
-        CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, shorter, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
-        lu_fstring_release(shorter);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, shorter, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        uasset_fstring_release(shorter);
     }
 
     const std::string replacement = "new";
-    const lu_fstring_view replacement_view{
-        LU_FSTRING_ANSI, replacement.size(),
+    const uasset_fstring_view replacement_view{
+        UASSET_FSTRING_ANSI, replacement.size(),
         reinterpret_cast<const std::uint8_t*>(replacement.data()), nullptr};
-    lu_fstring_value* changed = nullptr;
-    CHECK(lu_fstring_create(&replacement_view, &changed, nullptr) == LU_OK && changed);
+    uasset_fstring_value* changed = nullptr;
+    CHECK(uasset_fstring_create(&replacement_view, &changed, nullptr) == UASSET_OK && changed);
     if (changed != nullptr) {
-        CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, changed, nullptr) == LU_OK);
-        lu_fstring_release(changed);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, changed, nullptr) == UASSET_OK);
+        uasset_fstring_release(changed);
     }
     std::memcpy(expected.data() + key_offset + 4U, replacement.data(), replacement.size());
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0;
-    CHECK(lu_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
           actual != nullptr && actual_size == expected.size() &&
           std::equal(expected.begin(), expected.end(), actual));
-    CHECK(lu_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == LU_OK && value);
+    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK && value);
     if (value != nullptr) {
-        lu_ftext_table_view view{};
-        CHECK(lu_ftext_table_get_view(value, &view, nullptr) == LU_OK);
-        lu_fstring_view key{};
-        CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.ansi &&
+        uasset_ftext_table_view view{};
+        CHECK(uasset_ftext_table_get_view(value, &view, nullptr) == UASSET_OK);
+        uasset_fstring_view key{};
+        CHECK(uasset_fstring_get_view(view.key, &key, nullptr) == UASSET_OK && key.ansi &&
               key.units == 3U && std::memcmp(key.ansi, "new", 3U) == 0);
-        lu_ftext_table_release(value);
+        uasset_ftext_table_release(value);
     }
 }
 
@@ -182,24 +185,24 @@ void test_legacy_table_rejections(bool swapped, std::uint8_t history, std::int32
     Owner p = fixture(GUE5ExtensionGate, swapped, payload, stream_length);
     if (!p)
         return;
-    const lu_tagged_stream_range range{0, stream_length, 0, 0};
-    lu_ftext_table_value* value = nullptr;
-    CHECK(lu_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+    const uasset_tagged_stream_range range{0, stream_length, 0, 0};
+    uasset_ftext_table_value* value = nullptr;
+    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           value == nullptr);
-    lu_ftext_table_release(value);
-    const lu_fstring_view key_view{LU_FSTRING_ANSI, 3U,
+    uasset_ftext_table_release(value);
+    const uasset_fstring_view key_view{UASSET_FSTRING_ANSI, 3U,
                                    reinterpret_cast<const std::uint8_t*>("new"), nullptr};
-    lu_fstring_value* key = nullptr;
-    CHECK(lu_fstring_create(&key_view, &key, nullptr) == LU_OK && key);
+    uasset_fstring_value* key = nullptr;
+    CHECK(uasset_fstring_create(&key_view, &key, nullptr) == UASSET_OK && key);
     if (key != nullptr) {
-        CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, key, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
-        lu_fstring_release(key);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, key, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        uasset_fstring_release(key);
     }
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0;
-    CHECK(lu_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
           actual != nullptr && actual_size == payload.size() &&
           std::equal(payload.begin(), payload.end(), actual));
 }

@@ -10,6 +10,8 @@
  */
 
 #include <cstddef>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -45,7 +47,7 @@ inline PackageOwner make_behavior_tree_package() {
     }
     if (package &&
         !allocation_assets_fixtures::add_target_export(package.get(), GBehaviorTargetName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -72,7 +74,7 @@ inline PackageOwner make_blackboard_data_package() {
     }
     if (package &&
         !allocation_assets_fixtures::add_target_export(package.get(), GBlackboardTargetName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -102,12 +104,12 @@ inline PackageOwner make_input_mapping_context_package() {
     }
     if (package &&
         !allocation_assets_fixtures::add_target_export(package.get(), GMappingContextTargetName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
-const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+const uasset_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 constexpr std::int32_t GCurrentCorePropertiesVersion = 4;
 constexpr std::int64_t GScriptNoneLength = 9;
 constexpr std::uint32_t GSchemaFieldCount = 2U;
@@ -252,10 +254,10 @@ inline Bytes make_valid_row_stream() {
 }
 
 /** Adds one import record with explicit optional package-name spelling. */
-inline bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t class_name,
+inline bool add_import(uasset_package* package, std::uint32_t class_package, std::uint32_t class_name,
                        std::uint32_t object_name, std::int32_t outer_index,
                        std::uint32_t package_name, bool has_package_name) {
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(class_package);
     import.class_name.index = static_cast<std::int32_t>(class_name);
@@ -266,13 +268,13 @@ inline bool add_import(lu_package* package, std::uint32_t class_package, std::ui
         import.has_package_name = 1U;
     }
     std::uint32_t added = 0U;
-    return lu_package_add_import(package, &import, &added, nullptr) == LU_OK;
+    return uasset_package_add_import(package, &import, &added, nullptr) == UASSET_OK;
 }
 
 /** Adds one export with explicit class and object references. */
-inline bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t object_name,
+inline bool add_export(uasset_package* package, std::int32_t class_index, std::uint32_t object_name,
                        const Bytes& payload, std::int64_t script_end, std::uint32_t* out_index) {
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name);
@@ -282,13 +284,13 @@ inline bool add_export(lu_package* package, std::int32_t class_index, std::uint3
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = script_end;
     }
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
+                                 nullptr) == UASSET_OK;
 }
 
 /** Builds a resolved DataTable package with inline row schema and values. */
 inline PackageOwner make_resolved_data_table_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -296,21 +298,21 @@ inline PackageOwner make_resolved_data_table_package() {
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = false;
     package->package.summary.byte_swapped = false;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
+                                          nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < RT_COUNT; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), resolved_name(index), &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), resolved_name(index), &added, nullptr) != UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (!add_import(package.get(), RT_CORE, RT_PACKAGE, RT_CORE, 0, 0U, false) ||
         !add_import(package.get(), RT_CORE, RT_CLASS, RT_SCRIPT_STRUCT, -1, 0U, false) ||
         !add_import(package.get(), RT_CORE, RT_CLASS, RT_DATATABLE, 0, RT_ENGINE, true)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     Bytes table_tags;
     append_tag_object(table_tags, RT_ROW_STRUCT, RT_OBJECT_PROPERTY, GStructExportReference);
@@ -333,7 +335,7 @@ inline PackageOwner make_resolved_data_table_package() {
         !add_export(package.get(), GImportedStructReference, RT_ROW_STRUCT_ASSET, struct_payload,
                     GScriptNoneLength, &export_index) ||
         export_index != 1U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }

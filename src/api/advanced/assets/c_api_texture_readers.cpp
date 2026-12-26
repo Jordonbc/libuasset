@@ -15,7 +15,7 @@
 #include "package/editor_bulk_data.h"
 #include "package/package.h"
 #include "package/package_tables.h"
-#include <libuasset/advanced/package/trailer_payloads.h>
+#include <libuasset/advanced/package/trailer.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 namespace {
@@ -82,15 +82,15 @@ bool is_texture_source_struct_name(const libuasset::Package& package,
 }
 
 /** Extracts the struct type FName reference from a tagged StructProperty. */
-bool tagged_struct_name_reference(const lu_tagged_property_list* list, std::uint32_t ordinal,
-                                  const lu_tagged_property_info& info, libuasset::NameRef& out) {
+bool tagged_struct_name_reference(const uasset_tagged_property_list* list, std::uint32_t ordinal,
+                                  const uasset_tagged_property_info& info, libuasset::NameRef& out) {
     if (info.modern != 0U) {
-        if (lu_tagged_property_list_type_node_count(list, ordinal) < 2U) {
+        if (uasset_tagged_property_list_type_node_count(list, ordinal) < 2U) {
             return false;
         }
-        lu_tagged_type_node_info node;
+        uasset_tagged_type_node_info node;
         std::memset(&node, 0, sizeof(node));
-        if (lu_tagged_property_list_get_type_node(list, ordinal, 1U, &node, nullptr) != LU_OK) {
+        if (uasset_tagged_property_list_get_type_node(list, ordinal, 1U, &node, nullptr) != UASSET_OK) {
             return false;
         }
         out = libuasset::NameRef{node.name.index, node.name.number};
@@ -105,8 +105,8 @@ bool tagged_struct_name_reference(const lu_tagged_property_list* list, std::uint
 
 /** True when a tagged property is the documented StructProperty FTextureSource schema. */
 bool is_texture_source_schema(const libuasset::Package& package,
-                              const lu_tagged_property_list* list, std::uint32_t ordinal,
-                              const lu_tagged_property_info& info) {
+                              const uasset_tagged_property_list* list, std::uint32_t ordinal,
+                              const uasset_tagged_property_info& info) {
     const ValueResult<std::string> root = libuasset::resolve_name_ref(
         package, libuasset::NameRef{info.root_type.index, info.root_type.number});
     if (!root || *root != kStructPropertyTypeName) {
@@ -157,14 +157,14 @@ std::uint64_t source_bulk_stream_position(const libuasset::ExportEntry& entry,
 
 } // namespace
 
-lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                   lu_texture_native_info* out, size_t* out_consumed,
-                                   lu_error* error) {
+uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                   uasset_texture_native_info* out, size_t* out_consumed,
+                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kTextureSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
@@ -173,10 +173,10 @@ lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t 
             libuasset::Status status = reader.read_u8(global_flags);
             status = status ? reader.read_u8(class_flags) : status;
             if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Texture strip flags are truncated", kTextureSection);
             }
-            lu_texture_native_info result;
+            uasset_texture_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.global_strip_flags = global_flags;
@@ -190,19 +190,19 @@ lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t 
                 static_cast<std::uint64_t>(size) - static_cast<std::uint64_t>(kStripFlagsBytes);
             *out = result;
             *out_consumed = kStripFlagsBytes;
-            return LU_OK;
+            return UASSET_OK;
         },
         kTextureSection, "Unexpected texture prefix decode failure");
 }
 
-lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t exposed_to_cooked_path, lu_texture2d_native_info* out,
-                                     size_t* out_consumed, lu_error* error) {
+uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                     uint8_t exposed_to_cooked_path, uasset_texture2d_native_info* out,
+                                     size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kTextureSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
@@ -211,17 +211,17 @@ lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_
             libuasset::Status status = reader.read_u8(global_flags);
             status = status ? reader.read_u8(class_flags) : status;
             if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Texture2D strip flags are truncated", kTextureSection);
             }
             bool cooked = false;
             status = reader.read_bool32(cooked);
             if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Texture2D bCooked bool is truncated or invalid",
                                     kTextureSection);
             }
-            lu_texture2d_native_info result;
+            uasset_texture2d_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.global_strip_flags = global_flags;
@@ -236,7 +236,7 @@ lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_
                 bool serialize_mip = false;
                 status = reader.read_bool32(serialize_mip);
                 if (!status) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                         "Texture2D bSerializeMipData bool is truncated or invalid",
                                         kTextureSection);
                 }
@@ -251,49 +251,49 @@ lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_
                 result.opaque_tail_size = result.cooked_platform_block_size;
                 *out = result;
                 *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
-                return LU_OK;
+                return UASSET_OK;
             }
             result.opaque_tail_offset = static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes;
             result.opaque_tail_size = static_cast<std::uint64_t>(size) - result.opaque_tail_offset;
             *out = result;
             *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
-            return LU_OK;
+            return UASSET_OK;
         },
         kTextureSection, "Unexpected texture2d prefix decode failure");
 }
 
-lu_status lu_texture2d_native_validate_uncooked(const lu_texture2d_native_info* info,
-                                                lu_error* error) {
+uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_native_info* info,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Texture2D info is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Texture2D info is required",
                                     kTextureSection);
             }
             if (info->b_cooked != 0U || info->has_cooked_branch != 0U) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "Cooked UTexture2D platform data is outside uncooked scope",
                                     kTextureSection);
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         kTextureSection, "Unexpected texture2d uncooked validation failure");
 }
 
-lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t export_index,
+uasset_status uasset_package_inspect_texture_export(const uasset_package* package, uint32_t export_index,
                                             uint8_t exposed_to_cooked_path,
-                                            lu_texture_export_inspection* out, lu_error* error) {
+                                            uasset_texture_export_inspection* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", kTextureSection);
             }
             const libuasset::Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", kTextureSection);
             }
             const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
@@ -302,30 +302,30 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            lu_asset_class_info classification;
+            uasset_asset_class_info classification;
             std::memset(&classification, 0, sizeof(classification));
-            const lu_status classify_status =
-                lu_asset_classify_class_path(class_path->c_str(), &classification, error);
-            if (classify_status != LU_OK) {
+            const uasset_status classify_status =
+                uasset_asset_classify_class_path(class_path->c_str(), &classification, error);
+            if (classify_status != UASSET_OK) {
                 return classify_status;
             }
-            if (classification.family != LU_ASSET_FAMILY_TEXTURE &&
-                classification.family != LU_ASSET_FAMILY_TEXTURE2D) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+            if (classification.family != UASSET_ASSET_FAMILY_TEXTURE &&
+                classification.family != UASSET_ASSET_FAMILY_TEXTURE2D) {
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a documented UTexture/UTexture2D",
                                     kTextureSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Export payload is unavailable", kTextureSection);
             }
-            lu_object_property_frame frame;
+            uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            const lu_status discovery = lu_package_read_export_properties(
-                const_cast<lu_package*>(package), export_index, &frame, &list, error);
-            if (discovery != LU_OK) {
+            uasset_tagged_property_list* list = nullptr;
+            const uasset_status discovery = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            if (discovery != UASSET_OK) {
                 return discovery;
             }
             bool source_present = false;
@@ -338,14 +338,14 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             bool lighting_guid_present = false;
             std::uint64_t lighting_guid_value_offset = 0U;
             std::uint64_t lighting_guid_value_size = 0U;
-            const std::uint32_t property_count = lu_tagged_property_list_count(list);
+            const std::uint32_t property_count = uasset_tagged_property_list_count(list);
             for (std::uint32_t ordinal = 0U; ordinal < property_count; ++ordinal) {
-                lu_tagged_property_info info;
+                uasset_tagged_property_info info;
                 std::memset(&info, 0, sizeof(info));
-                const lu_status property_status =
-                    lu_tagged_property_list_get(list, ordinal, &info, error);
-                if (property_status != LU_OK) {
-                    lu_tagged_property_list_release(list);
+                const uasset_status property_status =
+                    uasset_tagged_property_list_get(list, ordinal, &info, error);
+                if (property_status != UASSET_OK) {
+                    uasset_tagged_property_list_release(list);
                     return property_status;
                 }
                 const ValueResult<std::string> name = libuasset::resolve_name_ref(
@@ -374,21 +374,21 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                     }
                 }
             }
-            lu_tagged_property_list_release(list);
+            uasset_tagged_property_list_release(list);
             if (frame.native_tail_offset > payload.size()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Texture native tail offset exceeds export payload",
                                     kTextureSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
-            lu_texture_export_inspection result;
+            uasset_texture_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.source_bulk_trailer_entry_index = kNoTrailerEntryIndex;
             result.family = classification.family;
             result.has_property_frame = 1U;
-            result.is_texture2d = classification.family == LU_ASSET_FAMILY_TEXTURE2D ? 1U : 0U;
+            result.is_texture2d = classification.family == UASSET_ASSET_FAMILY_TEXTURE2D ? 1U : 0U;
             result.tagged_property_count = property_count;
             result.tagged_stream_offset = frame.stream.offset;
             result.tagged_stream_length = frame.stream.length;
@@ -430,10 +430,10 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                     if (placement.requires_trailer_lookup) {
                         std::uint8_t found = 0U;
                         std::uint32_t trailer_index = 0U;
-                        const lu_status lookup_status = lu_package_find_trailer_payload_by_id(
+                        const uasset_status lookup_status = uasset_package_find_trailer_payload_by_id(
                             package, placement.payload_content_id.data(), &found, &trailer_index,
                             nullptr);
-                        if (lookup_status == LU_OK && found != 0U) {
+                        if (lookup_status == UASSET_OK && found != 0U) {
                             result.has_source_bulk_trailer_entry = 1U;
                             result.source_bulk_trailer_entry_index =
                                 static_cast<std::int64_t>(trailer_index);
@@ -443,12 +443,12 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             }
             size_t consumed = 0U;
             if (result.is_texture2d != 0U) {
-                lu_texture2d_native_info info;
+                uasset_texture2d_native_info info;
                 std::memset(&info, 0, sizeof(info));
-                const lu_status decode_status = lu_texture2d_native_decode(
+                const uasset_status decode_status = uasset_texture2d_native_decode(
                     source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), exposed_to_cooked_path,
                     &info, &consumed, error);
-                if (decode_status != LU_OK) {
+                if (decode_status != UASSET_OK) {
                     return decode_status;
                 }
                 result.has_texture_prefix = 1U;
@@ -470,12 +470,12 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 result.opaque_tail_offset = frame.native_tail_offset + info.opaque_tail_offset;
                 result.opaque_tail_size = info.opaque_tail_size;
             } else {
-                lu_texture_native_info info;
+                uasset_texture_native_info info;
                 std::memset(&info, 0, sizeof(info));
-                const lu_status decode_status =
-                    lu_texture_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
+                const uasset_status decode_status =
+                    uasset_texture_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
                                              tail.size(), &info, &consumed, error);
-                if (decode_status != LU_OK) {
+                if (decode_status != UASSET_OK) {
                     return decode_status;
                 }
                 result.has_texture_prefix = 1U;
@@ -492,7 +492,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             }
             result.has_opaque_native_tail = result.opaque_tail_size != 0U ? 1U : 0U;
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         kTextureSection, "Unexpected texture export inspection failure");
 }

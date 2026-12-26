@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/numeric.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/values.h>
 
 #include <array>
@@ -14,7 +16,7 @@
 
 namespace {
 
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 
@@ -83,7 +85,7 @@ const char* const GNames[] = {
 };
 
 struct Sample {
-    lu_numeric_kind kind;
+    uasset_numeric_kind kind;
     std::uint32_t type_name;
     std::uint32_t node_kind;
     std::size_t width;
@@ -91,19 +93,19 @@ struct Sample {
 };
 
 const Sample GSamples[] = {
-    {LU_NUMERIC_INT8, N_INT8, LU_VALUE_INT8, 1U, {0x80U}},
-    {LU_NUMERIC_INT16, N_INT16, LU_VALUE_INT16, 2U, {0x34U, 0x80U}},
-    {LU_NUMERIC_INT32, N_INT32, LU_VALUE_INT32, 4U, {0xFEU, 0xFFU, 0xFFU, 0xFFU}},
-    {LU_NUMERIC_INT64, N_INT64, LU_VALUE_INT64, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
-    {LU_NUMERIC_UINT16, N_UINT16, LU_VALUE_UINT16, 2U, {0xCDU, 0xABU}},
-    {LU_NUMERIC_UINT32, N_UINT32, LU_VALUE_UINT32, 4U, {0x78U, 0x56U, 0x34U, 0xF2U}},
-    {LU_NUMERIC_UINT64,
+    {UASSET_NUMERIC_INT8, N_INT8, UASSET_VALUE_INT8, 1U, {0x80U}},
+    {UASSET_NUMERIC_INT16, N_INT16, UASSET_VALUE_INT16, 2U, {0x34U, 0x80U}},
+    {UASSET_NUMERIC_INT32, N_INT32, UASSET_VALUE_INT32, 4U, {0xFEU, 0xFFU, 0xFFU, 0xFFU}},
+    {UASSET_NUMERIC_INT64, N_INT64, UASSET_VALUE_INT64, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
+    {UASSET_NUMERIC_UINT16, N_UINT16, UASSET_VALUE_UINT16, 2U, {0xCDU, 0xABU}},
+    {UASSET_NUMERIC_UINT32, N_UINT32, UASSET_VALUE_UINT32, 4U, {0x78U, 0x56U, 0x34U, 0xF2U}},
+    {UASSET_NUMERIC_UINT64,
      N_UINT64,
-     LU_VALUE_UINT64,
+     UASSET_VALUE_UINT64,
      8U,
      {0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U, 0x77U, 0xF8U}},
-    {LU_NUMERIC_FLOAT, N_FLOAT, LU_VALUE_FLOAT, 4U, {0x45U, 0x23U, 0xC1U, 0x7FU}},
-    {LU_NUMERIC_DOUBLE, N_DOUBLE, LU_VALUE_DOUBLE, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
+    {UASSET_NUMERIC_FLOAT, N_FLOAT, UASSET_VALUE_FLOAT, 4U, {0x45U, 0x23U, 0xC1U, 0x7FU}},
+    {UASSET_NUMERIC_DOUBLE, N_DOUBLE, UASSET_VALUE_DOUBLE, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
 };
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
@@ -176,13 +178,13 @@ void put_terminator(std::vector<std::uint8_t>& out, bool swapped) {
 }
 
 struct Fixture {
-    Owner owner{nullptr, lu_package_release};
-    lu_tagged_stream_range range{};
+    Owner owner{nullptr, uasset_package_release};
+    uasset_tagged_stream_range range{};
 };
 
 Fixture make_fixture(const std::vector<std::uint8_t>& stream, bool swapped) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr) {
         return fixture;
@@ -193,23 +195,23 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream, bool swapped) {
     fixture.owner->package.byte_swapped = swapped;
     std::uint32_t index = 0U;
     for (const char* text : GNames) {
-        CHECK(lu_package_add_name(fixture.owner.get(), text, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(fixture.owner.get(), text, &index, nullptr) == UASSET_OK);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = N_CLASS;
     import.outer_index = -1;
     import.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) == LU_OK);
-    lu_export_info entry{};
+    CHECK(uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) == UASSET_OK);
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
-    CHECK(lu_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(), &index,
+                                nullptr) == UASSET_OK);
     fixture.range = {0U, stream.size(), 0U, 0U};
     return fixture;
 }
@@ -218,37 +220,37 @@ std::uint32_t property_name(std::uint32_t ordinal) {
     return N_PROP0 + ordinal;
 }
 
-void check_sample_value(const lu_numeric_value& value, const Sample& sample) {
+void check_sample_value(const uasset_numeric_value& value, const Sample& sample) {
     CHECK(value.kind == static_cast<std::uint32_t>(sample.kind));
     switch (sample.kind) {
-    case LU_NUMERIC_INT8:
+    case UASSET_NUMERIC_INT8:
         CHECK(value.value.i8 == -128);
         break;
-    case LU_NUMERIC_INT16:
+    case UASSET_NUMERIC_INT16:
         CHECK(value.value.i16 == -32716);
         break;
-    case LU_NUMERIC_INT32:
+    case UASSET_NUMERIC_INT32:
         CHECK(value.value.i32 == -2);
         break;
-    case LU_NUMERIC_INT64:
+    case UASSET_NUMERIC_INT64:
         CHECK(value.value.i64 == INT64_MIN);
         break;
-    case LU_NUMERIC_UINT16:
+    case UASSET_NUMERIC_UINT16:
         CHECK(value.value.u16 == 0xABCDU);
         break;
-    case LU_NUMERIC_UINT32:
+    case UASSET_NUMERIC_UINT32:
         CHECK(value.value.u32 == UINT32_C(0xF2345678));
         break;
-    case LU_NUMERIC_UINT64:
+    case UASSET_NUMERIC_UINT64:
         CHECK(value.value.u64 == UINT64_C(0xF877665544332211));
         break;
-    case LU_NUMERIC_FLOAT: {
+    case UASSET_NUMERIC_FLOAT: {
         std::uint32_t bits = 0U;
         std::memcpy(&bits, &value.value.f32, sizeof(bits));
         CHECK(bits == UINT32_C(0x7FC12345));
         break;
     }
-    case LU_NUMERIC_DOUBLE: {
+    case UASSET_NUMERIC_DOUBLE: {
         std::uint64_t bits = 0U;
         std::memcpy(&bits, &value.value.f64, sizeof(bits));
         CHECK(bits == UINT64_C(0x8000000000000000));
@@ -257,7 +259,7 @@ void check_sample_value(const lu_numeric_value& value, const Sample& sample) {
     }
 }
 
-void check_node_matches(const lu_value_node_info& info, const Sample& sample) {
+void check_node_matches(const uasset_value_node_info& info, const Sample& sample) {
     CHECK(info.kind == sample.node_kind);
     check_sample_value(info.numeric, sample);
 }
@@ -267,17 +269,17 @@ void test_raw_scalar_all_widths_both_endian() {
         for (const Sample& sample : GSamples) {
             std::vector<std::uint8_t> wire;
             append_sample(wire, sample, swapped);
-            lu_numeric_value value{};
-            CHECK(lu_numeric_decode(sample.kind, swapped ? 1U : 0U, wire.data(), wire.size(),
-                                    &value, nullptr) == LU_OK);
+            uasset_numeric_value value{};
+            CHECK(uasset_numeric_decode(sample.kind, swapped ? 1U : 0U, wire.data(), wire.size(),
+                                    &value, nullptr) == UASSET_OK);
             check_sample_value(value, sample);
             std::vector<std::uint8_t> too_long = wire;
             too_long.push_back(0U);
-            lu_numeric_value sentinel{};
+            uasset_numeric_value sentinel{};
             sentinel.kind = UINT32_MAX;
-            CHECK(lu_numeric_decode(sample.kind, swapped ? 1U : 0U, too_long.data(),
+            CHECK(uasset_numeric_decode(sample.kind, swapped ? 1U : 0U, too_long.data(),
                                     too_long.size(), &sentinel,
-                                    nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
                   sentinel.kind == UINT32_MAX);
         }
     }
@@ -299,23 +301,23 @@ void test_top_level_tagged_scalars_both_endian() {
         }
         for (std::size_t index = 0U; index < std::size(GSamples); ++index) {
             const Sample& sample = GSamples[index];
-            lu_numeric_value numeric{};
-            CHECK(lu_package_get_numeric_property(fixture.owner.get(), &fixture.range,
+            uasset_numeric_value numeric{};
+            CHECK(uasset_package_get_numeric_property(fixture.owner.get(), &fixture.range,
                                                   static_cast<std::uint32_t>(index), &numeric,
-                                                  nullptr) == LU_OK);
+                                                  nullptr) == UASSET_OK);
             check_sample_value(numeric, sample);
 
-            lu_property_value* value = nullptr;
-            CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range,
+            uasset_property_value* value = nullptr;
+            CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range,
                                                    static_cast<std::uint32_t>(index), &value,
-                                                   nullptr) == LU_OK &&
+                                                   nullptr) == UASSET_OK &&
                   value != nullptr);
-            lu_value_node_info root{};
+            uasset_value_node_info root{};
             if (value != nullptr) {
-                CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
+                CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
                 check_node_matches(root, sample);
                 CHECK(root.value_size == sample.width && root.raw_tag_flags == 0U);
-                lu_property_value_release(value);
+                uasset_property_value_release(value);
             }
         }
     }
@@ -325,16 +327,16 @@ void test_top_level_tagged_scalars_both_endian() {
     put_terminator(malformed, false);
     Fixture fixture = make_fixture(malformed, false);
     if (fixture.owner != nullptr) {
-        lu_numeric_value sentinel{};
+        uasset_numeric_value sentinel{};
         sentinel.kind = UINT32_MAX;
-        CHECK(lu_package_get_numeric_property(fixture.owner.get(), &fixture.range, 0U, &sentinel,
-                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(uasset_package_get_numeric_property(fixture.owner.get(), &fixture.range, 0U, &sentinel,
+                                              nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               sentinel.kind == UINT32_MAX);
-        lu_property_value* value =
-            reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U));
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
-              value == reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U)));
+        uasset_property_value* value =
+            reinterpret_cast<uasset_property_value*>(static_cast<std::uintptr_t>(1U));
+        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+              value == reinterpret_cast<uasset_property_value*>(static_cast<std::uintptr_t>(1U)));
     }
 }
 
@@ -357,26 +359,26 @@ void test_container_elements_all_widths_both_endian() {
         }
         for (std::size_t index = 0U; index < std::size(GSamples); ++index) {
             const Sample& sample = GSamples[index];
-            lu_property_value* value = nullptr;
-            CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range,
+            uasset_property_value* value = nullptr;
+            CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range,
                                                    static_cast<std::uint32_t>(index), &value,
-                                                   nullptr) == LU_OK &&
+                                                   nullptr) == UASSET_OK &&
                   value != nullptr);
             if (value == nullptr) {
                 continue;
             }
-            lu_value_node_info root{};
-            CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK &&
-                  root.kind == LU_VALUE_ARRAY && root.child_count == 2U);
-            lu_value_node_info first{};
-            CHECK(lu_property_value_get_node(value, root.first_child, &first, nullptr) == LU_OK);
+            uasset_value_node_info root{};
+            CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK &&
+                  root.kind == UASSET_VALUE_ARRAY && root.child_count == 2U);
+            uasset_value_node_info first{};
+            CHECK(uasset_property_value_get_node(value, root.first_child, &first, nullptr) == UASSET_OK);
             check_node_matches(first, sample);
             CHECK(first.value_size == sample.width);
-            lu_value_node_info second{};
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
+            uasset_value_node_info second{};
+            CHECK(uasset_property_value_get_node(value, first.next_sibling, &second, nullptr) == UASSET_OK);
             check_node_matches(second, sample);
             CHECK(second.value_size == sample.width);
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
         }
     }
 }
@@ -399,27 +401,27 @@ void test_tagged_struct_fields_all_widths_both_endian() {
         if (fixture.owner == nullptr) {
             continue;
         }
-        lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_OK &&
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK &&
               value != nullptr);
         if (value == nullptr) {
             continue;
         }
-        lu_value_node_info root{};
-        CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK &&
-              root.kind == LU_VALUE_STRUCT && root.child_count == std::size(GSamples));
+        uasset_value_node_info root{};
+        CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK &&
+              root.kind == UASSET_VALUE_STRUCT && root.child_count == std::size(GSamples));
         std::uint32_t child = root.first_child;
         for (std::size_t index = 0U; index < std::size(GSamples); ++index) {
-            lu_value_node_info field{};
-            CHECK(child != LU_VALUE_NO_INDEX &&
-                  lu_property_value_get_node(value, child, &field, nullptr) == LU_OK);
+            uasset_value_node_info field{};
+            CHECK(child != UASSET_VALUE_NO_INDEX &&
+                  uasset_property_value_get_node(value, child, &field, nullptr) == UASSET_OK);
             check_node_matches(field, GSamples[index]);
             CHECK(field.value_size == GSamples[index].width);
             child = field.next_sibling;
         }
-        CHECK(child == LU_VALUE_NO_INDEX);
-        lu_property_value_release(value);
+        CHECK(child == UASSET_VALUE_NO_INDEX);
+        uasset_property_value_release(value);
     }
 }
 
@@ -447,47 +449,47 @@ void test_native_struct_direct_fields_both_endian() {
             continue;
         }
 
-        lu_property_value* vector = nullptr;
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &vector,
-                                               nullptr) == LU_OK &&
+        uasset_property_value* vector = nullptr;
+        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &vector,
+                                               nullptr) == UASSET_OK &&
               vector != nullptr);
         if (vector != nullptr) {
-            lu_value_node_info root{};
-            CHECK(lu_property_value_get_node(vector, 0U, &root, nullptr) == LU_OK &&
-                  root.kind == LU_VALUE_STRUCT && root.child_count == 3U);
+            uasset_value_node_info root{};
+            CHECK(uasset_property_value_get_node(vector, 0U, &root, nullptr) == UASSET_OK &&
+                  root.kind == UASSET_VALUE_STRUCT && root.child_count == 3U);
             std::uint32_t child = root.first_child;
             for (const std::uint64_t bits : vector_bits) {
-                lu_value_node_info field{};
-                CHECK(child != LU_VALUE_NO_INDEX &&
-                      lu_property_value_get_node(vector, child, &field, nullptr) == LU_OK &&
-                      field.kind == LU_VALUE_DOUBLE && field.numeric.kind == LU_NUMERIC_DOUBLE &&
+                uasset_value_node_info field{};
+                CHECK(child != UASSET_VALUE_NO_INDEX &&
+                      uasset_property_value_get_node(vector, child, &field, nullptr) == UASSET_OK &&
+                      field.kind == UASSET_VALUE_DOUBLE && field.numeric.kind == UASSET_NUMERIC_DOUBLE &&
                       field.value_size == 8U);
                 std::uint64_t actual = 0U;
                 std::memcpy(&actual, &field.numeric.value.f64, sizeof(actual));
                 CHECK(actual == bits);
                 child = field.next_sibling;
             }
-            CHECK(child == LU_VALUE_NO_INDEX);
-            lu_property_value_release(vector);
+            CHECK(child == UASSET_VALUE_NO_INDEX);
+            uasset_property_value_release(vector);
         }
 
-        lu_property_value* point = nullptr;
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &point,
-                                               nullptr) == LU_OK &&
+        uasset_property_value* point = nullptr;
+        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &point,
+                                               nullptr) == UASSET_OK &&
               point != nullptr);
         if (point != nullptr) {
-            lu_value_node_info root{};
-            CHECK(lu_property_value_get_node(point, 0U, &root, nullptr) == LU_OK &&
-                  root.kind == LU_VALUE_STRUCT && root.child_count == 2U);
-            lu_value_node_info x{};
-            CHECK(lu_property_value_get_node(point, root.first_child, &x, nullptr) == LU_OK &&
-                  x.kind == LU_VALUE_INT32 && x.value_size == 4U &&
+            uasset_value_node_info root{};
+            CHECK(uasset_property_value_get_node(point, 0U, &root, nullptr) == UASSET_OK &&
+                  root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U);
+            uasset_value_node_info x{};
+            CHECK(uasset_property_value_get_node(point, root.first_child, &x, nullptr) == UASSET_OK &&
+                  x.kind == UASSET_VALUE_INT32 && x.value_size == 4U &&
                   x.numeric.value.i32 == INT32_MIN);
-            lu_value_node_info y{};
-            CHECK(lu_property_value_get_node(point, x.next_sibling, &y, nullptr) == LU_OK &&
-                  y.kind == LU_VALUE_INT32 && y.value_size == 4U &&
+            uasset_value_node_info y{};
+            CHECK(uasset_property_value_get_node(point, x.next_sibling, &y, nullptr) == UASSET_OK &&
+                  y.kind == UASSET_VALUE_INT32 && y.value_size == 4U &&
                   y.numeric.value.i32 == INT32_MAX);
-            lu_property_value_release(point);
+            uasset_property_value_release(point);
         }
     }
 }

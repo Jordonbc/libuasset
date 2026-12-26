@@ -1,4 +1,5 @@
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -19,7 +20,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 /** Minimal independent expected-byte emitter (host order only; not library output). */
 struct ExpectedWriter {
@@ -224,7 +225,7 @@ std::vector<std::uint8_t> make_variable_bytes(bool swapped, bool enum_condition 
     return writer.bytes;
 }
 
-void fill_names_and_package(lu_package* package, bool swapped) {
+void fill_names_and_package(uasset_package* package, bool swapped) {
     static const char* const names[] = {"None",
                                         "VarName",
                                         "VarGuid",
@@ -257,16 +258,16 @@ void fill_names_and_package(lu_package* package, bool swapped) {
                                         "BlueprintReplicationCondition"};
     for (const char* name : names) {
         std::uint32_t index = 0U;
-        CHECK(lu_package_add_name(package, name, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package, name, &index, nullptr) == UASSET_OK);
     }
     package->package.byte_swapped = swapped;
 }
 
-lu_blueprint_variable_desc make_desc(const std::vector<std::uint32_t>& unused,
+uasset_blueprint_variable_desc make_desc(const std::vector<std::uint32_t>& unused,
                                      const std::uint8_t ftext[5],
-                                     const lu_blueprint_variable_metadata_desc* metadata) {
+                                     const uasset_blueprint_variable_metadata_desc* metadata) {
     (void)unused;
-    lu_blueprint_pin_type_desc pin_type{};
+    uasset_blueprint_pin_type_desc pin_type{};
     pin_type.struct_size = sizeof(pin_type);
     pin_type.pin_category = {25, 0};
     pin_type.pin_sub_category = {26, 0};
@@ -283,7 +284,7 @@ lu_blueprint_variable_desc make_desc(const std::vector<std::uint32_t>& unused,
     const std::uint8_t var_guid_bytes[16] = {0xA4U, 0xA3U, 0xA2U, 0xA1U, 0xB4U, 0xB3U,
                                              0xB2U, 0xB1U, 0xC4U, 0xC3U, 0xC2U, 0xC1U,
                                              0xD4U, 0xD3U, 0xD2U, 0xD1U};
-    lu_blueprint_variable_desc desc{};
+    uasset_blueprint_variable_desc desc{};
     desc.struct_size = sizeof(desc);
     desc.var_name = {25, 0};
     std::memcpy(desc.var_guid, var_guid_bytes, 16U);
@@ -304,13 +305,13 @@ lu_blueprint_variable_desc make_desc(const std::vector<std::uint32_t>& unused,
 
 void test_both_endian_vectors() {
     const std::uint8_t ftext[5] = {0U, 0U, 0U, 0U, 0xFFU};
-    const lu_blueprint_variable_metadata_desc metadata = {{26, 0}, "ValueA", 6U};
+    const uasset_blueprint_variable_metadata_desc metadata = {{26, 0}, "ValueA", 6U};
     const std::vector<std::uint32_t> unused;
     for (int swapped = 0; swapped <= 1; ++swapped) {
-        PackageOwner package(lu_package_create(nullptr), lu_package_release);
+        PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
         CHECK(package != nullptr);
         fill_names_and_package(package.get(), swapped != 0);
-        lu_blueprint_format format{};
+        uasset_blueprint_format format{};
         format.struct_size = sizeof(format);
         format.swapped = static_cast<std::uint8_t>(swapped);
         format.file_version_ue4 = 522;
@@ -320,19 +321,19 @@ void test_both_endian_vectors() {
         format.ue5_main_stream_version = 50;
         format.ue5_release_stream_version = 36;
         format.has_editor_only_data = 1U;
-        lu_blueprint_variable_desc desc = make_desc(unused, ftext, &metadata);
+        uasset_blueprint_variable_desc desc = make_desc(unused, ftext, &metadata);
 
         const std::vector<std::uint8_t> expected = make_variable_bytes(swapped != 0);
         std::uint8_t* encoded = nullptr;
         std::size_t encoded_size = 0U;
-        lu_error error{};
-        const lu_status status = lu_blueprint_encode_variable_description(
+        uasset_error error{};
+        const uasset_status status = uasset_blueprint_encode_variable_description(
             package.get(), &format, &desc, &encoded, &encoded_size, &error);
-        if (status != LU_OK) {
+        if (status != UASSET_OK) {
             std::fprintf(stderr, "encode failed swapped=%d: %d %s\n", swapped,
                          static_cast<int>(status), error.message);
         }
-        if (status == LU_OK && (encoded == nullptr || encoded_size != expected.size() ||
+        if (status == UASSET_OK && (encoded == nullptr || encoded_size != expected.size() ||
                                 std::memcmp(encoded, expected.data(), expected.size()) != 0)) {
             std::fprintf(stderr, "encode mismatch swapped=%d status=%d size=%zu expected=%zu\n",
                          swapped, static_cast<int>(status), encoded_size, expected.size());
@@ -346,32 +347,32 @@ void test_both_endian_vectors() {
                 }
             }
         }
-        CHECK(status == LU_OK && encoded != nullptr && encoded_size == expected.size() &&
+        CHECK(status == UASSET_OK && encoded != nullptr && encoded_size == expected.size() &&
               std::memcmp(encoded, expected.data(), expected.size()) == 0);
-        if (status == LU_OK) {
-            lu_blueprint_variable* variable = nullptr;
+        if (status == UASSET_OK) {
+            uasset_blueprint_variable* variable = nullptr;
             std::size_t consumed = 0U;
-            CHECK(lu_blueprint_decode_variable(package.get(), encoded, encoded_size, &format,
-                                               &variable, &consumed, &error) == LU_OK &&
+            CHECK(uasset_blueprint_decode_variable(package.get(), encoded, encoded_size, &format,
+                                               &variable, &consumed, &error) == UASSET_OK &&
                   variable != nullptr && consumed == encoded_size);
             if (variable != nullptr) {
-                lu_blueprint_variable_info info{};
-                CHECK(lu_blueprint_variable_get_info(variable, &info, &error) == LU_OK);
+                uasset_blueprint_variable_info info{};
+                CHECK(uasset_blueprint_variable_get_info(variable, &info, &error) == UASSET_OK);
                 CHECK(info.has_var_guid != 0U && info.has_var_type != 0U &&
                       info.metadata_count == 1U && info.has_default_value != 0U);
-                lu_blueprint_variable_release(variable);
+                uasset_blueprint_variable_release(variable);
             }
-            lu_buffer_release(encoded);
+            uasset_buffer_release(encoded);
         }
         package->package.summary.versions.ue5 = 1011;
         std::uint8_t sentinel = 0x5AU;
         std::uint8_t* bad_out = &sentinel;
         std::size_t bad_size = 11U;
-        lu_error legacy_error{};
-        const lu_status legacy_status = lu_blueprint_encode_variable_description(
+        uasset_error legacy_error{};
+        const uasset_status legacy_status = uasset_blueprint_encode_variable_description(
             package.get(), &format, &desc, &bad_out, &bad_size, &legacy_error);
-        CHECK(legacy_status == LU_ERROR_UNSUPPORTED_OPERATION &&
-              legacy_error.code == LU_ERROR_UNSUPPORTED_OPERATION &&
+        CHECK(legacy_status == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+              legacy_error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
               std::strstr(legacy_error.message, "legacy tag emission") != nullptr);
         CHECK(bad_out == &sentinel && bad_size == 11U);
     }
@@ -379,17 +380,17 @@ void test_both_endian_vectors() {
 
 void test_replication_condition_enum_tree() {
     const std::uint8_t ftext[5] = {0U, 0U, 0U, 0U, 0xFFU};
-    const lu_blueprint_variable_metadata_desc metadata = {{26, 0}, "ValueA", 6U};
+    const uasset_blueprint_variable_metadata_desc metadata = {{26, 0}, "ValueA", 6U};
     const std::vector<std::uint32_t> unused;
     static const std::uint32_t kEnumValue = 28U;
     static const std::uint32_t kEnumTypePath = 29U;
     for (int swapped = 0; swapped <= 1; ++swapped) {
-        PackageOwner package(lu_package_create(nullptr), lu_package_release);
+        PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
         CHECK(package != nullptr);
         if (!package)
             continue;
         fill_names_and_package(package.get(), swapped != 0);
-        lu_blueprint_format format{};
+        uasset_blueprint_format format{};
         format.struct_size = sizeof(format);
         format.swapped = static_cast<std::uint8_t>(swapped);
         format.file_version_ue4 = 522;
@@ -400,7 +401,7 @@ void test_replication_condition_enum_tree() {
         format.ue5_release_stream_version = 36;
         format.has_editor_only_data = 1U;
 
-        lu_blueprint_variable_desc desc = make_desc(unused, ftext, &metadata);
+        uasset_blueprint_variable_desc desc = make_desc(unused, ftext, &metadata);
         desc.replication_condition = 0U;
         desc.replication_condition_is_enum = 1U;
         desc.replication_condition_enum = {static_cast<std::int32_t>(kEnumValue), 0};
@@ -410,70 +411,70 @@ void test_replication_condition_enum_tree() {
 
         std::uint8_t* encoded = nullptr;
         std::size_t encoded_size = 0U;
-        lu_error error{};
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &desc, &encoded,
-                                                       &encoded_size, &error) == LU_OK &&
+        uasset_error error{};
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &desc, &encoded,
+                                                       &encoded_size, &error) == UASSET_OK &&
               encoded != nullptr && encoded_size == expected.size() &&
               std::memcmp(encoded, expected.data(), expected.size()) == 0);
         if (encoded == nullptr)
             continue;
 
-        lu_blueprint_variable* variable = nullptr;
+        uasset_blueprint_variable* variable = nullptr;
         std::size_t consumed = 0U;
-        CHECK(lu_blueprint_decode_variable(package.get(), encoded, encoded_size, &format, &variable,
-                                           &consumed, &error) == LU_OK &&
+        CHECK(uasset_blueprint_decode_variable(package.get(), encoded, encoded_size, &format, &variable,
+                                           &consumed, &error) == UASSET_OK &&
               variable != nullptr && consumed == encoded_size);
         if (variable != nullptr) {
-            lu_blueprint_variable_info info{};
-            CHECK(lu_blueprint_variable_get_info(variable, &info, &error) == LU_OK &&
+            uasset_blueprint_variable_info info{};
+            CHECK(uasset_blueprint_variable_get_info(variable, &info, &error) == UASSET_OK &&
                   info.has_replication_condition_name != 0U &&
                   info.has_replication_condition == 0U);
-            lu_string condition{};
-            CHECK(lu_blueprint_variable_get_string(variable,
-                                                   LU_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
-                                                   &condition, &error) == LU_OK &&
+            uasset_string condition{};
+            CHECK(uasset_blueprint_variable_get_string(variable,
+                                                   UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
+                                                   &condition, &error) == UASSET_OK &&
                   condition.data != nullptr &&
                   std::strcmp(condition.data, "ELifetimeCondition") == 0);
-            lu_string_release(&condition);
-            lu_blueprint_variable_release(variable);
+            uasset_string_release(&condition);
+            uasset_blueprint_variable_release(variable);
         }
 
         std::uint8_t* reencoded = nullptr;
         std::size_t reencoded_size = 0U;
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &desc, &reencoded,
-                                                       &reencoded_size, &error) == LU_OK &&
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &desc, &reencoded,
+                                                       &reencoded_size, &error) == UASSET_OK &&
               reencoded != nullptr && reencoded_size == expected.size() &&
               std::memcmp(reencoded, expected.data(), expected.size()) == 0);
-        lu_buffer_release(reencoded);
-        lu_buffer_release(encoded);
+        uasset_buffer_release(reencoded);
+        uasset_buffer_release(encoded);
 
-        lu_blueprint_variable_desc bad = desc;
+        uasset_blueprint_variable_desc bad = desc;
         bad.replication_condition_enum_type_path = {0, 0};
         std::uint8_t sentinel = 0x5AU;
         std::uint8_t* bad_out = &sentinel;
         std::size_t bad_size = 13U;
-        lu_error bad_error{};
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
+        uasset_error bad_error{};
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
                                                        &bad_size,
-                                                       &bad_error) == LU_ERROR_INVALID_ARGUMENT &&
+                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
               std::strstr(bad_error.message, "enum path") != nullptr && bad_out == &sentinel &&
               bad_size == 13U);
         bad.replication_condition_enum_type_path = {999, 0};
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
                                                        &bad_size,
-                                                       &bad_error) == LU_ERROR_INVALID_ARGUMENT &&
+                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
         bad = desc;
         bad.replication_condition_enum_type_path = {-1, 0};
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
                                                        &bad_size,
-                                                       &bad_error) == LU_ERROR_INVALID_ARGUMENT &&
+                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
         bad = desc;
         bad.replication_condition_enum = {999, 0};
-        CHECK(lu_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
                                                        &bad_size,
-                                                       &bad_error) == LU_ERROR_INVALID_ARGUMENT &&
+                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
     }
 }

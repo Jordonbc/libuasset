@@ -19,22 +19,22 @@ using libuasset::c_api_detail::write_wire_word;
 
 constexpr const char* GSection = "native-shape";
 constexpr size_t GMaxLanes = 7;
-constexpr size_t GMaxWireSize = sizeof(lu_native_shape_value::component_bits);
-constexpr size_t GBinary32Width = LU_FLOAT_STRUCT_BINARY32;
-constexpr size_t GBinary64Width = LU_FLOAT_STRUCT_BINARY64;
+constexpr size_t GMaxWireSize = sizeof(uasset_native_shape_value::component_bits);
+constexpr size_t GBinary32Width = UASSET_FLOAT_STRUCT_BINARY32;
+constexpr size_t GBinary64Width = UASSET_FLOAT_STRUCT_BINARY64;
 
 /** Stored kind determines lane count and LWC width behavior. */
 struct ShapeLayout {
-    lu_native_shape_kind kind;
+    uasset_native_shape_kind kind;
     size_t lanes;
     bool lwc;
 };
 
 constexpr ShapeLayout GShapeLayouts[] = {
-    {LU_NATIVE_SHAPE_PLANE, 4U, true},        {LU_NATIVE_SHAPE_PLANE4F, 4U, false},
-    {LU_NATIVE_SHAPE_TWO_VECTORS, 6U, true},  {LU_NATIVE_SHAPE_SPHERE, 4U, true},
-    {LU_NATIVE_SHAPE_SPHERE3F, 4U, false},    {LU_NATIVE_SHAPE_RAY, GMaxLanes, true},
-    {LU_NATIVE_SHAPE_RAY3F, GMaxLanes, false}};
+    {UASSET_NATIVE_SHAPE_PLANE, 4U, true},        {UASSET_NATIVE_SHAPE_PLANE4F, 4U, false},
+    {UASSET_NATIVE_SHAPE_TWO_VECTORS, 6U, true},  {UASSET_NATIVE_SHAPE_SPHERE, 4U, true},
+    {UASSET_NATIVE_SHAPE_SPHERE3F, 4U, false},    {UASSET_NATIVE_SHAPE_RAY, GMaxLanes, true},
+    {UASSET_NATIVE_SHAPE_RAY3F, GMaxLanes, false}};
 
 /** Looks up a recognized native shape kind only. */
 const ShapeLayout* shape_layout(uint32_t kind) noexcept {
@@ -57,25 +57,25 @@ struct Layout {
 };
 
 /** Builds a bounded C diagnostic without allocation. */
-lu_status shape_error(lu_error* error, lu_status status, std::string_view message) noexcept {
+uasset_status shape_error(uasset_error* error, uasset_status status, std::string_view message) noexcept {
     return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
 /** Resolves wire layout from kind and object versions, never data length. */
-lu_status layout_for(const lu_native_shape_format* format, Layout& out, lu_error* error) noexcept {
+uasset_status layout_for(const uasset_native_shape_format* format, Layout& out, uasset_error* error) noexcept {
     using namespace libuasset;
     if (format == nullptr || format->swapped > 1U) {
-        return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid format or byte order");
+        return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid format or byte order");
     }
     const ShapeLayout* type = shape_layout(format->kind);
     if (type == nullptr) {
-        return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown native shape kind");
+        return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Unknown native shape kind");
     }
     const int32_t ue4 = format->file_version_ue4;
     const int32_t ue5 = format->file_version_ue5;
     if (ue4 < kOldestLoadableUE4Version || ue4 > kMaxSupportedUE4Version ||
         (ue5 != 0 && ue5 < kFirstUE5Version) || ue5 > kMaxSupportedUE5Version) {
-        return shape_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+        return shape_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
                            "Native shape codec object version outside supported bounds");
     }
     PackageFileVersion versions;
@@ -85,45 +85,45 @@ lu_status layout_for(const lu_native_shape_format* format, Layout& out, lu_error
     out.width = type->lwc && versions.ue5_at_least(ue5_version::kLargeWorldCoordinates)
                     ? GBinary64Width
                     : GBinary32Width;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_native_shape_wire_size(const lu_native_shape_format* format, size_t* out_size,
-                                    lu_error* error) {
+uasset_status uasset_native_shape_wire_size(const uasset_native_shape_format* format, size_t* out_size,
+                                    uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native shape size failure", [&]() -> lu_status {
+        error, GSection, "Unexpected native shape size failure", [&]() -> uasset_status {
             if (out_size == nullptr) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing size output");
             }
             Layout layout{};
-            const lu_status status = layout_for(format, layout, error);
-            if (status != LU_OK) {
+            const uasset_status status = layout_for(format, layout, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             *out_size = layout.size();
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_native_shape_decode(const lu_native_shape_format* format, const uint8_t* data,
-                                 size_t size, lu_native_shape_value* out, lu_error* error) {
+uasset_status uasset_native_shape_decode(const uasset_native_shape_format* format, const uint8_t* data,
+                                 size_t size, uasset_native_shape_value* out, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native shape decode failure", [&]() -> lu_status {
+        error, GSection, "Unexpected native shape decode failure", [&]() -> uasset_status {
             if (data == nullptr || out == nullptr) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                    "Missing input bytes or value output");
             }
             Layout layout{};
-            const lu_status status = layout_for(format, layout, error);
-            if (status != LU_OK) {
+            const uasset_status status = layout_for(format, layout, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             if (size != layout.size()) {
-                return shape_error(error, LU_ERROR_MALFORMED_PROPERTY, "Incorrect value length");
+                return shape_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "Incorrect value length");
             }
-            lu_native_shape_value value{};
+            uasset_native_shape_value value{};
             value.kind = format->kind;
             value.component_width = static_cast<uint32_t>(layout.width);
             for (size_t lane = 0U; lane < layout.lanes; ++lane) {
@@ -135,26 +135,26 @@ lu_status lu_native_shape_decode(const lu_native_shape_format* format, const uin
                               read_wire_word<uint32_t>(word, format->swapped != 0U));
             }
             *out = value;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_native_shape_encode(const lu_native_shape_format* format,
-                                 const lu_native_shape_value* value, uint8_t* out, size_t size,
-                                 lu_error* error) {
+uasset_status uasset_native_shape_encode(const uasset_native_shape_format* format,
+                                 const uasset_native_shape_value* value, uint8_t* out, size_t size,
+                                 uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native shape encode failure", [&]() -> lu_status {
+        error, GSection, "Unexpected native shape encode failure", [&]() -> uasset_status {
             if (value == nullptr || out == nullptr) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing input or output");
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing input or output");
             }
             Layout layout{};
-            const lu_status status = layout_for(format, layout, error);
-            if (status != LU_OK) {
+            const uasset_status status = layout_for(format, layout, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             if (size != layout.size() || value->kind != format->kind ||
                 value->component_width != layout.width) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                    "Output size, kind or component width mismatch");
             }
             std::array<uint8_t, GMaxWireSize> buffer{};
@@ -165,32 +165,32 @@ lu_status lu_native_shape_encode(const lu_native_shape_format* format,
                     write_wire_word(word, bits, format->swapped != 0U);
                 } else {
                     if (bits > std::numeric_limits<uint32_t>::max()) {
-                        return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                        return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                            "Binary32 component has nonzero high bits");
                     }
                     write_wire_word(word, static_cast<uint32_t>(bits), format->swapped != 0U);
                 }
             }
             std::memcpy(out, buffer.data(), size);
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_lwc_promote_native_shape(const lu_native_shape_format* source_format,
-                                      const lu_native_shape_value* value,
-                                      lu_native_shape_value* out, lu_error* error) {
+uasset_status uasset_lwc_promote_native_shape(const uasset_native_shape_format* source_format,
+                                      const uasset_native_shape_value* value,
+                                      uasset_native_shape_value* out, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native shape promotion failure", [&]() -> lu_status {
+        error, GSection, "Unexpected native shape promotion failure", [&]() -> uasset_status {
             if (source_format == nullptr || value == nullptr || out == nullptr) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                    "Missing format, value or output");
             }
             if (source_format->swapped > 1U) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid byte order");
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid byte order");
             }
             const ShapeLayout* type = shape_layout(source_format->kind);
             if (type == nullptr) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown native shape kind");
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Unknown native shape kind");
             }
             const int32_t ue4 = source_format->file_version_ue4;
             const int32_t ue5 = source_format->file_version_ue5;
@@ -198,7 +198,7 @@ lu_status lu_lwc_promote_native_shape(const lu_native_shape_format* source_forma
                 ue4 > libuasset::kMaxSupportedUE4Version ||
                 (ue5 != 0 && ue5 < libuasset::kFirstUE5Version) ||
                 ue5 > libuasset::kMaxSupportedUE5Version) {
-                return shape_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                return shape_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
                                    "Native shape object versions outside supported bounds");
             }
             libuasset::PackageFileVersion versions;
@@ -206,22 +206,22 @@ lu_status lu_lwc_promote_native_shape(const lu_native_shape_format* source_forma
             versions.ue5 = ue5;
             if (!type->lwc ||
                 versions.ue5_at_least(libuasset::ue5_version::kLargeWorldCoordinates)) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                    "Promotion requires a pre-LWC wide native shape");
             }
             if (value->kind != source_format->kind || value->component_width != GBinary32Width) {
-                return shape_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return shape_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                    "Shape kind or source component width mismatch");
             }
-            lu_native_shape_value result{};
+            uasset_native_shape_value result{};
             result.kind = value->kind;
             result.component_width = static_cast<uint32_t>(GBinary64Width);
-            const lu_status promoted = widen_binary64_lanes(
+            const uasset_status promoted = widen_binary64_lanes(
                 value->component_bits, result.component_bits, type->lanes, error);
-            if (promoted != LU_OK) {
+            if (promoted != UASSET_OK) {
                 return promoted;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         });
 }

@@ -1,3 +1,6 @@
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <algorithm>
@@ -20,8 +23,8 @@
 
 namespace {
 
-using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using CPackage = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using CBuffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 constexpr std::uint32_t GFirst = 0U;
@@ -83,28 +86,28 @@ void write_file_bytes(const char* path, const Bytes& bytes) {
     CHECK(static_cast<bool>(file));
 }
 
-CPackage open_memory_verify(const Bytes& bytes, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_memory_verify(const Bytes& bytes, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    return CPackage(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    return CPackage(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
 }
 
-CPackage open_file_verify(const char* path, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_file_verify(const char* path, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    return CPackage(lu_package_open_file(path, &options, &error), lu_package_release);
+    return CPackage(uasset_package_open_file(path, &options, &error), uasset_package_release);
 }
 
-Bytes write_memory_ok(lu_package* package, lu_error& error) {
+Bytes write_memory_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    const lu_status status = lu_package_write_memory(package, nullptr, &data, &size, &error);
-    CBuffer holder(data, lu_buffer_release);
-    CHECK(status == LU_OK && data != nullptr);
-    if (status != LU_OK || data == nullptr) {
+    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    CBuffer holder(data, uasset_buffer_release);
+    CHECK(status == UASSET_OK && data != nullptr);
+    if (status != UASSET_OK || data == nullptr) {
         std::cerr << "write failed: " << error.message << '\n';
         return {};
     }
@@ -114,7 +117,7 @@ Bytes write_memory_ok(lu_package* package, lu_error& error) {
 /** Build a programmatic stock-version package with ordinary proved exports. */
 CPackage make_package(std::size_t export_count, bool swapped, const char* first_text,
                       const char* second_text, const char* third_text) {
-    CPackage package(lu_package_create(nullptr), lu_package_release);
+    CPackage package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -129,17 +132,17 @@ CPackage make_package(std::size_t export_count, bool swapped, const char* first_
         later = second.recon.data;
         later_size = second.recon.size;
     }
-    CHECK(re_add_exports(package.get(), &first.recon, later, later_size) == LU_OK);
+    CHECK(re_add_exports(package.get(), &first.recon, later, later_size) == UASSET_OK);
     if (export_count >= 2U) {
-        CHECK(lu_package_set_export_payload(package.get(), GSecond, second.recon.data,
+        CHECK(uasset_package_set_export_payload(package.get(), GSecond, second.recon.data,
                                             second.recon.size, 0, second.script_end,
-                                            nullptr) == LU_OK);
+                                            nullptr) == UASSET_OK);
     }
     if (export_count >= 3U) {
         FixtureExport third = make_fixture_export(third_text, swapped);
         std::uint32_t name_index = 0U;
-        CHECK(lu_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) == LU_OK);
-        lu_export_info info;
+        CHECK(uasset_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) == UASSET_OK);
+        uasset_export_info info;
         std::memset(&info, 0, sizeof(info));
         info.class_index = -2;
         info.object_name.index = static_cast<std::int32_t>(name_index);
@@ -147,8 +150,8 @@ CPackage make_package(std::size_t export_count, bool swapped, const char* first_
         info.script_serialization_start_offset = 0;
         info.script_serialization_end_offset = third.script_end;
         std::uint32_t export_index = 0U;
-        CHECK(lu_package_add_export(package.get(), &info, third.recon.data, third.recon.size,
-                                    &export_index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_export(package.get(), &info, third.recon.data, third.recon.size,
+                                    &export_index, nullptr) == UASSET_OK);
         CHECK(export_index == GThird);
     }
     return package;
@@ -156,7 +159,7 @@ CPackage make_package(std::size_t export_count, bool swapped, const char* first_
 
 /** Build a package whose second export is opaque unproved bytes. */
 CPackage make_opaque_package(bool swapped) {
-    CPackage package(lu_package_create(nullptr), lu_package_release);
+    CPackage package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -165,11 +168,11 @@ CPackage make_opaque_package(bool swapped) {
     package->package.summary.byte_swapped = swapped;
     FixtureExport first = make_fixture_export("opaque sibling base", swapped);
     CHECK(re_add_exports(package.get(), &first.recon, GOpaqueSecond.data(), GOpaqueSecond.size()) ==
-          LU_OK);
+          UASSET_OK);
     return package;
 }
 
-Bytes payload_copy(const lu_package* package, std::uint32_t index) {
+Bytes payload_copy(const uasset_package* package, std::uint32_t index) {
     std::span<const std::uint8_t> payload;
     CHECK(package->package.get_export_payload(index, payload));
     return Bytes(payload.begin(), payload.end());
@@ -212,15 +215,15 @@ void verify_reopened_payloads(const CPackage& reopened, const Bytes& bytes, bool
 }
 
 /** Verify a refused write leaves both outputs empty and the destination file intact. */
-void expect_refusal(lu_package* package, const char* path, const char* context,
+void expect_refusal(uasset_package* package, const char* path, const char* context,
                     const char* expected_category = nullptr) {
-    lu_error error;
+    uasset_error error;
     write_sentinel(path);
-    const lu_status file_status = lu_package_write_file(package, path, nullptr, &error);
-    if (file_status != LU_ERROR_PRESERVATION) {
+    const uasset_status file_status = uasset_package_write_file(package, path, nullptr, &error);
+    if (file_status != UASSET_ERROR_PRESERVATION) {
         std::cerr << context << ": file write status " << file_status << '\n';
     }
-    CHECK(file_status == LU_ERROR_PRESERVATION);
+    CHECK(file_status == UASSET_ERROR_PRESERVATION);
     if (expected_category != nullptr) {
         CHECK(std::string(error.category).find(expected_category) != std::string::npos ||
               std::string(error.message).find(expected_category) != std::string::npos);
@@ -229,12 +232,12 @@ void expect_refusal(lu_package* package, const char* path, const char* context,
     CHECK(after_file.size() == 1U && after_file.front() == GSentinel);
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const lu_status memory_status = lu_package_write_memory(package, nullptr, &data, &size, &error);
-    const CBuffer holder(data, lu_buffer_release);
-    if (memory_status != LU_ERROR_PRESERVATION) {
+    const uasset_status memory_status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const CBuffer holder(data, uasset_buffer_release);
+    if (memory_status != UASSET_ERROR_PRESERVATION) {
         std::cerr << context << ": memory write status " << memory_status << '\n';
     }
-    CHECK(memory_status == LU_ERROR_PRESERVATION);
+    CHECK(memory_status == UASSET_ERROR_PRESERVATION);
     CHECK(data == nullptr && size == 0U);
     CHECK(error.message[0] != '\0');
 }
@@ -244,7 +247,7 @@ void test_relocation_case(const Bytes& baseline_bytes, bool swapped, const char*
                           const std::vector<const char*>& texts,
                           const std::vector<ExpectedExport>& expected, const char* context,
                           std::size_t baseline_header) {
-    lu_error error;
+    uasset_error error;
     CPackage loaded = open_memory_verify(baseline_bytes, error);
     CHECK(loaded != nullptr);
     if (!loaded) {
@@ -253,10 +256,10 @@ void test_relocation_case(const Bytes& baseline_bytes, bool swapped, const char*
     }
     for (std::size_t i = 0U; i < indices.size(); ++i) {
         const FixtureExport replacement = make_fixture_export(texts[i], swapped);
-        const lu_status status = lu_package_set_export_payload(
+        const uasset_status status = uasset_package_set_export_payload(
             loaded.get(), indices[i], replacement.recon.data, replacement.recon.size, 0,
             replacement.script_end, &error);
-        CHECK(status == LU_OK);
+        CHECK(status == UASSET_OK);
     }
     const Bytes written = write_memory_ok(loaded.get(), error);
     CHECK(!written.empty());
@@ -296,7 +299,7 @@ void test_relocation_case(const Bytes& baseline_bytes, bool swapped, const char*
 }
 
 void test_multi_export_relocation(bool swapped, const char* path) {
-    lu_error error;
+    uasset_error error;
     const char* first_text = "first export original payload";
     const char* second_text = "second export original payload";
     const char* third_text = "third export original payload";
@@ -371,7 +374,7 @@ void test_multi_export_relocation(bool swapped, const char* path) {
 }
 
 void test_multi_export_refusals(bool swapped, const char* path) {
-    lu_error error;
+    uasset_error error;
     CPackage baseline = make_package(3U, swapped, "one base", "two base", "three base");
     const Bytes baseline_bytes = write_memory_ok(baseline.get(), error);
     CHECK(!baseline_bytes.empty());
@@ -381,11 +384,11 @@ void test_multi_export_refusals(bool swapped, const char* path) {
         if (loaded) {
             FixtureExport good = make_fixture_export("first size growth", swapped);
             const Bytes opaque{0x01U, 0x02U, 0x03U, 0x04U};
-            CHECK(lu_package_set_export_payload(loaded.get(), GFirst, good.recon.data,
+            CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, good.recon.data,
                                                 good.recon.size, 0, good.script_end,
-                                                &error) == LU_OK);
-            CHECK(lu_package_set_export_payload(loaded.get(), GSecond, opaque.data(), opaque.size(),
-                                                0, 4, &error) == LU_OK);
+                                                &error) == UASSET_OK);
+            CHECK(uasset_package_set_export_payload(loaded.get(), GSecond, opaque.data(), opaque.size(),
+                                                0, 4, &error) == UASSET_OK);
             expect_refusal(loaded.get(), path, "unproved replacement among resized exports",
                            "offset-independence");
         }
@@ -398,9 +401,9 @@ void test_multi_export_refusals(bool swapped, const char* path) {
         CHECK(loaded != nullptr);
         if (loaded) {
             FixtureExport growth = make_fixture_export("growth moves opaque sibling", swapped);
-            CHECK(lu_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
+            CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
                                                 growth.recon.size, 0, growth.script_end,
-                                                &error) == LU_OK);
+                                                &error) == UASSET_OK);
             expect_refusal(loaded.get(), path, "relocation of unmodified opaque export",
                            "offset-independent");
         }
@@ -410,22 +413,22 @@ void test_multi_export_refusals(bool swapped, const char* path) {
         CPackage loaded = open_memory_verify(opaque_bytes, error);
         if (loaded) {
             FixtureExport growth = make_fixture_export("growth moves opaque sibling", swapped);
-            CHECK(lu_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
+            CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
                                                 growth.recon.size, 0, growth.script_end,
-                                                &error) == LU_OK);
-            lu_write_options options;
-            lu_write_options_init(&options);
+                                                &error) == UASSET_OK);
+            uasset_write_options options;
+            uasset_write_options_init(&options);
             options.verify_after_write = 0;
             options.allow_opaque_export_relocation = 1;
             std::uint8_t* data = nullptr;
             std::size_t size = 0U;
-            const lu_status optin_status =
-                lu_package_write_memory(loaded.get(), &options, &data, &size, &error);
-            if (optin_status != LU_OK) {
+            const uasset_status optin_status =
+                uasset_package_write_memory(loaded.get(), &options, &data, &size, &error);
+            if (optin_status != UASSET_OK) {
                 std::cerr << "opt-in write failed: " << error.message << '\n';
             }
-            CHECK(optin_status == LU_OK);
-            const CBuffer holder(data, lu_buffer_release);
+            CHECK(optin_status == UASSET_OK);
+            const CBuffer holder(data, uasset_buffer_release);
             CHECK(data != nullptr && size > 0U);
             if (data != nullptr) {
                 const Bytes bytes(data, data + size);
@@ -441,7 +444,7 @@ void test_multi_export_refusals(bool swapped, const char* path) {
 }
 
 void test_loaded_name_append(bool swapped, const char* path) {
-    lu_error error;
+    uasset_error error;
     const char* first_text = "name append first export";
     const char* second_text = "name append second export";
     CPackage baseline = make_package(2U, swapped, first_text, second_text, "");
@@ -468,14 +471,14 @@ void test_loaded_name_append(bool swapped, const char* path) {
                                          make_fixture_export(second_text, swapped).script_end};
 
     std::uint32_t added = 0U;
-    CHECK(lu_package_add_name(loaded.get(), "AppendedHeaderName", &added, &error) == LU_OK);
+    CHECK(uasset_package_add_name(loaded.get(), "AppendedHeaderName", &added, &error) == UASSET_OK);
     CHECK(added == old_count);
     std::uint32_t duplicate = 0xFFFFFFFFU;
-    CHECK(lu_package_add_name(loaded.get(), "None", &duplicate, &error) == LU_OK);
+    CHECK(uasset_package_add_name(loaded.get(), "None", &duplicate, &error) == UASSET_OK);
     CHECK(duplicate == 0U);
     CHECK(loaded->package.name_count() == old_count + 1U);
     std::uint32_t added_second = 0U;
-    CHECK(lu_package_add_name(loaded.get(), "SecondAppendedName", &added_second, &error) == LU_OK);
+    CHECK(uasset_package_add_name(loaded.get(), "SecondAppendedName", &added_second, &error) == UASSET_OK);
     CHECK(added_second == old_count + 1U);
     CHECK(loaded->package.name_count() == old_count + 2U);
 
@@ -504,7 +507,7 @@ void test_loaded_name_append(bool swapped, const char* path) {
 }
 
 void test_name_append_opaque_refusal(bool swapped, const char* path) {
-    lu_error error;
+    uasset_error error;
     CPackage opaque = make_opaque_package(swapped);
     const Bytes baseline_bytes = write_memory_ok(opaque.get(), error);
     CHECK(!baseline_bytes.empty());
@@ -517,7 +520,7 @@ void test_name_append_opaque_refusal(bool swapped, const char* path) {
         return;
     }
     std::uint32_t added = 0U;
-    CHECK(lu_package_add_name(loaded.get(), "OpaqueHeaderName", &added, &error) == LU_OK);
+    CHECK(uasset_package_add_name(loaded.get(), "OpaqueHeaderName", &added, &error) == UASSET_OK);
     expect_refusal(loaded.get(), path, "name append with opaque export", "offset-independence");
 }
 

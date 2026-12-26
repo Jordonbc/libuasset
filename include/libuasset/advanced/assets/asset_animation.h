@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_ASSETS_ASSET_ANIMATION_H
 
 #include <libuasset/advanced/package/bulk_data.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -9,15 +10,15 @@ extern "C" {
 #endif
 
 /** Curve-name wire storage form used by compressed animation data. */
-typedef enum lu_curve_name_storage {
+typedef enum uasset_curve_name_storage {
     /** DDC data path: int32 count plus lowercased FStrings. */
-    LU_CURVE_NAME_STORAGE_DDC_FSTRING = 1,
+    UASSET_CURVE_NAME_STORAGE_DDC_FSTRING = 1,
     /** Non-DDC path: int32 count plus indexed FName references. */
-    LU_CURVE_NAME_STORAGE_INDEXED_FNAME = 2
-} lu_curve_name_storage;
+    UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME = 2
+} uasset_curve_name_storage;
 
 /** Decoded UAnimSequence compressed-data framing header. */
-typedef struct lu_anim_compressed_header_info {
+typedef struct uasset_anim_compressed_header_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** CompressedRawDataSize int32. */
@@ -26,7 +27,7 @@ typedef struct lu_anim_compressed_header_info {
     uint32_t track_map_count;
     /** Number of curve name entries. */
     uint32_t curve_count;
-    /** Curve-name wire storage form (lu_curve_name_storage). */
+    /** Curve-name wire storage form (uasset_curve_name_storage). */
     uint32_t curve_name_storage;
     /** NumBytes inline compressed byte-stream length. */
     int32_t num_bytes;
@@ -57,8 +58,8 @@ typedef struct lu_anim_compressed_header_info {
     /** Serialized byte length of the FByteBulkData record. */
     uint64_t bulk_record_size;
     /** Decoded FByteBulkData/FBulkData metadata record when has_bulk_record is nonzero. */
-    lu_bulk_record_info bulk_record;
-} lu_anim_compressed_header_info;
+    uasset_bulk_record_info bulk_record;
+} uasset_anim_compressed_header_info;
 
 /**
  * Decodes UAnimSequence compressed-data framing prefix.
@@ -73,94 +74,94 @@ typedef struct lu_anim_compressed_header_info {
  * compressed codec bytes are not guessed. Inline paths validate NumBytes
  * against remaining data before accepting; inline bulk payload adjacency is
  * similarly bounds-checked. The track map is reported as a raw wire range and
- * is not interpreted; use lu_anim_compressed_data_decode when semantic track
+ * is not interpreted; use uasset_anim_compressed_data_decode when semantic track
  * pairs and curve names are needed. Inline byte stream bytes, codec headers and
  * type-dependent curve payloads remain opaque; consumed reports header bytes
  * before the byte stream/bulk record.
  */
-LU_API lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                                   uint8_t ddc_curve_names,
                                                   uint8_t has_bulk_flag_gate,
-                                                  lu_anim_compressed_header_info* out,
-                                                  size_t* out_consumed, lu_error* error);
+                                                  uasset_anim_compressed_header_info* out,
+                                                  size_t* out_consumed, uasset_error* error);
 
 /** One decoded CompressedTrackToSkeletonMap entry. */
-typedef struct lu_anim_track_skeleton_pair {
+typedef struct uasset_anim_track_skeleton_pair {
     /** Compressed track index. */
     int32_t track_index;
     /** Skeleton bone-tree index targeted by the track. */
     int32_t bone_tree_index;
-} lu_anim_track_skeleton_pair;
+} uasset_anim_track_skeleton_pair;
 
 /** Owned decoded animation compressed-data framing and semantic entries. */
-typedef struct lu_anim_compressed_data lu_anim_compressed_data;
+typedef struct uasset_anim_compressed_data uasset_anim_compressed_data;
 
 /**
  * Decodes animation compressed-data framing and semantic entries in one pass.
  *
- * Uses the same framing rules as lu_anim_compressed_header_decode and fills
+ * Uses the same framing rules as uasset_anim_compressed_header_decode and fills
  * out_header plus an independent owned handle. The handle retains decoded
  * track pairs and either DDC FString curve names or indexed FName curve
  * references, so accessors do not rescan the input. Input bytes need not
  * outlive the handle. Inline stream bytes, codec headers and type-dependent
  * curve payloads remain opaque. On success the caller owns *out_data and must
- * release it with lu_anim_compressed_data_release; out_header and out_data are
+ * release it with uasset_anim_compressed_data_release; out_header and out_data are
  * unchanged on failure. This decode entry point and its accessors are
  * ABI-affecting additions.
  */
-LU_API lu_status lu_anim_compressed_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_anim_compressed_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                                 uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                                lu_anim_compressed_header_info* out_header,
-                                                lu_anim_compressed_data** out_data,
-                                                lu_error* error);
+                                                uasset_anim_compressed_header_info* out_header,
+                                                uasset_anim_compressed_data** out_data,
+                                                uasset_error* error);
 
 /** Returns the decoded track-pair count, or 0 for NULL. */
-LU_API uint32_t lu_anim_compressed_data_track_count(const lu_anim_compressed_data* data);
+UASSET_API uint32_t uasset_anim_compressed_data_track_count(const uasset_anim_compressed_data* data);
 
 /**
  * Copies one decoded CompressedTrackToSkeletonMap pair.
  *
- * Returns LU_ERROR_INVALID_ARGUMENT for NULL handle/output, out-of-range
+ * Returns UASSET_ERROR_INVALID_ARGUMENT for NULL handle/output, out-of-range
  * index, or use after release. out_pair is unchanged on failure.
  */
-LU_API lu_status lu_anim_compressed_data_get_track(const lu_anim_compressed_data* data,
+UASSET_API uasset_status uasset_anim_compressed_data_get_track(const uasset_anim_compressed_data* data,
                                                    uint32_t index,
-                                                   lu_anim_track_skeleton_pair* out_pair,
-                                                   lu_error* error);
+                                                   uasset_anim_track_skeleton_pair* out_pair,
+                                                   uasset_error* error);
 
 /** Returns the decoded curve-name count, or 0 for NULL. */
-LU_API uint32_t lu_anim_compressed_data_curve_count(const lu_anim_compressed_data* data);
+UASSET_API uint32_t uasset_anim_compressed_data_curve_count(const uasset_anim_compressed_data* data);
 
 /**
- * Returns the decoded curve-name storage form (lu_curve_name_storage), or 0
+ * Returns the decoded curve-name storage form (uasset_curve_name_storage), or 0
  * for NULL.
  */
-LU_API uint32_t lu_anim_compressed_data_curve_name_storage(const lu_anim_compressed_data* data);
+UASSET_API uint32_t uasset_anim_compressed_data_curve_name_storage(const uasset_anim_compressed_data* data);
 
 /**
  * Copies one DDC curve name as an owned UTF-8 string.
  *
- * Valid only when decoded storage is LU_CURVE_NAME_STORAGE_DDC_FSTRING; other
- * storage forms return LU_ERROR_UNSUPPORTED_OPERATION. On success out_name is
- * an independent library-owned string released with lu_string_release and is
+ * Valid only when decoded storage is UASSET_CURVE_NAME_STORAGE_DDC_FSTRING; other
+ * storage forms return UASSET_ERROR_UNSUPPORTED_OPERATION. On success out_name is
+ * an independent library-owned string released with uasset_string_release and is
  * unaffected by releasing the handle. Invalid handle/index or wrong storage
  * leaves out_name unchanged.
  */
-LU_API lu_status lu_anim_compressed_data_get_curve_string(const lu_anim_compressed_data* data,
-                                                          uint32_t index, lu_string* out_name,
-                                                          lu_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_get_curve_string(const uasset_anim_compressed_data* data,
+                                                          uint32_t index, uasset_string* out_name,
+                                                          uasset_error* error);
 
 /**
  * Copies one non-DDC indexed FName curve-name reference.
  *
- * Valid only when decoded storage is LU_CURVE_NAME_STORAGE_INDEXED_FNAME;
- * other storage forms return LU_ERROR_UNSUPPORTED_OPERATION. Invalid
+ * Valid only when decoded storage is UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME;
+ * other storage forms return UASSET_ERROR_UNSUPPORTED_OPERATION. Invalid
  * handle/output, out-of-range index or wrong storage leaves out_name
  * unchanged.
  */
-LU_API lu_status lu_anim_compressed_data_get_curve_name_ref(const lu_anim_compressed_data* data,
-                                                            uint32_t index, lu_name_ref* out_name,
-                                                            lu_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_get_curve_name_ref(const uasset_anim_compressed_data* data,
+                                                            uint32_t index, uasset_name_ref* out_name,
+                                                            uasset_error* error);
 
 /**
  * Releases a decoded animation handle and all data it owns.
@@ -168,10 +169,10 @@ LU_API lu_status lu_anim_compressed_data_get_curve_name_ref(const lu_anim_compre
  * NULL is accepted. Copies already returned by accessors remain valid until
  * released by their own owner contracts.
  */
-LU_API void lu_anim_compressed_data_release(lu_anim_compressed_data* data);
+UASSET_API void uasset_anim_compressed_data_release(uasset_anim_compressed_data* data);
 
 /** Decoded UAnimSequence compressed-data selection and framing offsets. */
-typedef struct lu_anim_sequence_compressed_info {
+typedef struct uasset_anim_sequence_compressed_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when bSerializeCompressedData bool was read from the native tail. */
@@ -185,8 +186,8 @@ typedef struct lu_anim_sequence_compressed_info {
     /** Export-payload offset of the compressed block when has_compressed_data is set. */
     uint64_t compressed_data_offset;
     /** Decoded compressed framing header relative to compressed_data_offset. */
-    lu_anim_compressed_header_info header;
-} lu_anim_sequence_compressed_info;
+    uasset_anim_compressed_header_info header;
+} uasset_anim_sequence_compressed_info;
 
 /**
  * Decodes a UAnimSequence export's compressed-data gate and framing.
@@ -201,10 +202,10 @@ typedef struct lu_anim_sequence_compressed_info {
  * compressed bytes and codec tails remain opaque and unexamined. Outputs are
  * unchanged on failure.
  */
-LU_API lu_status lu_package_decode_anim_sequence_compressed(
-    const lu_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_sequence_compressed_info* out_info,
-    lu_anim_compressed_data** out_data, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_anim_sequence_compressed(
+    const uasset_package* package, uint32_t export_index, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_info* out_info,
+    uasset_anim_compressed_data** out_data, uasset_error* error);
 
 #ifdef __cplusplus
 }

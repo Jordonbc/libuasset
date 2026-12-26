@@ -118,30 +118,30 @@ std::vector<std::uint8_t> make_vector_property_stream(const std::vector<std::uin
 }
 
 /** Fetches one decoded node's information. */
-bool node_info(const lu_property_value* value, std::uint32_t index, lu_value_node_info& out) {
+bool node_info(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
-    return lu_property_value_get_node(value, index, &out, nullptr) == LU_OK;
+    return uasset_property_value_get_node(value, index, &out, nullptr) == UASSET_OK;
 }
 
 /** Validates one three-component vector node as float or double components. */
-void check_vector_node(const lu_property_value* value, std::uint32_t node_index, bool native,
+void check_vector_node(const uasset_property_value* value, std::uint32_t node_index, bool native,
                        const double expected[3], bool expect_struct_root) {
-    lu_value_node_info root{};
+    uasset_value_node_info root{};
     CHECK(node_info(value, node_index, root));
     if (expect_struct_root) {
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == kVectorFieldCount);
-        CHECK(((root.flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U) == native);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == kVectorFieldCount);
+        CHECK(((root.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U) == native);
     }
     std::uint32_t child = root.first_child;
     for (std::uint32_t index = 0U; index < kVectorFieldCount; ++index) {
-        lu_value_node_info field{};
+        uasset_value_node_info field{};
         CHECK(node_info(value, child, field));
         if (native) {
-            CHECK(field.kind == LU_VALUE_DOUBLE && field.numeric.kind == LU_NUMERIC_DOUBLE &&
+            CHECK(field.kind == UASSET_VALUE_DOUBLE && field.numeric.kind == UASSET_NUMERIC_DOUBLE &&
                   field.numeric.value.f64 == expected[index]);
         } else {
-            CHECK(field.kind == LU_VALUE_FLOAT && field.numeric.kind == LU_NUMERIC_FLOAT &&
+            CHECK(field.kind == UASSET_VALUE_FLOAT && field.numeric.kind == UASSET_NUMERIC_FLOAT &&
                   field.numeric.value.f32 == static_cast<float>(expected[index]));
         }
         child = field.next_sibling;
@@ -149,8 +149,8 @@ void check_vector_node(const lu_property_value* value, std::uint32_t node_index,
 }
 
 /** Decodes one property fixture value, releasing it after validation. */
-lu_status decode_first(const Fixture& fixture, lu_property_value** out) {
-    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+uasset_status decode_first(const Fixture& fixture, uasset_property_value** out) {
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
 }
 
 /** Verifies the 465/466 native immutable struct gate for Vector. */
@@ -162,12 +162,12 @@ void test_native_immutable_struct_gate(bool swapped) {
                                         kPreNativeImmutableVersion, kLegacyUe5Version, swapped);
     CHECK(pre.owner != nullptr);
     if (pre.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        CHECK(decode_first(pre, &value) == LU_OK && value != nullptr);
+        uasset_property_value* value = nullptr;
+        CHECK(decode_first(pre, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
             const double expected[3] = {1.0, 2.0, 3.0};
             check_vector_node(value, 0U, false, expected, true);
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
         }
     }
 
@@ -180,12 +180,12 @@ void test_native_immutable_struct_gate(bool swapped) {
                                         kNativeImmutableVersion, kLegacyUe5Version, swapped);
     CHECK(at.owner != nullptr);
     if (at.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        CHECK(decode_first(at, &value) == LU_OK && value != nullptr);
+        uasset_property_value* value = nullptr;
+        CHECK(decode_first(at, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
             const double expected[3] = {1.0, 2.0, 3.0};
             check_vector_node(value, 0U, true, expected, true);
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
         }
     }
 
@@ -196,8 +196,8 @@ void test_native_immutable_struct_gate(bool swapped) {
                                         kNativeImmutableVersion, kLegacyUe5Version, swapped);
     CHECK(malformed.owner != nullptr);
     if (malformed.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        const lu_status status = decode_first(malformed, &value);
+        uasset_property_value* value = nullptr;
+        const uasset_status status = decode_first(malformed, &value);
         CHECK(status_is_malformed(status) && value == nullptr);
     }
 }
@@ -292,62 +292,62 @@ std::vector<std::uint8_t> make_1012_native_array_stream(bool swapped) {
 
 /** Validates an array of two Vector elements with values 1..3 and 4..6. */
 void check_vector_array(const Fixture& fixture, bool native) {
-    lu_property_value* value = nullptr;
-    CHECK(decode_first(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_first(fixture, &value) == UASSET_OK && value != nullptr);
     if (value == nullptr) {
         return;
     }
-    lu_value_node_info root{};
+    uasset_value_node_info root{};
     CHECK(node_info(value, 0U, root));
-    CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == kArrayElementCount &&
+    CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == kArrayElementCount &&
           root.child_count == kArrayElementCount);
     std::uint32_t element_index = root.first_child;
     for (std::uint32_t element = 0U; element < kArrayElementCount; ++element) {
-        lu_value_node_info element_info{};
+        uasset_value_node_info element_info{};
         CHECK(node_info(value, element_index, element_info));
-        CHECK(element_info.kind == LU_VALUE_STRUCT && element_info.role == LU_VALUE_ROLE_ELEMENT);
+        CHECK(element_info.kind == UASSET_VALUE_STRUCT && element_info.role == UASSET_VALUE_ROLE_ELEMENT);
         const double offset = static_cast<double>(element * kVectorFieldCount);
         const double expected[3] = {1.0 + offset, 2.0 + offset, 3.0 + offset};
         check_vector_node(value, element_index, native, expected, false);
         element_index = element_info.next_sibling;
     }
-    CHECK(element_index == LU_VALUE_NO_INDEX);
-    lu_property_value_release(value);
+    CHECK(element_index == UASSET_VALUE_NO_INDEX);
+    uasset_property_value_release(value);
 }
 
 /** Validates that ordinal 0 preserves raw bytes and ordinal 1 decodes an int. */
 void check_unknown_array_with_trailing(const Fixture& fixture) {
-    lu_tagged_property_list* list = nullptr;
-    CHECK(lu_package_read_tagged_properties(fixture.owner.get(), &fixture.range, &list, nullptr) ==
-              LU_OK &&
+    uasset_tagged_property_list* list = nullptr;
+    CHECK(uasset_package_read_tagged_properties(fixture.owner.get(), &fixture.range, &list, nullptr) ==
+              UASSET_OK &&
           list != nullptr);
     std::uint64_t declared_value_size = 0U;
     if (list != nullptr) {
-        CHECK(lu_tagged_property_list_count(list) == 2U);
-        lu_tagged_property_info info{};
-        CHECK(lu_tagged_property_list_get(list, 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_tagged_property_list_count(list) == 2U);
+        uasset_tagged_property_info info{};
+        CHECK(uasset_tagged_property_list_get(list, 0U, &info, nullptr) == UASSET_OK);
         declared_value_size = info.value_size;
-        lu_tagged_property_list_release(list);
+        uasset_tagged_property_list_release(list);
     }
-    lu_property_value* value = nullptr;
-    CHECK(decode_first(fixture, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_first(fixture, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_UNKNOWN && root.value_size == declared_value_size &&
-              lu_property_value_diagnostic_count(value) > 0U);
-        lu_property_value_release(value);
+        CHECK(root.kind == UASSET_VALUE_UNKNOWN && root.value_size == declared_value_size &&
+              uasset_property_value_diagnostic_count(value) > 0U);
+        uasset_property_value_release(value);
         value = nullptr;
     }
-    CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
+                                           nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info root{};
+        uasset_value_node_info root{};
         CHECK(node_info(value, 0U, root));
-        CHECK(root.kind == LU_VALUE_INT32 &&
+        CHECK(root.kind == UASSET_VALUE_INT32 &&
               root.numeric.value.i32 == static_cast<std::int32_t>(kTrailingIntValue));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
     }
 }
 
@@ -382,8 +382,8 @@ void test_inner_array_tag_info_gate(bool swapped) {
         kLegacyUe5Version, swapped);
     CHECK(wrong.owner != nullptr);
     if (wrong.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        const lu_status status = decode_first(wrong, &value);
+        uasset_property_value* value = nullptr;
+        const uasset_status status = decode_first(wrong, &value);
         CHECK(status_is_malformed(status) && value == nullptr);
     }
 

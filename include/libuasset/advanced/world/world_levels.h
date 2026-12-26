@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_WORLD_WORLD_LEVELS_H
 
 #include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -9,17 +10,17 @@ extern "C" {
 #endif
 
 /** Explicit archive mode used to decode UWorld native/legacy fields. */
-typedef enum lu_world_archive_mode {
+typedef enum uasset_world_archive_mode {
     /** Loading/saving archive: only PersistentLevel precedes the script stream. */
-    LU_WORLD_ARCHIVE_LOADING_SAVING = 0,
+    UASSET_WORLD_ARCHIVE_LOADING_SAVING = 0,
     /** Non-loading archive: PersistentLevel, Levels array, CurrentLevel, URL. */
-    LU_WORLD_ARCHIVE_NON_LOADING = 1,
+    UASSET_WORLD_ARCHIVE_NON_LOADING = 1,
     /** Very old legacy EditorViews prefix; layout not documented, rejected. */
-    LU_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS = 2
-} lu_world_archive_mode;
+    UASSET_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS = 2
+} uasset_world_archive_mode;
 
 /** Opaque decoded UWorld native/legacy prefix fields. */
-typedef struct lu_world_native lu_world_native;
+typedef struct uasset_world_native uasset_world_native;
 
 /**
  * Decodes UWorld native/legacy fields for the caller-specified archive mode.
@@ -31,34 +32,34 @@ typedef struct lu_world_native lu_world_native;
  * recorded the script start must equal the decoded native end. Legacy
  * EditorViews mode is rejected as unsupported because its layout is not
  * specified. Persistent/level/current references are validated against the
- * package tables. Release success with lu_world_native_release.
+ * package tables. Release success with uasset_world_native_release.
  */
-LU_API lu_status lu_package_decode_world_native(const lu_package* package, uint32_t export_index,
-                                                uint32_t archive_mode, lu_world_native** out,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_native(const uasset_package* package, uint32_t export_index,
+                                                uint32_t archive_mode, uasset_world_native** out,
+                                                uasset_error* error);
 
 /** Returns the PersistentLevel package index or 0 for NULL. */
-LU_API int32_t lu_world_native_persistent_level(const lu_world_native* native);
+UASSET_API int32_t uasset_world_native_persistent_level(const uasset_world_native* native);
 
 /** Returns the level reference count (0 for loading mode), or 0 for NULL. */
-LU_API uint32_t lu_world_native_level_count(const lu_world_native* native);
+UASSET_API uint32_t uasset_world_native_level_count(const uasset_world_native* native);
 
 /** Copies one Levels array package index. Out unchanged on error. */
-LU_API lu_status lu_world_native_get_level_ref(const lu_world_native* native, uint32_t index,
-                                               int32_t* out_ref, lu_error* error);
+UASSET_API uasset_status uasset_world_native_get_level_ref(const uasset_world_native* native, uint32_t index,
+                                               int32_t* out_ref, uasset_error* error);
 
 /** Returns the CurrentLevel package index (non-loading mode), or 0. */
-LU_API int32_t lu_world_native_current_level(const lu_world_native* native);
+UASSET_API int32_t uasset_world_native_current_level(const uasset_world_native* native);
 
 /** Copies the decoded URL string as UTF-8 (empty for loading mode). */
-LU_API lu_status lu_world_native_get_url(const lu_world_native* native, lu_string* out_url,
-                                         lu_error* error);
+UASSET_API uasset_status uasset_world_native_get_url(const uasset_world_native* native, uasset_string* out_url,
+                                         uasset_error* error);
 
 /** Returns the payload-relative byte offset after the native prefix. */
-LU_API uint64_t lu_world_native_native_end_offset(const lu_world_native* native);
+UASSET_API uint64_t uasset_world_native_native_end_offset(const uasset_world_native* native);
 
 /** Releases a world native handle. NULL is accepted. */
-LU_API void lu_world_native_release(lu_world_native* native);
+UASSET_API void uasset_world_native_release(uasset_world_native* native);
 
 /**
  * Encodes a UWorld native/legacy prefix for the selected archive mode.
@@ -72,14 +73,14 @@ LU_API void lu_world_native_release(lu_world_native* native);
  * Only the prefix is emitted; script offsets and package layout remain the
  * package writer's responsibility. Outputs unchanged on failure.
  */
-LU_API lu_status lu_package_encode_world_native(const lu_package* package, uint32_t archive_mode,
+UASSET_API uasset_status uasset_package_encode_world_native(const uasset_package* package, uint32_t archive_mode,
                                                 int32_t persistent_level, const int32_t* level_refs,
                                                 size_t level_count, int32_t current_level,
-                                                const lu_fstring_value* url, uint8_t** out_data,
-                                                size_t* out_size, lu_error* error);
+                                                const uasset_fstring_value* url, uint8_t** out_data,
+                                                size_t* out_size, uasset_error* error);
 
 /** Fixed summary of decoded UWorld member reference arrays. */
-typedef struct lu_world_members_info {
+typedef struct uasset_world_members_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of StreamingLevels object references. */
@@ -98,10 +99,10 @@ typedef struct lu_world_members_info {
     uint8_t has_layers;
     /** Reserved padding; zero. */
     uint8_t reserved_layers[3];
-} lu_world_members_info;
+} uasset_world_members_info;
 
 /** Opaque decoded UWorld StreamingLevels/ExtraReferencedObjects references. */
-typedef struct lu_world_members lu_world_members;
+typedef struct uasset_world_members uasset_world_members;
 
 /**
  * Decodes UWorld member object-reference arrays from its tagged property stream.
@@ -111,34 +112,34 @@ typedef struct lu_world_members lu_world_members;
  * preserving reference order. The export must be a UWorld-classed object with
  * a discoverable property frame. Missing properties succeed with the
  * corresponding has flag zero. Outputs are unchanged on failure. Release
- * success with lu_world_members_release.
+ * success with uasset_world_members_release.
  */
-LU_API lu_status lu_package_decode_world_members(const lu_package* package, uint32_t export_index,
-                                                 lu_world_members** out_members, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_members(const uasset_package* package, uint32_t export_index,
+                                                 uasset_world_members** out_members, uasset_error* error);
 
 /** Copies fixed world member counts and presence flags. */
-LU_API lu_status lu_world_members_get_info(const lu_world_members* members,
-                                           lu_world_members_info* out, lu_error* error);
+UASSET_API uasset_status uasset_world_members_get_info(const uasset_world_members* members,
+                                           uasset_world_members_info* out, uasset_error* error);
 
 /** Copies one StreamingLevels package index. Out unchanged on error. */
-LU_API lu_status lu_world_members_get_streaming_level(const lu_world_members* members,
+UASSET_API uasset_status uasset_world_members_get_streaming_level(const uasset_world_members* members,
                                                       uint32_t index, int32_t* out_ref,
-                                                      lu_error* error);
+                                                      uasset_error* error);
 
 /** Copies one ExtraReferencedObjects package index. Out unchanged on error. */
-LU_API lu_status lu_world_members_get_extra_referenced_object(const lu_world_members* members,
+UASSET_API uasset_status uasset_world_members_get_extra_referenced_object(const uasset_world_members* members,
                                                               uint32_t index, int32_t* out_ref,
-                                                              lu_error* error);
+                                                              uasset_error* error);
 
 /** Copies one editor-only Layers package index. Out unchanged on error. */
-LU_API lu_status lu_world_members_get_layer(const lu_world_members* members, uint32_t index,
-                                            int32_t* out_ref, lu_error* error);
+UASSET_API uasset_status uasset_world_members_get_layer(const uasset_world_members* members, uint32_t index,
+                                            int32_t* out_ref, uasset_error* error);
 
 /** Releases a world members handle. NULL is accepted. */
-LU_API void lu_world_members_release(lu_world_members* members);
+UASSET_API void uasset_world_members_release(uasset_world_members* members);
 
 /** Decoded documented ULevel reflected members. */
-typedef struct lu_level_reflected_info {
+typedef struct uasset_level_reflected_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when LevelScriptActor was present. */
@@ -183,7 +184,7 @@ typedef struct lu_level_reflected_info {
     uint8_t reserved2[4];
     /** MapBuildData object package index. */
     int32_t map_build_data_ref;
-    /** Stored NavDataChunks value node kind (lu_value_kind). */
+    /** Stored NavDataChunks value node kind (uasset_value_kind). */
     uint32_t nav_data_chunks_kind;
     /** Bounded NavDataChunks element count from stored tagged metadata. */
     uint32_t nav_data_chunks_count;
@@ -202,10 +203,10 @@ typedef struct lu_level_reflected_info {
     /** Stored soft object path table index, or -1 for inline paths. */
     int32_t world_partition_runtime_cell_table_index;
     /** Stored soft path package FName when has_soft_path_names is nonzero. */
-    lu_name_ref world_partition_runtime_cell_package_name;
+    uasset_name_ref world_partition_runtime_cell_package_name;
     /** Stored soft path asset FName when has_soft_path_names is nonzero. */
-    lu_name_ref world_partition_runtime_cell_asset_name;
-} lu_level_reflected_info;
+    uasset_name_ref world_partition_runtime_cell_asset_name;
+} uasset_level_reflected_info;
 
 /**
  * Decodes documented reflected ULevel member properties.
@@ -220,41 +221,41 @@ typedef struct lu_level_reflected_info {
  * outputs unchanged. Native ActorFolders/PIE/navigation ordering remains
  * unspecified and is not inferred here.
  */
-LU_API lu_status lu_package_decode_level_reflected(const lu_package* package, uint32_t export_index,
-                                                   lu_level_reflected_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_level_reflected(const uasset_package* package, uint32_t export_index,
+                                                   uasset_level_reflected_info* out, uasset_error* error);
 
 /** Opaque variable payloads decoded from ULevel reflected properties. */
-typedef struct lu_level_reflected_extras lu_level_reflected_extras;
+typedef struct uasset_level_reflected_extras uasset_level_reflected_extras;
 
 /**
  * Decodes variable ULevel reflected payloads (NavDataChunks raw value,
  * StaticNavigableGeometry bytes and WorldPartitionRuntimeCell path text).
  *
- * Uses the same named-property rules as lu_package_decode_level_reflected;
+ * Uses the same named-property rules as uasset_package_decode_level_reflected;
  * absent properties yield empty payloads. Outputs unchanged on failure.
- * Release success with lu_level_reflected_extras_release.
+ * Release success with uasset_level_reflected_extras_release.
  */
-LU_API lu_status lu_package_decode_level_reflected_extras(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_level_reflected_extras(const uasset_package* package,
                                                           uint32_t export_index,
-                                                          lu_level_reflected_extras** out_extras,
-                                                          lu_error* error);
+                                                          uasset_level_reflected_extras** out_extras,
+                                                          uasset_error* error);
 
 /** Borrows the exact stored NavDataChunks value bytes (may be NULL/0 when absent). */
-LU_API lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(
-    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+UASSET_API uasset_status uasset_level_reflected_extras_get_nav_data_chunks_raw(
+    const uasset_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Borrows decoded StaticNavigableGeometry bytes (may be NULL/0 when absent). */
-LU_API lu_status lu_level_reflected_extras_get_static_navigable_geometry(
-    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+UASSET_API uasset_status uasset_level_reflected_extras_get_static_navigable_geometry(
+    const uasset_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Copies the decoded WorldPartitionRuntimeCell soft path text as UTF-8. */
-LU_API lu_status lu_level_reflected_extras_get_world_partition_runtime_cell_path(
-    const lu_level_reflected_extras* extras, lu_string* out_path, lu_error* error);
+UASSET_API uasset_status uasset_level_reflected_extras_get_world_partition_runtime_cell_path(
+    const uasset_level_reflected_extras* extras, uasset_string* out_path, uasset_error* error);
 
 /** Releases a level reflected extras handle. NULL is accepted. */
-LU_API void lu_level_reflected_extras_release(lu_level_reflected_extras* extras);
+UASSET_API void uasset_level_reflected_extras_release(uasset_level_reflected_extras* extras);
 
 /**
  * Discovers the persistent level's WorldSettings and WorldPartition references.
@@ -265,14 +266,14 @@ LU_API void lu_level_reflected_extras_release(lu_level_reflected_extras* extras)
  * with has_world_settings=0 or is_local_world_settings=0 respectively. Outputs
  * are unchanged on failure.
  */
-LU_API lu_status lu_package_discover_world_partition(
-    const lu_package* package, uint32_t level_export_index, uint8_t* out_has_world_settings,
+UASSET_API uasset_status uasset_package_discover_world_partition(
+    const uasset_package* package, uint32_t level_export_index, uint8_t* out_has_world_settings,
     int32_t* out_world_settings_ref, uint8_t* out_is_local_world_settings,
     uint32_t* out_world_settings_export_index, uint8_t* out_has_world_partition,
-    int32_t* out_world_partition_ref, lu_error* error);
+    int32_t* out_world_partition_ref, uasset_error* error);
 
 /** Decoded documented AActor reflected fields. */
-typedef struct lu_actor_fields_info {
+typedef struct uasset_actor_fields_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when RootComponent was present. */
@@ -294,17 +295,17 @@ typedef struct lu_actor_fields_info {
     /** ParentComponent package index. */
     int32_t parent_component_ref;
     /** FolderPath FName. */
-    lu_name_ref folder_path;
+    uasset_name_ref folder_path;
     /** ActorGuid words A..D. */
     uint32_t actor_guid_words[4];
     /** ContentBundleGuid words A..D. */
     uint32_t content_bundle_guid_words[4];
     /** Number of Tags FName entries. */
     uint32_t tag_count;
-} lu_actor_fields_info;
+} uasset_actor_fields_info;
 
 /** Opaque decoded AActor reflected fields (owns Tags array). */
-typedef struct lu_actor_fields lu_actor_fields;
+typedef struct uasset_actor_fields uasset_actor_fields;
 
 /**
  * Decodes documented AActor reflected fields from a tagged property frame.
@@ -312,24 +313,24 @@ typedef struct lu_actor_fields lu_actor_fields;
  * Reads RootComponent, ParentComponent, FolderPath, ActorGuid,
  * ContentBundleGuid and Tags (TArray<FName>). Missing properties succeed with
  * has flags zero. Outputs are unchanged on failure. Release success with
- * lu_actor_fields_release.
+ * uasset_actor_fields_release.
  */
-LU_API lu_status lu_package_decode_actor_fields(const lu_package* package, uint32_t export_index,
-                                                lu_actor_fields** out_actor, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_actor_fields(const uasset_package* package, uint32_t export_index,
+                                                uasset_actor_fields** out_actor, uasset_error* error);
 
 /** Copies fixed decoded AActor fields. */
-LU_API lu_status lu_actor_fields_get_info(const lu_actor_fields* actor, lu_actor_fields_info* out,
-                                          lu_error* error);
+UASSET_API uasset_status uasset_actor_fields_get_info(const uasset_actor_fields* actor, uasset_actor_fields_info* out,
+                                          uasset_error* error);
 
 /** Copies one Tags FName reference. Out unchanged on error. */
-LU_API lu_status lu_actor_fields_get_tag(const lu_actor_fields* actor, uint32_t index,
-                                         lu_name_ref* out_name, lu_error* error);
+UASSET_API uasset_status uasset_actor_fields_get_tag(const uasset_actor_fields* actor, uint32_t index,
+                                         uasset_name_ref* out_name, uasset_error* error);
 
 /** Releases an actor fields handle. NULL is accepted. */
-LU_API void lu_actor_fields_release(lu_actor_fields* actor);
+UASSET_API void uasset_actor_fields_release(uasset_actor_fields* actor);
 
 /** Decoded documented UActorComponent reflected fields. */
-typedef struct lu_actor_component_fields_info {
+typedef struct uasset_actor_component_fields_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when CreationMethod was present. */
@@ -345,10 +346,10 @@ typedef struct lu_actor_component_fields_info {
     /** Reserved padding; zero. */
     uint8_t reserved[3];
     /** Stored CreationMethod enum FName when has_creation_method_name. */
-    lu_name_ref creation_method_name;
+    uasset_name_ref creation_method_name;
     /** Stored numeric CreationMethod value when has_creation_method_numeric. */
     int64_t creation_method_numeric;
-} lu_actor_component_fields_info;
+} uasset_actor_component_fields_info;
 
 /**
  * Decodes documented UActorComponent reflected fields from a tagged frame.
@@ -357,13 +358,13 @@ typedef struct lu_actor_component_fields_info {
  * an unspecified legacy fixup) and bIsEditorOnly. Missing properties succeed
  * with has flags zero. Outputs are unchanged on failure.
  */
-LU_API lu_status lu_package_decode_actor_component_fields(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_actor_component_fields(const uasset_package* package,
                                                           uint32_t export_index,
-                                                          lu_actor_component_fields_info* out,
-                                                          lu_error* error);
+                                                          uasset_actor_component_fields_info* out,
+                                                          uasset_error* error);
 
 /** Decoded ULevel Actors TArray prefix metadata. */
-typedef struct lu_level_actors_info {
+typedef struct uasset_level_actors_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of actor package indices. */
@@ -372,7 +373,7 @@ typedef struct lu_level_actors_info {
     uint32_t actors_offset;
     /** Reserved padding; zero. */
     uint32_t reserved;
-} lu_level_actors_info;
+} uasset_level_actors_info;
 
 /**
  * Decodes the ULevel Actors TArray package-index array from a verified range.
@@ -382,16 +383,16 @@ typedef struct lu_level_actors_info {
  * on-disk layout differs and is not fully specified. The entire array must fit
  * within the supplied bytes; out_consumed reports exact bytes consumed.
  */
-LU_API lu_status lu_level_native_actors_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                                uint8_t legacy_trans_array,
-                                               lu_level_actors_info* out, size_t* out_consumed,
-                                               lu_error* error);
+                                               uasset_level_actors_info* out, size_t* out_consumed,
+                                               uasset_error* error);
 
 /**
  * Reads one actor package index from decoded ULevel Actors bytes.
  */
-LU_API lu_status lu_level_native_actor_ref(const uint8_t* data, size_t size, uint8_t swapped,
-                                           uint32_t index, int32_t* out_ref, lu_error* error);
+UASSET_API uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size, uint8_t swapped,
+                                           uint32_t index, int32_t* out_ref, uasset_error* error);
 
 /**
  * Decodes FActorInstanceGuid: two consecutive 16-byte FGuid values.
@@ -399,17 +400,17 @@ LU_API lu_status lu_level_native_actor_ref(const uint8_t* data, size_t size, uin
  * Output words 0..3 are ActorGuid A..D and words 4..7 are ActorInstanceGuid
  * A..D. Consumes exactly 32 bytes.
  */
-LU_API lu_status lu_actor_instance_guid_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                                uint32_t* out_guid_words, size_t* out_consumed,
-                                               lu_error* error);
+                                               uasset_error* error);
 
 /**
  * Decodes ALevelInstance::LevelInstanceActorGuid (one FGuid) from a verified
  * byte range. Consumes exactly 16 bytes.
  */
-LU_API lu_status lu_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* data,
+UASSET_API uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* data,
                                                      size_t size, uint32_t* out_guid_words,
-                                                     size_t* out_consumed, lu_error* error);
+                                                     size_t* out_consumed, uasset_error* error);
 
 /**
  * Computes FLevelInstanceID::Hash from container and actor-name hash inputs.
@@ -420,13 +421,13 @@ LU_API lu_status lu_level_instance_actor_guid_decode(uint8_t swapped, const uint
  * formula includes the short package name bytes in that input. Container ID
  * bytes are the 16-byte FActorContainerID FGuid serialization.
  */
-LU_API lu_status lu_level_instance_id_hash(const uint8_t* container_id, size_t container_size,
+UASSET_API uasset_status uasset_level_instance_id_hash(const uint8_t* container_id, size_t container_size,
                                            const uint8_t* actor_fname_bytes,
                                            size_t actor_fname_size, uint64_t* out_hash,
-                                           lu_error* error);
+                                           uasset_error* error);
 
 /** Structured FLevelInstanceID identity fields and hash. */
-typedef struct lu_level_instance_id {
+typedef struct uasset_level_instance_id {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Reserved padding; zero. */
@@ -436,16 +437,16 @@ typedef struct lu_level_instance_id {
     /** FActorContainerID serialized FGuid words A..D. */
     uint32_t container_id_words[4];
     /** Actor FName reference. */
-    lu_name_ref actor_name;
+    uasset_name_ref actor_name;
     /** Package short name reference. */
-    lu_name_ref package_short_name;
+    uasset_name_ref package_short_name;
     /** Nonzero when game-world hash inclusion policy was used. */
     uint8_t is_game_world;
     /** Nonzero when hash was populated. */
     uint8_t has_hash;
     /** Reserved padding; zero. */
     uint8_t reserved2[2];
-} lu_level_instance_id;
+} uasset_level_instance_id;
 
 /**
  * Computes FLevelInstanceID::Hash with explicit game-world policy.
@@ -455,33 +456,33 @@ typedef struct lu_level_instance_id {
  * seed input. The final hash is CityHash64WithSeed over container_id bytes
  * with that seed. Output unchanged on error.
  */
-LU_API lu_status lu_level_instance_id_hash_policy(
+UASSET_API uasset_status uasset_level_instance_id_hash_policy(
     const uint8_t* container_id, size_t container_size, const uint8_t* actor_fname_bytes,
     size_t actor_fname_size, const uint8_t* package_short_name_bytes,
-    size_t package_short_name_size, uint8_t is_game_world, uint64_t* out_hash, lu_error* error);
+    size_t package_short_name_size, uint8_t is_game_world, uint64_t* out_hash, uasset_error* error);
 
 /**
  * Builds a structured FLevelInstanceID from identity fields and hash inputs.
  *
  * Serializes container_id_words as sixteen little-endian bytes and applies
- * lu_level_instance_id_hash_policy with is_game_world. Output unchanged on
+ * uasset_level_instance_id_hash_policy with is_game_world. Output unchanged on
  * error.
  */
-LU_API lu_status lu_level_instance_id_build(const uint32_t container_id_words[4],
+UASSET_API uasset_status uasset_level_instance_id_build(const uint32_t container_id_words[4],
                                             const uint8_t* actor_fname_bytes,
                                             size_t actor_fname_size,
                                             const uint8_t* package_short_name_bytes,
-                                            size_t package_short_name_size, lu_name_ref actor_name,
-                                            lu_name_ref package_short_name, uint8_t is_game_world,
-                                            lu_level_instance_id* out_id, lu_error* error);
+                                            size_t package_short_name_size, uasset_name_ref actor_name,
+                                            uasset_name_ref package_short_name, uint8_t is_game_world,
+                                            uasset_level_instance_id* out_id, uasset_error* error);
 
 /**
  * Compares two FLevelInstanceID values including Hash, ContainerID, ActorName
  * and PackageShortName. out_equal receives 1 on equality and 0 otherwise.
  */
-LU_API lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
-                                             const lu_level_instance_id* right, uint8_t* out_equal,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_level_instance_id_equals(const uasset_level_instance_id* left,
+                                             const uasset_level_instance_id* right, uint8_t* out_equal,
+                                             uasset_error* error);
 
 /**
  * Looks up the WorldSettingVer custom version in a package.
@@ -489,9 +490,9 @@ LU_API lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
  * Key words are 0x1ED048F4, 0x2F2E4C68, 0x89D053A4, 0xF18F102D. Outputs are
  * unchanged when the package is NULL.
  */
-LU_API lu_status lu_package_get_world_setting_custom_version(const lu_package* package,
+UASSET_API uasset_status uasset_package_get_world_setting_custom_version(const uasset_package* package,
                                                              uint8_t* out_found,
-                                                             int32_t* out_version, lu_error* error);
+                                                             int32_t* out_version, uasset_error* error);
 
 #ifdef __cplusplus
 }

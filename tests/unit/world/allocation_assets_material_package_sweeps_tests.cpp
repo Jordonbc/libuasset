@@ -30,13 +30,13 @@ void test_cached_stream_decodes() {
         package_fixtures::build_saved_stream(1U, 2U, package_fixtures::GCachedIntValue);
 
     struct CachedOutputs {
-        lu_material_cached_stream_info info{};
+        uasset_material_cached_stream_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<CachedOutputs>(
-        "lu_package_decode_material_interface_cached_stream", CachedOutputs{},
-        [&package, &saved](CachedOutputs& out, lu_error* error) {
-            return lu_package_decode_material_interface_cached_stream(
+        "uasset_package_decode_material_interface_cached_stream", CachedOutputs{},
+        [&package, &saved](CachedOutputs& out, uasset_error* error) {
+            return uasset_package_decode_material_interface_cached_stream(
                 package.get(), saved.data(), saved.size(), 1U, &out.info, &out.consumed, error);
         },
         [&saved](const CachedOutputs& out, const allocation_test::SweepResult&) {
@@ -49,9 +49,9 @@ void test_cached_stream_decodes() {
         },
         [](CachedOutputs&) {}, true);
     sweep_assets_case<CachedOutputs>(
-        "lu_package_decode_material_instance_cached_stream", CachedOutputs{},
-        [&package, &saved](CachedOutputs& out, lu_error* error) {
-            return lu_package_decode_material_instance_cached_stream(
+        "uasset_package_decode_material_instance_cached_stream", CachedOutputs{},
+        [&package, &saved](CachedOutputs& out, uasset_error* error) {
+            return uasset_package_decode_material_instance_cached_stream(
                 package.get(), saved.data(), saved.size(), 1U, &out.info, &out.consumed, error);
         },
         [&saved](const CachedOutputs& out, const allocation_test::SweepResult&) {
@@ -70,12 +70,12 @@ void test_cached_stream_exports() {
     CHECK(interface_package != nullptr);
     if (interface_package != nullptr) {
         struct StreamOutputs {
-            lu_material_cached_stream_export_info info{};
+            uasset_material_cached_stream_export_info info{};
         };
         sweep_assets_case<StreamOutputs>(
-            "lu_package_decode_material_interface_cached_stream_export", StreamOutputs{},
-            [&interface_package](StreamOutputs& out, lu_error* error) {
-                return lu_package_decode_material_interface_cached_stream_export(
+            "uasset_package_decode_material_interface_cached_stream_export", StreamOutputs{},
+            [&interface_package](StreamOutputs& out, uasset_error* error) {
+                return uasset_package_decode_material_interface_cached_stream_export(
                     interface_package.get(), 0U, 1U, &out.info, error);
             },
             [](const StreamOutputs& out, const allocation_test::SweepResult&) {
@@ -99,12 +99,12 @@ void test_cached_stream_exports() {
     CHECK(instance_package != nullptr);
     if (instance_package != nullptr) {
         struct InstanceOutputs {
-            lu_material_instance_cached_stream_export_info info{};
+            uasset_material_instance_cached_stream_export_info info{};
         };
         sweep_assets_case<InstanceOutputs>(
-            "lu_package_decode_material_instance_cached_stream_export", InstanceOutputs{},
-            [&instance_package](InstanceOutputs& out, lu_error* error) {
-                return lu_package_decode_material_instance_cached_stream_export(
+            "uasset_package_decode_material_instance_cached_stream_export", InstanceOutputs{},
+            [&instance_package](InstanceOutputs& out, uasset_error* error) {
+                return uasset_package_decode_material_instance_cached_stream_export(
                     instance_package.get(), 0U, 1U, 1U, &out.info, error);
             },
             [](const InstanceOutputs& out, const allocation_test::SweepResult&) {
@@ -133,13 +133,13 @@ void test_material_packages() {
     CHECK(shader_package != nullptr);
     if (shader_package != nullptr) {
         struct ShaderOutputs {
-            lu_material_shader_maps_inspection info{};
-            std::array<lu_byte_range, 2> blocks{};
+            uasset_material_shader_maps_inspection info{};
+            std::array<uasset_byte_range, 2> blocks{};
         };
         sweep_assets_case<ShaderOutputs>(
-            "lu_package_decode_material_shader_maps", ShaderOutputs{},
-            [&shader_package](ShaderOutputs& out, lu_error* error) {
-                return lu_package_decode_material_shader_maps(
+            "uasset_package_decode_material_shader_maps", ShaderOutputs{},
+            [&shader_package](ShaderOutputs& out, uasset_error* error) {
+                return uasset_package_decode_material_shader_maps(
                     shader_package.get(), 0U, out.blocks.data(),
                     static_cast<std::uint32_t>(out.blocks.size()), &out.info, error);
             },
@@ -161,12 +161,12 @@ void test_material_packages() {
     CHECK(subobject_package != nullptr);
     if (subobject_package != nullptr) {
         struct SummaryOutputs {
-            lu_material_interface_subobjects_info info{};
+            uasset_material_interface_subobjects_info info{};
         };
         sweep_assets_case<SummaryOutputs>(
-            "lu_package_get_material_interface_subobjects_info", SummaryOutputs{},
-            [&subobject_package](SummaryOutputs& out, lu_error* error) {
-                return lu_package_get_material_interface_subobjects_info(subobject_package.get(),
+            "uasset_package_get_material_interface_subobjects_info", SummaryOutputs{},
+            [&subobject_package](SummaryOutputs& out, uasset_error* error) {
+                return uasset_package_get_material_interface_subobjects_info(subobject_package.get(),
                                                                          0U, &out.info, error);
             },
             [](const SummaryOutputs& out, const allocation_test::SweepResult&) {
@@ -185,9 +185,9 @@ void test_material_packages() {
         find_before.present = 9U;
         find_before.export_index = 99U;
         sweep_assets_case<FindOutputs>(
-            "lu_package_find_material_editor_only_data_export", find_before,
-            [&subobject_package](FindOutputs& out, lu_error* error) {
-                return lu_package_find_material_editor_only_data_export(
+            "uasset_package_find_material_editor_only_data_export", find_before,
+            [&subobject_package](FindOutputs& out, uasset_error* error) {
+                return uasset_package_find_material_editor_only_data_export(
                     subobject_package.get(), 0U, &out.present, &out.export_index, error);
             },
             [](const FindOutputs& out, const allocation_test::SweepResult&) {
@@ -196,12 +196,12 @@ void test_material_packages() {
             [](FindOutputs&) {}, true);
 
         struct SubobjectOutputs {
-            lu_material_interface_subobject_info info{};
+            uasset_material_interface_subobject_info info{};
         };
         sweep_assets_case<SubobjectOutputs>(
-            "lu_package_get_material_interface_subobject", SubobjectOutputs{},
-            [&subobject_package](SubobjectOutputs& out, lu_error* error) {
-                return lu_package_get_material_interface_subobject(subobject_package.get(), 0U, 0U,
+            "uasset_package_get_material_interface_subobject", SubobjectOutputs{},
+            [&subobject_package](SubobjectOutputs& out, uasset_error* error) {
+                return uasset_package_get_material_interface_subobject(subobject_package.get(), 0U, 0U,
                                                                    &out.info, error);
             },
             [](const SubobjectOutputs& out, const allocation_test::SweepResult&) {
@@ -216,10 +216,10 @@ void test_material_packages() {
             },
             [](SubobjectOutputs& out) {
                 if (out.info.name_text.data != nullptr) {
-                    lu_string_release(&out.info.name_text);
+                    uasset_string_release(&out.info.name_text);
                 }
                 if (out.info.class_path.data != nullptr) {
-                    lu_string_release(&out.info.class_path);
+                    uasset_string_release(&out.info.class_path);
                 }
             },
             true);
@@ -229,18 +229,18 @@ void test_material_packages() {
     CHECK(import_package != nullptr);
     if (import_package != nullptr) {
         struct ImportOutputs {
-            lu_package_asset_import_data_info info{};
-            lu_string json{};
+            uasset_package_asset_import_data_info info{};
+            uasset_string json{};
         };
         sweep_assets_case<ImportOutputs>(
-            "lu_package_decode_asset_import_data_export", ImportOutputs{},
-            [&import_package](ImportOutputs& out, lu_error* error) {
-                return lu_package_decode_asset_import_data_export(import_package.get(), 0U, 1U,
+            "uasset_package_decode_asset_import_data_export", ImportOutputs{},
+            [&import_package](ImportOutputs& out, uasset_error* error) {
+                return uasset_package_decode_asset_import_data_export(import_package.get(), 0U, 1U,
                                                                   &out.info, &out.json, error);
             },
             [](const ImportOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
-                CHECK(out.info.family == LU_ASSET_FAMILY_ASSET_IMPORT_DATA);
+                CHECK(out.info.family == UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA);
                 CHECK(out.info.has_json_blob == 1U);
                 CHECK(out.info.has_tagged_properties_tail == 1U);
                 CHECK(out.info.payload_size > out.info.json_blob_wire_size);
@@ -251,7 +251,7 @@ void test_material_packages() {
             },
             [](ImportOutputs& out) {
                 if (out.json.data != nullptr) {
-                    lu_string_release(&out.json);
+                    uasset_string_release(&out.json);
                 }
             },
             true);
@@ -266,44 +266,44 @@ void test_animation_packages() {
     }
 
     struct AnimOutputs {
-        lu_anim_sequence_compressed_info info{};
-        lu_anim_compressed_data* data = nullptr;
+        uasset_anim_sequence_compressed_info info{};
+        uasset_anim_compressed_data* data = nullptr;
     };
     sweep_assets_case<AnimOutputs>(
-        "lu_package_decode_anim_sequence_compressed", AnimOutputs{},
-        [&package](AnimOutputs& out, lu_error* error) {
-            return lu_package_decode_anim_sequence_compressed(package.get(), 0U, 1U, 0U, &out.info,
+        "uasset_package_decode_anim_sequence_compressed", AnimOutputs{},
+        [&package](AnimOutputs& out, uasset_error* error) {
+            return uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 1U, 0U, &out.info,
                                                               &out.data, error);
         },
         [](const AnimOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
             CHECK(out.info.has_compressed_data_flag == 1U);
             CHECK(out.info.has_compressed_data == 1U);
-            CHECK(out.info.header.curve_name_storage == LU_CURVE_NAME_STORAGE_DDC_FSTRING);
+            CHECK(out.info.header.curve_name_storage == UASSET_CURVE_NAME_STORAGE_DDC_FSTRING);
             CHECK(out.info.header.track_map_count == 1U);
             CHECK(out.info.header.curve_count == 2U);
             CHECK(out.data != nullptr);
             if (out.data != nullptr) {
-                CHECK(lu_anim_compressed_data_track_count(out.data) == 1U);
-                CHECK(lu_anim_compressed_data_curve_count(out.data) == 2U);
-                CHECK(lu_anim_compressed_data_curve_name_storage(out.data) ==
-                      LU_CURVE_NAME_STORAGE_DDC_FSTRING);
+                CHECK(uasset_anim_compressed_data_track_count(out.data) == 1U);
+                CHECK(uasset_anim_compressed_data_curve_count(out.data) == 2U);
+                CHECK(uasset_anim_compressed_data_curve_name_storage(out.data) ==
+                      UASSET_CURVE_NAME_STORAGE_DDC_FSTRING);
             }
         },
         [](AnimOutputs& out) {
             if (out.data != nullptr) {
-                lu_anim_compressed_data_release(out.data);
+                uasset_anim_compressed_data_release(out.data);
             }
         },
         true);
 
     struct BoundsOutputs {
-        lu_anim_sequence_compressed_bounds_info info{};
+        uasset_anim_sequence_compressed_bounds_info info{};
     };
     sweep_assets_case<BoundsOutputs>(
-        "lu_package_inspect_anim_sequence_compressed_bounds", BoundsOutputs{},
-        [&package](BoundsOutputs& out, lu_error* error) {
-            return lu_package_inspect_anim_sequence_compressed_bounds(package.get(), 0U, 1U, 0U,
+        "uasset_package_inspect_anim_sequence_compressed_bounds", BoundsOutputs{},
+        [&package](BoundsOutputs& out, uasset_error* error) {
+            return uasset_package_inspect_anim_sequence_compressed_bounds(package.get(), 0U, 1U, 0U,
                                                                       &out.info, error);
         },
         [](const BoundsOutputs& out, const allocation_test::SweepResult&) {
@@ -314,7 +314,7 @@ void test_animation_packages() {
             CHECK(out.info.flag_offset > 0U);
             CHECK(out.info.compressed_data_offset > out.info.flag_offset);
             CHECK(out.info.framing.header.curve_count == 2U);
-            CHECK(out.info.framing.header.curve_name_storage == LU_CURVE_NAME_STORAGE_DDC_FSTRING);
+            CHECK(out.info.framing.header.curve_name_storage == UASSET_CURVE_NAME_STORAGE_DDC_FSTRING);
             CHECK(out.info.framing.opaque_tail_size == 2U);
         },
         [](BoundsOutputs&) {}, true);
@@ -323,23 +323,23 @@ void test_animation_packages() {
 void test_trailer_compressed_buffer() {
     const Bytes package_bytes = package_fixtures::build_trailer_compressed_package_bytes();
     PackageOwner package(
-        lu_package_open_memory(package_bytes.data(), package_bytes.size(), nullptr, nullptr),
-        lu_package_release);
+        uasset_package_open_memory(package_bytes.data(), package_bytes.size(), nullptr, nullptr),
+        uasset_package_release);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
     struct TrailerOutputs {
-        lu_compressed_buffer_info info{};
+        uasset_compressed_buffer_info info{};
     };
     sweep_assets_case<TrailerOutputs>(
-        "lu_package_decode_trailer_compressed_buffer", TrailerOutputs{},
-        [&package](TrailerOutputs& out, lu_error* error) {
-            return lu_package_decode_trailer_compressed_buffer(package.get(), 0U, &out.info, error);
+        "uasset_package_decode_trailer_compressed_buffer", TrailerOutputs{},
+        [&package](TrailerOutputs& out, uasset_error* error) {
+            return uasset_package_decode_trailer_compressed_buffer(package.get(), 0U, &out.info, error);
         },
         [](const TrailerOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
-            CHECK(out.info.method == LU_COMPRESSED_METHOD_NONE);
+            CHECK(out.info.method == UASSET_COMPRESSED_METHOD_NONE);
             CHECK(out.info.total_raw_size == 2U);
             CHECK(out.info.total_compressed_size > 0U);
         },
@@ -351,17 +351,17 @@ void test_export_inspections() {
     CHECK(audio_package != nullptr);
     if (audio_package != nullptr) {
         struct AudioOutputs {
-            lu_audio_export_inspection info{};
+            uasset_audio_export_inspection info{};
         };
         sweep_assets_case<AudioOutputs>(
-            "lu_package_inspect_audio_export", AudioOutputs{},
-            [&audio_package](AudioOutputs& out, lu_error* error) {
-                return lu_package_inspect_audio_export(audio_package.get(), 0U, 0U, 0U, &out.info,
+            "uasset_package_inspect_audio_export", AudioOutputs{},
+            [&audio_package](AudioOutputs& out, uasset_error* error) {
+                return uasset_package_inspect_audio_export(audio_package.get(), 0U, 0U, 0U, &out.info,
                                                        error);
             },
             [](const AudioOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
-                CHECK(out.info.family == LU_ASSET_FAMILY_SOUND_WAVE);
+                CHECK(out.info.family == UASSET_ASSET_FAMILY_SOUND_WAVE);
                 CHECK(out.info.has_native_tail == 1U);
                 CHECK(out.info.has_sound_wave_native == 1U);
                 CHECK(out.info.has_sound_cue_native == 0U);
@@ -376,17 +376,17 @@ void test_export_inspections() {
     CHECK(static_package != nullptr);
     if (static_package != nullptr) {
         struct StaticOutputs {
-            lu_static_mesh_export_inspection info{};
+            uasset_static_mesh_export_inspection info{};
         };
         sweep_assets_case<StaticOutputs>(
-            "lu_package_inspect_static_mesh_export", StaticOutputs{},
-            [&static_package](StaticOutputs& out, lu_error* error) {
-                return lu_package_inspect_static_mesh_export(static_package.get(), 0U, 1U,
+            "uasset_package_inspect_static_mesh_export", StaticOutputs{},
+            [&static_package](StaticOutputs& out, uasset_error* error) {
+                return uasset_package_inspect_static_mesh_export(static_package.get(), 0U, 1U,
                                                              &out.info, error);
             },
             [](const StaticOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
-                CHECK(out.info.family == LU_ASSET_FAMILY_STATIC_MESH);
+                CHECK(out.info.family == UASSET_ASSET_FAMILY_STATIC_MESH);
                 CHECK(out.info.has_property_frame == 1U);
                 CHECK(out.info.has_static_mesh_prefix == 1U);
                 CHECK(out.info.global_strip_flags == GGlobalStripByte);
@@ -407,17 +407,17 @@ void test_export_inspections() {
     CHECK(texture_package != nullptr);
     if (texture_package != nullptr) {
         struct TextureOutputs {
-            lu_texture_export_inspection info{};
+            uasset_texture_export_inspection info{};
         };
         sweep_assets_case<TextureOutputs>(
-            "lu_package_inspect_texture_export", TextureOutputs{},
-            [&texture_package](TextureOutputs& out, lu_error* error) {
-                return lu_package_inspect_texture_export(texture_package.get(), 0U, 0U, &out.info,
+            "uasset_package_inspect_texture_export", TextureOutputs{},
+            [&texture_package](TextureOutputs& out, uasset_error* error) {
+                return uasset_package_inspect_texture_export(texture_package.get(), 0U, 0U, &out.info,
                                                          error);
             },
             [](const TextureOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
-                CHECK(out.info.family == LU_ASSET_FAMILY_TEXTURE2D);
+                CHECK(out.info.family == UASSET_ASSET_FAMILY_TEXTURE2D);
                 CHECK(out.info.is_texture2d == 1U);
                 CHECK(out.info.has_property_frame == 1U);
                 CHECK(out.info.has_texture_prefix == 1U);

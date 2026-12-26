@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/object_properties.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/tagged_native.h>
 
 #include <stdio.h>
@@ -110,14 +113,14 @@ struct kind {
     int is_box;
 };
 static const struct kind GKinds[] = {
-    {N_VECTOR, LU_FLOAT_STRUCT_VECTOR, LU_FLOAT_STRUCT_BINARY64, 24, 0, 0},
-    {N_VECTOR3F, LU_FLOAT_STRUCT_VECTOR3F, LU_FLOAT_STRUCT_BINARY32, 12, 0, 0},
-    {N_QUAT, LU_FLOAT_STRUCT_QUAT, LU_FLOAT_STRUCT_BINARY64, 32, 0, 0},
-    {N_QUAT4F, LU_FLOAT_STRUCT_QUAT4F, LU_FLOAT_STRUCT_BINARY32, 16, 0, 0},
-    {N_MATRIX, LU_NATIVE_MATRIX, LU_FLOAT_STRUCT_BINARY64, 128, 1, 0},
-    {N_MATRIX44F, LU_NATIVE_MATRIX44F, LU_FLOAT_STRUCT_BINARY32, 64, 1, 0},
-    {N_BOX, LU_NATIVE_BOX, LU_FLOAT_STRUCT_BINARY64, 49, 1, 1},
-    {N_BOX3F, LU_NATIVE_BOX3F, LU_FLOAT_STRUCT_BINARY32, 25, 1, 1}};
+    {N_VECTOR, UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY64, 24, 0, 0},
+    {N_VECTOR3F, UASSET_FLOAT_STRUCT_VECTOR3F, UASSET_FLOAT_STRUCT_BINARY32, 12, 0, 0},
+    {N_QUAT, UASSET_FLOAT_STRUCT_QUAT, UASSET_FLOAT_STRUCT_BINARY64, 32, 0, 0},
+    {N_QUAT4F, UASSET_FLOAT_STRUCT_QUAT4F, UASSET_FLOAT_STRUCT_BINARY32, 16, 0, 0},
+    {N_MATRIX, UASSET_NATIVE_MATRIX, UASSET_FLOAT_STRUCT_BINARY64, 128, 1, 0},
+    {N_MATRIX44F, UASSET_NATIVE_MATRIX44F, UASSET_FLOAT_STRUCT_BINARY32, 64, 1, 0},
+    {N_BOX, UASSET_NATIVE_BOX, UASSET_FLOAT_STRUCT_BINARY64, 49, 1, 1},
+    {N_BOX3F, UASSET_NATIVE_BOX3F, UASSET_FLOAT_STRUCT_BINARY32, 25, 1, 1}};
 enum {
     KIND_COUNT = sizeof(GKinds) / sizeof(GKinds[0]),
     BOX_ORDINAL = FIRST_NATIVE + KIND_COUNT - 2
@@ -188,7 +191,7 @@ static struct fixture make_fixture(enum scenario mode) {
         uint8_t value[MAX_VALUE] = {0};
         size_t value_offset = 0;
         word(value, &value_offset,
-             k->width == LU_FLOAT_STRUCT_BINARY32 ? UINT64_C(0x3f800000)
+             k->width == UASSET_FLOAT_STRUCT_BINARY32 ? UINT64_C(0x3f800000)
                                                   : UINT64_C(0x3ff0000000000000),
              k->width);
         if (k->is_box)
@@ -224,11 +227,11 @@ struct fixed_kind {
 };
 
 static const struct fixed_kind GFixed[] = {
-    {N_FIXED_GUID, LU_CORE_GUID, 16},
-    {N_FIXED_COLOR, LU_CORE_COLOR, 4},
-    {N_FIXED_DATETIME, LU_CORE_DATETIME, 8},
-    {N_FIXED_TIMESPAN, LU_CORE_TIMESPAN, 8},
-    {N_FIXED_FRAME_NUMBER, LU_CORE_FRAME_NUMBER, 4},
+    {N_FIXED_GUID, UASSET_CORE_GUID, 16},
+    {N_FIXED_COLOR, UASSET_CORE_COLOR, 4},
+    {N_FIXED_DATETIME, UASSET_CORE_DATETIME, 8},
+    {N_FIXED_TIMESPAN, UASSET_CORE_TIMESPAN, 8},
+    {N_FIXED_FRAME_NUMBER, UASSET_CORE_FRAME_NUMBER, 4},
 };
 enum { FIXED_COUNT = sizeof(GFixed) / sizeof(GFixed[0]) };
 static const uint8_t GFixedBytes[] = {0x08, 7,    6,    5,    4,    3,    2,    1,
@@ -271,20 +274,20 @@ static struct fixture make_core_fixture(enum scenario mode) {
     return f;
 }
 
-static lu_package* save_reopen(lu_package* p) {
+static uasset_package* save_reopen(uasset_package* p) {
     uint8_t* bytes = NULL;
     size_t size = 0;
-    lu_error error;
-    if (lu_package_write_memory(p, NULL, &bytes, &size, &error) != LU_OK) {
+    uasset_error error;
+    if (uasset_package_write_memory(p, NULL, &bytes, &size, &error) != UASSET_OK) {
         fprintf(stderr, "Write: %s\n", error.message);
         ++GFailures;
         return NULL;
     }
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    lu_package* reopened = lu_package_open_memory(bytes, size, &options, &error);
-    lu_buffer_release(bytes);
+    uasset_package* reopened = uasset_package_open_memory(bytes, size, &options, &error);
+    uasset_buffer_release(bytes);
     if (!reopened) {
         fprintf(stderr, "Open: %s\n", error.message);
         ++GFailures;
@@ -292,65 +295,65 @@ static lu_package* save_reopen(lu_package* p) {
     return reopened;
 }
 
-static lu_package* fixture_package(const struct fixture* f) {
-    lu_package* p = lu_package_create(NULL);
+static uasset_package* fixture_package(const struct fixture* f) {
+    uasset_package* p = uasset_package_create(NULL);
     CHECK(p != NULL);
     if (!p)
         return NULL;
     uint32_t index = 0;
     for (uint32_t i = 0; i < N_COUNT; ++i)
-        CHECK(lu_package_add_name(p, GNames[i], &index, NULL) == LU_OK && index == i);
-    lu_import_info imp = {0};
+        CHECK(uasset_package_add_name(p, GNames[i], &index, NULL) == UASSET_OK && index == i);
+    uasset_import_info imp = {0};
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(p, &imp, &index, NULL) == LU_OK && index == 0);
+    CHECK(uasset_package_add_import(p, &imp, &index, NULL) == UASSET_OK && index == 0);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(p, &imp, &index, NULL) == LU_OK && index == 1);
-    lu_export_info exp = {0};
+    CHECK(uasset_package_add_import(p, &imp, &index, NULL) == UASSET_OK && index == 1);
+    uasset_export_info exp = {0};
     exp.class_index = -2;
     exp.object_name.index = N_EXPORT;
     exp.first_export_dependency = -1;
     exp.script_serialization_start_offset = (int64_t)f->script_start;
     exp.script_serialization_end_offset = (int64_t)f->script_end;
-    CHECK(lu_package_add_export(p, &exp, f->bytes, f->payload_size, &index, NULL) == LU_OK &&
+    CHECK(uasset_package_add_export(p, &exp, f->bytes, f->payload_size, &index, NULL) == UASSET_OK &&
           index == 0);
-    lu_package* opened = save_reopen(p);
-    lu_package_release(p);
+    uasset_package* opened = save_reopen(p);
+    uasset_package_release(p);
     return opened;
 }
 
-static void exact_export(lu_package* p, const struct fixture* f) {
+static void exact_export(uasset_package* p, const struct fixture* f) {
     const uint8_t* bytes = NULL;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(p, 0, &bytes, &size, NULL) == LU_OK && bytes != NULL &&
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK && bytes != NULL &&
           size == f->payload_size && !memcmp(bytes, f->bytes, size));
 }
 
 static void roundtrip(void) {
     struct fixture f = make_fixture(WELL_FORMED);
-    lu_package* p = fixture_package(&f);
+    uasset_package* p = fixture_package(&f);
     if (!p)
         return;
-    lu_object_property_frame frame = {0};
-    lu_tagged_property_list* tags = NULL;
-    CHECK(lu_package_read_export_properties(p, 0, &frame, &tags, NULL) == LU_OK);
-    CHECK(tags && lu_tagged_property_list_count(tags) == KIND_COUNT + FIRST_NATIVE);
+    uasset_object_property_frame frame = {0};
+    uasset_tagged_property_list* tags = NULL;
+    CHECK(uasset_package_read_export_properties(p, 0, &frame, &tags, NULL) == UASSET_OK);
+    CHECK(tags && uasset_tagged_property_list_count(tags) == KIND_COUNT + FIRST_NATIVE);
     CHECK(frame.stream.offset == f.script_start &&
           frame.stream.length == f.script_end - f.script_start && frame.has_lazy_guid &&
           frame.lazy_guid_words[3] == 4);
-    lu_tagged_property_list_release(tags);
+    uasset_tagged_property_list_release(tags);
     for (uint32_t i = 0; i < KIND_COUNT; ++i) {
         const struct kind* k = &GKinds[i];
-        const uint64_t expected = k->width == LU_FLOAT_STRUCT_BINARY32
+        const uint64_t expected = k->width == UASSET_FLOAT_STRUCT_BINARY32
                                       ? UINT64_C(0x3f800000)
                                       : UINT64_C(0x3ff0000000000000);
         if (k->is_geometry) {
-            lu_native_geometry_value value = {0};
-            CHECK(lu_package_get_native_geometry_property(p, &frame.stream, i + FIRST_NATIVE,
-                                                          &value, NULL) == LU_OK);
+            uasset_native_geometry_value value = {0};
+            CHECK(uasset_package_get_native_geometry_property(p, &frame.stream, i + FIRST_NATIVE,
+                                                          &value, NULL) == UASSET_OK);
             CHECK(value.kind == k->stored_kind && value.component_width == k->width);
             if (k->is_box) {
                 CHECK(value.value.box.min_bits[0] == expected &&
@@ -358,93 +361,93 @@ static void roundtrip(void) {
             } else
                 CHECK(value.value.matrix_row_major[0] == expected);
         } else {
-            lu_float_struct_value value = {0};
-            CHECK(lu_package_get_native_float_struct_property(p, &frame.stream, i + FIRST_NATIVE,
-                                                              &value, NULL) == LU_OK);
+            uasset_float_struct_value value = {0};
+            CHECK(uasset_package_get_native_float_struct_property(p, &frame.stream, i + FIRST_NATIVE,
+                                                              &value, NULL) == UASSET_OK);
             CHECK(value.kind == k->stored_kind && value.component_width == k->width &&
                   value.component_bits[0] == expected);
         }
     }
 
-    lu_float_struct_value vector = {0};
-    CHECK(lu_package_get_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
-                                                      NULL) == LU_OK);
-    vector.component_width = LU_FLOAT_STRUCT_BINARY32;
-    CHECK(lu_package_set_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
-                                                      NULL) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_native_float_struct_property(p, &frame.stream, BOX_ORDINAL, &vector,
-                                                      NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_float_struct_value vector = {0};
+    CHECK(uasset_package_get_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
+                                                      NULL) == UASSET_OK);
+    vector.component_width = UASSET_FLOAT_STRUCT_BINARY32;
+    CHECK(uasset_package_set_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
+                                                      NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_native_float_struct_property(p, &frame.stream, BOX_ORDINAL, &vector,
+                                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     exact_export(p, &f);
-    vector.component_width = LU_FLOAT_STRUCT_BINARY64;
+    vector.component_width = UASSET_FLOAT_STRUCT_BINARY64;
     vector.component_bits[2] = UINT64_C(0xc000000000000000);
-    CHECK(lu_package_set_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
-                                                      NULL) == LU_OK);
+    CHECK(uasset_package_set_native_float_struct_property(p, &frame.stream, FIRST_NATIVE, &vector,
+                                                      NULL) == UASSET_OK);
     f.bytes[f.field_offset[0] + 23] = 0xc0; /* -2.0, final byte of the third double. */
-    lu_native_geometry_value box = {0};
-    CHECK(lu_package_get_native_geometry_property(p, &frame.stream, BOX_ORDINAL, &box, NULL) ==
-          LU_OK);
+    uasset_native_geometry_value box = {0};
+    CHECK(uasset_package_get_native_geometry_property(p, &frame.stream, BOX_ORDINAL, &box, NULL) ==
+          UASSET_OK);
     box.value.box.is_valid_byte = 0x71;
-    CHECK(lu_package_set_native_geometry_property(p, &frame.stream, BOX_ORDINAL, &box, NULL) ==
-          LU_OK);
+    CHECK(uasset_package_set_native_geometry_property(p, &frame.stream, BOX_ORDINAL, &box, NULL) ==
+          UASSET_OK);
     f.bytes[f.field_offset[KIND_COUNT - 2] + GKinds[KIND_COUNT - 2].bytes - 1] = 0x71;
 
-    lu_package* reopened = save_reopen(p);
-    lu_package_release(p);
+    uasset_package* reopened = save_reopen(p);
+    uasset_package_release(p);
     if (!reopened)
         return;
     exact_export(reopened, &f);
-    CHECK(lu_package_get_native_float_struct_property(reopened, &frame.stream, FIRST_NATIVE,
-                                                      &vector, NULL) == LU_OK &&
+    CHECK(uasset_package_get_native_float_struct_property(reopened, &frame.stream, FIRST_NATIVE,
+                                                      &vector, NULL) == UASSET_OK &&
           vector.component_bits[2] == UINT64_C(0xc000000000000000));
-    CHECK(lu_package_get_native_geometry_property(reopened, &frame.stream, BOX_ORDINAL, &box,
-                                                  NULL) == LU_OK &&
+    CHECK(uasset_package_get_native_geometry_property(reopened, &frame.stream, BOX_ORDINAL, &box,
+                                                  NULL) == UASSET_OK &&
           box.value.box.is_valid_byte == 0x71);
-    lu_package_release(reopened);
+    uasset_package_release(reopened);
 }
 
-static void refused(enum scenario mode, lu_status expected) {
+static void refused(enum scenario mode, uasset_status expected) {
     const struct fixture f = make_fixture(mode);
-    lu_package* p = fixture_package(&f);
+    uasset_package* p = fixture_package(&f);
     if (!p)
         return;
-    const lu_tagged_stream_range range = {f.script_start, f.script_end - f.script_start, 0, 1};
-    lu_float_struct_value out;
+    const uasset_tagged_stream_range range = {f.script_start, f.script_end - f.script_start, 0, 1};
+    uasset_float_struct_value out;
     unsigned char before[sizeof(out)];
-    const lu_float_struct_value replacement = {
-        LU_FLOAT_STRUCT_VECTOR, LU_FLOAT_STRUCT_BINARY64, {0}};
+    const uasset_float_struct_value replacement = {
+        UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY64, {0}};
     memset(&out, 0xa1, sizeof(out));
     memcpy(before, &out, sizeof(out));
-    CHECK(lu_package_get_native_float_struct_property(p, &range, FIRST_NATIVE, &out, NULL) ==
+    CHECK(uasset_package_get_native_float_struct_property(p, &range, FIRST_NATIVE, &out, NULL) ==
           expected);
     CHECK(!memcmp(before, &out, sizeof(out)));
-    CHECK(lu_package_set_native_float_struct_property(p, &range, FIRST_NATIVE, &replacement,
+    CHECK(uasset_package_set_native_float_struct_property(p, &range, FIRST_NATIVE, &replacement,
                                                       NULL) == expected);
     exact_export(p, &f);
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
 static void core_roundtrip(void) {
     struct fixture f = make_core_fixture(WELL_FORMED);
-    lu_package* p = fixture_package(&f);
+    uasset_package* p = fixture_package(&f);
     if (!p)
         return;
-    lu_object_property_frame frame = {0};
-    lu_tagged_property_list* tags = NULL;
-    CHECK(lu_package_read_export_properties(p, 0, &frame, &tags, NULL) == LU_OK);
-    CHECK(tags && lu_tagged_property_list_count(tags) == FIXED_COUNT + FIRST_NATIVE);
+    uasset_object_property_frame frame = {0};
+    uasset_tagged_property_list* tags = NULL;
+    CHECK(uasset_package_read_export_properties(p, 0, &frame, &tags, NULL) == UASSET_OK);
+    CHECK(tags && uasset_tagged_property_list_count(tags) == FIXED_COUNT + FIRST_NATIVE);
     CHECK(frame.stream.offset == f.script_start &&
           frame.stream.length == f.script_end - f.script_start && frame.has_lazy_guid);
-    lu_tagged_property_list_release(tags);
+    uasset_tagged_property_list_release(tags);
 
     for (uint32_t i = 0; i < FIXED_COUNT; ++i) {
-        lu_core_struct_value v = {0};
+        uasset_core_struct_value v = {0};
         const uint32_t ordinal = i + FIRST_NATIVE;
-        CHECK(lu_package_get_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
-                  LU_OK &&
+        CHECK(uasset_package_get_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
+                  UASSET_OK &&
               v.kind == GFixed[i].kind);
         size_t changed = f.field_offset[i];
         switch (v.kind) {
-        case LU_CORE_GUID:
+        case UASSET_CORE_GUID:
             CHECK(v.value.guid_words[0] == UINT32_C(0x05060708) &&
                   v.value.guid_words[1] == UINT32_C(0x01020304) &&
                   v.value.guid_words[2] == UINT32_C(0xfcfdfeff) &&
@@ -452,22 +455,22 @@ static void core_roundtrip(void) {
             v.value.guid_words[3] = UINT32_C(0xf8f9fadb);
             changed += 12;
             break;
-        case LU_CORE_COLOR:
+        case UASSET_CORE_COLOR:
             CHECK(v.value.packed_color == UINT32_C(0x05060708));
             v.value.packed_color = UINT32_C(0x050607db);
             break;
-        case LU_CORE_DATETIME:
-        case LU_CORE_TIMESPAN: {
+        case UASSET_CORE_DATETIME:
+        case UASSET_CORE_TIMESPAN: {
             CHECK(v.value.ticks == INT64_C(0x0102030405060708));
-            lu_core_struct_value wrong = v;
-            wrong.kind = v.kind == LU_CORE_DATETIME ? LU_CORE_TIMESPAN : LU_CORE_DATETIME;
-            CHECK(lu_package_set_native_core_struct_property(p, &frame.stream, ordinal, &wrong,
-                                                             NULL) == LU_ERROR_INVALID_ARGUMENT);
+            uasset_core_struct_value wrong = v;
+            wrong.kind = v.kind == UASSET_CORE_DATETIME ? UASSET_CORE_TIMESPAN : UASSET_CORE_DATETIME;
+            CHECK(uasset_package_set_native_core_struct_property(p, &frame.stream, ordinal, &wrong,
+                                                             NULL) == UASSET_ERROR_INVALID_ARGUMENT);
             exact_export(p, &f);
             v.value.ticks = INT64_C(0x01020304050607db);
             break;
         }
-        case LU_CORE_FRAME_NUMBER:
+        case UASSET_CORE_FRAME_NUMBER:
             CHECK(v.value.frame_number == INT32_C(0x05060708));
             v.value.frame_number = INT32_C(0x050607db);
             break;
@@ -475,58 +478,58 @@ static void core_roundtrip(void) {
             CHECK(0);
             break;
         }
-        CHECK(lu_package_set_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
-              LU_OK);
+        CHECK(uasset_package_set_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
+              UASSET_OK);
         f.bytes[changed] = 0xdb;
         exact_export(p, &f);
     }
-    lu_package* reopened = save_reopen(p);
-    lu_package_release(p);
+    uasset_package* reopened = save_reopen(p);
+    uasset_package_release(p);
     if (!reopened)
         return;
     exact_export(reopened, &f);
-    lu_core_struct_value check = {0};
-    CHECK(lu_package_get_native_core_struct_property(reopened, &frame.stream, FIRST_NATIVE, &check,
-                                                     NULL) == LU_OK &&
-          check.kind == LU_CORE_GUID && check.value.guid_words[3] == UINT32_C(0xf8f9fadb));
-    lu_package_release(reopened);
+    uasset_core_struct_value check = {0};
+    CHECK(uasset_package_get_native_core_struct_property(reopened, &frame.stream, FIRST_NATIVE, &check,
+                                                     NULL) == UASSET_OK &&
+          check.kind == UASSET_CORE_GUID && check.value.guid_words[3] == UINT32_C(0xf8f9fadb));
+    uasset_package_release(reopened);
 }
 
-static void core_refused(enum scenario mode, lu_status expected) {
+static void core_refused(enum scenario mode, uasset_status expected) {
     const struct fixture f = make_core_fixture(mode);
-    lu_package* p = fixture_package(&f);
+    uasset_package* p = fixture_package(&f);
     if (!p)
         return;
-    const lu_tagged_stream_range range = {f.script_start, f.script_end - f.script_start, 0, 1};
-    lu_core_struct_value out;
+    const uasset_tagged_stream_range range = {f.script_start, f.script_end - f.script_start, 0, 1};
+    uasset_core_struct_value out;
     unsigned char before[sizeof(out)];
-    lu_core_struct_value replace = {0};
-    replace.kind = LU_CORE_GUID;
+    uasset_core_struct_value replace = {0};
+    replace.kind = UASSET_CORE_GUID;
     memset(&out, 0x2c, sizeof(out));
     memcpy(before, &out, sizeof(out));
-    CHECK(lu_package_get_native_core_struct_property(p, &range, FIRST_NATIVE, &out, NULL) ==
+    CHECK(uasset_package_get_native_core_struct_property(p, &range, FIRST_NATIVE, &out, NULL) ==
           expected);
     CHECK(!memcmp(before, &out, sizeof(out)));
-    CHECK(lu_package_set_native_core_struct_property(p, &range, FIRST_NATIVE, &replace, NULL) ==
+    CHECK(uasset_package_set_native_core_struct_property(p, &range, FIRST_NATIVE, &replace, NULL) ==
           expected);
     exact_export(p, &f);
-    lu_package_release(p);
+    uasset_package_release(p);
 }
 
 int main(void) {
     roundtrip();
-    refused(WRONG_NAMESPACE, LU_ERROR_UNSUPPORTED_OPERATION);
-    refused(CUSTOM_STRUCT_GUID, LU_ERROR_UNSUPPORTED_OPERATION);
-    refused(TAGGED_INSTEAD_OF_NATIVE, LU_ERROR_UNSUPPORTED_OPERATION);
-    refused(NATIVE_WRONG_WIDTH, LU_ERROR_MALFORMED_PROPERTY);
-    refused(SKIPPED_VALUE, LU_ERROR_UNSUPPORTED_OPERATION);
-    refused(UNKNOWN_NEIGHBOR_FLAG, LU_ERROR_UNSUPPORTED_OPERATION);
+    refused(WRONG_NAMESPACE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    refused(CUSTOM_STRUCT_GUID, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    refused(TAGGED_INSTEAD_OF_NATIVE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    refused(NATIVE_WRONG_WIDTH, UASSET_ERROR_MALFORMED_PROPERTY);
+    refused(SKIPPED_VALUE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    refused(UNKNOWN_NEIGHBOR_FLAG, UASSET_ERROR_UNSUPPORTED_OPERATION);
     core_roundtrip();
-    core_refused(WRONG_NAMESPACE, LU_ERROR_UNSUPPORTED_OPERATION);
-    core_refused(CUSTOM_STRUCT_GUID, LU_ERROR_UNSUPPORTED_OPERATION);
-    core_refused(TAGGED_INSTEAD_OF_NATIVE, LU_ERROR_UNSUPPORTED_OPERATION);
-    core_refused(NATIVE_WRONG_WIDTH, LU_ERROR_MALFORMED_PROPERTY);
-    core_refused(SKIPPED_VALUE, LU_ERROR_UNSUPPORTED_OPERATION);
-    core_refused(UNKNOWN_NEIGHBOR_FLAG, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(WRONG_NAMESPACE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(CUSTOM_STRUCT_GUID, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(TAGGED_INSTEAD_OF_NATIVE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(NATIVE_WRONG_WIDTH, UASSET_ERROR_MALFORMED_PROPERTY);
+    core_refused(SKIPPED_VALUE, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(UNKNOWN_NEIGHBOR_FLAG, UASSET_ERROR_UNSUPPORTED_OPERATION);
     return GFailures ? 1 : 0;
 }

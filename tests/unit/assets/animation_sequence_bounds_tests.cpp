@@ -1,4 +1,6 @@
 #include <libuasset/advanced/assets/animation_sequence_bounds.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -13,7 +15,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 #define CHECK(condition)                                                                           \
@@ -34,8 +36,8 @@ constexpr std::int32_t GNumBytes = 5;
 constexpr std::int32_t GElementCount = 5;
 constexpr std::int32_t GInlineBulkSize = 5;
 constexpr std::int64_t GExternalBulkOffset = 64;
-constexpr std::uint32_t GBulkInlineFlags = LU_BULK_FLAG_FORCE_INLINE_PAYLOAD;
-constexpr std::uint32_t GBulkEndFlags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+constexpr std::uint32_t GBulkInlineFlags = UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD;
+constexpr std::uint32_t GBulkEndFlags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
 constexpr std::size_t GStreamBytes = 5U;
 constexpr std::size_t GBulkRecordBytes = 20U;
 constexpr std::uint8_t GStream[GStreamBytes] = {0x10U, 0x20U, 0x30U, 0x40U, 0x50U};
@@ -112,7 +114,7 @@ void append_bytes(Bytes& out, const std::uint8_t* data, size_t size) {
 }
 
 PackageOwner make_package(const Bytes& payload, std::size_t script_end, bool swapped) {
-    PackageOwner owner(lu_package_create(nullptr), lu_package_release);
+    PackageOwner owner(uasset_package_create(nullptr), uasset_package_release);
     CHECK(owner != nullptr);
     if (owner == nullptr) {
         return owner;
@@ -123,10 +125,10 @@ PackageOwner make_package(const Bytes& payload, std::size_t script_end, bool swa
     owner->package.summary.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < GNameCount; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(owner.get(), GNames[index], &added, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(owner.get(), GNames[index], &added, nullptr) == UASSET_OK);
         CHECK(added == index);
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1;
     import.class_name.index = 2;
@@ -134,8 +136,8 @@ PackageOwner make_package(const Bytes& payload, std::size_t script_end, bool swa
     import.package_name.index = 3;
     import.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(owner.get(), &import, &import_index, nullptr) == LU_OK);
-    lu_export_info entry;
+    CHECK(uasset_package_add_import(owner.get(), &import, &import_index, nullptr) == UASSET_OK);
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -1;
     entry.object_name.index = 4;
@@ -144,8 +146,8 @@ PackageOwner make_package(const Bytes& payload, std::size_t script_end, bool swa
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &export_index,
+                                nullptr) == UASSET_OK);
     return owner;
 }
 
@@ -178,17 +180,17 @@ void test_raw_inline(bool swapped) {
     append_bytes(block, GStream, sizeof(GStream));
     const std::size_t tail_offset = block.size();
     append_bytes(block, GTail, sizeof(GTail));
-    lu_anim_compressed_bounds_info info;
+    uasset_anim_compressed_bounds_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_anim_compressed_inspect_bounds(swapped ? 1U : 0U, block.data(), block.size(), 1U, 1U,
-                                            &info, nullptr) == LU_OK);
+    CHECK(uasset_anim_compressed_inspect_bounds(swapped ? 1U : 0U, block.data(), block.size(), 1U, 1U,
+                                            &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
-    CHECK(info.flags == (LU_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM |
-                         LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
+    CHECK(info.flags == (UASSET_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM |
+                         UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
     CHECK(info.header.has_bulk_data_flag == 1U && info.header.uses_bulk_data_for_load == 0U);
     CHECK(info.header.compressed_raw_data_size == GRawDataSize &&
           info.header.track_map_count == 1U && info.header.curve_count == 2U &&
-          info.header.curve_name_storage == LU_CURVE_NAME_STORAGE_DDC_FSTRING);
+          info.header.curve_name_storage == UASSET_CURVE_NAME_STORAGE_DDC_FSTRING);
     CHECK(info.header.num_bytes == GNumBytes && info.header.header_end_offset == header_end);
     CHECK(info.header.byte_stream_offset == header_end && info.header.bulk_record_offset == 0U);
     CHECK(info.byte_stream_size == sizeof(GStream));
@@ -202,10 +204,10 @@ void test_raw_inline(bool swapped) {
     const std::size_t indexed_stream = indexed.size();
     append_bytes(indexed, GStream, sizeof(GStream));
     info = {};
-    CHECK(lu_anim_compressed_inspect_bounds(swapped ? 1U : 0U, indexed.data(), indexed.size(), 0U,
-                                            0U, &info, nullptr) == LU_OK);
-    CHECK(info.flags == LU_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM &&
-          info.header.curve_name_storage == LU_CURVE_NAME_STORAGE_INDEXED_FNAME &&
+    CHECK(uasset_anim_compressed_inspect_bounds(swapped ? 1U : 0U, indexed.data(), indexed.size(), 0U,
+                                            0U, &info, nullptr) == UASSET_OK);
+    CHECK(info.flags == UASSET_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM &&
+          info.header.curve_name_storage == UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME &&
           info.header.byte_stream_offset == indexed_stream &&
           info.byte_stream_size == GStreamBytes && info.opaque_tail_offset == indexed.size() &&
           info.opaque_tail_size == 0U);
@@ -220,19 +222,19 @@ void test_raw_bulk(bool swapped) {
     append_bytes(inline_bulk, GInlineBulkPayload, sizeof(GInlineBulkPayload));
     const std::size_t tail_offset = inline_bulk.size();
     append_bytes(inline_bulk, GTail, sizeof(GTail));
-    lu_anim_compressed_bounds_info info;
+    uasset_anim_compressed_bounds_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_anim_compressed_inspect_bounds(swapped ? 1U : 0U, inline_bulk.data(),
-                                            inline_bulk.size(), 0U, 1U, &info, nullptr) == LU_OK);
-    const std::uint32_t expected_inline_flags = LU_ANIM_COMPRESSED_BOUNDS_BULK_RECORD |
-                                                LU_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD |
-                                                LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT;
+    CHECK(uasset_anim_compressed_inspect_bounds(swapped ? 1U : 0U, inline_bulk.data(),
+                                            inline_bulk.size(), 0U, 1U, &info, nullptr) == UASSET_OK);
+    const std::uint32_t expected_inline_flags = UASSET_ANIM_COMPRESSED_BOUNDS_BULK_RECORD |
+                                                UASSET_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD |
+                                                UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT;
     CHECK(info.flags == expected_inline_flags);
     CHECK(info.header.has_bulk_data_flag == 1U && info.header.uses_bulk_data_for_load == 1U);
     CHECK(info.header.bulk_record_offset == record_offset &&
           info.header.bulk_record_size == GBulkRecordBytes);
     CHECK(info.header.bulk_record.flags == GBulkInlineFlags &&
-          info.header.bulk_record.placement == LU_BULK_PLACEMENT_INLINE &&
+          info.header.bulk_record.placement == UASSET_BULK_PLACEMENT_INLINE &&
           info.header.bulk_record.size_on_disk == GInlineBulkSize);
     CHECK(info.byte_stream_size == 0U && info.bulk_inline_payload_offset == payload_offset &&
           info.bulk_inline_payload_size == sizeof(GInlineBulkPayload));
@@ -250,11 +252,11 @@ void test_raw_bulk(bool swapped) {
     const std::size_t external_tail_offset = external_bulk.size();
     append_bytes(external_bulk, GExternalTail, sizeof(GExternalTail));
     info = {};
-    CHECK(lu_anim_compressed_inspect_bounds(swapped ? 1U : 0U, external_bulk.data(),
-                                            external_bulk.size(), 1U, 1U, &info, nullptr) == LU_OK);
+    CHECK(uasset_anim_compressed_inspect_bounds(swapped ? 1U : 0U, external_bulk.data(),
+                                            external_bulk.size(), 1U, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.flags ==
-          (LU_ANIM_COMPRESSED_BOUNDS_BULK_RECORD | LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
-    CHECK(info.header.bulk_record.placement == LU_BULK_PLACEMENT_END_OF_PACKAGE &&
+          (UASSET_ANIM_COMPRESSED_BOUNDS_BULK_RECORD | UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
+    CHECK(info.header.bulk_record.placement == UASSET_BULK_PLACEMENT_END_OF_PACKAGE &&
           info.header.bulk_record.offset == GExternalBulkOffset);
     CHECK(info.bulk_inline_payload_offset == 0U && info.bulk_inline_payload_size == 0U);
     CHECK(info.opaque_tail_offset == external_record_offset + GBulkRecordBytes &&
@@ -276,35 +278,35 @@ void test_package_bounds(bool swapped) {
     if (package == nullptr) {
         return;
     }
-    lu_anim_sequence_compressed_bounds_info info;
+    uasset_anim_sequence_compressed_bounds_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_inspect_anim_sequence_compressed_bounds(package.get(), 0U, 1U, 0U, &info,
-                                                             nullptr) == LU_OK);
+    CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(package.get(), 0U, 1U, 0U, &info,
+                                                             nullptr) == UASSET_OK);
     const std::uint64_t compressed_offset = static_cast<std::uint64_t>(tail_offset) + 4U;
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.has_compressed_data_flag == 1U && info.has_compressed_data == 1U &&
           info.has_framing == 1U);
     CHECK(info.flag_offset == tail_offset && info.compressed_data_offset == compressed_offset);
     CHECK(info.framing.header.curve_count == 2U &&
-          info.framing.header.curve_name_storage == LU_CURVE_NAME_STORAGE_DDC_FSTRING &&
+          info.framing.header.curve_name_storage == UASSET_CURVE_NAME_STORAGE_DDC_FSTRING &&
           info.framing.header.byte_stream_offset == block_tail - sizeof(GStream));
     CHECK(info.framing.byte_stream_size == sizeof(GStream) &&
           info.framing.opaque_tail_offset == block_tail &&
           info.framing.opaque_tail_size == sizeof(GTail));
-    CHECK(info.flags == (LU_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM |
-                         LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
+    CHECK(info.flags == (UASSET_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM |
+                         UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
     CHECK(span_equals(payload.data() + compressed_offset + info.framing.opaque_tail_offset,
                       static_cast<size_t>(info.framing.opaque_tail_size), GTail, sizeof(GTail)));
 
-    lu_anim_sequence_compressed_info existing;
+    uasset_anim_sequence_compressed_info existing;
     std::memset(&existing, 0, sizeof(existing));
     existing.struct_size = sizeof(existing);
-    lu_anim_compressed_data* handle = nullptr;
-    CHECK(lu_package_decode_anim_sequence_compressed(package.get(), 0U, 1U, 0U, &existing, &handle,
-                                                     nullptr) == LU_OK);
-    CHECK(handle != nullptr && lu_anim_compressed_data_track_count(handle) == 1U &&
-          lu_anim_compressed_data_curve_count(handle) == 2U);
-    lu_anim_compressed_data_release(handle);
+    uasset_anim_compressed_data* handle = nullptr;
+    CHECK(uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 1U, 0U, &existing, &handle,
+                                                     nullptr) == UASSET_OK);
+    CHECK(handle != nullptr && uasset_anim_compressed_data_track_count(handle) == 1U &&
+          uasset_anim_compressed_data_curve_count(handle) == 2U);
+    uasset_anim_compressed_data_release(handle);
 
     std::size_t false_tail_offset = 0U;
     const Bytes false_payload = build_anim_payload(false, Bytes(), swapped, &false_tail_offset);
@@ -312,8 +314,8 @@ void test_package_bounds(bool swapped) {
     CHECK(false_package != nullptr);
     if (false_package != nullptr) {
         info = {};
-        CHECK(lu_package_inspect_anim_sequence_compressed_bounds(false_package.get(), 0U, 1U, 0U,
-                                                                 &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(false_package.get(), 0U, 1U, 0U,
+                                                                 &info, nullptr) == UASSET_OK);
         CHECK(info.has_compressed_data_flag == 1U && info.has_compressed_data == 0U &&
               info.has_framing == 0U && info.flag_offset == false_tail_offset &&
               info.compressed_data_offset == 0U && info.flags == 0U);
@@ -333,11 +335,11 @@ void test_package_bounds(bool swapped) {
     CHECK(bulk_package != nullptr);
     if (bulk_package != nullptr) {
         info = {};
-        CHECK(lu_package_inspect_anim_sequence_compressed_bounds(bulk_package.get(), 0U, 0U, 1U,
-                                                                 &info, nullptr) == LU_OK);
-        CHECK(info.flags == (LU_ANIM_COMPRESSED_BOUNDS_BULK_RECORD |
-                             LU_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD |
-                             LU_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
+        CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(bulk_package.get(), 0U, 0U, 1U,
+                                                                 &info, nullptr) == UASSET_OK);
+        CHECK(info.flags == (UASSET_ANIM_COMPRESSED_BOUNDS_BULK_RECORD |
+                             UASSET_ANIM_COMPRESSED_BOUNDS_BULK_INLINE_PAYLOAD |
+                             UASSET_ANIM_COMPRESSED_BOUNDS_OPAQUE_TAIL_PRESENT));
         CHECK(info.framing.header.bulk_record_offset == bulk_record_offset &&
               info.framing.bulk_inline_payload_offset == bulk_payload_offset &&
               info.framing.bulk_inline_payload_size == sizeof(GInlineBulkPayload) &&
@@ -347,20 +349,20 @@ void test_package_bounds(bool swapped) {
 }
 
 void test_invalid_arguments(void) {
-    lu_anim_compressed_bounds_info raw_sentinel;
+    uasset_anim_compressed_bounds_info raw_sentinel;
     std::memset(&raw_sentinel, 0x5A, sizeof(raw_sentinel));
-    lu_anim_compressed_bounds_info raw = raw_sentinel;
-    CHECK(lu_anim_compressed_inspect_bounds(0U, nullptr, 1U, 0U, 0U, &raw, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_anim_compressed_bounds_info raw = raw_sentinel;
+    CHECK(uasset_anim_compressed_inspect_bounds(0U, nullptr, 1U, 0U, 0U, &raw, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&raw, &raw_sentinel, sizeof(raw)) == 0);
-    CHECK(lu_anim_compressed_inspect_bounds(0U, nullptr, 0U, 0U, 0U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_anim_compressed_inspect_bounds(0U, nullptr, 0U, 0U, 0U, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
-    lu_anim_sequence_compressed_bounds_info sequence_sentinel;
+    uasset_anim_sequence_compressed_bounds_info sequence_sentinel;
     std::memset(&sequence_sentinel, 0x5A, sizeof(sequence_sentinel));
-    lu_anim_sequence_compressed_bounds_info sequence = sequence_sentinel;
-    CHECK(lu_package_inspect_anim_sequence_compressed_bounds(nullptr, 0U, 0U, 0U, &sequence,
-                                                             nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_anim_sequence_compressed_bounds_info sequence = sequence_sentinel;
+    CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(nullptr, 0U, 0U, 0U, &sequence,
+                                                             nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sequence, &sequence_sentinel, sizeof(sequence)) == 0);
 }
 

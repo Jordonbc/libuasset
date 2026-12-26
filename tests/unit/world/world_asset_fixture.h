@@ -3,6 +3,8 @@
 // Synthetic fixture builders for world and asset decoding tests. Independent of production code.
 
 #include <cstdint>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -13,7 +15,7 @@
 
 namespace world_asset_fixture {
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 inline void put32(std::vector<uint8_t>& out, uint32_t value) {
     for (unsigned shift = 0U; shift < 32U; shift += 8U)
@@ -65,9 +67,9 @@ inline void put_guid(std::vector<uint8_t>& out, uint32_t a, uint32_t b, uint32_t
 }
 
 /** Adds a name and returns its index. */
-inline uint32_t add_name(lu_package* package, const char* name) {
+inline uint32_t add_name(uasset_package* package, const char* name) {
     uint32_t index = 0U;
-    if (package == nullptr || lu_package_add_name(package, name, &index, nullptr) != LU_OK) {
+    if (package == nullptr || uasset_package_add_name(package, name, &index, nullptr) != UASSET_OK) {
         return 0xFFFFFFFFU;
     }
     return index;
@@ -160,28 +162,28 @@ inline PackageOwner make_package(const std::vector<std::string>& names,
                                  uint32_t object_name_index, const std::vector<uint8_t>& payload,
                                  int64_t script_end, uint32_t fortnite_main_version = 0xFFFFFFFFU,
                                  bool has_fortnite_main = false) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package)
         return package;
     if (has_fortnite_main) {
-        const lu_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (lu_package_declare_custom_version(
-                package.get(), key, static_cast<int32_t>(fortnite_main_version), nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
+        const uasset_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
+        if (uasset_package_declare_custom_version(
+                package.get(), key, static_cast<int32_t>(fortnite_main_version), nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
     }
     for (const std::string& name : names) {
         if (add_name(package.get(), name.c_str()) == 0xFFFFFFFFU)
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<int32_t>(class_package_index);
     import.class_name.index = static_cast<int32_t>(class_name_index);
     import.object_name.index = static_cast<int32_t>(object_name_index);
     uint32_t import_index = 0U;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
-    lu_export_info entry;
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<int32_t>(import_index) - 1;
     entry.object_name.index = static_cast<int32_t>(object_name_index);
@@ -192,9 +194,9 @@ inline PackageOwner make_package(const std::vector<std::string>& names,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
     return package;
 }
 
@@ -207,20 +209,20 @@ inline PackageOwner make_class_package(const std::string& package_path,
     std::vector<std::string> names = {"None", "/Script/CoreUObject", "Class", package_path,
                                       class_name};
     names.insert(names.end(), extra_names.begin(), extra_names.end());
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package)
         return package;
     if (fortnite) {
-        const lu_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (lu_package_declare_custom_version(package.get(), key, static_cast<int32_t>(fmb_version),
-                                              nullptr) != LU_OK)
-            return PackageOwner(nullptr, lu_package_release);
+        const uasset_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
+        if (uasset_package_declare_custom_version(package.get(), key, static_cast<int32_t>(fmb_version),
+                                              nullptr) != UASSET_OK)
+            return PackageOwner(nullptr, uasset_package_release);
     }
     for (const std::string& name : names) {
         if (add_name(package.get(), name.c_str()) == 0xFFFFFFFFU)
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 1; // /Script/CoreUObject
     import.class_name.index = 2;    // Class
@@ -228,9 +230,9 @@ inline PackageOwner make_class_package(const std::string& package_path,
     import.package_name.index = 3;  // package_path
     import.has_package_name = 1U;
     uint32_t import_index = 0U;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
-    lu_export_info entry;
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<int32_t>(import_index) - 1;
     entry.object_name.index = 4; // reuse class name as object name
@@ -241,9 +243,9 @@ inline PackageOwner make_class_package(const std::string& package_path,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK)
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK)
+        return PackageOwner(nullptr, uasset_package_release);
     return package;
 }
 

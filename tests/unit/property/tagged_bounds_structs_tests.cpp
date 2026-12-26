@@ -1,4 +1,7 @@
 #include <libuasset/advanced/package/top_level_path.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/tagged_bounds.h>
 
 #include <cstddef>
@@ -98,12 +101,12 @@ constexpr std::uint32_t GLegacyUe5 = 1011U;
 constexpr std::uint32_t GPreLwcUe5 = 1000U;
 constexpr std::uint32_t GNameSuffix = 7U;
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
@@ -174,38 +177,38 @@ void put_legacy_tag(std::vector<std::uint8_t>& out, bool swapped, std::uint32_t 
 
 Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32_t ue5_version) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr)
         return fixture;
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != LU_OK)
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK)
             return Fixture{};
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK)
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK)
         return Fixture{};
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK)
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK)
         return Fixture{};
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK)
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK)
         return Fixture{};
     fixture.owner->package.summary.versions.ue4 = 522;
     fixture.owner->package.summary.versions.ue5 = static_cast<std::int32_t>(ue5_version);
@@ -296,13 +299,13 @@ void test_box2d_variant(bool box2f, const StreamOptions& options) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box2d_value value;
+    uasset_tagged_box2d_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_OK);
-    CHECK(value.kind == (box2f ? LU_TAGGED_BOX2F : LU_TAGGED_BOX2D));
-    CHECK(value.present == (LU_TAGGED_BOX2D_MIN | LU_TAGGED_BOX2D_MAX));
-    CHECK(value.min.kind == (box2f ? LU_FLOAT_STRUCT_VECTOR2F : LU_FLOAT_STRUCT_VECTOR2D));
+    CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK);
+    CHECK(value.kind == (box2f ? UASSET_TAGGED_BOX2F : UASSET_TAGGED_BOX2D));
+    CHECK(value.present == (UASSET_TAGGED_BOX2D_MIN | UASSET_TAGGED_BOX2D_MAX));
+    CHECK(value.min.kind == (box2f ? UASSET_FLOAT_STRUCT_VECTOR2F : UASSET_FLOAT_STRUCT_VECTOR2D));
     CHECK(value.min.component_width == width);
     CHECK(value.min.component_bits[0] == min_source[0] &&
           value.min.component_bits[1] == min_source[1]);
@@ -311,8 +314,8 @@ void test_box2d_variant(bool box2f, const StreamOptions& options) {
     CHECK(value.min.component_bits[2] == 0U && value.max.component_bits[3] == 0U);
 
     if (options.modern) {
-        CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 1U, &value,
-                                                   nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 1U, &value,
+                                                   nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -352,15 +355,15 @@ void test_box_sphere_bounds_variant(bool float_schema, const StreamOptions& opti
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box_sphere_bounds_value value;
+    uasset_tagged_box_sphere_bounds_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
-                                                           &value, nullptr) == LU_OK);
+    CHECK(uasset_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == UASSET_OK);
     CHECK(value.kind ==
-          (float_schema ? LU_TAGGED_BOX_SPHERE_BOUNDS3F : LU_TAGGED_BOX_SPHERE_BOUNDS));
+          (float_schema ? UASSET_TAGGED_BOX_SPHERE_BOUNDS3F : UASSET_TAGGED_BOX_SPHERE_BOUNDS));
     CHECK(value.present ==
-          (LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_BOX_EXTENT | LU_TAGGED_BOUNDS_SPHERE_RADIUS));
-    CHECK(value.origin.kind == (float_schema ? LU_FLOAT_STRUCT_VECTOR3F : LU_FLOAT_STRUCT_VECTOR));
+          (UASSET_TAGGED_BOUNDS_ORIGIN | UASSET_TAGGED_BOUNDS_BOX_EXTENT | UASSET_TAGGED_BOUNDS_SPHERE_RADIUS));
+    CHECK(value.origin.kind == (float_schema ? UASSET_FLOAT_STRUCT_VECTOR3F : UASSET_FLOAT_STRUCT_VECTOR));
     CHECK(value.origin.component_width == width && value.box_extent.component_width == width);
     for (std::size_t index = 0U; index < 3U; ++index) {
         CHECK(value.origin.component_bits[index] == origin_source[index]);
@@ -387,12 +390,12 @@ void test_bounds_rejections(const StreamOptions& options) {
         Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
         CHECK(fixture.owner != nullptr);
         if (fixture.owner != nullptr) {
-            lu_tagged_box_sphere_bounds_value value;
+            uasset_tagged_box_sphere_bounds_value value;
             std::memset(&value, 0x5A, sizeof(value));
-            const lu_tagged_box_sphere_bounds_value sentinel = value;
-            CHECK(lu_package_get_tagged_box_sphere_bounds_property(
+            const uasset_tagged_box_sphere_bounds_value sentinel = value;
+            CHECK(uasset_package_get_tagged_box_sphere_bounds_property(
                       fixture.owner.get(), &fixture.range, 0U, &value, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY);
+                  UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&value, &sentinel, sizeof(value)) == 0);
         }
     }
@@ -405,11 +408,11 @@ void test_bounds_rejections(const StreamOptions& options) {
         Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
         CHECK(fixture.owner != nullptr);
         if (fixture.owner != nullptr) {
-            lu_tagged_box2d_value value;
+            uasset_tagged_box2d_value value;
             std::memset(&value, 0x5A, sizeof(value));
-            CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U,
+            CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U,
                                                        &value,
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
     {
@@ -423,11 +426,11 @@ void test_bounds_rejections(const StreamOptions& options) {
         Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
         CHECK(fixture.owner != nullptr);
         if (fixture.owner != nullptr) {
-            lu_tagged_box_sphere_bounds_value value;
+            uasset_tagged_box_sphere_bounds_value value;
             std::memset(&value, 0, sizeof(value));
-            CHECK(lu_package_get_tagged_box_sphere_bounds_property(
+            CHECK(uasset_package_get_tagged_box_sphere_bounds_property(
                       fixture.owner.get(), &fixture.range, 0U, &value, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
 }
@@ -449,11 +452,11 @@ void test_skipped_member(bool swapped) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box2d_value value;
+    uasset_tagged_box2d_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_OK);
-    CHECK(value.present == LU_TAGGED_BOX2D_MIN);
+    CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK);
+    CHECK(value.present == UASSET_TAGGED_BOX2D_MIN);
     CHECK(value.min.component_bits[0] == min_words[0] &&
           value.min.component_bits[1] == min_words[1]);
     CHECK(value.max.component_width == 0U);
@@ -482,11 +485,11 @@ void test_top_level_path_legacy(bool swapped) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_top_level_path_value value;
+    uasset_top_level_path_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_top_level_asset_path_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &value, nullptr) == LU_OK);
-    CHECK(value.present == (LU_TOP_LEVEL_PATH_PACKAGE_NAME | LU_TOP_LEVEL_PATH_ASSET_NAME));
+    CHECK(uasset_package_get_top_level_asset_path_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &value, nullptr) == UASSET_OK);
+    CHECK(value.present == (UASSET_TOP_LEVEL_PATH_PACKAGE_NAME | UASSET_TOP_LEVEL_PATH_ASSET_NAME));
     CHECK(value.package_name.index == static_cast<std::int32_t>(N_ACTUAL_PACKAGE) &&
           value.package_name.number == static_cast<std::int32_t>(GNameSuffix));
     CHECK(value.asset_name.index == static_cast<std::int32_t>(N_ACTUAL_ASSET) &&
@@ -512,11 +515,11 @@ void test_top_level_path_modern(bool swapped) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_top_level_path_value value;
+    uasset_top_level_path_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_top_level_asset_path_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &value, nullptr) == LU_OK);
-    CHECK(value.present == (LU_TOP_LEVEL_PATH_PACKAGE_NAME | LU_TOP_LEVEL_PATH_ASSET_NAME));
+    CHECK(uasset_package_get_top_level_asset_path_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &value, nullptr) == UASSET_OK);
+    CHECK(value.present == (UASSET_TOP_LEVEL_PATH_PACKAGE_NAME | UASSET_TOP_LEVEL_PATH_ASSET_NAME));
     CHECK(value.package_name.index == static_cast<std::int32_t>(N_ACTUAL_PACKAGE) &&
           value.package_name.number == static_cast<std::int32_t>(GNameSuffix));
     CHECK(value.asset_name.index == static_cast<std::int32_t>(N_ACTUAL_ASSET) &&
@@ -526,8 +529,8 @@ void test_top_level_path_modern(bool swapped) {
 bool export_unchanged(const Fixture& fixture) {
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    return lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
-               LU_OK &&
+    return uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
+               UASSET_OK &&
            bytes != nullptr && size == fixture.payload.size() &&
            std::memcmp(bytes, fixture.payload.data(), size) == 0;
 }
@@ -535,7 +538,7 @@ bool export_unchanged(const Fixture& fixture) {
 std::vector<std::uint8_t> export_bytes(const Fixture& fixture) {
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    if (lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) != LU_OK ||
+    if (uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) != UASSET_OK ||
         bytes == nullptr)
         return {};
     return std::vector<std::uint8_t>(bytes, bytes + size);
@@ -564,26 +567,26 @@ void test_box2d_setter(const StreamOptions& options) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box2d_value value{};
-    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_OK);
-    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_OK);
+    uasset_tagged_box2d_value value{};
+    CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK);
     CHECK(export_unchanged(fixture));
 
-    lu_tagged_box2d_value changed = value;
-    changed.present = LU_TAGGED_BOX2D_MIN;
+    uasset_tagged_box2d_value changed = value;
+    changed.present = UASSET_TAGGED_BOX2D_MIN;
     changed.min.component_bits[0] = 0x3ff8000000000000ULL;
     changed.min.component_bits[1] = 0x4004000000000000ULL;
     if (!wide) {
         changed.min.component_bits[0] = 0x3fc00000ULL;
         changed.min.component_bits[1] = 0x40100000ULL;
     }
-    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &changed,
-                                               nullptr) == LU_OK);
-    lu_tagged_box2d_value read{};
-    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &read,
-                                               nullptr) == LU_OK);
+    CHECK(uasset_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &changed,
+                                               nullptr) == UASSET_OK);
+    uasset_tagged_box2d_value read{};
+    CHECK(uasset_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &read,
+                                               nullptr) == UASSET_OK);
     CHECK(read.min.component_bits[0] == changed.min.component_bits[0] &&
           read.min.component_bits[1] == changed.min.component_bits[1]);
     CHECK(read.max.component_bits[0] == value.max.component_bits[0] &&
@@ -592,15 +595,15 @@ void test_box2d_setter(const StreamOptions& options) {
     CHECK(after_change.size() == fixture.payload.size() && !after_change.empty() &&
           after_change.back() == fixture.payload.back());
 
-    lu_tagged_box2d_value bad = changed;
-    bad.kind = LU_TAGGED_BOX2F;
-    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
-                                               nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_tagged_box2d_value bad = changed;
+    bad.kind = UASSET_TAGGED_BOX2F;
+    CHECK(uasset_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
+                                               nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(export_bytes(fixture) == after_change);
     bad = changed;
     bad.present = 0x80U;
-    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
-                                               nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
+                                               nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(export_bytes(fixture) == after_change);
 }
 
@@ -634,22 +637,22 @@ void test_bounds_setter(const StreamOptions& options) {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box_sphere_bounds_value value{};
-    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
-                                                           &value, nullptr) == LU_OK);
-    CHECK(lu_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
-                                                           &value, nullptr) == LU_OK);
+    uasset_tagged_box_sphere_bounds_value value{};
+    CHECK(uasset_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == UASSET_OK);
     CHECK(export_unchanged(fixture));
 
-    lu_tagged_box_sphere_bounds_value changed = value;
-    changed.present = LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+    uasset_tagged_box_sphere_bounds_value changed = value;
+    changed.present = UASSET_TAGGED_BOUNDS_ORIGIN | UASSET_TAGGED_BOUNDS_SPHERE_RADIUS;
     changed.origin.component_bits[0] = wide ? 0x3ff8000000000000ULL : 0x3fc00000ULL;
     changed.sphere_radius.bits = wide ? 0x4000000000000000ULL : 0x40000000ULL;
-    CHECK(lu_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
-                                                           &changed, nullptr) == LU_OK);
-    lu_tagged_box_sphere_bounds_value read{};
-    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
-                                                           &read, nullptr) == LU_OK);
+    CHECK(uasset_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &changed, nullptr) == UASSET_OK);
+    uasset_tagged_box_sphere_bounds_value read{};
+    CHECK(uasset_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &read, nullptr) == UASSET_OK);
     CHECK(read.origin.component_bits[0] == changed.origin.component_bits[0] &&
           read.sphere_radius.bits == changed.sphere_radius.bits);
     CHECK(read.box_extent.component_bits[0] == value.box_extent.component_bits[0]);
@@ -657,15 +660,15 @@ void test_bounds_setter(const StreamOptions& options) {
     CHECK(after_change.size() == fixture.payload.size() && !after_change.empty() &&
           after_change.back() == fixture.payload.back());
 
-    lu_tagged_box_sphere_bounds_value bad = changed;
+    uasset_tagged_box_sphere_bounds_value bad = changed;
     bad.sphere_radius.width = wide ? 4U : 8U;
-    CHECK(lu_package_set_tagged_box_sphere_bounds_property(
-              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_tagged_box_sphere_bounds_property(
+              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(export_bytes(fixture) == after_change);
     bad = changed;
-    bad.kind = wide ? LU_TAGGED_BOX_SPHERE_BOUNDS3F : LU_TAGGED_BOX_SPHERE_BOUNDS;
-    CHECK(lu_package_set_tagged_box_sphere_bounds_property(
-              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    bad.kind = wide ? UASSET_TAGGED_BOX_SPHERE_BOUNDS3F : UASSET_TAGGED_BOX_SPHERE_BOUNDS;
+    CHECK(uasset_package_set_tagged_box_sphere_bounds_property(
+              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(export_bytes(fixture) == after_change);
 }
 
@@ -686,15 +689,15 @@ void test_skipped_setter_refusals() {
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
-    lu_tagged_box2d_value value{};
-    value.kind = LU_TAGGED_BOX2D;
-    value.present = LU_TAGGED_BOX2D_MAX;
-    value.max.kind = LU_FLOAT_STRUCT_VECTOR2D;
+    uasset_tagged_box2d_value value{};
+    value.kind = UASSET_TAGGED_BOX2D;
+    value.present = UASSET_TAGGED_BOX2D_MAX;
+    value.max.kind = UASSET_FLOAT_STRUCT_VECTOR2D;
     value.max.component_width = 8U;
     value.max.component_bits[0] = min_words[0];
     value.max.component_bits[1] = min_words[1];
-    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                               nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(export_unchanged(fixture));
 }
 

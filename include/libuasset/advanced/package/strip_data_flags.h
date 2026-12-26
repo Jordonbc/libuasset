@@ -8,9 +8,9 @@ extern "C" {
 #endif
 
 /* FStripDataFlags global byte bits (unrecognized bits are preserved raw). */
-#define LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY 0x01U
-#define LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL 0x02U
-#define LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING 0x04U
+#define UASSET_STRIP_GLOBAL_FLAG_EDITOR_ONLY 0x01U
+#define UASSET_STRIP_GLOBAL_FLAG_AUDIO_VISUAL 0x02U
+#define UASSET_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING 0x04U
 
 /**
  * Decoded two-byte FStripDataFlags prefix.
@@ -20,7 +20,7 @@ extern "C" {
  * are also classified into semantic fields. ClassStripFlags has no documented
  * bit assignments here and remains exposed only as the exact stored byte.
  */
-typedef struct lu_strip_data_flags {
+typedef struct uasset_strip_data_flags {
     /** Size of this structure in bytes, set by the decoder. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte. */
@@ -39,7 +39,7 @@ typedef struct lu_strip_data_flags {
     uint8_t has_unknown_global_bits;
     /** Reserved padding; zero. */
     uint8_t reserved;
-} lu_strip_data_flags;
+} uasset_strip_data_flags;
 
 /**
  * Decodes the two-byte FStripDataFlags prefix.
@@ -54,12 +54,12 @@ typedef struct lu_strip_data_flags {
  * @param out Required destination receiving the decoded flags.
  * @param out_consumed Optional destination receiving the consumed 2-byte count.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for NULL arguments or
- *         LU_ERROR_MALFORMED_PROPERTY when fewer than two bytes are supplied.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for NULL arguments or
+ *         UASSET_ERROR_MALFORMED_PROPERTY when fewer than two bytes are supplied.
  */
-LU_API lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size,
-                                            lu_strip_data_flags* out, size_t* out_consumed,
-                                            lu_error* error);
+UASSET_API uasset_status uasset_strip_data_flags_decode(const uint8_t* data, size_t size,
+                                            uasset_strip_data_flags* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /**
  * Encodes the exact two-byte FStripDataFlags prefix into caller storage.
@@ -73,10 +73,10 @@ LU_API lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size,
  * @param out Destination buffer of exactly two bytes.
  * @param size Destination capacity in bytes; must equal two.
  * @param error Optional structured error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-LU_API lu_status lu_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
-                                            uint8_t* out, size_t size, lu_error* error);
+UASSET_API uasset_status uasset_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
+                                            uint8_t* out, size_t size, uasset_error* error);
 
 #ifdef __cplusplus
 }

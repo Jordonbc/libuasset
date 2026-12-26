@@ -4,7 +4,7 @@
 /**
  * Aggregate classification manifest for public C ABI exports.
  *
- * Every declaration prefixed with `LU_API` in the public headers under
+ * Every declaration prefixed with `UASSET_API` in the public headers under
  * `include/libuasset` must be either listed as swept (invoked while
  * allocation-failure injection is armed by an allocation sweep test) or matched
  * by one explicit allocation-free rule or exact exemption with a technical

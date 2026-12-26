@@ -210,7 +210,7 @@ Status decode_pin_ref_entry(BinaryReader& reader, const Package& package,
         return null_status;
     }
     if (is_null) {
-        out.kind = LU_BLUEPRINT_PIN_REF_NULL;
+        out.kind = UASSET_BLUEPRINT_PIN_REF_NULL;
         return {};
     }
     std::int32_t owning_node = 0;
@@ -229,7 +229,7 @@ Status decode_pin_ref_entry(BinaryReader& reader, const Package& package,
     if (!guid_status) {
         return guid_status;
     }
-    out.kind = LU_BLUEPRINT_PIN_REF_RECORD;
+    out.kind = UASSET_BLUEPRINT_PIN_REF_RECORD;
     out.owning_node = owning_node;
     out.pin_id = guid;
     return {};
@@ -237,21 +237,21 @@ Status decode_pin_ref_entry(BinaryReader& reader, const Package& package,
 
 } // namespace
 
-ValueResult<BlueprintFormat> parse_blueprint_format(const lu_blueprint_format& format) {
-    const std::uint32_t minimum_size = static_cast<std::uint32_t>(sizeof(lu_blueprint_format));
+ValueResult<BlueprintFormat> parse_blueprint_format(const uasset_blueprint_format& format) {
+    const std::uint32_t minimum_size = static_cast<std::uint32_t>(sizeof(uasset_blueprint_format));
     if (format.struct_size != 0U && format.struct_size < minimum_size) {
         return std::unexpected(make_error(
             ErrorCategory::invalid_argument,
-            "lu_blueprint_format struct_size is smaller than the structure", GBlueprintSection));
+            "uasset_blueprint_format struct_size is smaller than the structure", GBlueprintSection));
     }
     if (format.swapped > 1U) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "lu_blueprint_format swapped must be 0 or 1",
+                                          "uasset_blueprint_format swapped must be 0 or 1",
                                           GBlueprintSection));
     }
     if (format.has_editor_only_data > 1U) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "lu_blueprint_format has_editor_only_data must be 0 or 1",
+                                          "uasset_blueprint_format has_editor_only_data must be 0 or 1",
                                           GBlueprintSection));
     }
     BlueprintFormat result;

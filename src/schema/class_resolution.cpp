@@ -46,8 +46,8 @@ bool decode_root_metadata(const SchemaPackageRef& root_package, std::uint32_t ex
         }
         return false;
     }
-    if (decoded->info.kind != static_cast<std::uint32_t>(LU_NATIVE_OBJECT_CLASS) &&
-        decoded->info.kind != static_cast<std::uint32_t>(LU_NATIVE_OBJECT_STRUCT)) {
+    if (decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_CLASS) &&
+        decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_STRUCT)) {
         out_error = make_error(ErrorCategory::schema_unresolved,
                                "Resolved root export is not a UClass or UScriptStruct", GSection);
         return false;
@@ -91,7 +91,7 @@ ClassResolutionResult class_failure(const SchemaGraphResult& graph,
 
 /** Resolves one root class schema and builds its nested StructProperty graph. */
 ClassResolutionResult resolve_class_graph(const Package& package, std::int32_t object_reference,
-                                          const lu_external_schema_context* context,
+                                          const uasset_external_schema_context* context,
                                           const void* local_handle) {
     SchemaResolutionBudgets budgets;
     std::optional<external_schema_detail::ContextSchemaEnvironment> environment_storage;
@@ -155,7 +155,7 @@ ClassResolutionResult resolve_class_graph(const Package& package, std::int32_t o
 } // namespace
 
 ClassResolutionResult resolve_class_schema(const Package& package, std::int32_t object_reference,
-                                           const lu_external_schema_context* context,
+                                           const uasset_external_schema_context* context,
                                            const void* local_handle) {
     return resolve_class_graph(package, object_reference, context, local_handle);
 }

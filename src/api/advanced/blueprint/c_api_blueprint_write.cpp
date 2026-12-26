@@ -1,6 +1,6 @@
-#include <libuasset/advanced/blueprint/blueprint_graph_write.h>
-#include <libuasset/advanced/blueprint/blueprint_write.h>
-#include <libuasset/advanced/objects/object_payload_write.h>
+#include <libuasset/advanced/blueprint/blueprint.h>
+#include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/objects/object_payload.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,35 +30,35 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "blueprint-write";
 
-lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
+uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
 }
 
-lu_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
-                  std::size_t* out_size, lu_error* error) {
+uasset_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
+                  std::size_t* out_size, uasset_error* error) {
     std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(bytes.size()));
     if (buffer == nullptr) {
-        return fail(error, LU_ERROR_INTERNAL, "Blueprint output allocation failed");
+        return fail(error, UASSET_ERROR_INTERNAL, "Blueprint output allocation failed");
     }
     std::memcpy(buffer, bytes.data(), bytes.size());
     *out_data = buffer;
     *out_size = bytes.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_blueprint_encode_terminal_type(const lu_package* package,
-                                            const lu_blueprint_terminal_type_desc* terminal,
-                                            const lu_blueprint_format* format,
+uasset_status uasset_blueprint_encode_terminal_type(const uasset_package* package,
+                                            const uasset_blueprint_terminal_type_desc* terminal,
+                                            const uasset_blueprint_format* format,
                                             std::uint8_t** out_data, std::size_t* out_size,
-                                            lu_error* error) {
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || terminal == nullptr || format == nullptr ||
                 out_data == nullptr || out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, terminal descriptor, format and outputs are required");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -75,16 +75,16 @@ lu_status lu_blueprint_encode_terminal_type(const lu_package* package,
         GSection, "Unexpected Blueprint terminal encode failure");
 }
 
-lu_status lu_blueprint_encode_pin_type(const lu_package* package,
-                                       const lu_blueprint_pin_type_desc* pin_type,
-                                       const lu_blueprint_format* format, std::uint8_t** out_data,
-                                       std::size_t* out_size, lu_error* error) {
+uasset_status uasset_blueprint_encode_pin_type(const uasset_package* package,
+                                       const uasset_blueprint_pin_type_desc* pin_type,
+                                       const uasset_blueprint_format* format, std::uint8_t** out_data,
+                                       std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || pin_type == nullptr || format == nullptr ||
                 out_data == nullptr || out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, pin type descriptor, format and outputs are required");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -101,21 +101,21 @@ lu_status lu_blueprint_encode_pin_type(const lu_package* package,
         GSection, "Unexpected Blueprint pin type encode failure");
 }
 
-lu_status lu_blueprint_encode_pin_ref(const lu_package* package,
-                                      const lu_blueprint_pin_ref* reference,
-                                      const lu_blueprint_format* format, std::uint8_t** out_data,
-                                      std::size_t* out_size, lu_error* error) {
+uasset_status uasset_blueprint_encode_pin_ref(const uasset_package* package,
+                                      const uasset_blueprint_pin_ref* reference,
+                                      const uasset_blueprint_format* format, std::uint8_t** out_data,
+                                      std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || reference == nullptr || format == nullptr ||
                 out_data == nullptr || out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, pin reference, format and outputs are required");
             }
             if (reference->struct_size != 0U &&
-                reference->struct_size < sizeof(lu_blueprint_pin_ref)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                reference->struct_size < sizeof(uasset_blueprint_pin_ref)) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Pin reference struct_size is too small");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -132,16 +132,16 @@ lu_status lu_blueprint_encode_pin_ref(const lu_package* package,
         GSection, "Unexpected Blueprint pin reference encode failure");
 }
 
-lu_status
-lu_blueprint_encode_pin_ref_array(const lu_package* package, const lu_blueprint_pin_ref* entries,
-                                  std::size_t entry_count, const lu_blueprint_format* format,
-                                  std::uint8_t** out_data, std::size_t* out_size, lu_error* error) {
+uasset_status
+uasset_blueprint_encode_pin_ref_array(const uasset_package* package, const uasset_blueprint_pin_ref* entries,
+                                  std::size_t entry_count, const uasset_blueprint_format* format,
+                                  std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || format == nullptr || out_data == nullptr ||
                 out_size == nullptr || (entry_count > 0U && entries == nullptr)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, entries and outputs are required");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -149,7 +149,7 @@ lu_blueprint_encode_pin_ref_array(const lu_package* package, const lu_blueprint_
                 return set_error(error, parsed.error());
             }
             const ValueResult<std::vector<std::uint8_t>> encoded = encode_pin_ref_array(
-                package->package, std::span<const lu_blueprint_pin_ref>(entries, entry_count),
+                package->package, std::span<const uasset_blueprint_pin_ref>(entries, entry_count),
                 *parsed);
             if (!encoded) {
                 return set_error(error, encoded.error());
@@ -159,15 +159,15 @@ lu_blueprint_encode_pin_ref_array(const lu_package* package, const lu_blueprint_
         GSection, "Unexpected Blueprint pin reference array encode failure");
 }
 
-lu_status lu_blueprint_encode_pin(const lu_package* package, const lu_blueprint_pin_desc* pin,
-                                  const lu_blueprint_format* format, std::uint8_t** out_data,
-                                  std::size_t* out_size, lu_error* error) {
+uasset_status uasset_blueprint_encode_pin(const uasset_package* package, const uasset_blueprint_pin_desc* pin,
+                                  const uasset_blueprint_format* format, std::uint8_t** out_data,
+                                  std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || pin == nullptr || format == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, pin descriptor, format and outputs are required");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -184,17 +184,17 @@ lu_status lu_blueprint_encode_pin(const lu_package* package, const lu_blueprint_
         GSection, "Unexpected Blueprint pin encode failure");
 }
 
-lu_status lu_blueprint_encode_pin_array(const lu_package* package,
-                                        const lu_blueprint_pin_array_entry* entries,
-                                        std::size_t entry_count, const lu_blueprint_format* format,
+uasset_status uasset_blueprint_encode_pin_array(const uasset_package* package,
+                                        const uasset_blueprint_pin_array_entry* entries,
+                                        std::size_t entry_count, const uasset_blueprint_format* format,
                                         std::uint8_t** out_data, std::size_t* out_size,
-                                        lu_error* error) {
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || format == nullptr || out_data == nullptr ||
                 out_size == nullptr || (entry_count > 0U && entries == nullptr)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, pin entries and outputs are required");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -203,7 +203,7 @@ lu_status lu_blueprint_encode_pin_array(const lu_package* package,
             }
             const ValueResult<std::vector<std::uint8_t>> encoded = encode_pin_array(
                 package->package,
-                std::span<const lu_blueprint_pin_array_entry>(entries, entry_count), *parsed);
+                std::span<const uasset_blueprint_pin_array_entry>(entries, entry_count), *parsed);
             if (!encoded) {
                 return set_error(error, encoded.error());
             }
@@ -220,26 +220,26 @@ bool valid_marker_words(const std::uint32_t* words) noexcept {
 
 } // namespace
 
-lu_status lu_blueprint_encode_graph_payload(
-    const lu_package* package, const lu_blueprint_format* format,
-    const lu_blueprint_field_value* fields, std::size_t field_count, const std::uint8_t* prefix,
+uasset_status uasset_blueprint_encode_graph_payload(
+    const uasset_package* package, const uasset_blueprint_format* format,
+    const uasset_blueprint_field_value* fields, std::size_t field_count, const std::uint8_t* prefix,
     std::size_t prefix_size, const std::uint8_t* tail, std::size_t tail_size,
     std::uint8_t include_marker, const std::uint32_t* marker_guid_words, std::uint8_t** out_data,
-    std::size_t* out_size, lu_error* error) {
+    std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || format == nullptr || out_data == nullptr ||
                 out_size == nullptr || (field_count > 0U && fields == nullptr) ||
                 (prefix_size > 0U && prefix == nullptr) || (tail_size > 0U && tail == nullptr)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, fields, native bytes and outputs are required");
             }
             if (include_marker > 1U) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "include_marker must be 0 or 1");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "include_marker must be 0 or 1");
             }
             if (marker_guid_words != nullptr && !valid_marker_words(marker_guid_words)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Marker GUID words must be nonzero when supplied");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -247,52 +247,52 @@ lu_status lu_blueprint_encode_graph_payload(
                 return set_error(error, parsed.error());
             }
             (void)parsed;
-            std::vector<lu_property_stream_entry> entries;
+            std::vector<uasset_property_stream_entry> entries;
             entries.reserve(field_count);
             std::vector<std::uint32_t> seen_ids;
             seen_ids.reserve(field_count);
             for (std::size_t index = 0U; index < field_count; ++index) {
-                const lu_blueprint_field_value& field = fields[index];
+                const uasset_blueprint_field_value& field = fields[index];
                 if (field.tag == nullptr || (field.value == nullptr && field.value_size != 0U)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Reflected field tag or value bytes are missing");
                 }
-                if (field.field_id == LU_BLUEPRINT_FIELD_UNKNOWN) {
+                if (field.field_id == UASSET_BLUEPRINT_FIELD_UNKNOWN) {
                     /* Unknown or unrelated properties remain caller-ordered. */
                 } else {
-                    if (field.field_id > LU_BLUEPRINT_FIELD_NODE_GUID) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    if (field.field_id > UASSET_BLUEPRINT_FIELD_NODE_GUID) {
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Unknown reflected graph/node field id");
                     }
                     for (std::uint32_t existing : seen_ids) {
                         if (existing == field.field_id) {
-                            return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Duplicate reflected graph/node field id");
                         }
                     }
                     seen_ids.push_back(field.field_id);
                 }
-                lu_property_stream_entry entry;
+                uasset_property_stream_entry entry;
                 entry.tag = field.tag;
                 entry.value = field.value;
                 entry.value_size = field.value_size;
                 entries.push_back(entry);
             }
-            lu_property_stream_desc stream{};
+            uasset_property_stream_desc stream{};
             stream.struct_size = static_cast<std::uint32_t>(sizeof(stream));
             stream.class_stream = 1U;
             stream.entries = entries.empty() ? nullptr : entries.data();
             stream.entry_count = entries.size();
             std::uint8_t* script = nullptr;
             std::size_t script_size = 0U;
-            const lu_status encoded_script =
-                lu_package_encode_property_stream(package, &stream, &script, &script_size, error);
-            if (encoded_script != LU_OK) {
+            const uasset_status encoded_script =
+                uasset_package_encode_property_stream(package, &stream, &script, &script_size, error);
+            if (encoded_script != UASSET_OK) {
                 return encoded_script;
             }
-            const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> script_owner(
-                script, lu_buffer_release);
-            lu_object_payload_compose_desc compose{};
+            const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> script_owner(
+                script, uasset_buffer_release);
+            uasset_object_payload_compose_desc compose{};
             compose.struct_size = static_cast<std::uint32_t>(sizeof(compose));
             compose.has_script = 2U;
             compose.preencoded_script = script;
@@ -308,33 +308,33 @@ lu_status lu_blueprint_encode_graph_payload(
             compose.prefix_size = prefix_size;
             compose.tail = tail;
             compose.tail_size = tail_size;
-            return lu_package_encode_object_payload(package, &compose, out_data, out_size, error);
+            return uasset_package_encode_object_payload(package, &compose, out_data, out_size, error);
         },
         GSection, "Unexpected Blueprint graph payload encode failure");
 }
 
-lu_status lu_blueprint_rebuild_graph_payload(const lu_package* package, std::uint8_t include_marker,
+uasset_status uasset_blueprint_rebuild_graph_payload(const uasset_package* package, std::uint8_t include_marker,
                                              const std::uint32_t* marker_guid_words,
                                              const std::uint8_t* prefix, std::size_t prefix_size,
                                              const std::uint8_t* script, std::size_t script_size,
                                              const std::uint8_t* pins_codec, std::size_t pins_size,
                                              const std::uint8_t* tail, std::size_t tail_size,
                                              std::uint8_t** out_data, std::size_t* out_size,
-                                             lu_error* error) {
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr ||
                 script == nullptr || script_size == 0U || (prefix_size > 0U && prefix == nullptr) ||
                 (pins_size > 0U && pins_codec == nullptr) || (tail_size > 0U && tail == nullptr)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, script bytes, native regions and outputs are required");
             }
             if (include_marker > 1U) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "include_marker must be 0 or 1");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "include_marker must be 0 or 1");
             }
             if (marker_guid_words != nullptr && !valid_marker_words(marker_guid_words)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Marker GUID words must be nonzero when supplied");
             }
             std::vector<std::uint8_t> combined_tail;
@@ -345,7 +345,7 @@ lu_status lu_blueprint_rebuild_graph_payload(const lu_package* package, std::uin
             if (tail_size > 0U) {
                 combined_tail.insert(combined_tail.end(), tail, tail + tail_size);
             }
-            lu_object_payload_compose_desc compose{};
+            uasset_object_payload_compose_desc compose{};
             compose.struct_size = static_cast<std::uint32_t>(sizeof(compose));
             compose.has_script = 2U;
             compose.preencoded_script = script;
@@ -361,7 +361,7 @@ lu_status lu_blueprint_rebuild_graph_payload(const lu_package* package, std::uin
             compose.prefix_size = prefix_size;
             compose.tail = combined_tail.empty() ? nullptr : combined_tail.data();
             compose.tail_size = combined_tail.size();
-            return lu_package_encode_object_payload(package, &compose, out_data, out_size, error);
+            return uasset_package_encode_object_payload(package, &compose, out_data, out_size, error);
         },
         GSection, "Unexpected Blueprint graph payload rebuild failure");
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -79,7 +80,7 @@ StoredStructIdentity extract_struct_identity_from_node(const Package& package,
 
 /** Resolves expected struct identity from one schema StructProperty node. */
 ExpectedStructIdentity expected_struct_identity(const Package& package,
-                                                const std::vector<SchemaNodeRecord>& nodes,
+                                                std::span<const SchemaNodeRecord> nodes,
                                                 std::uint32_t node_index);
 
 /**
@@ -128,10 +129,10 @@ class StructMapIndex {
 /**
  * Validates public mapping/expected-GUID entries and builds the lookup index.
  *
- * Every entry must use the current lu_schema_match_struct_map_entry size so
+ * Every entry must use the current uasset_schema_match_struct_map_entry size so
  * array element indexing always matches the declared C structure stride.
  */
-Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
+Status build_struct_map_index(const uasset_schema_match_struct_map_entry* entries, std::uint32_t count,
                               const ParseLimits& limits, StructMapIndex& out);
 
 } // namespace libuasset::schema_match_detail

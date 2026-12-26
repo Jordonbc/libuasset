@@ -1,4 +1,6 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/property/ftext.h>
 #include <libuasset/advanced/property/values.h>
@@ -10,7 +12,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -74,7 +76,7 @@ void fstring_utf16(std::vector<uint8_t>& out, const std::u16string& text, bool s
 }
 
 Owner make_package(int32_t ue4, int32_t ue5, bool swapped, int32_t editor_version = -1) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p != nullptr);
     if (p == nullptr)
         return p;
@@ -86,21 +88,21 @@ Owner make_package(int32_t ue4, int32_t ue5, bool swapped, int32_t editor_versio
         p->package.summary.custom_versions.set(GEditor, editor_version);
     uint32_t index = 0;
     for (const char* text : GNames)
-        CHECK(lu_package_add_name(p.get(), text, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), text, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = N_CORE;
     imp.class_name.index = N_PACKAGE;
     imp.object_name.index = N_CORE;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = N_CLASS;
     imp.outer_index = -1;
     imp.object_name.index = N_OBJECT;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     return p;
 }
 
-lu_status decode_tagged(Owner& package, const std::vector<uint8_t>& value, bool swapped,
-                        lu_property_value** out, lu_error* error = nullptr) {
+uasset_status decode_tagged(Owner& package, const std::vector<uint8_t>& value, bool swapped,
+                        uasset_property_value** out, uasset_error* error = nullptr) {
     std::vector<uint8_t> stream{0x91};
     const size_t begin = stream.size();
     stream.push_back(0); /* class control */
@@ -114,7 +116,7 @@ lu_status decode_tagged(Owner& package, const std::vector<uint8_t>& value, bool 
     const size_t end = stream.size();
     word(stream, 0, swapped); /* lazy annotation absent */
     stream.push_back(0x9f);
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_HOLDER;
     entry.first_export_dependency = -1;
@@ -123,15 +125,15 @@ lu_status decode_tagged(Owner& package, const std::vector<uint8_t>& value, bool 
         entry.script_serialization_end_offset = static_cast<int64_t>(end);
     }
     uint32_t index = 0;
-    if (lu_package_add_export(package.get(), &entry, stream.data(), stream.size(), &index,
-                              nullptr) != LU_OK)
-        return LU_ERROR_INTERNAL;
-    const lu_tagged_stream_range range{begin, end - begin, index, 1};
-    return lu_package_decode_property_value(package.get(), &range, 0U, out, error);
+    if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &index,
+                              nullptr) != UASSET_OK)
+        return UASSET_ERROR_INTERNAL;
+    const uasset_tagged_stream_range range{begin, end - begin, index, 1};
+    return uasset_package_decode_property_value(package.get(), &range, 0U, out, error);
 }
 
-lu_ftext_decode_gates gates() {
-    lu_ftext_decode_gates value{};
+uasset_ftext_decode_gates gates() {
+    uasset_ftext_decode_gates value{};
     value.struct_size = sizeof(value);
     return value;
 }
@@ -145,31 +147,31 @@ void text_base_bytes(std::vector<uint8_t>& out, const std::string& source, bool 
     fstring_ansi(out, source, swapped);
 }
 
-const char* child_name(const lu_property_value* value, uint32_t index) {
+const char* child_name(const uasset_property_value* value, uint32_t index) {
     static thread_local std::string label;
-    lu_string text{};
+    uasset_string text{};
     label.clear();
-    if (lu_property_value_get_property_name(value, index, &text, nullptr) != LU_OK)
+    if (uasset_property_value_get_property_name(value, index, &text, nullptr) != UASSET_OK)
         return "";
     label.assign(text.data, text.length);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return label.c_str();
 }
 
-std::string child_text(const lu_property_value* value, uint32_t index) {
-    lu_string text{};
-    if (lu_property_value_get_property_name(value, index, &text, nullptr) != LU_OK)
+std::string child_text(const uasset_property_value* value, uint32_t index) {
+    uasset_string text{};
+    if (uasset_property_value_get_property_name(value, index, &text, nullptr) != UASSET_OK)
         return {};
     std::string result(text.data, text.length);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return result;
 }
 
-bool find_node(const lu_property_value* value, const std::string& name, uint32_t* out_index,
-               lu_value_node_info* out_info) {
-    for (uint32_t index = 0; index < lu_property_value_node_count(value); ++index) {
-        lu_value_node_info info{};
-        if (lu_property_value_get_node(value, index, &info, nullptr) != LU_OK)
+bool find_node(const uasset_property_value* value, const std::string& name, uint32_t* out_index,
+               uasset_value_node_info* out_info) {
+    for (uint32_t index = 0; index < uasset_property_value_node_count(value); ++index) {
+        uasset_value_node_info info{};
+        if (uasset_property_value_get_node(value, index, &info, nullptr) != UASSET_OK)
             continue;
         if (child_text(value, index) == name) {
             if (out_index != nullptr)
@@ -189,18 +191,18 @@ void test_legacy_ftext() {
             continue;
         std::vector<uint8_t> source_only;
         fstring_utf16(source_only, u"Hi\u03a9", swapped);
-        lu_property_value* decoded = nullptr;
-        CHECK(decode_tagged(p, source_only, swapped, &decoded) == LU_OK && decoded != nullptr);
+        uasset_property_value* decoded = nullptr;
+        CHECK(decode_tagged(p, source_only, swapped, &decoded) == UASSET_OK && decoded != nullptr);
         if (decoded != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(decoded, 0U, &info, nullptr) == LU_OK);
-            CHECK(info.kind == LU_VALUE_TEXT && info.has_text_history == 0U &&
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(decoded, 0U, &info, nullptr) == UASSET_OK);
+            CHECK(info.kind == UASSET_VALUE_TEXT && info.has_text_history == 0U &&
                   info.child_count == 1U);
             CHECK(std::string(child_name(decoded, 1U)) == "SourceStringToImplantIntoHistory");
-            CHECK(lu_property_value_get_node(decoded, 1U, &info, nullptr) == LU_OK);
-            CHECK(info.kind == LU_VALUE_FSTRING && info.string_form == LU_VALUE_STRING_FORM_UTF16 &&
+            CHECK(uasset_property_value_get_node(decoded, 1U, &info, nullptr) == UASSET_OK);
+            CHECK(info.kind == UASSET_VALUE_FSTRING && info.string_form == UASSET_VALUE_STRING_FORM_UTF16 &&
                   info.string_units == 3U);
-            lu_property_value_release(decoded);
+            uasset_property_value_release(decoded);
             decoded = nullptr;
         }
 
@@ -208,56 +210,56 @@ void test_legacy_ftext() {
         fstring_ansi(with_keys, "Source", swapped);
         fstring_ansi(with_keys, "NS", swapped);
         fstring_ansi(with_keys, "KEY", swapped);
-        CHECK(decode_tagged(p, with_keys, swapped, &decoded) == LU_OK && decoded != nullptr);
+        CHECK(decode_tagged(p, with_keys, swapped, &decoded) == UASSET_OK && decoded != nullptr);
         if (decoded != nullptr) {
-            CHECK(lu_property_value_node_count(decoded) == 4U);
+            CHECK(uasset_property_value_node_count(decoded) == 4U);
             CHECK(std::string(child_name(decoded, 1U)) == "SourceStringToImplantIntoHistory");
             CHECK(std::string(child_name(decoded, 2U)) == "Namespace");
             CHECK(std::string(child_name(decoded, 3U)) == "Key");
-            lu_property_value_release(decoded);
+            uasset_property_value_release(decoded);
             decoded = nullptr;
         }
 
         /* Standalone API requires explicit gate for pre-history packages. */
-        lu_property_value* standalone = nullptr;
+        uasset_property_value* standalone = nullptr;
         size_t consumed = 0;
-        lu_ftext_decode_gates explicit_gates = gates();
-        CHECK(lu_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
+        uasset_ftext_decode_gates explicit_gates = gates();
+        CHECK(uasset_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
                                             &explicit_gates, &standalone, &consumed,
-                                            nullptr) == LU_ERROR_INVALID_ARGUMENT &&
+                                            nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
               standalone == nullptr);
-        explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
-        CHECK(lu_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
+        explicit_gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
+        CHECK(uasset_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
                                             &explicit_gates, &standalone, &consumed,
-                                            nullptr) == LU_OK &&
+                                            nullptr) == UASSET_OK &&
               standalone != nullptr && consumed == source_only.size());
-        lu_property_value_release(standalone);
+        uasset_property_value_release(standalone);
         standalone = nullptr;
-        explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_PRESENT;
-        CHECK(lu_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
+        explicit_gates.legacy_namespace_key = UASSET_FTEXT_GATE_PRESENT;
+        CHECK(uasset_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
                                             &explicit_gates, &standalone, &consumed,
-                                            nullptr) == LU_OK &&
+                                            nullptr) == UASSET_OK &&
               standalone != nullptr && consumed == with_keys.size());
         if (standalone != nullptr) {
-            CHECK(lu_property_value_node_count(standalone) == 4U);
-            lu_property_value_release(standalone);
+            CHECK(uasset_property_value_node_count(standalone) == 4U);
+            uasset_property_value_release(standalone);
             standalone = nullptr;
         }
-        explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
-        CHECK(lu_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
+        explicit_gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
+        CHECK(uasset_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
                                             &explicit_gates, &standalone, &consumed,
-                                            nullptr) == LU_OK &&
+                                            nullptr) == UASSET_OK &&
               standalone != nullptr && consumed < with_keys.size());
-        lu_property_value_release(standalone);
+        uasset_property_value_release(standalone);
 
         /* Malformed trailing/truncated legacy layouts. */
         std::vector<uint8_t> trailing = source_only;
         trailing.insert(trailing.end(), {1, 2, 3});
-        CHECK(decode_tagged(p, trailing, swapped, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(decode_tagged(p, trailing, swapped, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
         std::vector<uint8_t> truncated = source_only;
         truncated.pop_back();
-        CHECK(decode_tagged(p, truncated, swapped, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(decode_tagged(p, truncated, swapped, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
     }
 }
@@ -267,95 +269,95 @@ void test_format_argument_values() {
         Owner p = make_package(522, 1018, swapped);
         if (!p)
             continue;
-        auto decode_value = [&](const std::vector<uint8_t>& bytes, lu_property_value** out) {
-            lu_ftext_decode_gates g = gates();
+        auto decode_value = [&](const std::vector<uint8_t>& bytes, uasset_property_value** out) {
+            uasset_ftext_decode_gates g = gates();
             size_t consumed = 0;
-            return lu_package_decode_ftext_argument_value(p.get(), bytes.data(), bytes.size(), &g,
+            return uasset_package_decode_ftext_argument_value(p.get(), bytes.data(), bytes.size(), &g,
                                                           out, &consumed, nullptr);
         };
 
         std::vector<uint8_t> bytes{0U};
         u64(bytes, static_cast<uint64_t>(-5), swapped);
-        lu_property_value* value = nullptr;
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        uasset_property_value* value = nullptr;
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_STRUCT && info.child_count == 2U);
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_INT64 && info.numeric.value.i64 == -5);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_STRUCT && info.child_count == 2U);
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_INT64 && info.numeric.value.i64 == -5);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(1U);
         u64(bytes, 0xffffffffffffffffULL, swapped);
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_UINT64 && info.numeric.value.u64 == 0xffffffffffffffffULL);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_UINT64 && info.numeric.value.u64 == 0xffffffffffffffffULL);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(2U);
         word(bytes, 0x3fc00000U, swapped); /* 1.5f */
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_FLOAT);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_FLOAT);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(3U);
         u64(bytes, 0x4004000000000000ULL, swapped); /* 2.5 */
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_DOUBLE);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_DOUBLE);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(4U);
         text_base_bytes(bytes, "Nested", swapped, "NS", "K");
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_TEXT && info.text_history == 0 && info.child_count == 3U);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_TEXT && info.text_history == 0 && info.child_count == 3U);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(5U);
         u64(bytes, 7U, swapped);
-        CHECK(decode_value(bytes, &value) == LU_OK && value != nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_OK && value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_UINT64 && info.numeric.value.u64 == 7U);
-            lu_property_value_release(value);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_UINT64 && info.numeric.value.u64 == 7U);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
         bytes.clear();
         bytes.push_back(6U);
-        CHECK(decode_value(bytes, &value) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
         bytes.clear();
         bytes.push_back(3U);
         u64(bytes, 0U, swapped);
         bytes.pop_back();
-        CHECK(decode_value(bytes, &value) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+        CHECK(decode_value(bytes, &value) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
     }
 }
 
@@ -363,10 +365,10 @@ void test_argument_data_gates() {
     Owner p = make_package(522, 1018, false);
     if (!p)
         return;
-    auto decode_data = [&](const std::vector<uint8_t>& bytes, const lu_ftext_decode_gates* g,
-                           lu_property_value** out, lu_error* error = nullptr) {
+    auto decode_data = [&](const std::vector<uint8_t>& bytes, const uasset_ftext_decode_gates* g,
+                           uasset_property_value** out, uasset_error* error = nullptr) {
         size_t consumed = 0;
-        return lu_package_decode_ftext_argument_data(p.get(), bytes.data(), bytes.size(), g, out,
+        return uasset_package_decode_ftext_argument_data(p.get(), bytes.data(), bytes.size(), g, out,
                                                      &consumed, error);
     };
 
@@ -374,90 +376,90 @@ void test_argument_data_gates() {
     std::vector<uint8_t> auto_bytes;
     fstring_ansi(auto_bytes, "Arg");
     text_base_bytes(auto_bytes, "Val", false);
-    lu_property_value* value = nullptr;
-    lu_ftext_decode_gates arg_text_gates = gates();
-    arg_text_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
-    arg_text_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
-    CHECK(decode_data(auto_bytes, &arg_text_gates, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    uasset_ftext_decode_gates arg_text_gates = gates();
+    arg_text_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
+    arg_text_gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_ABSENT;
+    CHECK(decode_data(auto_bytes, &arg_text_gates, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
-              info.kind == LU_VALUE_STRUCT && info.child_count == 2U);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
+              info.kind == UASSET_VALUE_STRUCT && info.child_count == 2U);
         CHECK(std::string(child_name(value, 1U)) == "ArgumentName");
         CHECK(std::string(child_name(value, 2U)) == "Value");
-        CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-              info.kind == LU_VALUE_TEXT);
-        lu_property_value_release(value);
+        CHECK(uasset_property_value_get_node(value, 2U, &info, nullptr) == UASSET_OK &&
+              info.kind == UASSET_VALUE_TEXT);
+        uasset_property_value_release(value);
         value = nullptr;
     }
     /* Explicit gates: FText name, explicit variant Type, 64-bit Int. */
-    lu_ftext_decode_gates explicit_gates = gates();
-    explicit_gates.argument_name_is_fstring = LU_FTEXT_GATE_ABSENT;
-    explicit_gates.argument_data_has_variant_type = LU_FTEXT_GATE_PRESENT;
-    explicit_gates.argument_data_int64_support = LU_FTEXT_GATE_PRESENT;
+    uasset_ftext_decode_gates explicit_gates = gates();
+    explicit_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_ABSENT;
+    explicit_gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_PRESENT;
+    explicit_gates.argument_data_int64_support = UASSET_FTEXT_GATE_PRESENT;
     std::vector<uint8_t> bytes;
     text_base_bytes(bytes, "Name", false);
     bytes.push_back(0U); /* Int */
     u64(bytes, 42U);
-    CHECK(decode_data(bytes, &explicit_gates, &value) == LU_OK && value != nullptr);
+    CHECK(decode_data(bytes, &explicit_gates, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
-        lu_value_node_info info{};
-        CHECK(lu_property_value_node_count(value) >= 6U);
-        CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
-              info.kind == LU_VALUE_STRUCT);
-        lu_property_value_release(value);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_node_count(value) >= 6U);
+        CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK &&
+              info.kind == UASSET_VALUE_STRUCT);
+        uasset_property_value_release(value);
         value = nullptr;
     }
 
-    explicit_gates.argument_data_int64_support = LU_FTEXT_GATE_ABSENT;
+    explicit_gates.argument_data_int64_support = UASSET_FTEXT_GATE_ABSENT;
     bytes.clear();
     text_base_bytes(bytes, "Name", false);
     bytes.push_back(0U);
     word(bytes, 42U);
-    CHECK(decode_data(bytes, &explicit_gates, &value) == LU_OK && value != nullptr);
-    lu_property_value_release(value);
+    CHECK(decode_data(bytes, &explicit_gates, &value) == UASSET_OK && value != nullptr);
+    uasset_property_value_release(value);
     value = nullptr;
     /* Auto 64-bit gate is unresolved for Int values. */
-    lu_ftext_decode_gates auto_int = gates();
-    auto_int.argument_name_is_fstring = LU_FTEXT_GATE_ABSENT;
-    auto_int.argument_data_has_variant_type = LU_FTEXT_GATE_PRESENT;
+    uasset_ftext_decode_gates auto_int = gates();
+    auto_int.argument_name_is_fstring = UASSET_FTEXT_GATE_ABSENT;
+    auto_int.argument_data_has_variant_type = UASSET_FTEXT_GATE_PRESENT;
     bytes.clear();
     text_base_bytes(bytes, "Name", false);
     bytes.push_back(0U);
     u64(bytes, 1U);
-    CHECK(decode_data(bytes, &auto_int, &value) == LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
+    CHECK(decode_data(bytes, &auto_int, &value) == UASSET_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
     /* UInt width omission is diagnosed, not guessed. */
-    auto_int.argument_data_int64_support = LU_FTEXT_GATE_PRESENT;
+    auto_int.argument_data_int64_support = UASSET_FTEXT_GATE_PRESENT;
     bytes.clear();
     text_base_bytes(bytes, "Name", false);
     bytes.push_back(1U);
     u64(bytes, 1U);
-    CHECK(decode_data(bytes, &auto_int, &value) == LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
+    CHECK(decode_data(bytes, &auto_int, &value) == UASSET_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
 
     /* Stored editor present makes the variant gate unresolved in auto mode. */
     Owner with_editor = make_package(522, 1018, false, 64);
     if (with_editor) {
-        lu_ftext_decode_gates no_gates = gates();
-        no_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
+        uasset_ftext_decode_gates no_gates = gates();
+        no_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
         size_t consumed = 0;
-        CHECK(lu_package_decode_ftext_argument_data(with_editor.get(), auto_bytes.data(),
+        CHECK(uasset_package_decode_ftext_argument_data(with_editor.get(), auto_bytes.data(),
                                                     auto_bytes.size(), &no_gates, &value, &consumed,
-                                                    nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                    nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
               value == nullptr);
     }
     /* Malformed type and truncated tail. */
-    lu_ftext_decode_gates malformed_gates = gates();
-    malformed_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
-    malformed_gates.argument_data_has_variant_type = LU_FTEXT_GATE_PRESENT;
-    malformed_gates.argument_data_int64_support = LU_FTEXT_GATE_PRESENT;
+    uasset_ftext_decode_gates malformed_gates = gates();
+    malformed_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
+    malformed_gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_PRESENT;
+    malformed_gates.argument_data_int64_support = UASSET_FTEXT_GATE_PRESENT;
     bytes.clear();
     fstring_ansi(bytes, "Arg");
     bytes.push_back(6U);
-    CHECK(decode_data(bytes, &malformed_gates, &value) == LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(decode_data(bytes, &malformed_gates, &value) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
     bytes.clear();
     fstring_ansi(bytes, "Arg");
-    CHECK(decode_data(bytes, &malformed_gates, &value) != LU_OK && value == nullptr);
+    CHECK(decode_data(bytes, &malformed_gates, &value) != UASSET_OK && value == nullptr);
 }
 
 void test_argument_format_history() {
@@ -472,26 +474,26 @@ void test_argument_format_history() {
         word(value, 1U, swapped); /* one argument */
         fstring_ansi(value, "Arg", swapped);
         text_base_bytes(value, "Val", swapped);
-        lu_property_value* decoded = nullptr;
-        lu_error error{};
-        lu_ftext_decode_gates explicit_format_gates = gates();
-        explicit_format_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
-        explicit_format_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
+        uasset_property_value* decoded = nullptr;
+        uasset_error error{};
+        uasset_ftext_decode_gates explicit_format_gates = gates();
+        explicit_format_gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
+        explicit_format_gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_ABSENT;
         size_t consumed = 0;
-        const lu_status status =
-            lu_package_decode_ftext_value(p.get(), value.data(), value.size(),
+        const uasset_status status =
+            uasset_package_decode_ftext_value(p.get(), value.data(), value.size(),
                                           &explicit_format_gates, &decoded, &consumed, &error);
-        if (status != LU_OK)
+        if (status != UASSET_OK)
             std::fprintf(stderr, "ArgumentFormat decode: %s\n", error.message);
-        CHECK(status == LU_OK && decoded != nullptr && consumed == value.size());
+        CHECK(status == UASSET_OK && decoded != nullptr && consumed == value.size());
         if (decoded != nullptr) {
             CHECK(child_text(decoded, 1U) == "FormatText");
             uint32_t args_index = 0;
-            lu_value_node_info args_info{};
+            uasset_value_node_info args_info{};
             CHECK(find_node(decoded, "Arguments", &args_index, &args_info));
-            CHECK(args_info.kind == LU_VALUE_ARRAY && args_info.element_count == 1U &&
+            CHECK(args_info.kind == UASSET_VALUE_ARRAY && args_info.element_count == 1U &&
                   args_info.child_count == 1U);
-            lu_property_value_release(decoded);
+            uasset_property_value_release(decoded);
             decoded = nullptr;
         }
         /* Known count zero decodes to an empty argument array. */
@@ -500,13 +502,13 @@ void test_argument_format_history() {
         empty.push_back(3U);
         text_base_bytes(empty, "Fmt", swapped);
         word(empty, 0U, swapped);
-        CHECK(decode_tagged(p, empty, swapped, &decoded) == LU_OK && decoded != nullptr);
+        CHECK(decode_tagged(p, empty, swapped, &decoded) == UASSET_OK && decoded != nullptr);
         if (decoded != nullptr) {
             uint32_t args_index = 0;
-            lu_value_node_info args_info{};
+            uasset_value_node_info args_info{};
             CHECK(find_node(decoded, "Arguments", &args_index, &args_info));
-            CHECK(args_info.kind == LU_VALUE_ARRAY && args_info.element_count == 0U);
-            lu_property_value_release(decoded);
+            CHECK(args_info.kind == UASSET_VALUE_ARRAY && args_info.element_count == 0U);
+            uasset_property_value_release(decoded);
             decoded = nullptr;
         }
 
@@ -516,7 +518,7 @@ void test_argument_format_history() {
         negative.push_back(3U);
         text_base_bytes(negative, "Fmt", swapped);
         word(negative, 0xffffffffU, swapped);
-        CHECK(decode_tagged(p, negative, swapped, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(decode_tagged(p, negative, swapped, &decoded) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
     }
 
@@ -529,16 +531,16 @@ void test_argument_format_history() {
         text_base_bytes(value, "Fmt", false);
         word(value, 1U);
         fstring_ansi(value, "Arg", false);
-        lu_property_value* decoded = nullptr;
-        lu_error error{};
-        CHECK(decode_tagged(with_editor, value, false, &decoded, &error) == LU_OK &&
+        uasset_property_value* decoded = nullptr;
+        uasset_error error{};
+        CHECK(decode_tagged(with_editor, value, false, &decoded, &error) == UASSET_OK &&
               decoded != nullptr);
         if (decoded != nullptr) {
-            lu_value_node_info info{};
-            CHECK(lu_property_value_get_node(decoded, 0U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_UNKNOWN);
-            CHECK(lu_property_value_diagnostic_count(decoded) > 0U);
-            lu_property_value_release(decoded);
+            uasset_value_node_info info{};
+            CHECK(uasset_property_value_get_node(decoded, 0U, &info, nullptr) == UASSET_OK &&
+                  info.kind == UASSET_VALUE_UNKNOWN);
+            CHECK(uasset_property_value_diagnostic_count(decoded) > 0U);
+            uasset_property_value_release(decoded);
         }
     }
 }
@@ -554,20 +556,20 @@ void test_currency_and_options_gates() {
         u64(with_currency, 42U);
         word(with_currency, 0U); /* no options */
         fstring_ansi(with_currency, "en-US");
-        lu_ftext_decode_gates gates_present = gates();
-        gates_present.currency_code_present = LU_FTEXT_GATE_PRESENT;
-        lu_property_value* value = nullptr;
+        uasset_ftext_decode_gates gates_present = gates();
+        gates_present.currency_code_present = UASSET_FTEXT_GATE_PRESENT;
+        uasset_property_value* value = nullptr;
         size_t consumed = 0;
-        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
-                                            &gates_present, &value, &consumed, nullptr) == LU_OK &&
+        CHECK(uasset_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
+                                            &gates_present, &value, &consumed, nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "CurrencyCode");
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
-        lu_ftext_decode_gates gates_absent = gates();
-        gates_absent.currency_code_present = LU_FTEXT_GATE_ABSENT;
+        uasset_ftext_decode_gates gates_absent = gates();
+        gates_absent.currency_code_present = UASSET_FTEXT_GATE_ABSENT;
         std::vector<uint8_t> without_currency;
         word(without_currency, 0U);
         without_currency.push_back(6U);
@@ -575,19 +577,19 @@ void test_currency_and_options_gates() {
         u64(without_currency, 42U);
         word(without_currency, 0U);
         fstring_ansi(without_currency, "en-US");
-        CHECK(lu_package_decode_ftext_value(old.get(), without_currency.data(),
+        CHECK(uasset_package_decode_ftext_value(old.get(), without_currency.data(),
                                             without_currency.size(), &gates_absent, &value,
-                                            &consumed, nullptr) == LU_OK &&
+                                            &consumed, nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "SourceValue");
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
-        lu_ftext_decode_gates auto_gates = gates();
-        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
+        uasset_ftext_decode_gates auto_gates = gates();
+        CHECK(uasset_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
                                             &auto_gates, &value, &consumed,
-                                            nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+                                            nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
               value == nullptr);
     }
 
@@ -608,21 +610,21 @@ void test_currency_and_options_gates() {
         word(bytes, 3U);
         word(bytes, 4U);
         fstring_ansi(bytes, "en");
-        lu_ftext_decode_gates gates_present = gates();
-        gates_present.options_always_sign = LU_FTEXT_GATE_PRESENT;
-        lu_property_value* value = nullptr;
+        uasset_ftext_decode_gates gates_present = gates();
+        gates_present.options_always_sign = UASSET_FTEXT_GATE_PRESENT;
+        uasset_property_value* value = nullptr;
         size_t consumed = 0;
-        CHECK(lu_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(),
-                                            &gates_present, &value, &consumed, nullptr) == LU_OK &&
+        CHECK(uasset_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(),
+                                            &gates_present, &value, &consumed, nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             bool found_sign = false;
-            for (uint32_t index = 0; index < lu_property_value_node_count(value); ++index) {
+            for (uint32_t index = 0; index < uasset_property_value_node_count(value); ++index) {
                 if (std::string(child_name(value, index)) == "AlwaysSign")
                     found_sign = true;
             }
             CHECK(found_sign);
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
 
@@ -640,17 +642,17 @@ void test_currency_and_options_gates() {
         word(options_only, 3U);
         word(options_only, 4U);
         fstring_ansi(options_only, "en");
-        lu_ftext_decode_gates absent_gate = gates();
-        absent_gate.options_always_sign = LU_FTEXT_GATE_ABSENT;
-        CHECK(lu_package_decode_ftext_value(modern.get(), options_only.data(), options_only.size(),
-                                            &absent_gate, &value, &consumed, nullptr) == LU_OK &&
+        uasset_ftext_decode_gates absent_gate = gates();
+        absent_gate.options_always_sign = UASSET_FTEXT_GATE_ABSENT;
+        CHECK(uasset_package_decode_ftext_value(modern.get(), options_only.data(), options_only.size(),
+                                            &absent_gate, &value, &consumed, nullptr) == UASSET_OK &&
               value != nullptr);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
-        lu_ftext_decode_gates auto_gate = gates();
-        CHECK(lu_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(), &auto_gate,
+        uasset_ftext_decode_gates auto_gate = gates();
+        CHECK(uasset_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(), &auto_gate,
                                             &value, &consumed,
-                                            nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+                                            nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
               value == nullptr);
     }
 }
@@ -659,45 +661,45 @@ void test_malformed_and_unknown_histories() {
     Owner p = make_package(522, 1018, false);
     if (!p)
         return;
-    auto decode_value = [&](const std::vector<uint8_t>& bytes, lu_property_value** out,
-                            lu_error* error) {
-        lu_ftext_decode_gates g = gates();
+    auto decode_value = [&](const std::vector<uint8_t>& bytes, uasset_property_value** out,
+                            uasset_error* error) {
+        uasset_ftext_decode_gates g = gates();
         size_t consumed = 0;
-        return lu_package_decode_ftext_value(p.get(), bytes.data(), bytes.size(), &g, out,
+        return uasset_package_decode_ftext_value(p.get(), bytes.data(), bytes.size(), &g, out,
                                              &consumed, error);
     };
     std::vector<uint8_t> bytes;
     word(bytes, 0U);
     bytes.push_back(13U); /* unknown history */
-    lu_property_value* value = nullptr;
-    lu_error error{};
-    CHECK(decode_value(bytes, &value, &error) == LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
-    lu_property_value* snapshot = nullptr;
-    CHECK(decode_tagged(p, bytes, false, &snapshot, &error) == LU_OK && snapshot != nullptr);
+    uasset_property_value* value = nullptr;
+    uasset_error error{};
+    CHECK(decode_value(bytes, &value, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
+    uasset_property_value* snapshot = nullptr;
+    CHECK(decode_tagged(p, bytes, false, &snapshot, &error) == UASSET_OK && snapshot != nullptr);
     if (snapshot != nullptr) {
-        lu_value_node_info info{};
-        CHECK(lu_property_value_get_node(snapshot, 0U, &info, nullptr) == LU_OK &&
-              info.kind == LU_VALUE_UNKNOWN);
-        CHECK(lu_property_value_diagnostic_count(snapshot) > 0U);
-        lu_property_value_release(snapshot);
+        uasset_value_node_info info{};
+        CHECK(uasset_property_value_get_node(snapshot, 0U, &info, nullptr) == UASSET_OK &&
+              info.kind == UASSET_VALUE_UNKNOWN);
+        CHECK(uasset_property_value_diagnostic_count(snapshot) > 0U);
+        uasset_property_value_release(snapshot);
     }
 
     bytes.clear();
     word(bytes, 0x20U); /* unknown flag bit */
     bytes.push_back(0U);
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
     snapshot = nullptr;
-    CHECK(decode_tagged(p, bytes, false, &snapshot, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(decode_tagged(p, bytes, false, &snapshot, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           snapshot == nullptr);
 
     bytes.clear();
     word(bytes, 0x02U); /* CultureInvariant flag on serialized history */
     bytes.push_back(0U);
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
 
     bytes.clear();
     bytes.push_back(0U); /* truncated flags */
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
 
     /* NamedFormat count zero decodes; non-zero argument key encoding unresolved. */
     bytes.clear();
@@ -705,12 +707,12 @@ void test_malformed_and_unknown_histories() {
     bytes.push_back(1U);
     text_base_bytes(bytes, "Fmt", false);
     word(bytes, 0U);
-    CHECK(decode_value(bytes, &value, nullptr) == LU_OK && value != nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
         uint32_t args_index = 0;
-        lu_value_node_info args_info{};
+        uasset_value_node_info args_info{};
         CHECK(find_node(value, "Arguments", &args_index, &args_info));
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
     std::vector<uint8_t> named_one;
@@ -718,14 +720,14 @@ void test_malformed_and_unknown_histories() {
     named_one.push_back(1U);
     text_base_bytes(named_one, "Fmt", false);
     word(named_one, 1U);
-    CHECK(decode_value(named_one, &value, nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(decode_value(named_one, &value, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     std::vector<uint8_t> named_negative;
     word(named_negative, 0U);
     named_negative.push_back(1U);
     text_base_bytes(named_negative, "Fmt", false);
     word(named_negative, 0xffffffffU);
-    CHECK(decode_value(named_negative, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(decode_value(named_negative, &value, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
 }
 
@@ -739,27 +741,27 @@ void test_date_time_styles() {
         u64(bytes, 1234U);
         bytes.push_back(1U); /* Short */
         fstring_ansi(bytes, "en");
-        lu_ftext_decode_gates g = gates();
+        uasset_ftext_decode_gates g = gates();
         size_t consumed = 0;
-        lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_ftext_value(old.get(), bytes.data(), bytes.size(), &g, &value,
-                                            &consumed, nullptr) == LU_OK &&
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_package_decode_ftext_value(old.get(), bytes.data(), bytes.size(), &g, &value,
+                                            &consumed, nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "SourceDateTime");
             CHECK(std::string(child_name(value, 2U)) == "DateStyle");
             CHECK(std::string(child_name(value, 3U)) == "CultureName");
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
             value = nullptr;
         }
     }
     Owner p = make_package(522, 1018, false);
     if (!p)
         return;
-    auto decode_bytes = [&](const std::vector<uint8_t>& bytes, lu_property_value** out) {
-        lu_ftext_decode_gates g = gates();
+    auto decode_bytes = [&](const std::vector<uint8_t>& bytes, uasset_property_value** out) {
+        uasset_ftext_decode_gates g = gates();
         size_t consumed = 0;
-        return lu_package_decode_ftext_value(p.get(), bytes.data(), bytes.size(), &g, out,
+        return uasset_package_decode_ftext_value(p.get(), bytes.data(), bytes.size(), &g, out,
                                              &consumed, nullptr);
     };
     std::vector<uint8_t> bytes;
@@ -771,16 +773,16 @@ void test_date_time_styles() {
     fstring_ansi(bytes, "yyyy");
     fstring_ansi(bytes, "UTC");
     fstring_ansi(bytes, "en");
-    lu_property_value* value = nullptr;
-    CHECK(decode_bytes(bytes, &value) == LU_OK && value != nullptr);
+    uasset_property_value* value = nullptr;
+    CHECK(decode_bytes(bytes, &value) == UASSET_OK && value != nullptr);
     if (value != nullptr) {
         bool pattern = false;
-        for (uint32_t index = 0; index < lu_property_value_node_count(value); ++index) {
+        for (uint32_t index = 0; index < uasset_property_value_node_count(value); ++index) {
             if (std::string(child_name(value, index)) == "CustomPattern")
                 pattern = true;
         }
         CHECK(pattern);
-        lu_property_value_release(value);
+        uasset_property_value_release(value);
         value = nullptr;
     }
     /* Invalid style byte on AsTime. */
@@ -791,7 +793,7 @@ void test_date_time_styles() {
     bytes.push_back(6U); /* outside 0..5 */
     fstring_ansi(bytes, "UTC");
     fstring_ansi(bytes, "en");
-    CHECK(decode_bytes(bytes, &value) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
+    CHECK(decode_bytes(bytes, &value) == UASSET_ERROR_MALFORMED_PROPERTY && value == nullptr);
 }
 } // namespace
 

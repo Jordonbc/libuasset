@@ -23,35 +23,35 @@
 
 namespace allocation_test {
 
-/** Destination for one owned lu_string output. */
+/** Destination for one owned uasset_string output. */
 struct OneString {
-    lu_string value{};
+    uasset_string value{};
 };
 
-/** Destinations for two owned lu_string outputs. */
+/** Destinations for two owned uasset_string outputs. */
 struct TwoStrings {
-    lu_string first{};
-    lu_string second{};
+    uasset_string first{};
+    uasset_string second{};
 };
 
-/** Destinations for three owned lu_string outputs. */
+/** Destinations for three owned uasset_string outputs. */
 struct ThreeStrings {
-    lu_string first{};
-    lu_string second{};
-    lu_string third{};
+    uasset_string first{};
+    uasset_string second{};
+    uasset_string third{};
 };
 
-/** Destinations for four owned lu_string outputs. */
+/** Destinations for four owned uasset_string outputs. */
 struct FourStrings {
-    lu_string first{};
-    lu_string second{};
-    lu_string third{};
-    lu_string fourth{};
+    uasset_string first{};
+    uasset_string second{};
+    uasset_string third{};
+    uasset_string fourth{};
 };
 
 /** Verifies owned string output state after a sweep iteration. */
-inline void verify_string(const lu_string& value, const SweepResult& result) {
-    if (result.status == LU_OK) {
+inline void verify_string(const uasset_string& value, const SweepResult& result) {
+    if (result.status == UASSET_OK) {
         check(value.data != nullptr, "value.data != nullptr", __LINE__);
     } else if (!result.escaped_exception) {
         check(value.data == nullptr, "value.data == nullptr", __LINE__);
@@ -60,28 +60,28 @@ inline void verify_string(const lu_string& value, const SweepResult& result) {
 
 /** Releases one string output. */
 inline void cleanup_one(OneString& outputs) {
-    lu_string_release(&outputs.value);
+    uasset_string_release(&outputs.value);
 }
 
 /** Releases two string outputs. */
 inline void cleanup_two(TwoStrings& outputs) {
-    lu_string_release(&outputs.first);
-    lu_string_release(&outputs.second);
+    uasset_string_release(&outputs.first);
+    uasset_string_release(&outputs.second);
 }
 
 /** Releases three string outputs. */
 inline void cleanup_three(ThreeStrings& outputs) {
-    lu_string_release(&outputs.first);
-    lu_string_release(&outputs.second);
-    lu_string_release(&outputs.third);
+    uasset_string_release(&outputs.first);
+    uasset_string_release(&outputs.second);
+    uasset_string_release(&outputs.third);
 }
 
 /** Releases four string outputs. */
 inline void cleanup_four(FourStrings& outputs) {
-    lu_string_release(&outputs.first);
-    lu_string_release(&outputs.second);
-    lu_string_release(&outputs.third);
-    lu_string_release(&outputs.fourth);
+    uasset_string_release(&outputs.first);
+    uasset_string_release(&outputs.second);
+    uasset_string_release(&outputs.third);
+    uasset_string_release(&outputs.fourth);
 }
 
 /**
@@ -98,12 +98,12 @@ void sweep_package_case(const char* label, Context context, Operation operation,
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs{};
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(context, outputs, &error); });
-        if (result.status == LU_OK) {
-            check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
+            failure_index, [&]() -> uasset_status { return operation(context, outputs, &error); });
+        if (result.status == UASSET_OK) {
+            check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
         } else if (!result.escaped_exception) {
             check(object_bytes_equal(outputs, before), "outputs unchanged on failure", __LINE__);
             if (error.section[0] == '\0') {

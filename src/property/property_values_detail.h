@@ -8,7 +8,7 @@
 #include "property/property_values.h"
 #include <libuasset/advanced/property/values.h>
 
-struct lu_value_type_desc;
+struct uasset_value_type_desc;
 
 namespace libuasset::c_api_detail {
 class StrictTaggedStructProof;
@@ -84,10 +84,10 @@ struct DecodeState {
     /**
      * Creates a detached node; caller attaches it after successful decoding.
      *
-     * @param parent Parent node index or LU_VALUE_NO_INDEX.
-     * @param kind Public lu_value_kind value.
-     * @param role Public lu_value_role value.
-     * @param flags Public lu_value_node_flag bit mask.
+     * @param parent Parent node index or UASSET_VALUE_NO_INDEX.
+     * @param kind Public uasset_value_kind value.
+     * @param role Public uasset_value_role value.
+     * @param flags Public uasset_value_node_flag bit mask.
      * @return New node index or budget error.
      */
     ValueResult<std::uint32_t> create_node(std::uint32_t parent, std::uint32_t kind,
@@ -143,7 +143,7 @@ struct DecodeState {
  * descriptors return invalid_argument.
  */
 ValueResult<PropertyTypeSpec>
-parse_value_type_descriptor(const ::lu_value_type_desc* descriptor,
+parse_value_type_descriptor(const ::uasset_value_type_desc* descriptor,
                             const ParseLimits& limits = ParseLimits{});
 
 /** Extracts the struct name from a StructProperty type descriptor. */
@@ -305,7 +305,7 @@ decode_container_value(DecodeState& state, BinaryReader& reader, std::uint64_t b
  * Conversion updates node kinds/values and appends owned text; exact wire bytes
  * are never changed. Lossy or normalized conversions append warning
  * diagnostics. Nodes whose stored type differs from the destination type are
- * marked with LU_VALUE_FLAG_CONVERTED. Unsupported conversions return
+ * marked with UASSET_VALUE_FLAG_CONVERTED. Unsupported conversions return
  * schema_unresolved/unsupported_operation without modifying the output snapshot
  * contract handled by the caller.
  */

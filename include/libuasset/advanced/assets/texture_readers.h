@@ -17,7 +17,7 @@ extern "C" {
  * unknown_global_bits. Trailing bytes, including editor-only Source data
  * boundaries and tagged property framing, remain opaque.
  */
-typedef struct lu_texture_native_info {
+typedef struct uasset_texture_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte. */
@@ -40,7 +40,7 @@ typedef struct lu_texture_native_info {
     uint64_t opaque_tail_offset;
     /** Byte count of opaque trailing bytes. */
     uint64_t opaque_tail_size;
-} lu_texture_native_info;
+} uasset_texture_native_info;
 
 /**
  * Decodes the documented UTexture FStripDataFlags native prefix.
@@ -51,11 +51,11 @@ typedef struct lu_texture_native_info {
  * @param out Output prefix information.
  * @param out_consumed Receives the two-byte consumed prefix count.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                          lu_texture_native_info* out, size_t* out_consumed,
-                                          lu_error* error);
+UASSET_API uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                          uasset_texture_native_info* out, size_t* out_consumed,
+                                          uasset_error* error);
 
 /**
  * Decoded UTexture2D native branch and opaque platform-block boundary.
@@ -66,7 +66,7 @@ LU_API lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, 
  * opaque platform block. In the uncooked branch no platform block is present;
  * bytes after bCooked remain opaque.
  */
-typedef struct lu_texture2d_native_info {
+typedef struct uasset_texture2d_native_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte. */
@@ -101,7 +101,7 @@ typedef struct lu_texture2d_native_info {
     uint64_t opaque_tail_offset;
     /** Byte count of opaque trailing bytes. */
     uint64_t opaque_tail_size;
-} lu_texture2d_native_info;
+} uasset_texture2d_native_info;
 
 /**
  * Decodes the documented UTexture2D FStripDataFlags, bCooked branch and
@@ -119,29 +119,29 @@ typedef struct lu_texture2d_native_info {
  * @param out Output branch information.
  * @param out_consumed Receives decoded prefix bytes (6 uncooked, 10 cooked branch).
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t exposed_to_cooked_path,
-                                            lu_texture2d_native_info* out, size_t* out_consumed,
-                                            lu_error* error);
+                                            uasset_texture2d_native_info* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /**
  * Rejects any cooked UTexture2D branch for uncooked-scope processing.
  *
  * @param info Decoded UTexture2D native branch information.
  * @param error Optional structured error output.
- * @return LU_OK when bCooked is clear and no cooked branch was taken, or
- *         LU_ERROR_UNSUPPORTED_COOKED.
+ * @return UASSET_OK when bCooked is clear and no cooked branch was taken, or
+ *         UASSET_ERROR_UNSUPPORTED_COOKED.
  */
-LU_API lu_status lu_texture2d_native_validate_uncooked(const lu_texture2d_native_info* info,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_native_info* info,
+                                                       uasset_error* error);
 
 /** Package-bound UTexture/UTexture2D export inspection result. */
-typedef struct lu_texture_export_inspection {
+typedef struct uasset_texture_export_inspection {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (TEXTURE or TEXTURE2D). */
+    /** uasset_asset_family value (TEXTURE or TEXTURE2D). */
     uint32_t family;
     /** Nonzero when the reflected property frame was parsed. */
     uint8_t has_property_frame;
@@ -240,7 +240,7 @@ typedef struct lu_texture_export_inspection {
     uint8_t source_bulk_payload_content_id[20];
     /** Reserved padding; zero. */
     uint8_t reserved3[4];
-} lu_texture_export_inspection;
+} uasset_texture_export_inspection;
 
 /**
  * Inspects one UTexture or UTexture2D package export.
@@ -269,12 +269,12 @@ typedef struct lu_texture_export_inspection {
  * @param exposed_to_cooked_path Nonzero when the caller's cooked-path marker is set.
  * @param out Output inspection result.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed/unsupported error.
+ * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t export_index,
+UASSET_API uasset_status uasset_package_inspect_texture_export(const uasset_package* package, uint32_t export_index,
                                                    uint8_t exposed_to_cooked_path,
-                                                   lu_texture_export_inspection* out,
-                                                   lu_error* error);
+                                                   uasset_texture_export_inspection* out,
+                                                   uasset_error* error);
 
 /**
  * Description of one uncooked UTexture/UTexture2D export payload to encode.
@@ -287,11 +287,11 @@ LU_API lu_status lu_package_inspect_texture_export(const lu_package* package, ui
  * AssetImportData, LightingGuid, mip or cooked platform layout is invented.
  * Cooked branch encoding is refused by policy.
  */
-typedef struct lu_texture_export_write_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_texture_export_write_desc). */
+typedef struct uasset_texture_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_texture_export_write_desc). */
     uint32_t struct_size;
     /** Reflected top-level tagged property stream; NULL means an empty stream. */
-    const lu_property_stream_desc* stream;
+    const uasset_property_stream_desc* stream;
     /** Nonzero when this is UTexture2D rather than base UTexture. */
     uint8_t is_texture2d;
     /** Nonzero when the caller's exposed-to-cooked-path marker is set; refused. */
@@ -312,7 +312,7 @@ typedef struct lu_texture_export_write_desc {
     const uint8_t* opaque_tail;
     /** Byte count of opaque_tail. */
     size_t opaque_tail_size;
-} lu_texture_export_write_desc;
+} uasset_texture_export_write_desc;
 
 /**
  * Encodes the documented uncooked UTexture/UTexture2D export payload shape.
@@ -321,12 +321,12 @@ typedef struct lu_texture_export_write_desc {
  * the derived native tail is FStripDataFlags (plus bCooked=false for
  * UTexture2D) followed by caller-preserved opaque bytes. Cooked indicators,
  * exposed cooked-path input, forbidden package states and inconsistent flags
- * fail closed with outputs unchanged. Release out_data with lu_buffer_release.
+ * fail closed with outputs unchanged. Release out_data with uasset_buffer_release.
  */
-LU_API lu_status lu_package_encode_texture_export_payload(const lu_package* package,
-                                                          const lu_texture_export_write_desc* desc,
+UASSET_API uasset_status uasset_package_encode_texture_export_payload(const uasset_package* package,
+                                                          const uasset_texture_export_write_desc* desc,
                                                           uint8_t** out_data, size_t* out_size,
-                                                          lu_error* error);
+                                                          uasset_error* error);
 
 #ifdef __cplusplus
 }

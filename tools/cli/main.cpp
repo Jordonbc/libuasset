@@ -1,3 +1,7 @@
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -58,32 +62,32 @@ void print_usage(std::ostream& out) {
            "API.\n";
 }
 
-void print_error(const lu_error& error) {
-    cli::print_lu_error(error, std::cerr);
+void print_error(const uasset_error& error) {
+    cli::print_uasset_error(error, std::cerr);
 }
 
-bool resolve_name(lu_package* package, lu_name_ref name, std::string& out) {
-    lu_string string;
+bool resolve_name(uasset_package* package, uasset_name_ref name, std::string& out) {
+    uasset_string string;
     string.data = nullptr;
     string.length = 0;
-    lu_error error;
-    lu_status status = lu_package_resolve_name(package, name, &string, &error);
-    if (status != LU_OK) {
+    uasset_error error;
+    uasset_status status = uasset_package_resolve_name(package, name, &string, &error);
+    if (status != UASSET_OK) {
         print_error(error);
         return false;
     }
     out.assign(string.data == nullptr ? "" : string.data, string.length);
-    lu_string_release(&string);
+    uasset_string_release(&string);
     return true;
 }
 
-bool open_package(const std::string& path, bool verify_hash, lu_package*& package) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+bool open_package(const std::string& path, bool verify_hash, uasset_package*& package) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = verify_hash ? 1U : 0U;
-    lu_error error;
-    lu_error_clear(&error);
-    package = lu_package_open_file(path.c_str(), &options, &error);
+    uasset_error error;
+    uasset_error_clear(&error);
+    package = uasset_package_open_file(path.c_str(), &options, &error);
     if (package == nullptr) {
         print_error(error);
         return false;
@@ -98,27 +102,27 @@ int finish_usage_error(const std::string& message) {
 }
 
 int cmd_names(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
         return kExitFailure;
     }
-    const uint32_t count = lu_package_name_count(package);
+    const uint32_t count = uasset_package_name_count(package);
     if (json) {
         std::cout << "[";
     }
     for (uint32_t index = 0; index < count; ++index) {
-        lu_string string;
+        uasset_string string;
         string.data = nullptr;
         string.length = 0;
-        lu_error error;
-        const lu_status status = lu_package_get_name(package, index, &string, &error);
-        if (status != LU_OK) {
+        uasset_error error;
+        const uasset_status status = uasset_package_get_name(package, index, &string, &error);
+        if (status != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         const std::string text(string.data == nullptr ? "" : string.data, string.length);
-        lu_string_release(&string);
+        uasset_string_release(&string);
         if (json) {
             if (index > 0) {
                 std::cout << ",";
@@ -131,26 +135,26 @@ int cmd_names(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "]\n";
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     return kExitSuccess;
 }
 
 int cmd_imports(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
         return kExitFailure;
     }
-    const uint32_t count = lu_package_import_count(package);
+    const uint32_t count = uasset_package_import_count(package);
     if (json) {
         std::cout << "[";
     }
     for (uint32_t index = 0; index < count; ++index) {
-        lu_import_info info;
-        lu_error error;
-        const lu_status status = lu_package_get_import(package, index, &info, &error);
-        if (status != LU_OK) {
+        uasset_import_info info;
+        uasset_error error;
+        const uasset_status status = uasset_package_get_import(package, index, &info, &error);
+        if (status != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         std::string class_package;
@@ -162,7 +166,7 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
             !resolve_name(package, info.object_name, object_name) ||
             (info.has_package_name != 0U &&
              !resolve_name(package, info.package_name, package_name))) {
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         if (json) {
@@ -193,31 +197,31 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "]\n";
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     return kExitSuccess;
 }
 
 int cmd_exports(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
         return kExitFailure;
     }
-    const uint32_t count = lu_package_export_count(package);
+    const uint32_t count = uasset_package_export_count(package);
     if (json) {
         std::cout << "[";
     }
     for (uint32_t index = 0; index < count; ++index) {
-        lu_export_info info;
-        lu_error error;
-        const lu_status status = lu_package_get_export(package, index, &info, &error);
-        if (status != LU_OK) {
+        uasset_export_info info;
+        uasset_error error;
+        const uasset_status status = uasset_package_get_export(package, index, &info, &error);
+        if (status != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         std::string object_name;
         if (!resolve_name(package, info.object_name, object_name)) {
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         if (json) {
@@ -247,25 +251,25 @@ int cmd_exports(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "]\n";
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     return kExitSuccess;
 }
 
 int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
         return kExitFailure;
     }
-    const uint32_t export_count = lu_package_depends_export_count(package);
+    const uint32_t export_count = uasset_package_depends_export_count(package);
     if (json) {
         std::cout << "{\"exports\":[";
     }
     for (uint32_t export_index = 0; export_index < export_count; ++export_index) {
-        lu_error error;
-        const uint32_t count = lu_package_depends_count(package, export_index, &error);
-        if (error.code != LU_OK) {
+        uasset_error error;
+        const uint32_t count = uasset_package_depends_count(package, export_index, &error);
+        if (error.code != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         if (json) {
@@ -278,11 +282,11 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         }
         for (uint32_t dep_index = 0; dep_index < count; ++dep_index) {
             int32_t dependency = 0;
-            const lu_status status =
-                lu_package_get_depends(package, export_index, dep_index, &dependency, &error);
-            if (status != LU_OK) {
+            const uasset_status status =
+                uasset_package_get_depends(package, export_index, dep_index, &dependency, &error);
+            if (status != UASSET_OK) {
                 print_error(error);
-                lu_package_release(package);
+                uasset_package_release(package);
                 return kExitFailure;
             }
             if (json) {
@@ -306,20 +310,20 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "],\"soft_package_references\":[";
     }
-    const uint32_t soft_ref_count = lu_package_soft_package_reference_count(package);
+    const uint32_t soft_ref_count = uasset_package_soft_package_reference_count(package);
     for (uint32_t index = 0; index < soft_ref_count; ++index) {
-        lu_name_ref reference;
-        lu_error error;
-        const lu_status status =
-            lu_package_get_soft_package_reference(package, index, &reference, &error);
-        if (status != LU_OK) {
+        uasset_name_ref reference;
+        uasset_error error;
+        const uasset_status status =
+            uasset_package_get_soft_package_reference(package, index, &reference, &error);
+        if (status != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         std::string name;
         if (!resolve_name(package, reference, name)) {
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         if (json) {
@@ -334,20 +338,20 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "],\"soft_object_paths\":[";
     }
-    const uint32_t path_count = lu_package_soft_object_path_count(package);
+    const uint32_t path_count = uasset_package_soft_object_path_count(package);
     for (uint32_t index = 0; index < path_count; ++index) {
-        lu_string value;
+        uasset_string value;
         value.data = nullptr;
         value.length = 0;
-        lu_error error;
-        const lu_status status = lu_package_get_soft_object_path(package, index, &value, &error);
-        if (status != LU_OK) {
+        uasset_error error;
+        const uasset_status status = uasset_package_get_soft_object_path(package, index, &value, &error);
+        if (status != UASSET_OK) {
             print_error(error);
-            lu_package_release(package);
+            uasset_package_release(package);
             return kExitFailure;
         }
         const std::string text(value.data == nullptr ? "" : value.data, value.length);
-        lu_string_release(&value);
+        uasset_string_release(&value);
         if (json) {
             if (index > 0) {
                 std::cout << ",";
@@ -360,42 +364,42 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
     if (json) {
         std::cout << "]}\n";
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     return kExitSuccess;
 }
 
 int cmd_validate(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
         return kExitFailure;
     }
-    lu_error error;
-    const lu_status validation = lu_package_validate(package, verify_hash ? 1U : 0U, &error);
+    uasset_error error;
+    const uasset_status validation = uasset_package_validate(package, verify_hash ? 1U : 0U, &error);
     if (json) {
-        std::cout << "{\"status\":\"" << (validation == LU_OK ? "ok" : "error")
+        std::cout << "{\"status\":\"" << (validation == UASSET_OK ? "ok" : "error")
                   << "\",\"verify_hash\":" << (verify_hash ? "true" : "false")
                   << ",\"diagnostics\":[";
     }
-    const uint32_t diagnostic_count = lu_package_diagnostic_count(package);
+    const uint32_t diagnostic_count = uasset_package_diagnostic_count(package);
     bool diagnostics_ok = true;
     for (uint32_t index = 0; index < diagnostic_count; ++index) {
-        lu_severity severity = LU_SEVERITY_INFO;
-        lu_string message;
+        uasset_severity severity = UASSET_SEVERITY_INFO;
+        uasset_string message;
         message.data = nullptr;
         message.length = 0;
-        lu_error diag_error;
-        const lu_status status =
-            lu_package_get_diagnostic(package, index, &severity, &message, &diag_error);
-        if (status != LU_OK) {
+        uasset_error diag_error;
+        const uasset_status status =
+            uasset_package_get_diagnostic(package, index, &severity, &message, &diag_error);
+        if (status != UASSET_OK) {
             print_error(diag_error);
             diagnostics_ok = false;
             break;
         }
         const std::string text(message.data == nullptr ? "" : message.data, message.length);
-        lu_string_release(&message);
-        const char* label = severity == LU_SEVERITY_WARNING
+        uasset_string_release(&message);
+        const char* label = severity == UASSET_SEVERITY_WARNING
                                 ? "warning"
-                                : (severity == LU_SEVERITY_ERROR ? "error" : "info");
+                                : (severity == UASSET_SEVERITY_ERROR ? "error" : "info");
         if (json) {
             if (index > 0) {
                 std::cout << ",";
@@ -408,20 +412,20 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
     }
     if (json) {
         std::cout << "]";
-        if (validation != LU_OK && error.message[0] != '\0') {
+        if (validation != UASSET_OK && error.message[0] != '\0') {
             std::cout << ",\"error\":\"" << json_escape(error.message) << "\"";
         }
         std::cout << "}\n";
-    } else if (validation == LU_OK) {
+    } else if (validation == UASSET_OK) {
         std::cout << "validation: ok\n";
     } else {
         print_error(error);
     }
-    lu_package_release(package);
+    uasset_package_release(package);
     if (!diagnostics_ok) {
         return kExitFailure;
     }
-    return validation == LU_OK ? kExitSuccess : kExitFailure;
+    return validation == UASSET_OK ? kExitSuccess : kExitFailure;
 }
 
 bool same_path(const std::filesystem::path& left, const std::filesystem::path& right) {
@@ -471,33 +475,33 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     if (same_path(std::filesystem::path(input), std::filesystem::path(output))) {
         return finish_usage_error("Input and output paths must not alias");
     }
-    lu_package* package = nullptr;
+    uasset_package* package = nullptr;
     if (!open_package(input, verify_hash, package)) {
         return kExitFailure;
     }
-    lu_write_options write_options;
-    lu_write_options_init(&write_options);
+    uasset_write_options write_options;
+    uasset_write_options_init(&write_options);
     write_options.verify_after_write = 1U;
     write_options.verify_saved_hash = 1U;
-    lu_error error;
-    const lu_status write_status =
-        lu_package_write_file(package, output.c_str(), &write_options, &error);
-    if (write_status != LU_OK) {
+    uasset_error error;
+    const uasset_status write_status =
+        uasset_package_write_file(package, output.c_str(), &write_options, &error);
+    if (write_status != UASSET_OK) {
         print_error(error);
-        lu_package_release(package);
+        uasset_package_release(package);
         return kExitFailure;
     }
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    lu_package* reopened = nullptr;
-    lu_open_options open_options;
-    lu_open_options_init(&open_options);
+    uasset_package* reopened = nullptr;
+    uasset_open_options open_options;
+    uasset_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
-    lu_error reopen_error;
-    reopened = lu_package_open_file(output.c_str(), &open_options, &reopen_error);
+    uasset_error reopen_error;
+    reopened = uasset_package_open_file(output.c_str(), &open_options, &reopen_error);
     const bool reopen_ok = reopened != nullptr;
     if (reopen_ok) {
-        lu_package_release(reopened);
+        uasset_package_release(reopened);
     } else {
         print_error(reopen_error);
     }
@@ -560,7 +564,7 @@ int run(int argc, char** argv) {
             return kExitSuccess;
         }
         if (argument == "-V" || argument == "--version") {
-            std::cout << lu_project_name() << ' ' << lu_version_string() << '\n';
+            std::cout << uasset_project_name() << ' ' << uasset_version_string() << '\n';
             return kExitSuccess;
         }
         if (argument == "--json" || argument == "-j") {

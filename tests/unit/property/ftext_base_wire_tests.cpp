@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/property/ftext.h>
 
@@ -8,11 +11,11 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using NoText = std::unique_ptr<lu_ftext_none_value, decltype(&lu_ftext_none_release)>;
-using TableText = std::unique_ptr<lu_ftext_table_value, decltype(&lu_ftext_table_release)>;
-using Text = std::unique_ptr<lu_ftext_base_value, decltype(&lu_ftext_base_release)>;
-using String = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using NoText = std::unique_ptr<uasset_ftext_none_value, decltype(&uasset_ftext_none_release)>;
+using TableText = std::unique_ptr<uasset_ftext_table_value, decltype(&uasset_ftext_table_release)>;
+using Text = std::unique_ptr<uasset_ftext_base_value, decltype(&uasset_ftext_base_release)>;
+using String = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -29,7 +32,7 @@ void word(std::vector<uint8_t>& bytes, uint32_t n, bool swapped) {
 
 Owner make(int32_t file_ue4, int32_t file_ue5, bool swapped, bool notes,
            const std::vector<uint8_t>& wire, int32_t custom_version = -1) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return p;
@@ -38,34 +41,34 @@ Owner make(int32_t file_ue4, int32_t file_ue5, bool swapped, bool notes,
     p->package.summary.byte_swapped = swapped;
     p->package.byte_swapped = swapped;
     if (notes) {
-        constexpr lu_custom_version_key fortnite{0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+        constexpr uasset_custom_version_key fortnite{0x601d1886U, 0xac644f84U, 0xaa16d3deU,
                                                  0x0deac7d6U};
-        CHECK(lu_package_declare_custom_version(p.get(), fortnite, 260, nullptr) == LU_OK);
+        CHECK(uasset_package_declare_custom_version(p.get(), fortnite, 260, nullptr) == UASSET_OK);
     }
     if (custom_version >= 0) {
-        constexpr lu_custom_version_key GEditor{0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
-        CHECK(lu_package_declare_custom_version(p.get(), GEditor, custom_version, nullptr) ==
-              LU_OK);
+        constexpr uasset_custom_version_key GEditor{0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
+        CHECK(uasset_package_declare_custom_version(p.get(), GEditor, custom_version, nullptr) ==
+              UASSET_OK);
     }
     const char* names[]{"None",    "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
                         "Caption", "TextProperty"};
     uint32_t index = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(p.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = 1;
     imp.class_name.index = 2;
     imp.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = 3;
     imp.outer_index = -1;
     imp.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
-    lu_export_info e{};
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
+    uasset_export_info e{};
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(lu_package_add_export(p.get(), &e, wire.data(), wire.size(), &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, wire.data(), wire.size(), &index, nullptr) == UASSET_OK);
     return p;
 }
 
@@ -108,57 +111,57 @@ void verify(int32_t version, bool swapped, bool notes, bool prehistory) {
     wire.insert(wire.end(), text.begin(), text.end());
     word(wire, 0, swapped);
     word(wire, 0, swapped);
-    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, wire.size() - 1, 0, 0};
     wire.push_back(0xcd);
 
     Owner p = make(prehistory ? 367 : 522, version, swapped, notes, wire);
     if (!p)
         return;
-    lu_ftext_base_value* value = nullptr;
+    uasset_ftext_base_value* value = nullptr;
     if (prehistory) {
-        CHECK(lu_package_get_ftext_base(p.get(), &range, 0, &value, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION &&
+        CHECK(uasset_package_get_ftext_base(p.get(), &range, 0, &value, nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
               value == nullptr);
-        lu_ftext_base_release(value);
+        uasset_ftext_base_release(value);
         return;
     }
-    CHECK(lu_package_get_ftext_base(p.get(), &range, 0, &value, nullptr) == LU_OK);
-    Text first(value, lu_ftext_base_release);
-    lu_ftext_base_view base_view{};
-    CHECK(lu_ftext_base_get_view(first.get(), &base_view, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_ftext_base(p.get(), &range, 0, &value, nullptr) == UASSET_OK);
+    Text first(value, uasset_ftext_base_release);
+    uasset_ftext_base_view base_view{};
+    CHECK(uasset_ftext_base_get_view(first.get(), &base_view, nullptr) == UASSET_OK &&
           base_view.flags == 0x08 && (base_view.dev_notes != nullptr) == notes);
-    lu_fstring_view string_view{};
-    CHECK(lu_fstring_get_view(base_view.source, &string_view, nullptr) == LU_OK &&
-          string_view.form == LU_FSTRING_UTF16 && string_view.units == 1 && string_view.utf16 &&
+    uasset_fstring_view string_view{};
+    CHECK(uasset_fstring_get_view(base_view.source, &string_view, nullptr) == UASSET_OK &&
+          string_view.form == UASSET_FSTRING_UTF16 && string_view.units == 1 && string_view.utf16 &&
           *string_view.utf16 == 0x03a9);
     const uint16_t changed_unit = 0x03b2;
-    const lu_fstring_view raw{LU_FSTRING_UTF16, 1, nullptr, &changed_unit};
-    lu_fstring_value* str = nullptr;
-    CHECK(lu_fstring_create(&raw, &str, nullptr) == LU_OK);
-    String replacement(str, lu_fstring_release);
-    CHECK(lu_package_set_ftext_base_source(p.get(), &range, 0, replacement.get(), nullptr) ==
-          LU_OK);
+    const uasset_fstring_view raw{UASSET_FSTRING_UTF16, 1, nullptr, &changed_unit};
+    uasset_fstring_value* str = nullptr;
+    CHECK(uasset_fstring_create(&raw, &str, nullptr) == UASSET_OK);
+    String replacement(str, uasset_fstring_release);
+    CHECK(uasset_package_set_ftext_base_source(p.get(), &range, 0, replacement.get(), nullptr) ==
+          UASSET_OK);
     wire[offset + (swapped ? 5 : 4)] = 0xb2;
     uint8_t* encoded = nullptr;
     size_t count = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &encoded, &count, nullptr) == LU_OK);
-    Owner again(lu_package_open_memory(encoded, count, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(encoded);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &encoded, &count, nullptr) == UASSET_OK);
+    Owner again(uasset_package_open_memory(encoded, count, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(encoded);
     CHECK(again);
     if (!again)
         return;
     const uint8_t* payload = nullptr;
     size_t payload_size = 0;
-    CHECK(lu_package_get_export_payload(again.get(), 0, &payload, &payload_size, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_package_get_export_payload(again.get(), 0, &payload, &payload_size, nullptr) ==
+              UASSET_OK &&
           payload && payload_size == wire.size() && std::equal(wire.begin(), wire.end(), payload));
     value = nullptr;
-    CHECK(lu_package_get_ftext_base(again.get(), &range, 0, &value, nullptr) == LU_OK);
-    Text loaded(value, lu_ftext_base_release);
-    CHECK(lu_ftext_base_get_view(loaded.get(), &base_view, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_ftext_base(again.get(), &range, 0, &value, nullptr) == UASSET_OK);
+    Text loaded(value, uasset_ftext_base_release);
+    CHECK(uasset_ftext_base_get_view(loaded.get(), &base_view, nullptr) == UASSET_OK &&
           base_view.flags == 0x08 && (base_view.dev_notes != nullptr) == notes);
-    CHECK(lu_fstring_get_view(base_view.source, &string_view, nullptr) == LU_OK &&
-          string_view.form == LU_FSTRING_UTF16 && string_view.units == 1 && string_view.utf16 &&
+    CHECK(uasset_fstring_get_view(base_view.source, &string_view, nullptr) == UASSET_OK &&
+          string_view.form == UASSET_FSTRING_UTF16 && string_view.units == 1 && string_view.utf16 &&
           *string_view.utf16 == changed_unit);
 }
 /** Compile and exercise range-tagged TableId/key bytes in both archive orders.
@@ -198,56 +201,56 @@ void verify_table(int32_t version, bool swapped, bool prehistory) {
     wire.insert(wire.end(), text.begin(), text.end());
     word(wire, 0, swapped);
     word(wire, 0, swapped);
-    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, wire.size() - 1, 0, 0};
     wire.push_back(0xca);
 
     Owner p = make(prehistory ? 367 : 522, version, swapped, false, wire);
     if (!p)
         return;
-    lu_ftext_table_value* entry = nullptr;
-    const lu_status read = lu_package_get_ftext_table(p.get(), &range, 0, &entry, nullptr);
+    uasset_ftext_table_value* entry = nullptr;
+    const uasset_status read = uasset_package_get_ftext_table(p.get(), &range, 0, &entry, nullptr);
     /* The legacy tag layout carries no TextProperty-specific extras, and the
      * StringTableEntry payload is identical in both tag generations. */
     if (prehistory) {
-        CHECK(read == LU_ERROR_UNSUPPORTED_OPERATION && entry == nullptr);
-        lu_ftext_table_release(entry);
+        CHECK(read == UASSET_ERROR_UNSUPPORTED_OPERATION && entry == nullptr);
+        uasset_ftext_table_release(entry);
         return;
     }
-    CHECK(read == LU_OK && entry);
-    TableText first(entry, lu_ftext_table_release);
-    lu_ftext_table_view view{};
-    lu_fstring_view key{};
-    CHECK(lu_ftext_table_get_view(first.get(), &view, nullptr) == LU_OK && view.flags == 0x08 &&
+    CHECK(read == UASSET_OK && entry);
+    TableText first(entry, uasset_ftext_table_release);
+    uasset_ftext_table_view view{};
+    uasset_fstring_view key{};
+    CHECK(uasset_ftext_table_get_view(first.get(), &view, nullptr) == UASSET_OK && view.flags == 0x08 &&
           view.table_id.index == static_cast<int32_t>(GTableId) && view.table_id.number == -2);
-    CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.form == LU_FSTRING_UTF16 &&
+    CHECK(uasset_fstring_get_view(view.key, &key, nullptr) == UASSET_OK && key.form == UASSET_FSTRING_UTF16 &&
           key.units == 1 && key.utf16 && *key.utf16 == 0x03a9);
     const uint16_t changed_unit = 0x03b2;
-    const lu_fstring_view raw{LU_FSTRING_UTF16, 1, nullptr, &changed_unit};
-    lu_fstring_value* value = nullptr;
-    CHECK(lu_fstring_create(&raw, &value, nullptr) == LU_OK);
-    String replacement(value, lu_fstring_release);
-    CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, replacement.get(), nullptr) == LU_OK);
-    CHECK(lu_package_set_ftext_base_source(p.get(), &range, 0, replacement.get(), nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    const uasset_fstring_view raw{UASSET_FSTRING_UTF16, 1, nullptr, &changed_unit};
+    uasset_fstring_value* value = nullptr;
+    CHECK(uasset_fstring_create(&raw, &value, nullptr) == UASSET_OK);
+    String replacement(value, uasset_fstring_release);
+    CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, replacement.get(), nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_ftext_base_source(p.get(), &range, 0, replacement.get(), nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     wire[offset] = 0xb2;
     uint8_t* encoded = nullptr;
     size_t count = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &encoded, &count, nullptr) == LU_OK);
-    Owner reopened(lu_package_open_memory(encoded, count, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(encoded);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &encoded, &count, nullptr) == UASSET_OK);
+    Owner reopened(uasset_package_open_memory(encoded, count, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(encoded);
     CHECK(reopened);
     if (!reopened)
         return;
     const uint8_t* payload = nullptr;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
           payload && size == wire.size() && std::equal(wire.begin(), wire.end(), payload));
     entry = nullptr;
-    CHECK(lu_package_get_ftext_table(reopened.get(), &range, 0, &entry, nullptr) == LU_OK);
-    TableText after(entry, lu_ftext_table_release);
-    CHECK(lu_ftext_table_get_view(after.get(), &view, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_ftext_table(reopened.get(), &range, 0, &entry, nullptr) == UASSET_OK);
+    TableText after(entry, uasset_ftext_table_release);
+    CHECK(uasset_ftext_table_get_view(after.get(), &view, nullptr) == UASSET_OK &&
           view.table_id.index == static_cast<int32_t>(GTableId) && view.table_id.number == -2);
-    CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.form == LU_FSTRING_UTF16 &&
+    CHECK(uasset_fstring_get_view(view.key, &key, nullptr) == UASSET_OK && key.form == UASSET_FSTRING_UTF16 &&
           key.units == 1 && key.utf16 && *key.utf16 == changed_unit);
 }
 /** Exercise the Dev-Editor boundary and raw u32 marker in both archive orders. */
@@ -290,67 +293,67 @@ void verify_none(int32_t version, bool swapped, int32_t custom_version, int mark
     wire.insert(wire.end(), text.begin(), text.end());
     word(wire, 0, swapped);
     word(wire, 0, swapped);
-    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, wire.size() - 1, 0, 0};
     wire.push_back(0x26);
 
     Owner p = make(522, version, swapped, false, wire, custom_version);
     if (!p)
         return;
-    lu_ftext_none_value* value = nullptr;
-    const lu_status initial = lu_package_get_ftext_none(p.get(), &range, 0, &value, nullptr);
-    NoText first(value, lu_ftext_none_release);
+    uasset_ftext_none_value* value = nullptr;
+    const uasset_status initial = uasset_package_get_ftext_none(p.get(), &range, 0, &value, nullptr);
+    NoText first(value, uasset_ftext_none_release);
     constexpr uint16_t GReplacement = 0x03b2;
-    const lu_fstring_view raw{LU_FSTRING_UTF16, 1, nullptr, &GReplacement};
-    lu_fstring_value* string = nullptr;
-    CHECK(lu_fstring_create(&raw, &string, nullptr) == LU_OK);
-    String replacement(string, lu_fstring_release);
+    const uasset_fstring_view raw{UASSET_FSTRING_UTF16, 1, nullptr, &GReplacement};
+    uasset_fstring_value* string = nullptr;
+    CHECK(uasset_fstring_create(&raw, &string, nullptr) == UASSET_OK);
+    String replacement(string, uasset_fstring_release);
     if (store_marker != expect_marker || marker > 1) {
-        CHECK(initial != LU_OK && !value);
-        CHECK(lu_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(), nullptr) !=
-              LU_OK);
+        CHECK(initial != UASSET_OK && !value);
+        CHECK(uasset_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(), nullptr) !=
+              UASSET_OK);
     } else {
-        CHECK(initial == LU_OK && value);
-        lu_ftext_none_view view{};
-        CHECK(lu_ftext_none_get_view(value, &view, nullptr) == LU_OK &&
+        CHECK(initial == UASSET_OK && value);
+        uasset_ftext_none_view view{};
+        CHECK(uasset_ftext_none_get_view(value, &view, nullptr) == UASSET_OK &&
               view.flags == GCultureInvariant && view.marker_serialized == expect_marker &&
               (view.invariant_string != nullptr) == present);
         if (present) {
-            lu_fstring_view stored{};
-            CHECK(lu_fstring_get_view(view.invariant_string, &stored, nullptr) == LU_OK &&
-                  stored.form == LU_FSTRING_UTF16 && stored.units == 1 && stored.utf16 &&
+            uasset_fstring_view stored{};
+            CHECK(uasset_fstring_get_view(view.invariant_string, &stored, nullptr) == UASSET_OK &&
+                  stored.form == UASSET_FSTRING_UTF16 && stored.units == 1 && stored.utf16 &&
                   *stored.utf16 == 0x03a9);
-            CHECK(lu_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(),
-                                                   nullptr) == LU_OK);
+            CHECK(uasset_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(),
+                                                   nullptr) == UASSET_OK);
             wire[offset] = 0xb2;
         } else {
-            CHECK(lu_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(),
-                                                   nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+            CHECK(uasset_package_set_ftext_none_string(p.get(), &range, 0, replacement.get(),
+                                                   nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
 
     uint8_t* file = nullptr;
     size_t count = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &file, &count, nullptr) == LU_OK);
-    Owner reopened(lu_package_open_memory(file, count, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(file);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &file, &count, nullptr) == UASSET_OK);
+    Owner reopened(uasset_package_open_memory(file, count, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(file);
     CHECK(reopened);
     if (!reopened)
         return;
     const uint8_t* payload = nullptr;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
           payload && size == wire.size() && std::equal(wire.begin(), wire.end(), payload));
     if (store_marker == expect_marker && marker <= 1) {
         value = nullptr;
-        CHECK(lu_package_get_ftext_none(reopened.get(), &range, 0, &value, nullptr) == LU_OK);
-        NoText after(value, lu_ftext_none_release);
-        lu_ftext_none_view view{};
-        CHECK(lu_ftext_none_get_view(after.get(), &view, nullptr) == LU_OK &&
+        CHECK(uasset_package_get_ftext_none(reopened.get(), &range, 0, &value, nullptr) == UASSET_OK);
+        NoText after(value, uasset_ftext_none_release);
+        uasset_ftext_none_view view{};
+        CHECK(uasset_ftext_none_get_view(after.get(), &view, nullptr) == UASSET_OK &&
               view.marker_serialized == expect_marker);
         if (present) {
-            lu_fstring_view edited{};
-            CHECK(lu_fstring_get_view(view.invariant_string, &edited, nullptr) == LU_OK &&
-                  edited.form == LU_FSTRING_UTF16 && edited.units == 1 && edited.utf16 &&
+            uasset_fstring_view edited{};
+            CHECK(uasset_fstring_get_view(view.invariant_string, &edited, nullptr) == UASSET_OK &&
+                  edited.form == UASSET_FSTRING_UTF16 && edited.units == 1 && edited.utf16 &&
                   *edited.utf16 == GReplacement);
         }
     }

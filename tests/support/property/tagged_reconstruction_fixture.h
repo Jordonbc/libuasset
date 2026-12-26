@@ -2,6 +2,8 @@
 #define LIBUASSET_TAGGED_RECONSTRUCTION_FIXTURE_H
 
 #include <libuasset/advanced/property/tagged_edit.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <string.h>
 
@@ -128,7 +130,7 @@ static inline recon_bytes re_export(const recon_bytes* value, int swapped, int n
 }
 
 /** Add stable public names, import chain and one or two exports to a fresh package. */
-static inline lu_status re_add_exports(lu_package* package, const recon_bytes* first,
+static inline uasset_status re_add_exports(uasset_package* package, const recon_bytes* first,
                                        const uint8_t* later, size_t later_size) {
     static const char* const names[] = {
         "None",  "/Script/CoreUObject", "Package",          "Class",       "Object",  "Asset",
@@ -136,40 +138,40 @@ static inline lu_status re_add_exports(lu_package* package, const recon_bytes* f
         "Later", "UnknownProperty",     "NameProperty"};
     uint32_t index = 0;
     for (uint32_t item = RE_CORE; item <= RE_NAME; ++item) {
-        const lu_status status = lu_package_add_name(package, names[item], &index, NULL);
-        if (status != LU_OK || index != item) {
-            return status != LU_OK ? status : LU_ERROR_INTERNAL;
+        const uasset_status status = uasset_package_add_name(package, names[item], &index, NULL);
+        if (status != UASSET_OK || index != item) {
+            return status != UASSET_OK ? status : UASSET_ERROR_INTERNAL;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     memset(&import, 0, sizeof(import));
     import.class_package.index = RE_CORE;
     import.class_name.index = RE_PACKAGE;
     import.object_name.index = RE_CORE;
-    lu_status status = lu_package_add_import(package, &import, &index, NULL);
-    if (status != LU_OK) {
+    uasset_status status = uasset_package_add_import(package, &import, &index, NULL);
+    if (status != UASSET_OK) {
         return status;
     }
     import.class_name.index = RE_CLASS;
     import.outer_index = -1;
     import.object_name.index = RE_OBJECT;
-    status = lu_package_add_import(package, &import, &index, NULL);
-    if (status != LU_OK) {
+    status = uasset_package_add_import(package, &import, &index, NULL);
+    if (status != UASSET_OK) {
         return status;
     }
-    lu_export_info item;
+    uasset_export_info item;
     memset(&item, 0, sizeof(item));
     item.class_index = -2;
     item.object_name.index = RE_ASSET;
     item.first_export_dependency = -1;
     item.script_serialization_end_offset = (int64_t)first->script_end;
-    status = lu_package_add_export(package, &item, first->data, first->size, &index, NULL);
-    if (status != LU_OK || later == NULL) {
+    status = uasset_package_add_export(package, &item, first->data, first->size, &index, NULL);
+    if (status != UASSET_OK || later == NULL) {
         return status;
     }
     item.object_name.index = RE_LATER;
     item.script_serialization_end_offset = 0;
-    return lu_package_add_export(package, &item, later, later_size, &index, NULL);
+    return uasset_package_add_export(package, &item, later, later_size, &index, NULL);
 }
 
 #endif

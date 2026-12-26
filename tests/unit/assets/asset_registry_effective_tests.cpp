@@ -1,4 +1,5 @@
 #include <libuasset/advanced/package/asset_registry.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -333,112 +334,112 @@ std::vector<std::uint8_t> build_package(std::int32_t ue4, bool swapped, Dependen
 
 void test_package(std::int32_t ue4, bool swapped, DependencyMode mode, bool registry_missing) {
     const std::vector<std::uint8_t> bytes = build_package(ue4, swapped, mode, registry_missing);
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::fprintf(stderr, "open failed ue4=%d swapped=%d missing=%d: %s\n", ue4, swapped ? 1 : 0,
                      registry_missing ? 1 : 0, error.message);
         return;
     }
-    lu_package_details details;
+    uasset_package_details details;
     std::memset(&details, 0, sizeof(details));
-    CHECK(lu_package_get_details(package, &details, &error) == LU_OK);
+    CHECK(uasset_package_get_details(package, &details, &error) == UASSET_OK);
     CHECK(details.has_asset_registry == (registry_missing ? 0U : 1U));
     const bool present = !registry_missing && mode == DependencyMode::present_record;
     uint8_t used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == LU_OK);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == UASSET_OK);
     CHECK(used == (present ? 0U : 1U));
     used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == LU_OK);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == UASSET_OK);
     CHECK(used == 1U);
     used = 9U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &used, &error) ==
-          LU_OK);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &used, &error) ==
+          UASSET_OK);
     CHECK(used == (present ? 0U : 1U));
 
     std::uint32_t word = 0U;
     if (present) {
-        CHECK(lu_package_asset_registry_bitset_word_count(
-                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 1U);
-        CHECK(lu_package_get_asset_registry_bitset_word(
-                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
-              LU_OK);
+        CHECK(uasset_package_asset_registry_bitset_word_count(
+                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 1U);
+        CHECK(uasset_package_get_asset_registry_bitset_word(
+                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
+              UASSET_OK);
         CHECK(word == 0x2U);
         word = 99U;
-        CHECK(lu_package_asset_registry_bitset_word_count(
-                  package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 1U);
-        CHECK(lu_package_get_asset_registry_bitset_word(
-                  package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
-              LU_OK);
+        CHECK(uasset_package_asset_registry_bitset_word_count(
+                  package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 1U);
+        CHECK(uasset_package_get_asset_registry_bitset_word(
+                  package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
+              UASSET_OK);
         CHECK(word == 0U);
     } else {
-        CHECK(lu_package_asset_registry_bitset_word_count(
-                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 0U);
-        CHECK(lu_package_asset_registry_bitset_word_count(
-                  package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 0U);
+        CHECK(uasset_package_asset_registry_bitset_word_count(
+                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 0U);
+        CHECK(uasset_package_asset_registry_bitset_word_count(
+                  package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 0U);
         word = 99U;
-        CHECK(lu_package_get_asset_registry_bitset_word(
-                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_asset_registry_bitset_word(
+                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(word == 99U);
     }
 
     used = 77U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 2U, &used, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 2U, &used, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(used == 77U);
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 1U, &used, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 1U, &used, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(used == 77U);
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, static_cast<lu_asset_registry_bitset>(9), 0U, &used, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, static_cast<uasset_asset_registry_bitset>(9), 0U, &used, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(used == 77U);
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              NULL, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_package_release(package);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              NULL, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, NULL, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_package_release(package);
 }
 
 void test_rejected(std::int32_t ue4, bool swapped, DependencyMode mode) {
     const std::vector<std::uint8_t> bytes = build_package(ue4, swapped, mode, false);
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
-    lu_package_release(package);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
+    uasset_package_release(package);
 }
 
 void test_programmatic_short_bitsets() {
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_package* package = lu_package_create(&error);
+    uasset_package* package = uasset_package_create(&error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package, &import, &import_index, &error) == LU_OK &&
+    CHECK(uasset_package_add_import(package, &import, &import_index, &error) == UASSET_OK &&
           import_index == 0U);
     uint8_t used = 77U;
-    CHECK(lu_package_get_asset_registry_effective_used_in_game(
-              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_get_asset_registry_effective_used_in_game(
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(used == 77U);
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 } // namespace

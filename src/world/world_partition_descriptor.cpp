@@ -176,7 +176,7 @@ Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>&
     return {};
 }
 
-Status validate_world_partition_gate_versions(const lu_world_partition_versions& versions,
+Status validate_world_partition_gate_versions(const uasset_world_partition_versions& versions,
                                               bool require_descriptor_streams) {
     struct GateStream {
         const char* name;

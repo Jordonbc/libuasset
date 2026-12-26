@@ -67,7 +67,7 @@ bool is_low_surrogate(std::uint16_t unit) noexcept {
 }
 
 /** Scans raw retained UTF-16 units before any legacy U+FFFF stop. */
-void scan_utf16_units(const std::u16string& units, lu_string_wire_validation_info& info) noexcept {
+void scan_utf16_units(const std::u16string& units, uasset_string_wire_validation_info& info) noexcept {
     std::size_t decoded_units = 0U;
     for (std::size_t index = 0U; index < units.size(); ++index) {
         if (static_cast<std::uint16_t>(units[index]) == GUtf16StopUnit) {
@@ -100,17 +100,17 @@ void scan_utf16_units(const std::u16string& units, lu_string_wire_validation_inf
 
 /** Fills validation metadata from an already validated standard FString. */
 void fill_fstring_info(const FString& value, size_t consumed,
-                       lu_string_wire_validation_info& info) noexcept {
+                       uasset_string_wire_validation_info& info) noexcept {
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.wire_size = static_cast<std::uint64_t>(consumed);
     info.payload_offset = static_cast<std::uint64_t>(GCountPrefixBytes);
     if (value.encoded_as_zero_length) {
-        info.kind = LU_STRING_WIRE_FSTRING_EMPTY;
+        info.kind = UASSET_STRING_WIRE_FSTRING_EMPTY;
         info.declared_count = 0;
         return;
     }
     if (value.is_wide()) {
-        info.kind = LU_STRING_WIRE_FSTRING_UTF16;
+        info.kind = UASSET_STRING_WIRE_FSTRING_UTF16;
         info.is_utf16 = 1U;
         info.declared_count = -static_cast<std::int32_t>(value.utf16.size() + 1U);
         info.payload_size = static_cast<std::uint64_t>(value.utf16.size() * GUtf16TerminatorBytes +
@@ -120,7 +120,7 @@ void fill_fstring_info(const FString& value, size_t consumed,
         info.terminator_offset = info.wire_size - GUtf16TerminatorBytes;
         scan_utf16_units(value.utf16, info);
     } else {
-        info.kind = LU_STRING_WIRE_FSTRING_ANSI;
+        info.kind = UASSET_STRING_WIRE_FSTRING_ANSI;
         info.declared_count = static_cast<std::int32_t>(value.ansi.size() + 1U);
         info.payload_size = static_cast<std::uint64_t>(value.ansi.size() + GAnsiTerminatorBytes);
         info.raw_unit_count = static_cast<std::uint64_t>(value.ansi.size());
@@ -132,7 +132,7 @@ void fill_fstring_info(const FString& value, size_t consumed,
 
 /** Counts valid UTF-8 code points and astral surrogate pairs from converted units. */
 void scan_utf8_code_points(const std::u16string& units,
-                           lu_string_wire_validation_info& info) noexcept {
+                           uasset_string_wire_validation_info& info) noexcept {
     std::size_t index = 0U;
     while (index < units.size()) {
         const std::uint16_t unit = static_cast<std::uint16_t>(units[index]);
@@ -150,13 +150,13 @@ void scan_utf8_code_points(const std::u16string& units,
 
 /** Fills validation metadata from an already validated FUtf8String. */
 Status fill_utf8_info(const FUtf8String& value, size_t consumed,
-                      lu_string_wire_validation_info& info) {
+                      uasset_string_wire_validation_info& info) {
     const ValueResult<std::u16string> validated = libuasset::utf8_to_utf16(value.bytes);
     if (!validated) {
         return std::unexpected(validated.error());
     }
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-    info.kind = LU_STRING_WIRE_UTF8;
+    info.kind = UASSET_STRING_WIRE_UTF8;
     info.declared_count = static_cast<std::int32_t>(value.bytes.size());
     info.utf8_valid = 1U;
     info.wire_size = static_cast<std::uint64_t>(consumed);
@@ -169,14 +169,14 @@ Status fill_utf8_info(const FUtf8String& value, size_t consumed,
 
 } // namespace
 
-lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uint64_t max_payload_units, lu_string_wire_validation_info* out,
-                                   size_t* out_consumed, lu_error* error) {
+uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
+                                   uint64_t max_payload_units, uasset_string_wire_validation_info* out,
+                                   size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || data == nullptr || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Byte order, input, output and consumed count are required",
                                     GSection);
             }
@@ -190,25 +190,25 @@ lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t 
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
-            lu_string_wire_validation_info result;
+            uasset_string_wire_validation_info result;
             std::memset(&result, 0, sizeof(result));
             fill_fstring_info(*parsed, static_cast<size_t>(reader.position()), result);
             *out = result;
             *out_consumed = static_cast<size_t>(reader.position());
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected FString wire validation failure");
 }
 
-lu_status lu_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
                                        uint64_t max_payload_units,
-                                       lu_string_wire_validation_info* out, size_t* out_consumed,
-                                       lu_error* error) {
+                                       uasset_string_wire_validation_info* out, size_t* out_consumed,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (swapped > 1U || data == nullptr || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Byte order, input, output and consumed count are required",
                                     GSection);
             }
@@ -222,7 +222,7 @@ lu_status lu_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, siz
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
-            lu_string_wire_validation_info result;
+            uasset_string_wire_validation_info result;
             std::memset(&result, 0, sizeof(result));
             const Status filled =
                 fill_utf8_info(*parsed, static_cast<size_t>(reader.position()), result);
@@ -231,7 +231,7 @@ lu_status lu_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, siz
             }
             *out = result;
             *out_consumed = static_cast<size_t>(reader.position());
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected FUtf8String wire validation failure");
 }

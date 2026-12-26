@@ -33,7 +33,7 @@ struct ValueTextSpan {
     std::uint32_t length = 0;
 };
 
-/** Internal decoded value node; mirrors the public lu_value_node_info record. */
+/** Internal decoded value node; mirrors the public uasset_value_node_info record. */
 struct DecodedValueNode {
     std::uint32_t kind = 0;
     std::uint32_t role = 0;
@@ -55,7 +55,7 @@ struct DecodedValueNode {
     std::uint8_t property_guid[16] = {};
     std::int32_t table_index = -1;
     std::int32_t package_index = 0;
-    lu_numeric_value numeric{};
+    uasset_numeric_value numeric{};
     std::uint8_t byte_value = 0;
     std::uint8_t boolean = 0;
     std::uint32_t text_flags = 0;
@@ -130,7 +130,7 @@ struct PropertyTypeSpec {
  * Decodes one tagged property value from its exact stored value region.
  *
  * The output owns its copy of value_bytes. Structurally bounded but
- * unsupported values become a single LU_VALUE_UNKNOWN root preserving bytes.
+ * unsupported values become a single UASSET_VALUE_UNKNOWN root preserving bytes.
  * Malformed known values return malformed_property without partial output.
  */
 ValueResult<DecodedPropertyValue>

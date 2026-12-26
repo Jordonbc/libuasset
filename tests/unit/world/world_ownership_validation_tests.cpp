@@ -1,4 +1,6 @@
 #include <libuasset/advanced/world/world_ownership_validation.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/libuasset.h>
 
 #include <cstddef>
@@ -93,7 +95,7 @@ enum ClassImportIndex : std::uint32_t {
 constexpr const char* GExternalActorPackagePath =
     "/Game/__ExternalActors__/Maps/Map/5K/6U/13DYS1L4SFVIB861F35D7";
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -201,20 +203,20 @@ std::vector<std::uint8_t> build_component_payload(const std::vector<std::int32_t
 }
 
 PackageOwner make_package(bool swapped, const char* package_name) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (package == nullptr) {
         return package;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_COUNT; ++name) {
-        if (lu_package_add_name(package.get(), GNames[name], &index, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_name(package.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     const std::uint32_t class_names[] = {N_WORLD,           N_LEVEL,          N_ACTOR,
                                          N_ACTOR_COMPONENT, N_WORLD_SETTINGS, N_ASSET_USER_DATA};
     for (std::uint32_t class_index = 0U; class_index < 6U; ++class_index) {
-        lu_import_info imported;
+        uasset_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
         imported.class_package.index = static_cast<std::int32_t>(N_CORE);
         imported.class_name.index = static_cast<std::int32_t>(N_CLASS);
@@ -222,8 +224,8 @@ PackageOwner make_package(bool swapped, const char* package_name) {
         imported.package_name.index = static_cast<std::int32_t>(N_ENGINE);
         imported.has_package_name = 1U;
         imported.outer_index = 0;
-        if (lu_package_add_import(package.get(), &imported, &index, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_import(package.get(), &imported, &index, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     package->package.summary.versions.ue4 = 522;
@@ -234,17 +236,17 @@ PackageOwner make_package(bool swapped, const char* package_name) {
         libuasset::ValueResult<libuasset::FString> parsed =
             libuasset::FString::from_ascii(package_name);
         if (!parsed) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
         package->package.summary.package_name = *parsed;
     }
     return package;
 }
 
-uint32_t add_export(lu_package* package, std::uint32_t class_import, int32_t outer_index,
+uint32_t add_export(uasset_package* package, std::uint32_t class_import, int32_t outer_index,
                     std::uint32_t object_name, const std::vector<std::uint8_t>& payload,
                     std::size_t script_end, std::size_t script_start = 0U) {
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<std::int32_t>(class_import) - 1;
     entry.outer_index = outer_index;
@@ -256,23 +258,23 @@ uint32_t add_export(lu_package* package, std::uint32_t class_import, int32_t out
         entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     }
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     return export_index;
 }
 
-bool has_finding(const lu_world_ownership_report* report, std::uint32_t kind,
-                 lu_world_ownership_finding_info* out_info = nullptr,
+bool has_finding(const uasset_world_ownership_report* report, std::uint32_t kind,
+                 uasset_world_ownership_finding_info* out_info = nullptr,
                  std::string* out_detail = nullptr) {
-    const std::uint32_t count = lu_world_ownership_report_finding_count(report);
+    const std::uint32_t count = uasset_world_ownership_report_finding_count(report);
     for (std::uint32_t index = 0U; index < count; ++index) {
-        lu_world_ownership_finding_info info;
+        uasset_world_ownership_finding_info info;
         std::memset(&info, 0, sizeof(info));
-        lu_string detail{nullptr, 0U};
-        if (lu_world_ownership_report_get_finding(report, index, &info, &detail, nullptr) !=
-            LU_OK) {
+        uasset_string detail{nullptr, 0U};
+        if (uasset_world_ownership_report_get_finding(report, index, &info, &detail, nullptr) !=
+            UASSET_OK) {
             continue;
         }
         const bool match = info.kind == kind;
@@ -285,7 +287,7 @@ bool has_finding(const lu_world_ownership_report* report, std::uint32_t kind,
                                                      : std::string();
             }
         }
-        lu_string_release(&detail);
+        uasset_string_release(&detail);
         if (match) {
             return true;
         }
@@ -320,13 +322,13 @@ void test_valid_world_ownership(bool swapped) {
     CHECK(add_export(package.get(), CI_ASSET_USER_DATA, 5, N_USER_DATA_EXPORT, user_data_payload,
                      script_end) == 6U);
 
-    lu_world_ownership_report* report = nullptr;
-    CHECK(lu_package_validate_world_ownership(package.get(), &report, nullptr) == LU_OK);
+    uasset_world_ownership_report* report = nullptr;
+    CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
-        lu_world_ownership_summary summary;
+        uasset_world_ownership_summary summary;
         std::memset(&summary, 0x5A, sizeof(summary));
-        CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
+        CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
         CHECK(summary.struct_size == sizeof(summary) && summary.export_count == 7U &&
               summary.import_count == 6U && summary.world_export_count == 1U &&
               summary.level_export_count == 1U && summary.actor_export_count == 2U &&
@@ -338,7 +340,7 @@ void test_valid_world_ownership(bool swapped) {
               summary.has_outer_chain_findings == 0U &&
               summary.has_unresolved_external_findings == 0U &&
               summary.has_relationship_findings == 0U);
-        lu_world_ownership_report_release(report);
+        uasset_world_ownership_report_release(report);
     }
 }
 
@@ -350,22 +352,22 @@ void test_unresolved_external_findings(bool swapped) {
         std::vector<std::uint8_t> payload = build_world_payload(-1, swapped, script_end);
         CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, payload, script_end, 4U) ==
               0U);
-        lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(package.get(), &report, nullptr) == LU_OK);
+        uasset_world_ownership_report* report = nullptr;
+        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) == UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            lu_world_ownership_finding_info info;
+            uasset_world_ownership_finding_info info;
             std::string detail;
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
                               &info, &detail));
             CHECK(info.source_export_index == 0U && info.target_package_index == -1 &&
                   info.is_unresolved_external == 1U &&
                   detail.find("PersistentLevel") != std::string::npos);
-            lu_world_ownership_summary summary;
-            CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
+            uasset_world_ownership_summary summary;
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
             CHECK(summary.unresolved_external_finding_count == 1U &&
                   summary.has_unresolved_external_findings == 1U);
-            lu_world_ownership_report_release(report);
+            uasset_world_ownership_report_release(report);
         }
     }
 
@@ -381,23 +383,23 @@ void test_unresolved_external_findings(bool swapped) {
             build_component_payload({-1}, swapped, script_end);
         CHECK(add_export(external_package.get(), CI_ACTOR_COMPONENT, 1, N_COMPONENT_EXPORT,
                          component_payload, script_end) == 1U);
-        lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(external_package.get(), &report, nullptr) ==
-              LU_OK);
+        uasset_world_ownership_report* report = nullptr;
+        CHECK(uasset_package_validate_world_ownership(external_package.get(), &report, nullptr) ==
+              UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            lu_world_ownership_summary summary;
-            CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
+            uasset_world_ownership_summary summary;
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
             CHECK(summary.package_is_external_actor_package == 1U &&
                   summary.unresolved_external_finding_count == 2U &&
                   summary.has_unresolved_external_findings == 1U &&
-                  !has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
-            lu_world_ownership_finding_info info;
+                  !has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
+            uasset_world_ownership_finding_info info;
             std::string detail;
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
                               &info, &detail));
             CHECK(info.is_unresolved_external == 1U);
-            lu_world_ownership_report_release(report);
+            uasset_world_ownership_report_release(report);
         }
     }
 }
@@ -410,17 +412,17 @@ void test_outer_chain_findings(bool swapped) {
         std::vector<std::uint8_t> empty_payload = build_empty_payload(swapped, script_end);
         CHECK(add_export(invalid_package.get(), CI_ACTOR, 99, N_ACTOR_A, empty_payload,
                          script_end) == 0U);
-        lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(invalid_package.get(), &report, nullptr) ==
-              LU_OK);
+        uasset_world_ownership_report* report = nullptr;
+        CHECK(uasset_package_validate_world_ownership(invalid_package.get(), &report, nullptr) ==
+              UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_OUTER_REFERENCE_INVALID));
-            lu_world_ownership_summary summary;
-            CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_REFERENCE_INVALID));
+            uasset_world_ownership_summary summary;
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
             CHECK(summary.outer_chain_finding_count == 1U &&
                   summary.has_outer_chain_findings == 1U);
-            lu_world_ownership_report_release(report);
+            uasset_world_ownership_report_release(report);
         }
     }
 
@@ -433,12 +435,12 @@ void test_outer_chain_findings(bool swapped) {
               0U);
         CHECK(add_export(cycle_package.get(), CI_ACTOR, 1, N_ACTOR_B, empty_payload, script_end) ==
               1U);
-        lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(cycle_package.get(), &report, nullptr) == LU_OK);
+        uasset_world_ownership_report* report = nullptr;
+        CHECK(uasset_package_validate_world_ownership(cycle_package.get(), &report, nullptr) == UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
-            lu_world_ownership_report_release(report);
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
+            uasset_world_ownership_report_release(report);
         }
     }
 }
@@ -463,45 +465,45 @@ void test_relationship_mismatches(bool swapped) {
             build_component_payload({4}, swapped, script_end);
         CHECK(add_export(package.get(), CI_ACTOR_COMPONENT, 2, N_COMPONENT_EXPORT,
                          component_payload, script_end) == 4U);
-        lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(package.get(), &report, nullptr) == LU_OK);
+        uasset_world_ownership_report* report = nullptr;
+        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) == UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
             CHECK(has_finding(report,
-                              LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH));
+                              UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH));
             CHECK(has_finding(report,
-                              LU_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH));
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR));
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR));
-            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
+                              UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH));
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR));
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR));
+            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
             CHECK(has_finding(report,
-                              LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
-            lu_world_ownership_summary summary;
-            CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
+                              UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
+            uasset_world_ownership_summary summary;
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
             CHECK(summary.relationship_finding_count > 0U &&
                   summary.has_relationship_findings == 1U);
-            lu_world_ownership_report_release(report);
+            uasset_world_ownership_report_release(report);
         }
     }
 }
 
 void test_argument_errors() {
-    lu_world_ownership_report* report = nullptr;
-    CHECK(lu_package_validate_world_ownership(nullptr, &report, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_world_ownership_report* report = nullptr;
+    CHECK(uasset_package_validate_world_ownership(nullptr, &report, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     PackageOwner package = make_package(false, "/Game/Maps/TestMap");
     CHECK(package != nullptr);
     if (package != nullptr) {
-        CHECK(lu_package_validate_world_ownership(package.get(), nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_validate_world_ownership(package.get(), nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
-    CHECK(lu_world_ownership_report_finding_count(nullptr) == 0U);
-    CHECK(lu_world_ownership_report_get_summary(nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_world_ownership_report_get_finding(nullptr, 0U, nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_world_ownership_report_release(nullptr);
+    CHECK(uasset_world_ownership_report_finding_count(nullptr) == 0U);
+    CHECK(uasset_world_ownership_report_get_summary(nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_ownership_report_get_finding(nullptr, 0U, nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_ownership_report_release(nullptr);
 }
 
 } // namespace

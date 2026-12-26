@@ -15,10 +15,10 @@ static int GFailures;
         }                                                                                          \
     } while (0)
 
-static int string_is(lu_string* value, const char* expected) {
+static int string_is(uasset_string* value, const char* expected) {
     const int equal = value->data != NULL && value->length == strlen(expected) &&
                       memcmp(value->data, expected, value->length) == 0;
-    lu_string_release(value);
+    uasset_string_release(value);
     return equal;
 }
 
@@ -34,8 +34,8 @@ static int guid_is(const uint8_t actual[16], uint32_t a, uint32_t b, uint32_t c,
     return 1;
 }
 
-static lu_blueprint_format make_format(void) {
-    lu_blueprint_format format = {0};
+static uasset_blueprint_format make_format(void) {
+    uasset_blueprint_format format = {0};
     format.struct_size = (uint32_t)sizeof(format);
     format.file_version_ue4 = 522;
     format.blueprints_object_version = 10;
@@ -159,19 +159,19 @@ static void test_bgc_cdo_property_guids(void) {
                                        payload.size, script_end,
                                        BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
 
-    lu_blueprint_format format = make_format();
-    lu_blueprint_object_context context = {0};
+    uasset_blueprint_format format = make_format();
+    uasset_blueprint_object_context context = {0};
     context.struct_size = (uint32_t)sizeof(context);
     context.sparse_class_data_serializable = 1U;
-    lu_blueprint_object* object = NULL;
-    lu_error error = {0};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
+    uasset_blueprint_object* object = NULL;
+    uasset_error error = {0};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
     CHECK(object != NULL);
 
-    lu_blueprint_object_info info;
+    uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
-    CHECK(info.kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
+    CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS);
     CHECK(info.is_class_default_object == 1U && info.has_lazy_guid_marker == 0U);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 0);
     CHECK(info.has_sparse_class_data == 1U && info.sparse_class_data_size == 2U);
@@ -184,37 +184,37 @@ static void test_bgc_cdo_property_guids(void) {
 
     const uint8_t* trailing = NULL;
     size_t trailing_size = 0U;
-    CHECK(lu_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
+              UASSET_OK &&
           trailing_size == 0U);
     const uint8_t* sparse_data = NULL;
     size_t sparse_data_size = 0U;
-    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse_data, &sparse_data_size,
-                                                          &error) == LU_OK);
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse_data, &sparse_data_size,
+                                                          &error) == UASSET_OK);
     CHECK(sparse_data_size == 2U && sparse_data != NULL && sparse_data[0] == 0xAAU &&
           sparse_data[1] == 0xBBU);
 
-    lu_string text = {0};
-    CHECK(lu_blueprint_object_get_string(object, LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, &text,
-                                         &error) == LU_OK);
+    uasset_string text = {0};
+    CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, &text,
+                                         &error) == UASSET_OK);
     CHECK(string_is(&text, "Redirected Display"));
 
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
-    CHECK(lu_blueprint_object_get_bool(object,
-                                       LU_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
-                                       &bool_value, &present, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_get_bool(object,
+                                       UASSET_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
+                                       &bool_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 1U);
 
     int saw_redirect = 0;
-    for (uint32_t index = 0U; index < lu_blueprint_object_tag_count(object); ++index) {
-        lu_blueprint_tag_info tag;
+    for (uint32_t index = 0U; index < uasset_blueprint_object_tag_count(object); ++index) {
+        uasset_blueprint_tag_info tag;
         memset(&tag, 0, sizeof(tag));
-        CHECK(lu_blueprint_object_get_tag(object, index, &tag, &error) == LU_OK);
+        CHECK(uasset_blueprint_object_get_tag(object, index, &tag, &error) == UASSET_OK);
         if (tag.property_name.data != NULL &&
             strcmp(tag.property_name.data, "LegacyDisplayName") == 0) {
             saw_redirect = 1;
-            CHECK(tag.matched_field == LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME);
+            CHECK(tag.matched_field == UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME);
             CHECK(tag.has_property_guid == 1U &&
                   guid_is(tag.property_guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
             CHECK(tag.has_guid_mapped_name == 1U && tag.guid_redirected == 1U);
@@ -223,44 +223,44 @@ static void test_bgc_cdo_property_guids(void) {
             CHECK(tag.effective_name.data != NULL &&
                   strcmp(tag.effective_name.data, "BlueprintDisplayName") == 0);
         }
-        lu_blueprint_tag_info_release(&tag);
+        uasset_blueprint_tag_info_release(&tag);
     }
     CHECK(saw_redirect == 1);
 
-    CHECK(lu_blueprint_object_guid_map_count(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS) == 2U);
-    CHECK(lu_blueprint_object_guid_map_count(object, LU_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS) ==
+    CHECK(uasset_blueprint_object_guid_map_count(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS) == 2U);
+    CHECK(uasset_blueprint_object_guid_map_count(object, UASSET_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS) ==
           1U);
-    lu_blueprint_guid_entry entry;
+    uasset_blueprint_guid_entry entry;
     memset(&entry, 0, sizeof(entry));
-    CHECK(lu_blueprint_object_get_guid_map_entry(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U,
-                                                 &entry, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_get_guid_map_entry(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U,
+                                                 &entry, &error) == UASSET_OK);
     CHECK(entry.struct_size == (uint32_t)sizeof(entry));
     CHECK(entry.name.index == (int32_t)n_display_name &&
           guid_is(entry.guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
     CHECK(string_is(&entry.name_text, "BlueprintDisplayName"));
-    lu_blueprint_guid_entry_release(&entry);
+    uasset_blueprint_guid_entry_release(&entry);
 
     uint8_t found = 0U;
     uint8_t lookup_guid[16];
-    CHECK(lu_blueprint_object_find_name_by_guid(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid1,
-                                                &text, &found, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_find_name_by_guid(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid1,
+                                                &text, &found, &error) == UASSET_OK);
     CHECK(found == 1U && string_is(&text, "BlueprintDisplayName"));
     found = 0U;
-    CHECK(lu_blueprint_object_find_name_by_guid(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                                guid_unknown, &text, &found, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_find_name_by_guid(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
+                                                guid_unknown, &text, &found, &error) == UASSET_OK);
     CHECK(found == 0U);
-    CHECK(lu_blueprint_object_find_guid_by_name(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
+    CHECK(uasset_blueprint_object_find_guid_by_name(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
                                                 "NumReplicatedProperties", lookup_guid, &found,
-                                                &error) == LU_OK);
+                                                &error) == UASSET_OK);
     CHECK(found == 1U && guid_is(lookup_guid, 0xB1U, 0xB2U, 0xB3U, 0xB4U));
     found = 1U;
-    CHECK(lu_blueprint_object_find_guid_by_name(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                                "Missing", lookup_guid, &found, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_find_guid_by_name(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
+                                                "Missing", lookup_guid, &found, &error) == UASSET_OK);
     CHECK(found == 0U);
 
-    lu_blueprint_guid_validation validation;
+    uasset_blueprint_guid_validation validation;
     memset(&validation, 0, sizeof(validation));
-    CHECK(lu_blueprint_object_validate_property_guids(object, &validation, &error) == LU_OK);
+    CHECK(uasset_blueprint_object_validate_property_guids(object, &validation, &error) == UASSET_OK);
     CHECK(validation.struct_size == (uint32_t)sizeof(validation));
     CHECK(validation.map_entry_count == 2U && validation.duplicate_map_name_count == 0U &&
           validation.duplicate_map_guid_count == 0U);
@@ -268,7 +268,7 @@ static void test_bgc_cdo_property_guids(void) {
           validation.unknown_tag_guid_count == 1U && validation.redirected_tag_count == 1U);
     CHECK(validation.name_guid_mismatch_count == 0U);
 
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }
 

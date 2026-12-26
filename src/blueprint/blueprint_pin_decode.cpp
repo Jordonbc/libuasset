@@ -62,7 +62,7 @@ ValueResult<DecodedBlueprintTextSpan> decode_text_field(const Package& package,
     type.name = "TextProperty";
     BinaryReader text_reader(remaining, reader.byte_swapped());
     const ValueResult<std::uint32_t> root = value_detail::decode_text_value(
-        state, text_reader, start, type, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U);
+        state, text_reader, start, type, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, 0U);
     if (!root) {
         return std::unexpected(text_error(root.error(), field));
     }

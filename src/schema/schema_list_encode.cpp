@@ -1,4 +1,5 @@
 #include "schema/schema_list.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -25,54 +26,54 @@ constexpr std::int32_t GMinArrayDim = 1;
  */
 struct PropertyKindEntry {
     /** Decoded property kind. */
-    lu_schema_property_kind kind;
+    uasset_schema_property_kind kind;
     /** Core field type FName text. */
     std::string_view name;
 };
 
 constexpr PropertyKindEntry GPropertyKindNames[] = {
-    {LU_SCHEMA_PROPERTY_INT8, "Int8Property"},
-    {LU_SCHEMA_PROPERTY_INT16, "Int16Property"},
-    {LU_SCHEMA_PROPERTY_INT32, "IntProperty"},
-    {LU_SCHEMA_PROPERTY_INT64, "Int64Property"},
-    {LU_SCHEMA_PROPERTY_UINT16, "UInt16Property"},
-    {LU_SCHEMA_PROPERTY_UINT32, "UInt32Property"},
-    {LU_SCHEMA_PROPERTY_UINT64, "UInt64Property"},
-    {LU_SCHEMA_PROPERTY_FLOAT, "FloatProperty"},
-    {LU_SCHEMA_PROPERTY_DOUBLE, "DoubleProperty"},
-    {LU_SCHEMA_PROPERTY_BOOL, "BoolProperty"},
-    {LU_SCHEMA_PROPERTY_BYTE, "ByteProperty"},
-    {LU_SCHEMA_PROPERTY_ENUM, "EnumProperty"},
-    {LU_SCHEMA_PROPERTY_NAME, "NameProperty"},
-    {LU_SCHEMA_PROPERTY_STR, "StrProperty"},
-    {LU_SCHEMA_PROPERTY_UTF8STR, "Utf8StrProperty"},
-    {LU_SCHEMA_PROPERTY_ANSISTR, "AnsiStrProperty"},
-    {LU_SCHEMA_PROPERTY_TEXT, "TextProperty"},
-    {LU_SCHEMA_PROPERTY_OBJECT, "ObjectProperty"},
-    {LU_SCHEMA_PROPERTY_WEAK_OBJECT, "WeakObjectProperty"},
-    {LU_SCHEMA_PROPERTY_LAZY_OBJECT, "LazyObjectProperty"},
-    {LU_SCHEMA_PROPERTY_INTERFACE, "InterfaceProperty"},
-    {LU_SCHEMA_PROPERTY_CLASS, "ClassProperty"},
-    {LU_SCHEMA_PROPERTY_SOFT_OBJECT, "SoftObjectProperty"},
-    {LU_SCHEMA_PROPERTY_SOFT_CLASS, "SoftClassProperty"},
-    {LU_SCHEMA_PROPERTY_STRUCT, "StructProperty"},
-    {LU_SCHEMA_PROPERTY_ARRAY, "ArrayProperty"},
-    {LU_SCHEMA_PROPERTY_SET, "SetProperty"},
-    {LU_SCHEMA_PROPERTY_OPTIONAL, "OptionalProperty"},
-    {LU_SCHEMA_PROPERTY_MAP, "MapProperty"},
-    {LU_SCHEMA_PROPERTY_DELEGATE, "DelegateProperty"},
-    {LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE, "MulticastInlineDelegateProperty"},
-    {LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE, "MulticastSparseDelegateProperty"},
-    {LU_SCHEMA_PROPERTY_FIELDPATH, "FieldPathProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_CLASS, "VerseClassProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_STRING, "VerseStringProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_DYNAMIC, "VerseDynamicProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_CELL, "VCellProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_VALUE, "VValueProperty"},
-    {LU_SCHEMA_PROPERTY_VERSE_REST_VALUE, "VRestValueProperty"}};
+    {UASSET_SCHEMA_PROPERTY_INT8, "Int8Property"},
+    {UASSET_SCHEMA_PROPERTY_INT16, "Int16Property"},
+    {UASSET_SCHEMA_PROPERTY_INT32, "IntProperty"},
+    {UASSET_SCHEMA_PROPERTY_INT64, "Int64Property"},
+    {UASSET_SCHEMA_PROPERTY_UINT16, "UInt16Property"},
+    {UASSET_SCHEMA_PROPERTY_UINT32, "UInt32Property"},
+    {UASSET_SCHEMA_PROPERTY_UINT64, "UInt64Property"},
+    {UASSET_SCHEMA_PROPERTY_FLOAT, "FloatProperty"},
+    {UASSET_SCHEMA_PROPERTY_DOUBLE, "DoubleProperty"},
+    {UASSET_SCHEMA_PROPERTY_BOOL, "BoolProperty"},
+    {UASSET_SCHEMA_PROPERTY_BYTE, "ByteProperty"},
+    {UASSET_SCHEMA_PROPERTY_ENUM, "EnumProperty"},
+    {UASSET_SCHEMA_PROPERTY_NAME, "NameProperty"},
+    {UASSET_SCHEMA_PROPERTY_STR, "StrProperty"},
+    {UASSET_SCHEMA_PROPERTY_UTF8STR, "Utf8StrProperty"},
+    {UASSET_SCHEMA_PROPERTY_ANSISTR, "AnsiStrProperty"},
+    {UASSET_SCHEMA_PROPERTY_TEXT, "TextProperty"},
+    {UASSET_SCHEMA_PROPERTY_OBJECT, "ObjectProperty"},
+    {UASSET_SCHEMA_PROPERTY_WEAK_OBJECT, "WeakObjectProperty"},
+    {UASSET_SCHEMA_PROPERTY_LAZY_OBJECT, "LazyObjectProperty"},
+    {UASSET_SCHEMA_PROPERTY_INTERFACE, "InterfaceProperty"},
+    {UASSET_SCHEMA_PROPERTY_CLASS, "ClassProperty"},
+    {UASSET_SCHEMA_PROPERTY_SOFT_OBJECT, "SoftObjectProperty"},
+    {UASSET_SCHEMA_PROPERTY_SOFT_CLASS, "SoftClassProperty"},
+    {UASSET_SCHEMA_PROPERTY_STRUCT, "StructProperty"},
+    {UASSET_SCHEMA_PROPERTY_ARRAY, "ArrayProperty"},
+    {UASSET_SCHEMA_PROPERTY_SET, "SetProperty"},
+    {UASSET_SCHEMA_PROPERTY_OPTIONAL, "OptionalProperty"},
+    {UASSET_SCHEMA_PROPERTY_MAP, "MapProperty"},
+    {UASSET_SCHEMA_PROPERTY_DELEGATE, "DelegateProperty"},
+    {UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE, "MulticastInlineDelegateProperty"},
+    {UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE, "MulticastSparseDelegateProperty"},
+    {UASSET_SCHEMA_PROPERTY_FIELDPATH, "FieldPathProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_CLASS, "VerseClassProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_STRING, "VerseStringProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC, "VerseDynamicProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_CELL, "VCellProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_VALUE, "VValueProperty"},
+    {UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE, "VRestValueProperty"}};
 
 /** Looks up the exact type FName for a built-in property kind. */
-std::string_view kind_type_name(lu_schema_property_kind kind) noexcept {
+std::string_view kind_type_name(uasset_schema_property_kind kind) noexcept {
     for (const PropertyKindEntry& entry : GPropertyKindNames) {
         if (entry.kind == kind) {
             return entry.name;
@@ -97,11 +98,11 @@ class SchemaEncoder {
      * Encodes the complete property list and returns its bytes.
      */
     ValueResult<std::vector<std::uint8_t>> encode() {
-        if (nodes_.empty() || nodes_[0].info.kind != LU_SCHEMA_ROOT ||
+        if (nodes_.empty() || nodes_[0].info.kind != UASSET_SCHEMA_ROOT ||
             nodes_[0].info.role != ROOT) {
             return fail("Schema snapshot has no valid root node");
         }
-        if (nodes_[0].info.kind != LU_SCHEMA_ROOT) {
+        if (nodes_[0].info.kind != UASSET_SCHEMA_ROOT) {
             return fail("Schema root node has an invalid kind");
         }
         if (nodes_[0].info.role != ROOT) {
@@ -120,12 +121,12 @@ class SchemaEncoder {
         write_i32(static_cast<std::int32_t>(property_count));
         std::uint32_t child = nodes_[0].info.first_child;
         std::uint32_t seen = 0U;
-        while (child != LU_SCHEMA_NO_INDEX) {
+        while (child != UASSET_SCHEMA_NO_INDEX) {
             if (child >= nodes_.size() || seen >= property_count) {
                 return fail("Schema property chain is invalid or cyclic");
             }
-            const lu_schema_node_info info = nodes_[child].info;
-            if (info.parent_index != 0U || info.kind != LU_SCHEMA_FIELD || info.role != PROPERTY) {
+            const uasset_schema_node_info info = nodes_[child].info;
+            if (info.parent_index != 0U || info.kind != UASSET_SCHEMA_FIELD || info.role != PROPERTY) {
                 return fail("Schema top-level node has invalid kind, role or parent");
             }
             const Status field = encode_field(child, PROPERTY, 1U, false);
@@ -158,7 +159,7 @@ class SchemaEncoder {
     }
 
     /** Appends a validated FName reference. */
-    Status write_name(lu_name_ref reference, const char* field) {
+    Status write_name(uasset_name_ref reference, const char* field) {
         const NameRef internal{reference.index, reference.number};
         if (package_.names.get(internal.index) == nullptr) {
             return std::unexpected(error(std::string(field) + " FName index is out of range"));
@@ -172,21 +173,21 @@ class SchemaEncoder {
         if (index >= nodes_.size()) {
             return std::unexpected(error("Schema node index is out of range"));
         }
-        const lu_schema_node_info info = nodes_[index].info;
+        const uasset_schema_node_info info = nodes_[index].info;
         if (info.child_count > nodes_.size()) {
             return std::unexpected(error("Schema child_count exceeds node count"));
         }
         out.clear();
         out.reserve(info.child_count);
         std::uint32_t child = info.first_child;
-        if (info.child_count == 0U && child != LU_SCHEMA_NO_INDEX) {
+        if (info.child_count == 0U && child != UASSET_SCHEMA_NO_INDEX) {
             return std::unexpected(error("Schema node has first_child with zero child_count"));
         }
-        while (child != LU_SCHEMA_NO_INDEX) {
+        while (child != UASSET_SCHEMA_NO_INDEX) {
             if (child >= nodes_.size() || out.size() >= info.child_count) {
                 return std::unexpected(error("Schema child chain is invalid or cyclic"));
             }
-            const lu_schema_node_info child_info = nodes_[child].info;
+            const uasset_schema_node_info child_info = nodes_[child].info;
             if (child_info.parent_index != index) {
                 return std::unexpected(error("Schema child parent_index mismatch"));
             }
@@ -200,7 +201,7 @@ class SchemaEncoder {
     }
 
     /** Verifies the type FName matches the decoded property kind. */
-    Status validate_type_name(const lu_schema_node_info& info, std::string_view expected) const {
+    Status validate_type_name(const uasset_schema_node_info& info, std::string_view expected) const {
         if (package_.names.get(info.type_name.index) == nullptr) {
             return std::unexpected(error("Schema field type FName index is out of range"));
         }
@@ -224,18 +225,18 @@ class SchemaEncoder {
         if (index >= nodes_.size()) {
             return std::unexpected(error("Schema field index is out of range"));
         }
-        const lu_schema_node_info info = nodes_[index].info;
-        if (info.kind != LU_SCHEMA_FIELD) {
+        const uasset_schema_node_info info = nodes_[index].info;
+        if (info.kind != UASSET_SCHEMA_FIELD) {
             return std::unexpected(error("Schema node has an invalid kind"));
         }
         if (info.role != role) {
             return std::unexpected(error("Schema field has an invalid role"));
         }
-        if (info.property_kind > LU_SCHEMA_PROPERTY_VERSE_REST_VALUE) {
+        if (info.property_kind > UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE) {
             return std::unexpected(error("Unknown schema property kind"));
         }
         if (nodes_[index].external_field) {
-            if (info.property_kind != LU_SCHEMA_PROPERTY_UNKNOWN) {
+            if (info.property_kind != UASSET_SCHEMA_PROPERTY_UNKNOWN) {
                 return std::unexpected(error("External field carries a built-in property kind"));
             }
             if (package_.names.get(info.type_name.index) == nullptr ||
@@ -247,11 +248,11 @@ class SchemaEncoder {
             if (!name_status) {
                 return name_status;
             }
-            return encode_field_body(index, LU_SCHEMA_PROPERTY_UNKNOWN, depth);
+            return encode_field_body(index, UASSET_SCHEMA_PROPERTY_UNKNOWN, depth);
         }
-        const lu_schema_property_kind kind =
-            static_cast<lu_schema_property_kind>(info.property_kind);
-        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN) {
+        const uasset_schema_property_kind kind =
+            static_cast<uasset_schema_property_kind>(info.property_kind);
+        if (kind == UASSET_SCHEMA_PROPERTY_UNKNOWN) {
             if (!allow_none ||
                 !package_.names.is_none({info.type_name.index, info.type_name.number}) ||
                 info.child_count != 0U) {
@@ -280,8 +281,8 @@ class SchemaEncoder {
     }
 
     /** Writes FField base, metadata map, FProperty base and type extras. */
-    Status encode_field_body(std::uint32_t index, lu_schema_property_kind kind, std::size_t depth) {
-        const lu_schema_node_info info = nodes_[index].info;
+    Status encode_field_body(std::uint32_t index, uasset_schema_property_kind kind, std::size_t depth) {
+        const uasset_schema_node_info info = nodes_[index].info;
         if (info.has_metadata > 1U || info.has_bool_layout > 1U || info.has_verse_flags > 1U ||
             info.verse_requires_concrete > 1U || info.verse_requires_castable > 1U) {
             return std::unexpected(error("Schema boolean field is not 0 or 1"));
@@ -300,13 +301,13 @@ class SchemaEncoder {
         std::vector<std::uint32_t> metadata;
         std::vector<std::uint32_t> fields;
         for (const std::uint32_t child : children) {
-            const lu_schema_node_info child_info = nodes_[child].info;
-            if (child_info.kind == LU_SCHEMA_METADATA) {
+            const uasset_schema_node_info child_info = nodes_[child].info;
+            if (child_info.kind == UASSET_SCHEMA_METADATA) {
                 if (!fields.empty()) {
                     return std::unexpected(error("Metadata node appears after nested fields"));
                 }
                 metadata.push_back(child);
-            } else if (child_info.kind == LU_SCHEMA_FIELD) {
+            } else if (child_info.kind == UASSET_SCHEMA_FIELD) {
                 fields.push_back(child);
             } else {
                 return std::unexpected(error("Schema child has invalid node kind"));
@@ -350,8 +351,8 @@ class SchemaEncoder {
         }
         write_i32(static_cast<std::int32_t>(metadata.size()));
         for (const std::uint32_t child : metadata) {
-            const lu_schema_node_info meta = nodes_[child].info;
-            if (meta.kind != LU_SCHEMA_METADATA) {
+            const uasset_schema_node_info meta = nodes_[child].info;
+            if (meta.kind != UASSET_SCHEMA_METADATA) {
                 return std::unexpected(error("Metadata node has an invalid kind"));
             }
             if (meta.role != METADATA || meta.parent_index != field_index) {
@@ -398,62 +399,62 @@ class SchemaEncoder {
     /** Writes extras for a registered external field type from decoded records. */
     Status encode_external_extras(std::uint32_t field_index,
                                   const std::vector<std::uint32_t>& fields, std::size_t depth) {
-        const std::vector<lu_schema_extra_info>& extras = nodes_[field_index].external_extras;
+        const std::vector<uasset_schema_extra_info>& extras = nodes_[field_index].external_extras;
         std::size_t cursor = 0U;
-        for (const lu_schema_extra_info& extra : extras) {
-            if (extra.kind < LU_SCHEMA_EXTRA_UINT8 || extra.kind > LU_SCHEMA_EXTRA_NESTED_FIELD) {
+        for (const uasset_schema_extra_info& extra : extras) {
+            if (extra.kind < UASSET_SCHEMA_EXTRA_UINT8 || extra.kind > UASSET_SCHEMA_EXTRA_NESTED_FIELD) {
                 return std::unexpected(error("Unsupported external extra kind"));
             }
-            switch (static_cast<lu_schema_extra_kind>(extra.kind)) {
-            case LU_SCHEMA_EXTRA_UINT8:
+            switch (static_cast<uasset_schema_extra_kind>(extra.kind)) {
+            case UASSET_SCHEMA_EXTRA_UINT8:
                 if (!fits_unsigned(extra.unsigned_value, 8U)) {
                     return std::unexpected(error("External uint8 extra overflows"));
                 }
                 writer_.write_u8(static_cast<std::uint8_t>(extra.unsigned_value));
                 break;
-            case LU_SCHEMA_EXTRA_INT16:
+            case UASSET_SCHEMA_EXTRA_INT16:
                 if (!fits_signed(extra.signed_value, 16U)) {
                     return std::unexpected(error("External int16 extra overflows"));
                 }
                 writer_.write_i16(static_cast<std::int16_t>(extra.signed_value));
                 break;
-            case LU_SCHEMA_EXTRA_UINT16:
+            case UASSET_SCHEMA_EXTRA_UINT16:
                 if (!fits_unsigned(extra.unsigned_value, 16U)) {
                     return std::unexpected(error("External uint16 extra overflows"));
                 }
                 writer_.write_u16(static_cast<std::uint16_t>(extra.unsigned_value));
                 break;
-            case LU_SCHEMA_EXTRA_INT32:
+            case UASSET_SCHEMA_EXTRA_INT32:
                 if (!fits_signed(extra.signed_value, 32U)) {
                     return std::unexpected(error("External int32 extra overflows"));
                 }
                 writer_.write_i32(static_cast<std::int32_t>(extra.signed_value));
                 break;
-            case LU_SCHEMA_EXTRA_UINT32:
+            case UASSET_SCHEMA_EXTRA_UINT32:
                 if (!fits_unsigned(extra.unsigned_value, 32U)) {
                     return std::unexpected(error("External uint32 extra overflows"));
                 }
                 writer_.write_u32(static_cast<std::uint32_t>(extra.unsigned_value));
                 break;
-            case LU_SCHEMA_EXTRA_INT64:
+            case UASSET_SCHEMA_EXTRA_INT64:
                 writer_.write_i64(extra.signed_value);
                 break;
-            case LU_SCHEMA_EXTRA_UINT64:
+            case UASSET_SCHEMA_EXTRA_UINT64:
                 writer_.write_u64(extra.unsigned_value);
                 break;
-            case LU_SCHEMA_EXTRA_FLOAT32:
+            case UASSET_SCHEMA_EXTRA_FLOAT32:
                 writer_.write_f32(static_cast<float>(extra.floating_value));
                 break;
-            case LU_SCHEMA_EXTRA_FLOAT64:
+            case UASSET_SCHEMA_EXTRA_FLOAT64:
                 writer_.write_f64(extra.floating_value);
                 break;
-            case LU_SCHEMA_EXTRA_BOOL32:
+            case UASSET_SCHEMA_EXTRA_BOOL32:
                 if (extra.bool_value > 1U) {
                     return std::unexpected(error("External bool extra is not a boolean"));
                 }
                 writer_.write_bool32(extra.bool_value != 0U);
                 break;
-            case LU_SCHEMA_EXTRA_FNAME: {
+            case UASSET_SCHEMA_EXTRA_FNAME: {
                 if (extra.has_name == 0U) {
                     return std::unexpected(error("External FName extra is missing"));
                 }
@@ -463,7 +464,7 @@ class SchemaEncoder {
                 }
                 break;
             }
-            case LU_SCHEMA_EXTRA_PACKAGE_REF: {
+            case UASSET_SCHEMA_EXTRA_PACKAGE_REF: {
                 if (extra.has_package_ref == 0U) {
                     return std::unexpected(error("External package reference extra is missing"));
                 }
@@ -476,14 +477,14 @@ class SchemaEncoder {
                 writer_.write_i32(extra.package_ref);
                 break;
             }
-            case LU_SCHEMA_EXTRA_NESTED_FIELD: {
+            case UASSET_SCHEMA_EXTRA_NESTED_FIELD: {
                 std::uint32_t child = 0U;
                 const Status nested =
                     take_nested_field(field_index, extra.role, fields, cursor, child);
                 if (!nested) {
                     return nested;
                 }
-                if (extra.child_node_index != LU_SCHEMA_NO_INDEX &&
+                if (extra.child_node_index != UASSET_SCHEMA_NO_INDEX &&
                     extra.child_node_index != child) {
                     return std::unexpected(error("External nested extra child index disagrees"));
                 }
@@ -511,8 +512,8 @@ class SchemaEncoder {
             return std::unexpected(error("Missing nested SerializeSingleField child"));
         }
         const std::uint32_t index = fields[cursor];
-        const lu_schema_node_info info = nodes_[index].info;
-        if (info.parent_index != parent || info.role != role || info.kind != LU_SCHEMA_FIELD) {
+        const uasset_schema_node_info info = nodes_[index].info;
+        if (info.parent_index != parent || info.role != role || info.kind != UASSET_SCHEMA_FIELD) {
             return std::unexpected(error("Nested field has unexpected role or parent"));
         }
         ++cursor;
@@ -533,9 +534,9 @@ class SchemaEncoder {
     }
 
     /** Writes concrete type-specific extras after the FProperty base. */
-    Status encode_extras(std::uint32_t field_index, lu_schema_property_kind kind,
+    Status encode_extras(std::uint32_t field_index, uasset_schema_property_kind kind,
                          const std::vector<std::uint32_t>& fields, std::size_t depth) {
-        const lu_schema_node_info info = nodes_[field_index].info;
+        const uasset_schema_node_info info = nodes_[field_index].info;
         std::size_t cursor = 0U;
         const auto finish = [&]() -> Status {
             if (cursor != fields.size()) {
@@ -544,14 +545,14 @@ class SchemaEncoder {
             return {};
         };
         switch (kind) {
-        case LU_SCHEMA_PROPERTY_BYTE: {
+        case UASSET_SCHEMA_PROPERTY_BYTE: {
             const Status primary = encode_primary_ref(info, "ByteProperty Enum");
             if (!primary) {
                 return primary;
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_ENUM: {
+        case UASSET_SCHEMA_PROPERTY_ENUM: {
             const Status primary = encode_primary_ref(info, "EnumProperty Enum");
             if (!primary) {
                 return primary;
@@ -562,7 +563,7 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_BOOL: {
+        case UASSET_SCHEMA_PROPERTY_BOOL: {
             if (info.has_bool_layout == 0U) {
                 return std::unexpected(error("BoolProperty lacks its layout bytes"));
             }
@@ -574,20 +575,20 @@ class SchemaEncoder {
             writer_.write_u8(info.bool_native_bool);
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_OBJECT:
-        case LU_SCHEMA_PROPERTY_WEAK_OBJECT:
-        case LU_SCHEMA_PROPERTY_LAZY_OBJECT:
-        case LU_SCHEMA_PROPERTY_INTERFACE:
-        case LU_SCHEMA_PROPERTY_SOFT_OBJECT:
-        case LU_SCHEMA_PROPERTY_STRUCT: {
+        case UASSET_SCHEMA_PROPERTY_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_WEAK_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_LAZY_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_INTERFACE:
+        case UASSET_SCHEMA_PROPERTY_SOFT_OBJECT:
+        case UASSET_SCHEMA_PROPERTY_STRUCT: {
             const Status primary = encode_primary_ref(info, "Object-family package index");
             if (!primary) {
                 return primary;
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_CLASS:
-        case LU_SCHEMA_PROPERTY_SOFT_CLASS: {
+        case UASSET_SCHEMA_PROPERTY_CLASS:
+        case UASSET_SCHEMA_PROPERTY_SOFT_CLASS: {
             const Status primary = encode_primary_ref(info, "PropertyClass");
             if (!primary) {
                 return primary;
@@ -598,17 +599,17 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_ARRAY:
-        case LU_SCHEMA_PROPERTY_SET:
-        case LU_SCHEMA_PROPERTY_OPTIONAL:
-        case LU_SCHEMA_PROPERTY_VERSE_STRING: {
+        case UASSET_SCHEMA_PROPERTY_ARRAY:
+        case UASSET_SCHEMA_PROPERTY_SET:
+        case UASSET_SCHEMA_PROPERTY_OPTIONAL:
+        case UASSET_SCHEMA_PROPERTY_VERSE_STRING: {
             const Status nested = encode_nested(field_index, INNER, fields, cursor, depth);
             if (!nested) {
                 return nested;
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_MAP: {
+        case UASSET_SCHEMA_PROPERTY_MAP: {
             const Status key = encode_nested(field_index, KEY, fields, cursor, depth);
             if (!key) {
                 return key;
@@ -619,16 +620,16 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_DELEGATE:
-        case LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE:
-        case LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE: {
+        case UASSET_SCHEMA_PROPERTY_DELEGATE:
+        case UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE:
+        case UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE: {
             const Status primary = encode_primary_ref(info, "Delegate SignatureFunction");
             if (!primary) {
                 return primary;
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_FIELDPATH: {
+        case UASSET_SCHEMA_PROPERTY_FIELDPATH: {
             if (info.has_field_path_property_class == 0U) {
                 return std::unexpected(error("FieldPathProperty lacks its PropertyClass FName"));
             }
@@ -639,7 +640,7 @@ class SchemaEncoder {
             }
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_VERSE_CLASS: {
+        case UASSET_SCHEMA_PROPERTY_VERSE_CLASS: {
             const Status primary = encode_primary_ref(info, "PropertyClass");
             if (!primary) {
                 return primary;
@@ -655,24 +656,24 @@ class SchemaEncoder {
             writer_.write_bool32(info.verse_requires_castable != 0U);
             return finish();
         }
-        case LU_SCHEMA_PROPERTY_INT8:
-        case LU_SCHEMA_PROPERTY_INT16:
-        case LU_SCHEMA_PROPERTY_INT32:
-        case LU_SCHEMA_PROPERTY_INT64:
-        case LU_SCHEMA_PROPERTY_UINT16:
-        case LU_SCHEMA_PROPERTY_UINT32:
-        case LU_SCHEMA_PROPERTY_UINT64:
-        case LU_SCHEMA_PROPERTY_FLOAT:
-        case LU_SCHEMA_PROPERTY_DOUBLE:
-        case LU_SCHEMA_PROPERTY_NAME:
-        case LU_SCHEMA_PROPERTY_STR:
-        case LU_SCHEMA_PROPERTY_UTF8STR:
-        case LU_SCHEMA_PROPERTY_ANSISTR:
-        case LU_SCHEMA_PROPERTY_TEXT:
-        case LU_SCHEMA_PROPERTY_VERSE_DYNAMIC:
-        case LU_SCHEMA_PROPERTY_VERSE_CELL:
-        case LU_SCHEMA_PROPERTY_VERSE_VALUE:
-        case LU_SCHEMA_PROPERTY_VERSE_REST_VALUE:
+        case UASSET_SCHEMA_PROPERTY_INT8:
+        case UASSET_SCHEMA_PROPERTY_INT16:
+        case UASSET_SCHEMA_PROPERTY_INT32:
+        case UASSET_SCHEMA_PROPERTY_INT64:
+        case UASSET_SCHEMA_PROPERTY_UINT16:
+        case UASSET_SCHEMA_PROPERTY_UINT32:
+        case UASSET_SCHEMA_PROPERTY_UINT64:
+        case UASSET_SCHEMA_PROPERTY_FLOAT:
+        case UASSET_SCHEMA_PROPERTY_DOUBLE:
+        case UASSET_SCHEMA_PROPERTY_NAME:
+        case UASSET_SCHEMA_PROPERTY_STR:
+        case UASSET_SCHEMA_PROPERTY_UTF8STR:
+        case UASSET_SCHEMA_PROPERTY_ANSISTR:
+        case UASSET_SCHEMA_PROPERTY_TEXT:
+        case UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC:
+        case UASSET_SCHEMA_PROPERTY_VERSE_CELL:
+        case UASSET_SCHEMA_PROPERTY_VERSE_VALUE:
+        case UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE:
             return finish();
         default:
             return std::unexpected(error("Unsupported schema property kind"));
@@ -680,7 +681,7 @@ class SchemaEncoder {
     }
 
     /** Writes a primary package index extra. */
-    Status encode_primary_ref(const lu_schema_node_info& info, const char* field) {
+    Status encode_primary_ref(const uasset_schema_node_info& info, const char* field) {
         if (info.has_object_ref == 0U) {
             return std::unexpected(error(std::string(field) + " is missing its package index"));
         }
@@ -695,7 +696,7 @@ class SchemaEncoder {
     }
 
     /** Writes a secondary package index extra. */
-    Status encode_secondary_ref(const lu_schema_node_info& info, const char* field) {
+    Status encode_secondary_ref(const uasset_schema_node_info& info, const char* field) {
         if (info.has_secondary_object_ref == 0U) {
             return std::unexpected(error(std::string(field) + " is missing its package index"));
         }

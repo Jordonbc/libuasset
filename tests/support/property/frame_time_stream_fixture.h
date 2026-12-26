@@ -1,6 +1,9 @@
 #pragma once
 
 #include <libuasset/advanced/property/frame_time.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -20,7 +23,7 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t kUe4Version = 522U;
 constexpr std::uint32_t kModernUe5Version = 1018U;
@@ -197,49 +200,49 @@ std::vector<std::uint8_t> sized_word_bytes(std::uint32_t word, int size, bool sw
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32_t ue5_version) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
             return fixture;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(kUe4Version);
@@ -255,8 +258,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
 inline bool export_unchanged(const Fixture& fixture) {
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    return lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
-               LU_OK &&
+    return uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
+               UASSET_OK &&
            bytes != nullptr && size == fixture.payload.size() &&
            std::memcmp(bytes, fixture.payload.data(), size) == 0;
 }

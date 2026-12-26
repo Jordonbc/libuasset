@@ -161,8 +161,8 @@ std::vector<std::uint8_t> build_empty_payload(bool swapped) {
     return bytes;
 }
 
-lu_blueprint_format make_format(bool swapped) {
-    lu_blueprint_format format{};
+uasset_blueprint_format make_format(bool swapped) {
+    uasset_blueprint_format format{};
     format.struct_size = static_cast<std::uint32_t>(sizeof(format));
     format.swapped = swapped ? 1U : 0U;
     format.file_version_ue4 = 522;
@@ -180,16 +180,16 @@ void set_swapped(blueprint_fixture_pkg* pkg, bool swapped) {
     pkg->package->package.summary.byte_swapped = swapped;
 }
 
-void check_animation_object(blueprint_fixture_pkg* pkg, lu_blueprint_object* object,
+void check_animation_object(blueprint_fixture_pkg* pkg, uasset_blueprint_object* object,
                             bool expect_generated, bool expect_fields) {
-    lu_error error{};
-    lu_animation_blueprint_info info{};
-    CHECK(lu_animation_blueprint_get_info(object, &info, &error) == LU_OK);
+    uasset_error error{};
+    uasset_animation_blueprint_info info{};
+    CHECK(uasset_animation_blueprint_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
-    CHECK(info.variant == (expect_generated ? LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS
-                                            : LU_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT));
-    CHECK(info.object_kind == (expect_generated ? LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
-                                                : LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT));
+    CHECK(info.variant == (expect_generated ? UASSET_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS
+                                            : UASSET_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT));
+    CHECK(info.object_kind == (expect_generated ? UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
+                                                : UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT));
     if (expect_fields) {
         CHECK(info.has_target_skeleton == 1U &&
               info.target_skeleton_ref == pkg->obj_ed_graph_schema_ref);
@@ -208,18 +208,18 @@ void check_animation_object(blueprint_fixture_pkg* pkg, lu_blueprint_object* obj
         CHECK(info.tag_count == 0U && info.unknown_field_count == 0U);
     }
 
-    lu_string path{};
+    uasset_string path{};
     std::uint8_t present = 0U;
     std::int32_t reference = 0;
-    CHECK(lu_animation_blueprint_get_target_skeleton(pkg->package, object, &present, &reference,
-                                                     &path, &error) == LU_OK);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(pkg->package, object, &present, &reference,
+                                                     &path, &error) == UASSET_OK);
     if (expect_fields) {
         CHECK(present == 1U && reference == pkg->obj_ed_graph_schema_ref && path.data != nullptr &&
               std::string(path.data, path.length).find("EdGraphSchema") != std::string::npos);
     } else {
         CHECK(present == 0U && reference == 0 && path.data == nullptr && path.length == 0U);
     }
-    lu_string_release(&path);
+    uasset_string_release(&path);
 }
 
 void test_both_endian(bool swapped) {
@@ -237,66 +237,66 @@ void test_both_endian(bool swapped) {
                                        blueprint_fixture_tag_name(&pkg, "AnimBGC"), empty.data(),
                                        empty.size(), empty_script_end, 0U) == 1);
 
-    lu_blueprint_format format = make_format(swapped);
-    lu_error error{};
-    lu_blueprint_object* object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
+    uasset_blueprint_format format = make_format(swapped);
+    uasset_error error{};
+    uasset_blueprint_object* object = nullptr;
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
-        lu_blueprint_object_info base{};
-        CHECK(lu_blueprint_object_get_info(object, &base, &error) == LU_OK);
-        CHECK(base.kind == LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT && base.has_target_skeleton == 1U &&
+        uasset_blueprint_object_info base{};
+        CHECK(uasset_blueprint_object_get_info(object, &base, &error) == UASSET_OK);
+        CHECK(base.kind == UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT && base.has_target_skeleton == 1U &&
               base.target_skeleton_ref == pkg.obj_ed_graph_schema_ref);
         check_animation_object(&pkg, object, false, true);
 
-        CHECK(lu_blueprint_object_anim_group_count(object) == 1U);
-        lu_blueprint_anim_group group{};
-        CHECK(lu_blueprint_object_get_anim_group(object, 0U, &group, &error) == LU_OK);
+        CHECK(uasset_blueprint_object_anim_group_count(object) == 1U);
+        uasset_blueprint_anim_group group{};
+        CHECK(uasset_blueprint_object_get_anim_group(object, 0U, &group, &error) == UASSET_OK);
         CHECK(group.has_name == 1U && group.has_color == 1U && group.name_text.data != nullptr &&
               std::string(group.name_text.data, group.name_text.length) == "GroupA" &&
               group.rgba[0] == 1.0F && group.rgba[1] == 0.5F && group.rgba[2] == 0.25F &&
               group.rgba[3] == 1.0F);
-        lu_blueprint_anim_group_release(&group);
+        uasset_blueprint_anim_group_release(&group);
 
         bool saw_unknown = false;
         for (std::uint32_t index = 0U; index < base.tag_count; ++index) {
-            lu_blueprint_tag_info tag{};
-            CHECK(lu_blueprint_object_get_tag(object, index, &tag, &error) == LU_OK);
-            if (tag.matched_field == LU_BLUEPRINT_FIELD_UNKNOWN &&
+            uasset_blueprint_tag_info tag{};
+            CHECK(uasset_blueprint_object_get_tag(object, index, &tag, &error) == UASSET_OK);
+            if (tag.matched_field == UASSET_BLUEPRINT_FIELD_UNKNOWN &&
                 tag.property_name.data != nullptr &&
                 std::string(tag.property_name.data, tag.property_name.length) ==
                     "UnspecifiedPayload") {
                 saw_unknown = true;
                 const std::uint8_t* raw = nullptr;
                 std::size_t raw_size = 0U;
-                CHECK(lu_blueprint_object_get_tag_raw(object, index, &raw, &raw_size, &error) ==
-                          LU_OK &&
+                CHECK(uasset_blueprint_object_get_tag_raw(object, index, &raw, &raw_size, &error) ==
+                          UASSET_OK &&
                       raw != nullptr && raw_size >= tag.tag_size + tag.value_size);
             }
-            lu_blueprint_tag_info_release(&tag);
+            uasset_blueprint_tag_info_release(&tag);
         }
         CHECK(saw_unknown);
-        lu_blueprint_object_release(object);
+        uasset_blueprint_object_release(object);
     }
 
-    lu_animation_blueprint_info read_info{};
-    CHECK(lu_animation_blueprint_read(pkg.package, 0U, &format, nullptr, &read_info, &error) ==
-          LU_OK);
-    CHECK(read_info.variant == LU_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT &&
+    uasset_animation_blueprint_info read_info{};
+    CHECK(uasset_animation_blueprint_read(pkg.package, 0U, &format, nullptr, &read_info, &error) ==
+          UASSET_OK);
+    CHECK(read_info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT &&
           read_info.has_target_skeleton == 1U && read_info.group_count == 1U &&
           read_info.is_template == 1U);
 
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 1U, &format, nullptr, &object, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, nullptr, &object, &error) == UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
         check_animation_object(&pkg, object, true, false);
-        lu_blueprint_object_release(object);
+        uasset_blueprint_object_release(object);
     }
-    lu_animation_blueprint_info generated_info{};
-    CHECK(lu_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info, &error) ==
-          LU_OK);
-    CHECK(generated_info.variant == LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS &&
+    uasset_animation_blueprint_info generated_info{};
+    CHECK(uasset_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info, &error) ==
+          UASSET_OK);
+    CHECK(generated_info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS &&
           generated_info.has_target_skeleton == 0U);
 
     blueprint_fixture_release_package(&pkg);
@@ -311,31 +311,31 @@ void test_non_animation_classification(void) {
     CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
                                        blueprint_fixture_tag_name(&pkg, "PlainBP"), payload.data(),
                                        payload.size(), script_end, 0U) == 0);
-    lu_blueprint_format format = make_format(false);
-    lu_error error{};
-    lu_blueprint_object* object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
+    uasset_blueprint_format format = make_format(false);
+    uasset_error error{};
+    uasset_blueprint_object* object = nullptr;
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
-        lu_animation_blueprint_info info{};
-        CHECK(lu_animation_blueprint_get_info(object, &info, &error) == LU_OK);
-        CHECK(info.variant == LU_ANIMATION_BLUEPRINT_VARIANT_NONE &&
+        uasset_animation_blueprint_info info{};
+        CHECK(uasset_animation_blueprint_get_info(object, &info, &error) == UASSET_OK);
+        CHECK(info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_NONE &&
               info.has_target_skeleton == 0U && info.group_count == 0U &&
               info.has_is_template == 0U);
-        lu_string path{};
+        uasset_string path{};
         std::uint8_t present = 1U;
         std::int32_t reference = 1;
-        CHECK(lu_animation_blueprint_get_target_skeleton(pkg.package, object, &present, &reference,
-                                                         &path, &error) == LU_OK);
+        CHECK(uasset_animation_blueprint_get_target_skeleton(pkg.package, object, &present, &reference,
+                                                         &path, &error) == UASSET_OK);
         CHECK(present == 0U && reference == 0 && path.data == nullptr && path.length == 0U);
-        lu_string_release(&path);
-        lu_blueprint_object_release(object);
+        uasset_string_release(&path);
+        uasset_blueprint_object_release(object);
     }
-    CHECK(lu_animation_blueprint_get_info(nullptr, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_animation_blueprint_read(nullptr, 0U, nullptr, nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_animation_blueprint_get_target_skeleton(nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_info(nullptr, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_read(nullptr, 0U, nullptr, nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     blueprint_fixture_release_package(&pkg);
 }
 

@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_PROPERTY_STREAM_WRITE_H
 #define LIBUASSET_ADVANCED_PROPERTY_PROPERTY_STREAM_WRITE_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #include <libuasset/advanced/property/tagged.h>
@@ -11,13 +12,13 @@ extern "C" {
 
 /** One complete type-name tree node in preorder wire order. inner_count is the
  * number of immediate child nodes that follow in the same array. */
-typedef struct lu_property_type_node {
+typedef struct uasset_property_type_node {
     /** Type-name or path FName reference in the target package name table. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Number of immediate child nodes; must be nonnegative and match the
      * supplied preorder node array. */
     int32_t inner_count;
-} lu_property_type_node;
+} uasset_property_type_node;
 
 /** Explicit description of one non-terminator property tag. Tags are emitted
  * using the target package's stored versions: modern complete-type-name tags
@@ -25,29 +26,29 @@ typedef struct lu_property_type_node {
  * representations may be supplied; only the generation selected by the stored
  * versions is emitted. Version-specific fields that cannot be represented by
  * the selected generation are refused. */
-typedef struct lu_property_tag_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_property_tag_desc). */
+typedef struct uasset_property_tag_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_property_tag_desc). */
     uint32_t struct_size;
     /** Property name FName; must resolve in the target package name table. */
-    lu_name_ref name;
+    uasset_name_ref name;
 
     /** Modern complete type-name tree in preorder wire order. Required when
      * the target package uses modern tags (UE5 >= 1012). */
-    const lu_property_type_node* type_nodes;
+    const uasset_property_type_node* type_nodes;
     /** Number of preorder nodes in type_nodes; zero for legacy-only input. */
     size_t type_node_count;
 
     /** Legacy flat Type FName; required when the target package uses legacy
      * tags (UE5 < 1012). */
-    lu_name_ref legacy_type;
+    uasset_name_ref legacy_type;
     /** Legacy InnerType FName (Array/Set/Optional/Map) when has_legacy_inner_type. */
-    lu_name_ref legacy_inner_type;
+    uasset_name_ref legacy_inner_type;
     /** Legacy Map ValueType FName when has_legacy_value_type. */
-    lu_name_ref legacy_value_type;
+    uasset_name_ref legacy_value_type;
     /** Legacy StructProperty StructName when has_legacy_struct_name. */
-    lu_name_ref legacy_struct_name;
+    uasset_name_ref legacy_struct_name;
     /** Legacy ByteProperty/EnumProperty EnumName when has_legacy_enum_name. */
-    lu_name_ref legacy_enum_name;
+    uasset_name_ref legacy_enum_name;
     /** Nonzero when legacy_struct_guid supplies the StructGuid. */
     uint8_t has_legacy_struct_guid;
     /** Legacy StructGuid bytes in native A, B, C, D uint32 word order. */
@@ -92,21 +93,21 @@ typedef struct lu_property_tag_desc {
     /** Nonzero for modern SkippedSerialize; refused for legacy tags and
      * conflicts with bool/native flags. */
     uint8_t skipped_serialize;
-} lu_property_tag_desc;
+} uasset_property_tag_desc;
 
 /** One entry in a complete standalone tagged stream encoding. */
-typedef struct lu_property_stream_entry {
+typedef struct uasset_property_stream_entry {
     /** Tag descriptor borrowed for the encode call only. */
-    const lu_property_tag_desc* tag;
+    const uasset_property_tag_desc* tag;
     /** Bare value bytes borrowed for the encode call only. */
     const uint8_t* value;
     /** Byte length of value. */
     size_t value_size;
-} lu_property_stream_entry;
+} uasset_property_stream_entry;
 
 /** Complete tagged stream encoding request. */
-typedef struct lu_property_stream_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_property_stream_desc). */
+typedef struct uasset_property_stream_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_property_stream_desc). */
     uint32_t struct_size;
     /** Nonzero for a UClass root stream; root class-control is emitted only for
      * class streams at stored UE5 >= 1011. Nested struct streams use zero. */
@@ -118,24 +119,24 @@ typedef struct lu_property_stream_desc {
     /** Nonzero when the root operation byte is present (mask 0x02). */
     uint8_t has_overridden_operation;
     /** Ordered property entries; the None terminator is appended explicitly. */
-    const lu_property_stream_entry* entries;
+    const uasset_property_stream_entry* entries;
     /** Number of entries in entries. */
     size_t entry_count;
-} lu_property_stream_desc;
+} uasset_property_stream_desc;
 
 /**
  * Encodes a complete modern or legacy property type-name tree.
  *
- * nodes is a preorder array of lu_property_type_node; each node's inner_count
+ * nodes is a preorder array of uasset_property_type_node; each node's inner_count
  * must equal the number of immediate children that follow, and all names must
  * resolve in package's name table. Output uses the package byte order and is
- * an independent buffer released with lu_buffer_release. On failure both
+ * an independent buffer released with uasset_buffer_release. On failure both
  * outputs are untouched. error may be NULL.
  */
-LU_API lu_status lu_package_encode_property_type_tree(const lu_package* package,
-                                                      const lu_property_type_node* nodes,
+UASSET_API uasset_status uasset_package_encode_property_type_tree(const uasset_package* package,
+                                                      const uasset_property_type_node* nodes,
                                                       size_t node_count, uint8_t** out_data,
-                                                      size_t* out_size, lu_error* error);
+                                                      size_t* out_size, uasset_error* error);
 
 /**
  * Encodes one property tag header (without value bytes).
@@ -143,13 +144,13 @@ LU_API lu_status lu_package_encode_property_type_tree(const lu_package* package,
  * value_size is written into the Size field and must fit a signed 32-bit
  * integer; BoolProperty and SkippedSerialize tags require zero. The tag uses
  * the stored package version generation and byte order. Output is an
- * independent buffer released with lu_buffer_release. On failure both outputs
+ * independent buffer released with uasset_buffer_release. On failure both outputs
  * are untouched. error may be NULL.
  */
-LU_API lu_status lu_package_encode_property_tag(const lu_package* package,
-                                                const lu_property_tag_desc* descriptor,
+UASSET_API uasset_status uasset_package_encode_property_tag(const uasset_package* package,
+                                                const uasset_property_tag_desc* descriptor,
                                                 size_t value_size, uint8_t** out_data,
-                                                size_t* out_size, lu_error* error);
+                                                size_t* out_size, uasset_error* error);
 
 /**
  * Encodes a complete tagged property stream including root class-control when
@@ -160,13 +161,13 @@ LU_API lu_status lu_package_encode_property_tag(const lu_package* package,
  * scalar, FString, FName, tagged bool/skipped and authenticated container
  * leaves are accepted; extension codecs add their version-selected bare value
  * validation without changing tag framing. Output is an independent buffer
- * released with lu_buffer_release. On failure both outputs are untouched.
+ * released with uasset_buffer_release. On failure both outputs are untouched.
  * error may be NULL.
  */
-LU_API lu_status lu_package_encode_property_stream(const lu_package* package,
-                                                   const lu_property_stream_desc* descriptor,
+UASSET_API uasset_status uasset_package_encode_property_stream(const uasset_package* package,
+                                                   const uasset_property_stream_desc* descriptor,
                                                    uint8_t** out_data, size_t* out_size,
-                                                   lu_error* error);
+                                                   uasset_error* error);
 
 /**
  * Replaces one whole top-level property tag and value in an export.
@@ -175,39 +176,39 @@ LU_API lu_status lu_package_encode_property_stream(const lu_package* package,
  * authoritative script offsets at byte zero and a lazy GUID marker directly
  * after the script consuming the payload is supported. Existing untouched
  * tags and payload bytes are preserved exactly. The supplied descriptor/value
- * follows the validated-value contract of lu_package_encode_property_stream.
+ * follows the validated-value contract of uasset_package_encode_property_stream.
  * The package is mutated only if the existing writer preflight succeeds; on
  * failure the package is unchanged, no file is written, and existing outputs
  * are untouched. Rediscover ordinals after success. error may be NULL.
  */
-LU_API lu_status lu_package_replace_tagged_property(lu_package* package, uint32_t export_index,
+UASSET_API uasset_status uasset_package_replace_tagged_property(uasset_package* package, uint32_t export_index,
                                                     uint32_t ordinal,
-                                                    const lu_property_tag_desc* descriptor,
+                                                    const uasset_property_tag_desc* descriptor,
                                                     const uint8_t* value, size_t value_size,
-                                                    lu_error* error);
+                                                    uasset_error* error);
 
 /**
  * Inserts one top-level property tag and value at ordinal (0..entry_count).
  *
  * ordinal equal to the current non-terminator entry count inserts immediately
  * before None. Other frame, validation, transactional and ownership rules are
- * identical to lu_package_replace_tagged_property. error may be NULL.
+ * identical to uasset_package_replace_tagged_property. error may be NULL.
  */
-LU_API lu_status lu_package_insert_tagged_property(lu_package* package, uint32_t export_index,
+UASSET_API uasset_status uasset_package_insert_tagged_property(uasset_package* package, uint32_t export_index,
                                                    uint32_t ordinal,
-                                                   const lu_property_tag_desc* descriptor,
+                                                   const uasset_property_tag_desc* descriptor,
                                                    const uint8_t* value, size_t value_size,
-                                                   lu_error* error);
+                                                   uasset_error* error);
 
 /**
  * Removes one top-level property entry from an export.
  *
  * Other entries, root control, terminator, lazy GUID marker and all bytes
  * outside the export are preserved verbatim. Same frame and transactional
- * rules as lu_package_replace_tagged_property apply. error may be NULL.
+ * rules as uasset_package_replace_tagged_property apply. error may be NULL.
  */
-LU_API lu_status lu_package_remove_tagged_property(lu_package* package, uint32_t export_index,
-                                                   uint32_t ordinal, lu_error* error);
+UASSET_API uasset_status uasset_package_remove_tagged_property(uasset_package* package, uint32_t export_index,
+                                                   uint32_t ordinal, uasset_error* error);
 
 #ifdef __cplusplus
 }

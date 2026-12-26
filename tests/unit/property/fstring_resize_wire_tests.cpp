@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <algorithm>
@@ -18,11 +21,11 @@
 
 namespace {
 
-using PackageHandle = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using BufferHandle = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
-using StringHandle = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
+using PackageHandle = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using BufferHandle = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
+using StringHandle = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 using PropertyList =
-    std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
+    std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 enum NameIndex : std::int32_t {
@@ -152,14 +155,14 @@ FixturePayload payload(const FixtureOptions& options, std::span<const std::uint8
     return {output.take_bytes(), script_start, script_end};
 }
 
-Bytes save(lu_package* p) {
-    lu_error error{};
+Bytes save(uasset_package* p) {
+    uasset_error error{};
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    const lu_status status = lu_package_write_memory(p, nullptr, &data, &size, &error);
-    const BufferHandle guard(data, lu_buffer_release);
-    CHECK(status == LU_OK && data != nullptr);
-    if (status != LU_OK || data == nullptr) {
+    const uasset_status status = uasset_package_write_memory(p, nullptr, &data, &size, &error);
+    const BufferHandle guard(data, uasset_buffer_release);
+    CHECK(status == UASSET_OK && data != nullptr);
+    if (status != UASSET_OK || data == nullptr) {
         std::cerr << error.message << '\n';
         return {};
     }
@@ -167,12 +170,12 @@ Bytes save(lu_package* p) {
 }
 
 PackageHandle open(std::span<const std::uint8_t> data, bool verify_hash = true) {
-    lu_error error{};
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_error error{};
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = verify_hash ? 1U : 0U;
-    PackageHandle result(lu_package_open_memory(data.data(), data.size(), &options, &error),
-                         lu_package_release);
+    PackageHandle result(uasset_package_open_memory(data.data(), data.size(), &options, &error),
+                         uasset_package_release);
     CHECK(result != nullptr);
     if (result == nullptr) {
         std::cerr << error.message << '\n';
@@ -182,7 +185,7 @@ PackageHandle open(std::span<const std::uint8_t> data, bool verify_hash = true) 
 
 /** Historical version and swapped selection are fixture-only private controls. */
 Bytes fixture(const FixtureOptions& options, bool include_other_export = false) {
-    PackageHandle package(lu_package_create(nullptr), lu_package_release);
+    PackageHandle package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return {};
     }
@@ -191,26 +194,26 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
     package->package.byte_swapped = options.swapped;
     std::uint32_t index = 0;
     for (const char* name : kFixtureNames) {
-        if (lu_package_add_name(package.get(), name, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(package.get(), name, &index, nullptr) != UASSET_OK) {
             return {};
         }
     }
-    lu_import_info entry{};
+    uasset_import_info entry{};
     entry.class_package.index = kCore;
     entry.class_name.index = kPackage;
     entry.object_name.index = kCore;
-    if (lu_package_add_import(package.get(), &entry, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(package.get(), &entry, &index, nullptr) != UASSET_OK) {
         return {};
     }
     entry.class_name.index = kClass;
     entry.outer_index = -1;
     entry.object_name.index = kObject;
-    if (lu_package_add_import(package.get(), &entry, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(package.get(), &entry, &index, nullptr) != UASSET_OK) {
         return {};
     }
     const FixturePayload body =
         payload(options, ansi_wire(kOldCaption, options.swapped, options.malformed_string));
-    lu_export_info export_info{};
+    uasset_export_info export_info{};
     export_info.class_index = -2;
     export_info.object_name.index = kAsset;
     export_info.first_export_dependency = -1;
@@ -218,8 +221,8 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
         export_info.script_serialization_start_offset = body.script_start;
         export_info.script_serialization_end_offset = body.script_end;
     }
-    if (lu_package_add_export(package.get(), &export_info, body.bytes.data(), body.bytes.size(),
-                              &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(package.get(), &export_info, body.bytes.data(), body.bytes.size(),
+                              &index, nullptr) != UASSET_OK) {
         return {};
     }
     if (include_other_export) {
@@ -227,8 +230,8 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
         export_info.object_name.index = kOtherText;
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 0;
-        if (lu_package_add_export(package.get(), &export_info, other_payload.data(),
-                                  other_payload.size(), &index, nullptr) != LU_OK) {
+        if (uasset_package_add_export(package.get(), &export_info, other_payload.data(),
+                                  other_payload.size(), &index, nullptr) != UASSET_OK) {
             return {};
         }
     }
@@ -236,41 +239,41 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
 }
 
 StringHandle new_ansi(std::string_view bytes) {
-    const lu_fstring_view view{LU_FSTRING_ANSI, bytes.size(),
+    const uasset_fstring_view view{UASSET_FSTRING_ANSI, bytes.size(),
                                reinterpret_cast<const std::uint8_t*>(bytes.data()), nullptr};
-    lu_fstring_value* value = nullptr;
-    CHECK(lu_fstring_create(&view, &value, nullptr) == LU_OK);
-    return StringHandle(value, lu_fstring_release);
+    uasset_fstring_value* value = nullptr;
+    CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
+    return StringHandle(value, uasset_fstring_release);
 }
 
 StringHandle new_wide() {
-    const lu_fstring_view view{LU_FSTRING_UTF16, kWideCaption.size(), nullptr, kWideCaption.data()};
-    lu_fstring_value* value = nullptr;
-    CHECK(lu_fstring_create(&view, &value, nullptr) == LU_OK);
-    return StringHandle(value, lu_fstring_release);
+    const uasset_fstring_view view{UASSET_FSTRING_UTF16, kWideCaption.size(), nullptr, kWideCaption.data()};
+    uasset_fstring_value* value = nullptr;
+    CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
+    return StringHandle(value, uasset_fstring_release);
 }
 
-bool get_frame(lu_package* package, lu_object_property_frame& frame) {
-    lu_tagged_property_list* list = nullptr;
-    const lu_status status =
-        lu_package_read_export_properties(package, kExport, &frame, &list, nullptr);
-    const PropertyList guard(list, lu_tagged_property_list_release);
-    return status == LU_OK;
+bool get_frame(uasset_package* package, uasset_object_property_frame& frame) {
+    uasset_tagged_property_list* list = nullptr;
+    const uasset_status status =
+        uasset_package_read_export_properties(package, kExport, &frame, &list, nullptr);
+    const PropertyList guard(list, uasset_tagged_property_list_release);
+    return status == UASSET_OK;
 }
 
-void check_payload(lu_package* package, const FixturePayload& expected) {
+void check_payload(uasset_package* package, const FixturePayload& expected) {
     const std::uint8_t* raw = nullptr;
     std::size_t length = 0;
-    CHECK(lu_package_get_export_payload(package, kExport, &raw, &length, nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(package, kExport, &raw, &length, nullptr) == UASSET_OK);
     CHECK(raw != nullptr && std::ranges::equal(std::span(raw, length), expected.bytes));
-    lu_object_property_frame frame{};
+    uasset_object_property_frame frame{};
     CHECK(get_frame(package, frame));
     CHECK(frame.stream.offset == 0 &&
           frame.stream.length == static_cast<std::uint64_t>(expected.script_end));
     CHECK(frame.native_tail_offset == expected.bytes.size() && frame.has_lazy_guid != 0 &&
           std::ranges::equal(frame.lazy_guid_words, kLazyGuid));
-    lu_export_info info{};
-    CHECK(lu_package_get_export(package, kExport, &info, nullptr) == LU_OK);
+    uasset_export_info info{};
+    CHECK(uasset_package_get_export(package, kExport, &info, nullptr) == UASSET_OK);
     CHECK(info.script_serialization_end_offset == expected.script_end);
     CHECK(info.serial_size == static_cast<std::int64_t>(expected.bytes.size()));
 }
@@ -283,38 +286,38 @@ void exercise(const FixtureOptions& options, const char* destination) {
     if (!package) {
         return;
     }
-    lu_object_property_frame old{};
+    uasset_object_property_frame old{};
     CHECK(get_frame(package.get(), old));
     const StringHandle wide = new_wide();
-    lu_error error{};
-    CHECK(lu_package_set_fstring_property(package.get(), &old.stream, kCaptionOrdinal, wide.get(),
-                                          &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_error error{};
+    CHECK(uasset_package_set_fstring_property(package.get(), &old.stream, kCaptionOrdinal, wide.get(),
+                                          &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(save(package.get()) == original);
-    const lu_status growth = lu_package_resize_fstring_property(
+    const uasset_status growth = uasset_package_resize_fstring_property(
         package.get(), kExport, kCaptionOrdinal, wide.get(), &error);
-    CHECK(growth == LU_OK);
-    if (growth != LU_OK) {
+    CHECK(growth == UASSET_OK);
+    if (growth != UASSET_OK) {
         std::cerr << error.message << '\n';
         return;
     }
     const FixturePayload grown = payload(options, wide_wire(options.swapped));
     check_payload(package.get(), grown);
-    CHECK(lu_package_write_file(package.get(), destination, nullptr, &error) == LU_OK);
-    lu_open_options verify_hash;
-    lu_open_options_init(&verify_hash);
+    CHECK(uasset_package_write_file(package.get(), destination, nullptr, &error) == UASSET_OK);
+    uasset_open_options verify_hash;
+    uasset_open_options_init(&verify_hash);
     verify_hash.verify_saved_hash = 1;
-    PackageHandle reopened(lu_package_open_file(destination, &verify_hash, &error),
-                           lu_package_release);
+    PackageHandle reopened(uasset_package_open_file(destination, &verify_hash, &error),
+                           uasset_package_release);
     CHECK(reopened != nullptr);
     if (!reopened) {
         return;
     }
     check_payload(reopened.get(), grown);
     const StringHandle short_value = new_ansi(kShortCaption);
-    const lu_status shrink = lu_package_resize_fstring_property(
+    const uasset_status shrink = uasset_package_resize_fstring_property(
         reopened.get(), kExport, kCaptionOrdinal, short_value.get(), &error);
-    CHECK(shrink == LU_OK);
-    if (shrink != LU_OK) {
+    CHECK(shrink == UASSET_OK);
+    if (shrink != UASSET_OK) {
         std::cerr << error.message << '\n';
         return;
     }
@@ -326,16 +329,16 @@ void exercise(const FixtureOptions& options, const char* destination) {
 }
 
 void check_refusal(const FixtureOptions& options, std::uint32_t ordinal,
-                   lu_status expected_status) {
+                   uasset_status expected_status) {
     const Bytes before = fixture(options);
     PackageHandle package = open(before);
     if (!package) {
         return;
     }
     const StringHandle wide = new_wide();
-    lu_error error{};
-    const lu_status status =
-        lu_package_resize_fstring_property(package.get(), kExport, ordinal, wide.get(), &error);
+    uasset_error error{};
+    const uasset_status status =
+        uasset_package_resize_fstring_property(package.get(), kExport, ordinal, wide.get(), &error);
     CHECK(status == expected_status);
     if (status != expected_status) {
         std::cerr << error.message << '\n';
@@ -360,17 +363,17 @@ void check_failed_writer_rolls_back(const char* destination) {
     if (!package) {
         return;
     }
-    lu_object_property_frame frame{};
+    uasset_object_property_frame frame{};
     CHECK(get_frame(package.get(), frame));
     const StringHandle fixed = new_ansi(kFixedCaption);
-    CHECK(lu_package_set_fstring_property(package.get(), &frame.stream, kCaptionOrdinal,
-                                          fixed.get(), nullptr) == LU_OK);
+    CHECK(uasset_package_set_fstring_property(package.get(), &frame.stream, kCaptionOrdinal,
+                                          fixed.get(), nullptr) == UASSET_OK);
     const Bytes before = save(package.get());
-    CHECK(lu_package_write_file(package.get(), destination, nullptr, nullptr) == LU_OK);
+    CHECK(uasset_package_write_file(package.get(), destination, nullptr, nullptr) == UASSET_OK);
     const StringHandle wide = new_wide();
-    lu_error error{};
-    CHECK(lu_package_resize_fstring_property(package.get(), kExport, kCaptionOrdinal, wide.get(),
-                                             &error) == LU_ERROR_PRESERVATION);
+    uasset_error error{};
+    CHECK(uasset_package_resize_fstring_property(package.get(), kExport, kCaptionOrdinal, wide.get(),
+                                             &error) == UASSET_ERROR_PRESERVATION);
     CHECK(save(package.get()) == before);
     CHECK(read_file(destination) == before);
 }
@@ -383,16 +386,16 @@ void check_other_pending_opaque_export(const char* destination) {
     }
     constexpr std::uint32_t other_export = 1;
     constexpr std::array<std::uint8_t, 4> pending{0xe1U, 0xe2U, 0xe3U, 0xe4U};
-    CHECK(lu_package_set_export_payload(package.get(), other_export, pending.data(), pending.size(),
-                                        0, 0, nullptr) == LU_OK);
+    CHECK(uasset_package_set_export_payload(package.get(), other_export, pending.data(), pending.size(),
+                                        0, 0, nullptr) == UASSET_OK);
     const Bytes before = save(package.get());
-    CHECK(lu_package_write_file(package.get(), destination, nullptr, nullptr) == LU_OK);
+    CHECK(uasset_package_write_file(package.get(), destination, nullptr, nullptr) == UASSET_OK);
     const StringHandle wide = new_wide();
-    lu_error error{};
-    const lu_status status = lu_package_resize_fstring_property(
+    uasset_error error{};
+    const uasset_status status = uasset_package_resize_fstring_property(
         package.get(), kExport, kCaptionOrdinal, wide.get(), &error);
-    CHECK(status == LU_ERROR_PRESERVATION);
-    if (status != LU_ERROR_PRESERVATION) {
+    CHECK(status == UASSET_ERROR_PRESERVATION);
+    if (status != UASSET_ERROR_PRESERVATION) {
         std::cerr << error.message << '\n';
     }
     CHECK(save(package.get()) == before);
@@ -400,8 +403,8 @@ void check_other_pending_opaque_export(const char* destination) {
     check_payload(package.get(), payload({}, ansi_wire(kOldCaption, false)));
     const std::uint8_t* retained = nullptr;
     std::size_t retained_size = 0;
-    CHECK(lu_package_get_export_payload(package.get(), other_export, &retained, &retained_size,
-                                        nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), other_export, &retained, &retained_size,
+                                        nullptr) == UASSET_OK);
     CHECK(retained != nullptr && std::ranges::equal(std::span(retained, retained_size), pending));
 }
 
@@ -419,14 +422,14 @@ int main(int argc, char** argv) {
             exercise(FixtureOptions{.version = version, .swapped = swapped}, argv[1]);
         }
     }
-    check_refusal({}, kCounterOrdinal, LU_ERROR_UNSUPPORTED_OPERATION);
-    check_refusal({}, kNoneOrdinal, LU_ERROR_INVALID_ARGUMENT);
-    check_refusal({.opaque_prefix = true}, kCaptionOrdinal, LU_ERROR_PRESERVATION);
-    check_refusal({.opaque_tail = true}, kCaptionOrdinal, LU_ERROR_PRESERVATION);
-    check_refusal({.unknown_sibling = true}, kCaptionOrdinal, LU_ERROR_UNSUPPORTED_OPERATION);
-    check_refusal({.malformed_string = true}, kCaptionOrdinal, LU_ERROR_MALFORMED_STRUCTURE);
+    check_refusal({}, kCounterOrdinal, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    check_refusal({}, kNoneOrdinal, UASSET_ERROR_INVALID_ARGUMENT);
+    check_refusal({.opaque_prefix = true}, kCaptionOrdinal, UASSET_ERROR_PRESERVATION);
+    check_refusal({.opaque_tail = true}, kCaptionOrdinal, UASSET_ERROR_PRESERVATION);
+    check_refusal({.unknown_sibling = true}, kCaptionOrdinal, UASSET_ERROR_UNSUPPORTED_OPERATION);
+    check_refusal({.malformed_string = true}, kCaptionOrdinal, UASSET_ERROR_MALFORMED_STRUCTURE);
     check_refusal({.version = libuasset::ue5_version::kScriptSerializationOffset - 1},
-                  kCaptionOrdinal, LU_ERROR_UNSUPPORTED_OPERATION);
+                  kCaptionOrdinal, UASSET_ERROR_UNSUPPORTED_OPERATION);
     check_failed_writer_rolls_back(argv[1]);
     check_other_pending_opaque_export(argv[1]);
     std::error_code ignored;

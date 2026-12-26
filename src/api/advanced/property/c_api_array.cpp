@@ -12,7 +12,7 @@ namespace {
 constexpr size_t kCountSize = sizeof(int32_t);
 constexpr const char* kSection = "numeric-array";
 
-lu_status report(lu_error* e, lu_status status, const char* message) {
+uasset_status report(uasset_error* e, uasset_status status, const char* message) {
     return tagged_error(e, status, message, kSection);
 }
 
@@ -25,22 +25,22 @@ bool bytes_needed(const NumericType& type, uint32_t count, size_t& bytes) {
     return true;
 }
 
-lu_status read_count(const NumericType& type, bool swapped, std::span<const uint8_t> wire,
-                     uint32_t& count, lu_error* error) {
-    lu_numeric_value value{};
+uasset_status read_count(const NumericType& type, bool swapped, std::span<const uint8_t> wire,
+                     uint32_t& count, uasset_error* error) {
+    uasset_numeric_value value{};
     size_t bytes = 0;
     if (wire.size() < kCountSize ||
-        lu_numeric_decode(LU_NUMERIC_INT32, swapped, wire.data(), kCountSize, &value, nullptr) !=
-            LU_OK ||
+        uasset_numeric_decode(UASSET_NUMERIC_INT32, swapped, wire.data(), kCountSize, &value, nullptr) !=
+            UASSET_OK ||
         value.value.i32 < 0 || !bytes_needed(type, static_cast<uint32_t>(value.value.i32), bytes) ||
         bytes != wire.size())
-        return report(error, LU_ERROR_MALFORMED_PROPERTY,
+        return report(error, UASSET_ERROR_MALFORMED_PROPERTY,
                       "Array count is invalid or does not exactly consume the value");
     count = static_cast<uint32_t>(value.value.i32);
-    return LU_OK;
+    return UASSET_OK;
 }
 
-bool check_values(const NumericType& type, const lu_numeric_value* values, uint32_t count) {
+bool check_values(const NumericType& type, const uasset_numeric_value* values, uint32_t count) {
     if (count && !values)
         return false;
     for (uint32_t i = 0; i < count; ++i)
@@ -49,15 +49,15 @@ bool check_values(const NumericType& type, const lu_numeric_value* values, uint3
     return true;
 }
 
-void encode_checked(const NumericType& type, bool swapped, const lu_numeric_value* values,
+void encode_checked(const NumericType& type, bool swapped, const uasset_numeric_value* values,
                     uint32_t count, uint8_t* wire) {
     // All inputs and widths have been checked before writing.
-    lu_numeric_value value{};
-    value.kind = LU_NUMERIC_INT32;
+    uasset_numeric_value value{};
+    value.kind = UASSET_NUMERIC_INT32;
     value.value.i32 = static_cast<int32_t>(count);
-    lu_numeric_encode(&value, swapped, wire, kCountSize, nullptr);
+    uasset_numeric_encode(&value, swapped, wire, kCountSize, nullptr);
     for (uint32_t i = 0; i < count; ++i)
-        lu_numeric_encode(&values[i], swapped, wire + kCountSize + i * type.width, type.width,
+        uasset_numeric_encode(&values[i], swapped, wire + kCountSize + i * type.width, type.width,
                           nullptr);
 }
 
@@ -71,7 +71,7 @@ struct Field {
     }
 };
 
-ValueResult<Field> find_array(const Package& package, const lu_tagged_stream_range& range,
+ValueResult<Field> find_array(const Package& package, const uasset_tagged_stream_range& range,
                               uint32_t ordinal) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
@@ -116,110 +116,110 @@ ValueResult<Field> find_array(const Package& package, const lu_tagged_stream_ran
 }
 } // namespace
 
-lu_status lu_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_size,
-                                     lu_error* error) {
+uasset_status uasset_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_size,
+                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             const NumericType* type = numeric_type(kind);
             size_t size = 0;
             if (!out_size || !type || !bytes_needed(*type, count, size))
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid array kind, count or output");
             *out_size = size;
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
-                                  lu_numeric_value* values, uint32_t capacity, uint32_t* out_count,
-                                  lu_error* error) {
+uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
+                                  uasset_numeric_value* values, uint32_t capacity, uint32_t* out_count,
+                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             const NumericType* type = numeric_type(kind);
             if (!type || swapped > 1 || !data || !out_count || (!values && capacity))
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
             uint32_t count = 0;
-            const lu_status status = read_count(*type, swapped != 0, {data, size}, count, error);
-            if (status != LU_OK)
+            const uasset_status status = read_count(*type, swapped != 0, {data, size}, count, error);
+            if (status != UASSET_OK)
                 return status;
             if (values && capacity < count)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Array output is too small");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Array output is too small");
             if (values)
                 for (uint32_t i = 0; i < count; ++i)
-                    lu_numeric_decode(kind, swapped, data + kCountSize + i * type->width,
+                    uasset_numeric_decode(kind, swapped, data + kCountSize + i * type->width,
                                       type->width, &values[i], nullptr);
             *out_count = count;
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_numeric_array_encode(uint32_t kind, uint8_t swapped, const lu_numeric_value* values,
-                                  uint32_t count, uint8_t* out, size_t size, lu_error* error) {
+uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped, const uasset_numeric_value* values,
+                                  uint32_t count, uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             const NumericType* type = numeric_type(kind);
             size_t expected = 0;
             if (!type || swapped > 1 || !out || !bytes_needed(*type, count, expected) ||
                 expected != size || !check_values(*type, values, count))
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid array kind, count or output");
             encode_checked(*type, swapped != 0, values, count, out);
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_package_get_numeric_array(lu_package* package, const lu_tagged_stream_range* range,
-                                       uint32_t ordinal, lu_numeric_value* values,
+uasset_status uasset_package_get_numeric_array(uasset_package* package, const uasset_tagged_stream_range* range,
+                                       uint32_t ordinal, uasset_numeric_value* values,
                                        uint32_t capacity, uint32_t* out_count, uint32_t* out_kind,
-                                       lu_error* error) {
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !out_count || !out_kind)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
             const ValueResult<Field> field = find_array(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const lu_status status = lu_numeric_array_decode(
+            const uasset_status status = uasset_numeric_array_decode(
                 field->type->kind, package->package.byte_swapped, field->wire().data(), field->size,
                 values, capacity, out_count, error);
-            if (status == LU_OK)
+            if (status == UASSET_OK)
                 *out_kind = field->type->kind;
             return status;
         },
         kSection);
 }
 
-lu_status lu_package_set_numeric_array(lu_package* package, const lu_tagged_stream_range* range,
+uasset_status uasset_package_set_numeric_array(uasset_package* package, const uasset_tagged_stream_range* range,
                                        uint32_t ordinal, uint32_t kind,
-                                       const lu_numeric_value* values, uint32_t count,
-                                       lu_error* error) {
+                                       const uasset_numeric_value* values, uint32_t count,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package or range");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package or range");
             const ValueResult<Field> field = find_array(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
             uint32_t stored = 0;
             const bool swapped = package->package.byte_swapped;
-            const lu_status status =
+            const uasset_status status =
                 read_count(*field->type, swapped, field->wire(), stored, error);
-            if (status != LU_OK)
+            if (status != UASSET_OK)
                 return status;
             if (kind != field->type->kind || count != stored ||
                 !check_values(*field->type, values, count))
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Replacement changes array kind or count");
             if (count == 0)
-                return LU_OK;
+                return UASSET_OK;
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             encode_checked(*field->type, swapped, values, count,
                            replacement.data() + field->offset);
@@ -227,7 +227,7 @@ lu_status lu_package_set_numeric_array(lu_package* package, const lu_tagged_stre
             const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
-            return result ? LU_OK : set_error(error, result.error());
+            return result ? UASSET_OK : set_error(error, result.error());
         },
         kSection);
 }

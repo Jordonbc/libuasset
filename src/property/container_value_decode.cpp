@@ -104,13 +104,13 @@ class Decoder {
         out.flags = 0U;
         out.member_flags = 0U;
         switch (type.kind) {
-        case LU_TYPED_CONTAINER_ARRAY:
+        case UASSET_TYPED_CONTAINER_ARRAY:
             return read_array(type, depth, out);
-        case LU_TYPED_CONTAINER_SET:
+        case UASSET_TYPED_CONTAINER_SET:
             return read_set(type, depth, out);
-        case LU_TYPED_CONTAINER_MAP:
+        case UASSET_TYPED_CONTAINER_MAP:
             return read_map(type, depth, out);
-        case LU_TYPED_CONTAINER_OPTIONAL:
+        case UASSET_TYPED_CONTAINER_OPTIONAL:
             return read_optional(type, depth, out);
         default:
             return read_leaf(type, out);
@@ -124,7 +124,7 @@ class Decoder {
             return false;
         include_shadowed = context_.package->summary.versions.ue5 >=
                                ue5_version::kOsSubObjectShadowSerialization &&
-                           (type.flags & LU_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED) == 0U;
+                           (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED) == 0U;
         return true;
     }
 
@@ -145,12 +145,12 @@ class Decoder {
             }
             return {};
         }
-        out.flags |= LU_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
+        out.flags |= UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
         const std::uint32_t sections[4] = {
-            LU_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED, LU_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
-            LU_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED, LU_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
+            UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED, UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
+            UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED, UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
         for (std::uint32_t section : sections) {
-            if (section == LU_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
+            if (section == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
                 continue;
             const ValueResult<std::int32_t> count =
                 read_count(false, "Override array section count is invalid");
@@ -169,7 +169,7 @@ class Decoder {
     }
 
     Status read_array(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & LU_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
+        const bool override_mode = (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
         if (override_mode) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
@@ -181,7 +181,7 @@ class Decoder {
         const ValueResult<std::int32_t> count = read_count(false, "Array element count is invalid");
         if (!count)
             return std::unexpected(count.error());
-        const bool legacy_tag = (type.flags & LU_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
+        const bool legacy_tag = (type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
         if (legacy_tag) {
             if (context_.package == nullptr) {
                 return std::unexpected(
@@ -227,7 +227,7 @@ class Decoder {
         if (context_.package != nullptr &&
             context_.package->summary.versions.ue5 < ue5_version::kPropertyTagCompleteTypeName &&
             context_.package->summary.versions.ue4 >= ue4_version::kInnerArrayTagInfo &&
-            type.children[0].kind == LU_TYPED_CONTAINER_STRUCT) {
+            type.children[0].kind == UASSET_TYPED_CONTAINER_STRUCT) {
             return std::unexpected(
                 unsupported("Legacy array of structs requires the inner tag form"));
         }
@@ -251,7 +251,7 @@ class Decoder {
             Status status = read_value(type.children[0], depth + 1U, child);
             if (!status)
                 return status;
-            child.member_flags = LU_TYPED_CONTAINER_NODE_SET_REMOVAL;
+            child.member_flags = UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL;
             out.children.push_back(std::move(child));
         }
         const ValueResult<std::int32_t> elements =
@@ -272,7 +272,7 @@ class Decoder {
     Status read_map_pair(const TypeSpec& type, std::size_t depth, std::uint32_t pair_flags,
                          Value& out) {
         Value pair;
-        pair.kind = LU_TYPED_CONTAINER_MAP_PAIR;
+        pair.kind = UASSET_TYPED_CONTAINER_MAP_PAIR;
         pair.member_flags = pair_flags;
         pair.children.resize(2U);
         Status status = read_value(type.children[0], depth + 1U, pair.children[0]);
@@ -288,7 +288,7 @@ class Decoder {
     }
 
     Status read_map(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & LU_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
+        const bool override_mode = (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
         if (override_mode) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
@@ -309,7 +309,7 @@ class Decoder {
                 }
                 return {};
             }
-            out.flags |= LU_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
+            out.flags |= UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
             const ValueResult<std::int32_t> removed =
                 read_count(false, "Override map removal count is invalid");
             if (!removed)
@@ -320,14 +320,14 @@ class Decoder {
                 if (!status)
                     return status;
                 key.member_flags =
-                    LU_TYPED_CONTAINER_NODE_MAP_REMOVAL | LU_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED;
+                    UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL | UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED;
                 out.children.push_back(std::move(key));
             }
-            const std::uint32_t sections[3] = {LU_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
-                                               LU_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED,
-                                               LU_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
+            const std::uint32_t sections[3] = {UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
+                                               UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED,
+                                               UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
             for (std::uint32_t section : sections) {
-                if (section == LU_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
+                if (section == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
                     continue;
                 const ValueResult<std::int32_t> count =
                     read_count(false, "Override map section count is invalid");
@@ -351,14 +351,14 @@ class Decoder {
         if (!removals)
             return std::unexpected(removals.error());
         if (*removals == GReplaceSentinel) {
-            out.flags |= LU_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL;
+            out.flags |= UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL;
         } else {
             for (std::int32_t index = 0; index < *removals; ++index) {
                 Value key;
                 Status status = read_value(type.children[0], depth + 1U, key);
                 if (!status)
                     return status;
-                key.member_flags = LU_TYPED_CONTAINER_NODE_MAP_REMOVAL;
+                key.member_flags = UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL;
                 out.children.push_back(std::move(key));
             }
         }
@@ -399,7 +399,7 @@ class Decoder {
             return std::unexpected(
                 malformed("Legacy optional inner tag does not match the inner type"));
         }
-        if (inner.kind == LU_TYPED_CONTAINER_BOOL) {
+        if (inner.kind == UASSET_TYPED_CONTAINER_BOOL) {
             if (inner_tag->has_value_bytes || inner_tag->size != 0) {
                 return std::unexpected(
                     malformed("Legacy optional bool inner tag has unexpected value bytes"));
@@ -408,7 +408,7 @@ class Decoder {
             if (!child_count_status)
                 return child_count_status;
             out = Value{};
-            out.kind = LU_TYPED_CONTAINER_BOOL;
+            out.kind = UASSET_TYPED_CONTAINER_BOOL;
             out.boolean = inner_tag->legacy_bool_value ? 1U : 0U;
             return {};
         }
@@ -435,7 +435,7 @@ class Decoder {
         }
         if (!present)
             return {};
-        const bool legacy_tag = (type.flags & LU_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
+        const bool legacy_tag = (type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
         if (legacy_tag) {
             Value child;
             const Status status = read_legacy_optional_child(type.children[0], depth, child);
@@ -456,7 +456,7 @@ class Decoder {
     Status read_leaf(const TypeSpec& type, Value& out) {
         const std::uint64_t start = reader_.position();
         switch (type.kind) {
-        case LU_TYPED_CONTAINER_NUMERIC: {
+        case UASSET_TYPED_CONTAINER_NUMERIC: {
             const c_api_detail::NumericType* numeric = numeric_type(type.numeric_kind);
             if (numeric == nullptr) {
                 return std::unexpected(unsupported("Unknown numeric container leaf kind"));
@@ -466,15 +466,15 @@ class Decoder {
             if (!encoded) {
                 return std::unexpected(malformed("Truncated numeric container leaf"));
             }
-            if (lu_numeric_decode(type.numeric_kind, context_.swapped ? 1U : 0U, encoded->data(),
-                                  encoded->size(), &out.numeric, nullptr) != LU_OK) {
+            if (uasset_numeric_decode(type.numeric_kind, context_.swapped ? 1U : 0U, encoded->data(),
+                                  encoded->size(), &out.numeric, nullptr) != UASSET_OK) {
                 return std::unexpected(malformed("Invalid numeric container leaf"));
             }
             out.has_raw = true;
             out.raw.assign(encoded->begin(), encoded->end());
             return {};
         }
-        case LU_TYPED_CONTAINER_BOOL: {
+        case UASSET_TYPED_CONTAINER_BOOL: {
             std::uint8_t byte = 0U;
             if (!reader_.read_u8(byte) || byte > 1U) {
                 return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
@@ -484,8 +484,8 @@ class Decoder {
             out.raw.push_back(byte);
             return {};
         }
-        case LU_TYPED_CONTAINER_BYTE: {
-            if ((type.flags & LU_TYPED_CONTAINER_STEP_BYTE_ENUM) == 0U) {
+        case UASSET_TYPED_CONTAINER_BYTE: {
+            if ((type.flags & UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM) == 0U) {
                 std::uint8_t byte = 0U;
                 if (!reader_.read_u8(byte)) {
                     return std::unexpected(malformed("Truncated byte container leaf"));
@@ -497,8 +497,8 @@ class Decoder {
             }
             [[fallthrough]];
         }
-        case LU_TYPED_CONTAINER_NAME:
-        case LU_TYPED_CONTAINER_ENUM: {
+        case UASSET_TYPED_CONTAINER_NAME:
+        case UASSET_TYPED_CONTAINER_ENUM: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
                 return std::unexpected(
                     malformed("FName container leaf requires a matching package context"));
@@ -517,7 +517,7 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case LU_TYPED_CONTAINER_FSTRING: {
+        case UASSET_TYPED_CONTAINER_FSTRING: {
             if (string_count_ >= context_.limits.max_strings) {
                 return std::unexpected(
                     unsupported("Container FString count exceeds the entry budget"));
@@ -538,7 +538,7 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case LU_TYPED_CONTAINER_OBJECT: {
+        case UASSET_TYPED_CONTAINER_OBJECT: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
                 return std::unexpected(
                     malformed("Object container leaf requires a matching package context"));
@@ -567,9 +567,9 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case LU_TYPED_CONTAINER_SOFT_PATH:
+        case UASSET_TYPED_CONTAINER_SOFT_PATH:
             return read_soft_path(out, start);
-        case LU_TYPED_CONTAINER_STRUCT:
+        case UASSET_TYPED_CONTAINER_STRUCT:
             return read_struct(type, out, start);
         default:
             return std::unexpected(unsupported("Unhandled container leaf kind"));
@@ -644,10 +644,10 @@ class Decoder {
         const std::uint8_t* data = context_handle_data(reader_.position());
         const std::size_t remaining = static_cast<std::size_t>(reader_.remaining());
         std::size_t consumed = 0U;
-        const lu_status status = type.struct_codec->decode(
+        const uasset_status status = type.struct_codec->decode(
             type.struct_codec->user, context_.handle, context_.swapped ? 1U : 0U,
             type.struct_codec->schema, data, remaining, &consumed, nullptr);
-        if (status != LU_OK) {
+        if (status != UASSET_OK) {
             return std::unexpected(malformed("Struct decode hook rejected the element"));
         }
         if (consumed > remaining) {

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include "core/error.h"
@@ -436,41 +437,41 @@ void test_public_export_package_guid() {
         if (!written) {
             continue;
         }
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(written->bytes.data(), written->bytes.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(written->bytes.data(), written->bytes.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_export_info info{};
+            uasset_export_info info{};
             std::memset(&info, 0xA5, sizeof(info));
-            CHECK(lu_package_get_export(package, export_index, &info, &error) == LU_OK);
+            CHECK(uasset_package_get_export(package, export_index, &info, &error) == UASSET_OK);
             CHECK(info.has_package_guid == 1U);
             CHECK(info.package_guid_words[0] == kExportGuidA);
             CHECK(info.package_guid_words[1] == kExportGuidB);
             CHECK(info.package_guid_words[2] == kExportGuidC);
             CHECK(info.package_guid_words[3] == kExportGuidD);
             CHECK(info.reserved[0] == 0U && info.reserved[1] == 0U && info.reserved[2] == 0U);
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
     for (const bool swapped : {false, true}) {
         const std::vector<std::uint8_t> fixture =
             swapped ? test_fixtures::build_metadata_rich_package_swapped()
                     : test_fixtures::build_metadata_rich_package();
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(fixture.data(), fixture.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(fixture.data(), fixture.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package == nullptr) {
             continue;
         }
-        lu_export_info info{};
+        uasset_export_info info{};
         std::memset(&info, 0xA5, sizeof(info));
-        CHECK(lu_package_get_export(package, 0U, &info, &error) == LU_OK);
+        CHECK(uasset_package_get_export(package, 0U, &info, &error) == UASSET_OK);
         CHECK(info.has_package_guid == 0U);
         CHECK(info.package_guid_words[0] == 0U && info.package_guid_words[1] == 0U &&
               info.package_guid_words[2] == 0U && info.package_guid_words[3] == 0U);
-        lu_package_release(package);
+        uasset_package_release(package);
     }
 }
 

@@ -65,18 +65,18 @@ void test_unknown_range_computation_and_public_api() {
     // Querying ranges must not modify original bytes.
     CHECK(package.original_bytes.copy() == original);
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(package);
-    lu_error error{};
-    CHECK(lu_package_unknown_range_count(&handle) == 4U);
-    lu_unknown_range_info info{};
-    CHECK(lu_package_get_unknown_range(&handle, 2U, &info, &error) == LU_OK);
-    CHECK(info.struct_size == sizeof(lu_unknown_range_info));
-    CHECK(info.region == LU_UNKNOWN_RANGE_DATA);
+    uasset_error error{};
+    CHECK(uasset_package_unknown_range_count(&handle) == 4U);
+    uasset_unknown_range_info info{};
+    CHECK(uasset_package_get_unknown_range(&handle, 2U, &info, &error) == UASSET_OK);
+    CHECK(info.struct_size == sizeof(uasset_unknown_range_info));
+    CHECK(info.region == UASSET_UNKNOWN_RANGE_DATA);
     CHECK(info.offset == 40U && info.size == 16U);
-    CHECK(lu_package_get_unknown_range(&handle, 4U, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_unknown_range_count(nullptr) == 0U);
-    CHECK(lu_package_get_unknown_range(nullptr, 0U, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_unknown_range(&handle, 4U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_unknown_range_count(nullptr) == 0U);
+    CHECK(uasset_package_get_unknown_range(nullptr, 0U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_programmatic_package_has_no_unknown_ranges() {

@@ -14,7 +14,7 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
         has_namespace_key = true;
     } else if (gates.legacy_namespace_key == kGateAbsent) {
         has_namespace_key = false;
-    } else if (role != LU_VALUE_ROLE_ROOT) {
+    } else if (role != UASSET_VALUE_ROLE_ROOT) {
         return std::unexpected(unresolved(
             "Pre-history FText namespace/key gate is not enumerated; nested legacy values "
             "require a caller-supplied gate",
@@ -43,7 +43,7 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
             has_namespace_key = true;
         }
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_TEXT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_TEXT, role, 0);
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t root = *created;
@@ -53,18 +53,18 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
     if (!type_text)
         return std::unexpected(type_text.error());
     const ValueResult<std::uint32_t> source =
-        decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+        decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                            "SourceStringToImplantIntoHistory", leaf_type("StrProperty"), 0, gates);
     if (!source)
         return std::unexpected(source.error());
     if (has_namespace_key) {
         const ValueResult<std::uint32_t> name_space =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
                                "Namespace", leaf_type("StrProperty"), 0, gates);
         if (!name_space)
             return std::unexpected(name_space.error());
         const ValueResult<std::uint32_t> key =
-            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, "Key",
+            decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD, "Key",
                                leaf_type("StrProperty"), 0, gates);
         if (!key)
             return std::unexpected(key.error());

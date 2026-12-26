@@ -35,23 +35,23 @@ bool valid_callback_size(std::uint32_t size, std::size_t expected) noexcept {
 
 } // namespace
 
-lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
-                                   const lu_open_options* options, lu_error* error) try {
+uasset_package* uasset_package_open_stream(const uasset_read_callbacks* callbacks,
+                                   const uasset_open_options* options, uasset_error* error) try {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     if (callbacks == nullptr ||
-        !valid_callback_size(callbacks->struct_size, sizeof(lu_read_callbacks)) ||
+        !valid_callback_size(callbacks->struct_size, sizeof(uasset_read_callbacks)) ||
         callbacks->read == nullptr) {
-        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                           "Read callbacks and read function are required", GSection);
         return nullptr;
     }
     libuasset::OpenOptions open_options;
     const char* option_error = nullptr;
     if (!parse_open_options(options, open_options, &option_error)) {
-        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error : "lu_open_options is invalid",
+        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                          option_error != nullptr ? option_error : "uasset_open_options is invalid",
                           GSection);
         return nullptr;
     }
@@ -65,12 +65,12 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
             std::size_t count = 0U;
             const int result = callbacks->read(callbacks->user, chunk.data(), chunk.size(), &count);
             if (result != 0) {
-                make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                make_error_status(error, UASSET_ERROR_IO, ErrorCategory::io_error,
                                   "Read callback reported failure", GSection);
                 return nullptr;
             }
             if (count > chunk.size()) {
-                make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                make_error_status(error, UASSET_ERROR_IO, ErrorCategory::io_error,
                                   "Read callback returned more bytes than capacity", GSection);
                 return nullptr;
             }
@@ -78,7 +78,7 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
                 break;
             }
             if (bytes.size() > bytes.max_size() - count) {
-                make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                make_error_status(error, UASSET_ERROR_IO, ErrorCategory::io_error,
                                   "Stream input exceeds addressable size", GSection);
                 return nullptr;
             }
@@ -90,25 +90,25 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
             set_error(error, loaded.error());
             return nullptr;
         }
-        std::unique_ptr<lu_package> handle = std::make_unique<lu_package>();
+        std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
         handle->package = std::move(*loaded);
         return handle.release();
     }
 } catch (const std::bad_alloc&) {
-    tagged_error(error, LU_ERROR_INTERNAL, "Stream allocation failed", GSection);
+    tagged_error(error, UASSET_ERROR_INTERNAL, "Stream allocation failed", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    tagged_error(error, LU_ERROR_IO, "Stream input exceeds supported bounds", GSection);
+    tagged_error(error, UASSET_ERROR_IO, "Stream input exceeds supported bounds", GSection);
     return nullptr;
 } catch (...) {
-    tagged_error(error, LU_ERROR_INTERNAL, "Unexpected stream open failure", GSection);
+    tagged_error(error, UASSET_ERROR_INTERNAL, "Unexpected stream open failure", GSection);
     return nullptr;
 }
 
-lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_options* options,
-                                        lu_error* error) try {
+uasset_package* uasset_package_open_file_mapped(const char* path_utf8, const uasset_open_options* options,
+                                        uasset_error* error) try {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     libuasset::ValueResult<std::filesystem::path> path = path_from_utf8(path_utf8);
     if (!path) {
@@ -118,8 +118,8 @@ lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_opt
     libuasset::OpenOptions open_options;
     const char* option_error = nullptr;
     if (!parse_open_options(options, open_options, &option_error)) {
-        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error : "lu_open_options is invalid",
+        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                          option_error != nullptr ? option_error : "uasset_open_options is invalid",
                           GSection);
         return nullptr;
     }
@@ -131,31 +131,31 @@ lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_opt
             set_error(error, loaded.error());
             return nullptr;
         }
-        std::unique_ptr<lu_package> handle = std::make_unique<lu_package>();
+        std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
         handle->package = std::move(*loaded);
         return handle.release();
     }
 } catch (const std::bad_alloc&) {
-    tagged_error(error, LU_ERROR_INTERNAL, "Mapped package allocation failed", GSection);
+    tagged_error(error, UASSET_ERROR_INTERNAL, "Mapped package allocation failed", GSection);
     return nullptr;
 } catch (...) {
-    tagged_error(error, LU_ERROR_INTERNAL, "Unexpected mapped package open failure", GSection);
+    tagged_error(error, UASSET_ERROR_INTERNAL, "Unexpected mapped package open failure", GSection);
     return nullptr;
 }
 
-uint8_t lu_package_is_memory_mapped(const lu_package* package) {
+uint8_t uasset_package_is_memory_mapped(const uasset_package* package) {
     return package != nullptr && package->package.original_bytes.is_mapped() ? 1U : 0U;
 }
 
-lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks* callbacks,
-                                  const lu_write_options* options, lu_error* error) {
+uasset_status uasset_package_write_stream(uasset_package* package, const uasset_write_callbacks* callbacks,
+                                  const uasset_write_options* options, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || callbacks == nullptr ||
-                !valid_callback_size(callbacks->struct_size, sizeof(lu_write_callbacks)) ||
+                !valid_callback_size(callbacks->struct_size, sizeof(uasset_write_callbacks)) ||
                 callbacks->write == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, write callbacks and write function are required",
                                     GSection);
             }
@@ -163,8 +163,8 @@ lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks*
             const char* option_error = nullptr;
             if (!parse_write_options(options, write_options, &option_error)) {
                 return tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT,
-                    option_error != nullptr ? option_error : "Invalid lu_write_options", GSection);
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    option_error != nullptr ? option_error : "Invalid uasset_write_options", GSection);
             }
             ValueResult<libuasset::WriteResult> serialized =
                 libuasset::serialize_package(package->package, write_options);
@@ -173,33 +173,33 @@ lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks*
             }
             const std::vector<std::uint8_t>& bytes = serialized->bytes;
             if (bytes.empty()) {
-                return tagged_error(error, LU_ERROR_INTERNAL,
+                return tagged_error(error, UASSET_ERROR_INTERNAL,
                                     "Serialized package unexpectedly produced no bytes", GSection);
             }
             if (callbacks->write(callbacks->user, bytes.data(), bytes.size()) != 0) {
-                return tagged_error(error, LU_ERROR_IO, "Write callback reported failure",
+                return tagged_error(error, UASSET_ERROR_IO, "Write callback reported failure",
                                     GSection);
             }
             if (error != nullptr) {
-                lu_error_clear(error);
+                uasset_error_clear(error);
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected stream write failure");
 }
 
-lu_status lu_package_get_original_bytes(const lu_package* package, const uint8_t** out_data,
-                                        size_t* out_size, lu_error* error) {
+uasset_status uasset_package_get_original_bytes(const uasset_package* package, const uint8_t** out_data,
+                                        size_t* out_size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, "raw-package", "Unexpected raw package query failure", [&]() -> lu_status {
+        error, "raw-package", "Unexpected raw package query failure", [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT, "Package and output pointers are required",
+                    error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output pointers are required",
                     "raw-package");
             }
             const libuasset::ByteStorage& bytes = package->package.original_bytes;
             *out_data = bytes.empty() ? nullptr : bytes.data();
             *out_size = bytes.size();
-            return LU_OK;
+            return UASSET_OK;
         });
 }

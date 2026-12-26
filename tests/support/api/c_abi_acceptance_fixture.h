@@ -11,9 +11,9 @@ extern "C" {
 /**
  * Builds a single-export canonical synthetic package whose export contains the
  * reconstructable tagged stream used for proof-based structural edits.
- * Returns a lu_buffer_release-owned buffer and the export's script end.
+ * Returns a uasset_buffer_release-owned buffer and the export's script end.
  */
-void lu_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_data, size_t* out_size,
+void uasset_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_data, size_t* out_size,
                                                   size_t* out_script_end);
 
 /**
@@ -22,10 +22,10 @@ void lu_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_dat
  * Export 0 contains a BoolProperty and a native Guid property, export 1 a
  * proved IntProperty carrying the four preserved opaque bytes, and export 2
  * the ordinary tagged stream used for scalar, container and structural edits.
- * Returns a lu_buffer_release-owned buffer plus the editable export's script
+ * Returns a uasset_buffer_release-owned buffer plus the editable export's script
  * end and the preserved opaque value bytes.
  */
-void lu_test_build_c_abi_acceptance_package(int swapped, uint8_t** out_data, size_t* out_size,
+void uasset_test_build_c_abi_acceptance_package(int swapped, uint8_t** out_data, size_t* out_size,
                                             size_t* out_script_end, uint8_t out_opaque[4]);
 
 #ifdef __cplusplus

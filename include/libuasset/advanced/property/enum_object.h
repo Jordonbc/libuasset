@@ -3,6 +3,7 @@
 
 #include <libuasset/advanced/objects/object_payload.h>
 #include <libuasset/advanced/property/property_lookup.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -18,25 +19,25 @@ extern "C" {
  * guessed; callers can access any reflected tagged property such as
  * DisplayNameMap through the generic lookup/value APIs when present.
  */
-typedef struct lu_enum_object lu_enum_object;
+typedef struct uasset_enum_object uasset_enum_object;
 
 /** Enum family inferred from the resolved class path. */
-typedef enum lu_enum_object_class {
+typedef enum uasset_enum_object_class {
     /** Unresolved or unsupported enum class family. */
-    LU_ENUM_OBJECT_UNKNOWN = 0,
+    UASSET_ENUM_OBJECT_UNKNOWN = 0,
     /** CoreUObject.Enum (or a class named Enum). */
-    LU_ENUM_OBJECT_ENUM = 1,
+    UASSET_ENUM_OBJECT_ENUM = 1,
     /** Engine.UserDefinedEnum (or a class named UserDefinedEnum). */
-    LU_ENUM_OBJECT_USER_DEFINED = 2
-} lu_enum_object_class;
+    UASSET_ENUM_OBJECT_USER_DEFINED = 2
+} uasset_enum_object_class;
 
 /** Summary of one enum object export frame. */
-typedef struct lu_enum_object_info {
+typedef struct uasset_enum_object_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_enum_object_class. */
+    /** uasset_enum_object_class. */
     uint32_t class_kind;
-    /** lu_object_payload_family from the generic frame. */
+    /** uasset_object_payload_family from the generic frame. */
     uint32_t family;
     /** Raw stored export object flags. */
     uint32_t object_flags;
@@ -66,10 +67,10 @@ typedef struct lu_enum_object_info {
     uint8_t is_class_default_object;
     /** Reserved, zero. */
     uint8_t reserved[4];
-} lu_enum_object_info;
+} uasset_enum_object_info;
 
 /** One reflected tagged property of an enum object. */
-typedef struct lu_enum_object_property_info {
+typedef struct uasset_enum_object_property_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Zero-based non-terminating tag ordinal. */
@@ -79,9 +80,9 @@ typedef struct lu_enum_object_property_info {
     /** Effective static ArrayIndex (stored value or zero). */
     int32_t array_index;
     /** Serialized property name FName. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Serialized root type FName. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     /** Tag offset relative to the export payload. */
     uint64_t tag_offset;
     /** Tag header byte length. */
@@ -102,7 +103,7 @@ typedef struct lu_enum_object_property_info {
     uint8_t has_value_bytes;
     /** Reserved, zero. */
     uint8_t reserved[4];
-} lu_enum_object_property_info;
+} uasset_enum_object_property_info;
 
 /**
  * Decodes one UEnum/UUserDefinedEnum class-family export's generic frame and
@@ -112,46 +113,46 @@ typedef struct lu_enum_object_property_info {
  * accepted (for example /Script/CoreUObject.Enum or
  * /Script/Engine.UserDefinedEnum). Native enum byte layouts are not decoded.
  * On failure *out_object is unchanged. Release success with
- * lu_enum_object_release. error may be NULL.
+ * uasset_enum_object_release. error may be NULL.
  */
-LU_API lu_status lu_package_decode_enum_object(const lu_package* package, uint32_t export_index,
-                                               lu_enum_object** out_object, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_enum_object(const uasset_package* package, uint32_t export_index,
+                                               uasset_enum_object** out_object, uasset_error* error);
 
 /** Copies the enum object summary. out is unchanged on error. */
-LU_API lu_status lu_enum_object_get_info(const lu_enum_object* object,
-                                         lu_enum_object_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_enum_object_get_info(const uasset_enum_object* object,
+                                         uasset_enum_object_info* out_info, uasset_error* error);
 
 /** Copies the resolved class path text (UTF-8). */
-LU_API lu_status lu_enum_object_get_class_path(const lu_enum_object* object, lu_string* out,
-                                               lu_error* error);
+UASSET_API uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object, uasset_string* out,
+                                               uasset_error* error);
 
 /** Returns the number of reflected tagged properties. */
-LU_API uint32_t lu_enum_object_property_count(const lu_enum_object* object);
+UASSET_API uint32_t uasset_enum_object_property_count(const uasset_enum_object* object);
 
 /** Copies one reflected property descriptor by ordinal. */
-LU_API lu_status lu_enum_object_get_property(const lu_enum_object* object, uint32_t ordinal,
-                                             lu_enum_object_property_info* out, lu_error* error);
+UASSET_API uasset_status uasset_enum_object_get_property(const uasset_enum_object* object, uint32_t ordinal,
+                                             uasset_enum_object_property_info* out, uasset_error* error);
 
 /**
  * Looks up a reflected tagged property by identity (name/PropertyGuid/type
  * root/ArrayIndex) using the generic lookup helper. The lookup result can be
- * decoded with lu_property_lookup_result_decode_value.
+ * decoded with uasset_property_lookup_result_decode_value.
  */
-LU_API lu_status lu_enum_object_lookup_properties(const lu_package* package,
-                                                  const lu_enum_object* object,
-                                                  const lu_property_lookup_key* key,
-                                                  lu_property_lookup_result** out_result,
-                                                  lu_error* error);
+UASSET_API uasset_status uasset_enum_object_lookup_properties(const uasset_package* package,
+                                                  const uasset_enum_object* object,
+                                                  const uasset_property_lookup_key* key,
+                                                  uasset_property_lookup_result** out_result,
+                                                  uasset_error* error);
 
 /** Decodes one reflected property's semantic value by property ordinal. */
-LU_API lu_status lu_enum_object_decode_property_value(const lu_package* package,
-                                                      const lu_enum_object* object,
+UASSET_API uasset_status uasset_enum_object_decode_property_value(const uasset_package* package,
+                                                      const uasset_enum_object* object,
                                                       uint32_t property_ordinal,
-                                                      lu_property_value** out_value,
-                                                      lu_error* error);
+                                                      uasset_property_value** out_value,
+                                                      uasset_error* error);
 
 /** Releases an enum object snapshot. NULL is accepted. */
-LU_API void lu_enum_object_release(lu_enum_object* object);
+UASSET_API void uasset_enum_object_release(uasset_enum_object* object);
 
 #ifdef __cplusplus
 }

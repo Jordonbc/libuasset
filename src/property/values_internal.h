@@ -4,7 +4,7 @@
 #include <libuasset/advanced/property/values.h>
 
 /** Owned immutable decoded property value snapshot. */
-struct lu_property_value {
+struct uasset_property_value {
     libuasset::DecodedPropertyValue document;
 };
 
@@ -13,7 +13,7 @@ struct lu_property_value {
  * @param source Optional public options; NULL selects defaults.
  * @param resolver Receives the parsed resolver on success.
  * @param error Optional public error destination.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for malformed options.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for malformed options.
  */
-lu_status parse_value_decode_options(const lu_value_decode_options* source,
-                                     libuasset::EnumSchemaResolver& resolver, lu_error* error);
+uasset_status parse_value_decode_options(const uasset_value_decode_options* source,
+                                     libuasset::EnumSchemaResolver& resolver, uasset_error* error);

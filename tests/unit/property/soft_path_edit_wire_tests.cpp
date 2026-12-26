@@ -1,6 +1,11 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/property/soft_path_property.h>
+#include <libuasset/advanced/property/soft_path.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -10,8 +15,8 @@
 #include <vector>
 
 namespace {
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-constexpr lu_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
 constexpr int32_t GModern = 193;
 constexpr int32_t GHistorical = 192;
 constexpr size_t GFramePrefix = 1;
@@ -79,14 +84,14 @@ std::vector<uint8_t> fixture_wire(bool indexed, bool swapped, size_t& value_star
 
 /** Build a package with generated names, a preexisting soft-package
  * dependency and, in indexed mode, exact ordered soft object path entries. */
-PackageOwner fixture(const std::vector<uint8_t>& wire, const lu_tagged_stream_range& range,
+PackageOwner fixture(const std::vector<uint8_t>& wire, const uasset_tagged_stream_range& range,
                      bool indexed, bool swapped, int32_t version) {
-    PackageOwner p(lu_package_create(nullptr), lu_package_release);
+    PackageOwner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return p;
     if (version >= 0)
-        CHECK(lu_package_declare_custom_version(p.get(), GFortniteMain, version, nullptr) == LU_OK);
+        CHECK(uasset_package_declare_custom_version(p.get(), GFortniteMain, version, nullptr) == UASSET_OK);
     p->package.summary.byte_swapped = swapped;
     p->package.byte_swapped = swapped;
     const char* const names[]{
@@ -94,7 +99,7 @@ PackageOwner fixture(const std::vector<uint8_t>& wire, const lu_tagged_stream_ra
         "Target", "SoftObjectProperty",  "/Game/Original", "/Game/Other", "Asset",  "Renamed"};
     uint32_t idx = 0;
     for (const char* n : names)
-        CHECK(lu_package_add_name(p.get(), n, &idx, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(p.get(), n, &idx, nullptr) == UASSET_OK);
     p->package.soft_package_references.references.push_back({OwnerPath, 1});
     if (indexed) {
         std::vector<libuasset::SoftObjectPath>& table = p->package.soft_object_paths.entries;
@@ -114,22 +119,22 @@ PackageOwner fixture(const std::vector<uint8_t>& wire, const lu_tagged_stream_ra
             table.push_back(path);
         }
     }
-    lu_import_info i{};
+    uasset_import_info i{};
     i.class_package.index = Core;
     i.class_name.index = PackageClass;
     i.object_name.index = Core;
-    CHECK(lu_package_add_import(p.get(), &i, &idx, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &i, &idx, nullptr) == UASSET_OK);
     i.class_name.index = Class;
     i.object_name.index = Object;
     i.outer_index = -1;
-    CHECK(lu_package_add_import(p.get(), &i, &idx, nullptr) == LU_OK);
-    lu_export_info e{};
+    CHECK(uasset_package_add_import(p.get(), &i, &idx, nullptr) == UASSET_OK);
+    uasset_export_info e{};
     e.class_index = -2;
     e.object_name.index = Holder;
     e.first_export_dependency = -1;
     e.script_serialization_start_offset = static_cast<int64_t>(range.offset);
     e.script_serialization_end_offset = static_cast<int64_t>(range.offset + range.length);
-    CHECK(lu_package_add_export(p.get(), &e, wire.data(), wire.size(), &idx, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, wire.data(), wire.size(), &idx, nullptr) == UASSET_OK);
     return p;
 }
 
@@ -137,18 +142,18 @@ PackageOwner fixture(const std::vector<uint8_t>& wire, const lu_tagged_stream_ra
 PackageOwner reopen(const PackageOwner& p, std::vector<uint8_t>& serialized) {
     uint8_t* file = nullptr;
     size_t n = 0;
-    lu_error error{};
-    CHECK(lu_package_write_memory(p.get(), nullptr, &file, &n, &error) == LU_OK);
-    lu_open_options options{};
-    lu_open_options_init(&options);
+    uasset_error error{};
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &file, &n, &error) == UASSET_OK);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    PackageOwner result(lu_package_open_memory(file, n, &options, &error), lu_package_release);
+    PackageOwner result(uasset_package_open_memory(file, n, &options, &error), uasset_package_release);
     if (!result)
         std::fprintf(stderr, "soft path reopen: %s\n", error.message);
     CHECK(result);
     if (file)
         serialized.assign(file, file + n);
-    lu_buffer_release(file);
+    uasset_buffer_release(file);
     return result;
 }
 
@@ -156,7 +161,7 @@ PackageOwner reopen(const PackageOwner& p, std::vector<uint8_t>& serialized) {
 void exact(const PackageOwner& p, const std::vector<uint8_t>& wire) {
     const uint8_t* before = nullptr;
     size_t n = 0;
-    CHECK(lu_package_get_export_payload(p.get(), 0, &before, &n, nullptr) == LU_OK && before &&
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &before, &n, nullptr) == UASSET_OK && before &&
           n == wire.size() && std::equal(wire.begin(), wire.end(), before));
 }
 
@@ -183,7 +188,7 @@ void equal_section(const std::vector<uint8_t>& before, int32_t before_offset,
 void exercise(bool indexed, bool swapped, int32_t version) {
     size_t at = 0;
     std::vector<uint8_t> wire = fixture_wire(indexed, swapped, at);
-    const lu_tagged_stream_range range{GFramePrefix, wire.size() - 2, 0, 0};
+    const uasset_tagged_stream_range range{GFramePrefix, wire.size() - 2, 0, 0};
     const PackageOwner author = fixture(wire, range, indexed, swapped, version);
     if (!author)
         return;
@@ -193,9 +198,9 @@ void exercise(bool indexed, bool swapped, int32_t version) {
         return;
     const uint8_t replacement[]{0xc2, 0xa9};
     if (version != GModern) {
-        CHECK(lu_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
+        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
                                                        replacement, sizeof(replacement),
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
         exact(p, wire);
         return;
     }
@@ -203,35 +208,35 @@ void exercise(bool indexed, bool swapped, int32_t version) {
     std::vector<uint8_t> expected;
     std::vector<std::string> before_table;
     if (indexed) {
-        const uint32_t count = lu_package_soft_object_path_count(p.get());
+        const uint32_t count = uasset_package_soft_object_path_count(p.get());
         CHECK(count == 5);
         for (uint32_t i = 0; i < count; ++i) {
-            lu_string display{};
-            CHECK(lu_package_get_soft_object_path(p.get(), i, &display, nullptr) == LU_OK);
+            uasset_string display{};
+            CHECK(uasset_package_get_soft_object_path(p.get(), i, &display, nullptr) == UASSET_OK);
             before_table.emplace_back(display.data ? display.data : "", display.length);
-            lu_string_release(&display);
+            uasset_string_release(&display);
         }
-        CHECK(lu_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
+        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
                                                        replacement, sizeof(replacement),
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         for (const int32_t rejected : {2, 3, 4})
-            CHECK(lu_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+            CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
         for (const int32_t rejected : {-1, 5})
-            CHECK(lu_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         exact(p, wire);
-        CHECK(lu_package_set_soft_path_property_index(p.get(), &range, 0, 1, nullptr) == LU_OK);
+        CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, 1, nullptr) == UASSET_OK);
         word(expected, 1, swapped);
     } else {
-        CHECK(lu_package_set_soft_path_property_index(p.get(), &range, 0, 0, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(lu_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2}, nullptr, 0,
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, 0, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2}, nullptr, 0,
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         exact(p, wire);
-        CHECK(lu_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
+        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
                                                        replacement, sizeof(replacement),
-                                                       nullptr) == LU_OK);
+                                                       nullptr) == UASSET_OK);
         name(expected, OwnerPath, 1, swapped);
         name(expected, Renamed, 2, swapped);
         word(expected, sizeof(replacement), swapped);
@@ -243,13 +248,13 @@ void exercise(bool indexed, bool swapped, int32_t version) {
     if (!result)
         return;
     exact(result, wire);
-    lu_soft_path_value view{};
-    CHECK(lu_package_get_soft_path_property(result.get(), &range, 0, &view, nullptr) == LU_OK);
+    uasset_soft_path_value view{};
+    CHECK(uasset_package_get_soft_path_property(result.get(), &range, 0, &view, nullptr) == UASSET_OK);
     CHECK(view.table_index == (indexed ? 1 : -1) && view.package_name.index == OwnerPath &&
           view.package_name.number == 1 && view.asset_name.index == Renamed &&
           view.asset_name.number == (indexed ? 0 : 2));
-    lu_string_release(&view.sub_path);
-    CHECK(lu_package_soft_object_path_count(result.get()) == before_table.size());
+    uasset_string_release(&view.sub_path);
+    CHECK(uasset_package_soft_object_path_count(result.get()) == before_table.size());
     const std::vector<libuasset::SoftObjectPath>& old_paths = p->package.soft_object_paths.entries;
     const std::vector<libuasset::SoftObjectPath>& new_paths =
         result->package.soft_object_paths.entries;
@@ -261,14 +266,14 @@ void exercise(bool indexed, bool swapped, int32_t version) {
               old_paths[i].sub_path == new_paths[i].sub_path);
     }
     for (uint32_t i = 0; i < before_table.size(); ++i) {
-        lu_string display{};
-        CHECK(lu_package_get_soft_object_path(result.get(), i, &display, nullptr) == LU_OK &&
+        uasset_string display{};
+        CHECK(uasset_package_get_soft_object_path(result.get(), i, &display, nullptr) == UASSET_OK &&
               display.data && before_table[i] == std::string(display.data, display.length));
-        lu_string_release(&display);
+        uasset_string_release(&display);
     }
-    lu_name_ref dependency{};
-    CHECK(lu_package_soft_package_reference_count(result.get()) == 1);
-    CHECK(lu_package_get_soft_package_reference(result.get(), 0, &dependency, nullptr) == LU_OK &&
+    uasset_name_ref dependency{};
+    CHECK(uasset_package_soft_package_reference_count(result.get()) == 1);
+    CHECK(uasset_package_get_soft_package_reference(result.get(), 0, &dependency, nullptr) == UASSET_OK &&
           dependency.index == OwnerPath && dependency.number == 1);
     const libuasset::PackageSummary& before_summary = p->package.summary;
     const libuasset::PackageSummary& after_summary = result->package.summary;

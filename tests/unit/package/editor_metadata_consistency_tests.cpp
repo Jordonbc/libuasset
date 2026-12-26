@@ -213,55 +213,55 @@ void test_registry_dependency_consistency(void) {
 
 void test_public_report_api(void) {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_semantic_validation_report* report = nullptr;
-    CHECK(lu_package_validate_semantic_consistency(package, &report, &error) == LU_OK);
+    uasset_semantic_validation_report* report = nullptr;
+    CHECK(uasset_package_validate_semantic_consistency(package, &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
-    CHECK(lu_semantic_validation_report_count(report) == 0U);
-    lu_severity severity = LU_SEVERITY_INFO;
-    lu_string section;
-    lu_string message;
+    CHECK(uasset_semantic_validation_report_count(report) == 0U);
+    uasset_severity severity = UASSET_SEVERITY_INFO;
+    uasset_string section;
+    uasset_string message;
     std::memset(&section, 0, sizeof(section));
     std::memset(&message, 0, sizeof(message));
-    CHECK(lu_semantic_validation_report_get(report, 0U, &severity, &section, &message, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_semantic_validation_report_count(nullptr) == 0U);
-    lu_semantic_validation_report_release(nullptr);
-    lu_semantic_validation_report_release(report);
-    lu_package_release(package);
+    CHECK(uasset_semantic_validation_report_get(report, 0U, &severity, &section, &message, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_semantic_validation_report_count(nullptr) == 0U);
+    uasset_semantic_validation_report_release(nullptr);
+    uasset_semantic_validation_report_release(report);
+    uasset_package_release(package);
 
     libuasset::Package mutated;
     CHECK(load_fixture(mutated));
     mutated.metadata.object_entries.clear();
     mutated.metadata.root_entries.clear();
-    lu_package handle;
+    uasset_package handle;
     handle.package = std::move(mutated);
-    lu_semantic_validation_report* warning_report = nullptr;
-    CHECK(lu_package_validate_semantic_consistency(&handle, &warning_report, &error) == LU_OK);
-    CHECK(warning_report != nullptr && lu_semantic_validation_report_count(warning_report) >= 1U);
-    if (warning_report != nullptr && lu_semantic_validation_report_count(warning_report) >= 1U) {
-        CHECK(lu_semantic_validation_report_get(warning_report, 0U, &severity, &section, &message,
-                                                &error) == LU_OK);
-        CHECK(severity == LU_SEVERITY_WARNING && section.length != 0U && message.length != 0U);
-        lu_string_release(&section);
-        lu_string_release(&message);
+    uasset_semantic_validation_report* warning_report = nullptr;
+    CHECK(uasset_package_validate_semantic_consistency(&handle, &warning_report, &error) == UASSET_OK);
+    CHECK(warning_report != nullptr && uasset_semantic_validation_report_count(warning_report) >= 1U);
+    if (warning_report != nullptr && uasset_semantic_validation_report_count(warning_report) >= 1U) {
+        CHECK(uasset_semantic_validation_report_get(warning_report, 0U, &severity, &section, &message,
+                                                &error) == UASSET_OK);
+        CHECK(severity == UASSET_SEVERITY_WARNING && section.length != 0U && message.length != 0U);
+        uasset_string_release(&section);
+        uasset_string_release(&message);
     }
-    lu_semantic_validation_report_release(warning_report);
+    uasset_semantic_validation_report_release(warning_report);
 
-    lu_semantic_validation_report* sentinel =
-        reinterpret_cast<lu_semantic_validation_report*>(static_cast<std::uintptr_t>(1U));
-    CHECK(lu_package_validate_semantic_consistency(nullptr, &sentinel, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_semantic_validation_report* sentinel =
+        reinterpret_cast<uasset_semantic_validation_report*>(static_cast<std::uintptr_t>(1U));
+    CHECK(uasset_package_validate_semantic_consistency(nullptr, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel ==
-          reinterpret_cast<lu_semantic_validation_report*>(static_cast<std::uintptr_t>(1U)));
-    CHECK(lu_package_validate_semantic_consistency(&handle, nullptr, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+          reinterpret_cast<uasset_semantic_validation_report*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(uasset_package_validate_semantic_consistency(&handle, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

@@ -22,7 +22,7 @@ struct SchemaRegistry;
  */
 struct SchemaNodeRecord {
     /** Public node descriptor copied by the C ABI. */
-    lu_schema_node_info info{};
+    uasset_schema_node_info info{};
     /** UTF-8/ANSI metadata value text; empty for non-metadata nodes. */
     std::string metadata_value;
     /** Exact stored FString form when metadata was decoded from wire bytes. */
@@ -32,7 +32,7 @@ struct SchemaNodeRecord {
     /** Nonzero when the field was decoded as a registered external type. */
     bool external_field = false;
     /** Decoded extras for a registered external field type, in wire order. */
-    std::vector<lu_schema_extra_info> external_extras;
+    std::vector<uasset_schema_extra_info> external_extras;
 };
 
 /**

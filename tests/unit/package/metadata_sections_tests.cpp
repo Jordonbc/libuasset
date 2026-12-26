@@ -690,13 +690,13 @@ void test_data_resource_offset_zero_absent() {
         libuasset::Package reloaded;
         CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
         CHECK(reloaded.summary.data_resource_offset == 0);
-        lu_package handle{};
+        uasset_package handle{};
         handle.package = *loaded;
-        lu_package_summary_metadata metadata{};
-        CHECK(lu_package_get_summary_metadata(&handle, &metadata, nullptr) == LU_OK);
+        uasset_package_summary_metadata metadata{};
+        CHECK(uasset_package_get_summary_metadata(&handle, &metadata, nullptr) == UASSET_OK);
         CHECK(metadata.data_resource_offset == 0);
-        lu_package_info info{};
-        CHECK(lu_package_get_info(&handle, &info, nullptr) == LU_OK);
+        uasset_package_info info{};
+        CHECK(uasset_package_get_info(&handle, &info, nullptr) == UASSET_OK);
         CHECK(info.data_resource_offset == 0);
 
         libuasset::ValueResult<libuasset::Package> suppressed =

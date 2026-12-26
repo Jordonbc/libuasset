@@ -33,13 +33,13 @@ bool read_type_name(const char* text, std::string& out) {
     return false;
 }
 
-Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth, std::size_t& node_count,
+Status parse_node(const uasset_value_type_desc* descriptor, std::size_t depth, std::size_t& node_count,
                   const ParseLimits& limits, PropertyTypeSpec& out) {
     if (descriptor == nullptr) {
         return std::unexpected(invalid_descriptor("Destination type descriptor is NULL"));
     }
-    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(lu_value_type_desc)) {
-        return std::unexpected(invalid_descriptor("lu_value_type_desc.struct_size is too small"));
+    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(uasset_value_type_desc)) {
+        return std::unexpected(invalid_descriptor("uasset_value_type_desc.struct_size is too small"));
     }
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
     const std::size_t max_depth =
@@ -78,7 +78,7 @@ Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth, std::
 
 } // namespace
 
-ValueResult<PropertyTypeSpec> parse_value_type_descriptor(const ::lu_value_type_desc* descriptor,
+ValueResult<PropertyTypeSpec> parse_value_type_descriptor(const ::uasset_value_type_desc* descriptor,
                                                           const ParseLimits& limits) {
     PropertyTypeSpec root;
     std::size_t nodes = 0U;

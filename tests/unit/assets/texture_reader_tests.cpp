@@ -1,4 +1,6 @@
 #include <libuasset/advanced/assets/texture_readers.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <array>
 #include <cstddef>
@@ -67,7 +69,7 @@ void put_u32_swapped(std::vector<std::uint8_t>& out, std::uint32_t value) {
 PackageOwner make_engine_texture_package(const char* class_name,
                                          const std::vector<std::uint8_t>& payload,
                                          int64_t script_end) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -78,22 +80,22 @@ PackageOwner make_engine_texture_package(const char* class_name,
                                  "OtherStruct"};
     for (const char* name : names) {
         if (add_name(package.get(), name) == 0xFFFFFFFFU) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info package_import;
+    uasset_import_info package_import;
     std::memset(&package_import, 0, sizeof(package_import));
     package_import.class_package.index = 1;
     package_import.class_name.index = 3;
     package_import.outer_index = 0;
     package_import.object_name.index = 4;
     uint32_t package_import_index = 0U;
-    if (lu_package_add_import(package.get(), &package_import, &package_import_index, nullptr) !=
-            LU_OK ||
+    if (uasset_package_add_import(package.get(), &package_import, &package_import_index, nullptr) !=
+            UASSET_OK ||
         package_import_index != 0U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_import_info class_import;
+    uasset_import_info class_import;
     std::memset(&class_import, 0, sizeof(class_import));
     class_import.class_package.index = 1;
     class_import.class_name.index = 2;
@@ -102,12 +104,12 @@ PackageOwner make_engine_texture_package(const char* class_name,
     class_import.package_name.index = 4;
     class_import.has_package_name = 1U;
     uint32_t class_import_index = 0U;
-    if (lu_package_add_import(package.get(), &class_import, &class_import_index, nullptr) !=
-            LU_OK ||
+    if (uasset_package_add_import(package.get(), &class_import, &class_import_index, nullptr) !=
+            UASSET_OK ||
         class_import_index != 1U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<int32_t>(class_import_index) - 1;
     entry.outer_index = 0;
@@ -119,17 +121,17 @@ PackageOwner make_engine_texture_package(const char* class_name,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
-bool copy_payload(lu_package* package, std::vector<std::uint8_t>& out) {
+bool copy_payload(uasset_package* package, std::vector<std::uint8_t>& out) {
     const std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    if (lu_package_get_export_payload(package, 0U, &data, &size, nullptr) != LU_OK) {
+    if (uasset_package_get_export_payload(package, 0U, &data, &size, nullptr) != UASSET_OK) {
         return false;
     }
     out.clear();
@@ -151,10 +153,10 @@ std::vector<std::uint8_t> build_source_tags() {
 void test_texture_base_decode() {
     const std::uint8_t bytes[5] = {static_cast<std::uint8_t>(kGlobalEditorBit | kGlobalCookingBit),
                                    kClassFlags, 0xAAU, 0xBBU, 0xCCU};
-    lu_texture_native_info info;
+    uasset_texture_native_info info;
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
-    CHECK(lu_texture_native_decode(0U, bytes, sizeof(bytes), &info, &consumed, nullptr) == LU_OK);
+    CHECK(uasset_texture_native_decode(0U, bytes, sizeof(bytes), &info, &consumed, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && consumed == kStripBytes);
     CHECK(info.global_strip_flags == (kGlobalEditorBit | kGlobalCookingBit) &&
           info.class_strip_flags == kClassFlags);
@@ -166,16 +168,16 @@ void test_texture_base_decode() {
     const std::uint8_t unknown[3] = {static_cast<std::uint8_t>(kGlobalAudioBit | kUnknownGlobalBit),
                                      0xFFU, 0x11U};
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_texture_native_decode(1U, unknown, sizeof(unknown), &info, &consumed, nullptr) ==
-          LU_OK);
+    CHECK(uasset_texture_native_decode(1U, unknown, sizeof(unknown), &info, &consumed, nullptr) ==
+          UASSET_OK);
     CHECK(info.audio_visual_strip_flag == 1U && info.unknown_global_bits == kUnknownGlobalBit &&
           info.has_unknown_global_bits == 1U && info.opaque_tail_size == 1U);
 
     const std::uint8_t truncated[1] = {kGlobalEditorBit};
-    CHECK(lu_texture_native_decode(0U, truncated, sizeof(truncated), &info, &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(lu_texture_native_decode(0U, nullptr, 1U, &info, &consumed, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_texture_native_decode(0U, truncated, sizeof(truncated), &info, &consumed, nullptr) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_texture_native_decode(0U, nullptr, 1U, &info, &consumed, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_texture2d_decode() {
@@ -184,11 +186,11 @@ void test_texture2d_decode() {
     put_bool32(uncooked, false);
     uncooked.push_back(0x55U);
     uncooked.push_back(0x66U);
-    lu_texture2d_native_info info;
+    uasset_texture2d_native_info info;
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
-    CHECK(lu_texture2d_native_decode(0U, uncooked.data(), uncooked.size(), 0U, &info, &consumed,
-                                     nullptr) == LU_OK);
+    CHECK(uasset_texture2d_native_decode(0U, uncooked.data(), uncooked.size(), 0U, &info, &consumed,
+                                     nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && consumed == 6U);
     CHECK(info.b_cooked == 0U && info.has_cooked_branch == 0U &&
           info.has_serialize_mip_data == 0U && info.serialize_mip_data == 0U);
@@ -196,7 +198,7 @@ void test_texture2d_decode() {
           info.needed_for_cooking_strip_flag == 0U);
     CHECK(info.cooked_platform_block_offset == 0U && info.cooked_platform_block_size == 0U &&
           info.opaque_tail_offset == 6U && info.opaque_tail_size == 2U);
-    CHECK(lu_texture2d_native_validate_uncooked(&info, nullptr) == LU_OK);
+    CHECK(uasset_texture2d_native_validate_uncooked(&info, nullptr) == UASSET_OK);
 
     std::vector<std::uint8_t> cooked_big;
     cooked_big.push_back(0U);
@@ -205,37 +207,37 @@ void test_texture2d_decode() {
     put_u32_swapped(cooked_big, 1U); /* bSerializeMipData true */
     cooked_big.insert(cooked_big.end(), {0x10U, 0x20U, 0x30U});
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_texture2d_native_decode(1U, cooked_big.data(), cooked_big.size(), 0U, &info, &consumed,
-                                     nullptr) == LU_OK);
+    CHECK(uasset_texture2d_native_decode(1U, cooked_big.data(), cooked_big.size(), 0U, &info, &consumed,
+                                     nullptr) == UASSET_OK);
     CHECK(consumed == 10U && info.b_cooked == 1U && info.has_cooked_branch == 1U &&
           info.has_serialize_mip_data == 1U && info.serialize_mip_data == 1U);
     CHECK(info.cooked_platform_block_offset == 10U && info.cooked_platform_block_size == 3U &&
           info.opaque_tail_offset == 10U && info.opaque_tail_size == 3U);
-    CHECK(lu_texture2d_native_validate_uncooked(&info, nullptr) == LU_ERROR_UNSUPPORTED_COOKED);
+    CHECK(uasset_texture2d_native_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
 
     std::vector<std::uint8_t> exposed_only = {0U, kClassFlags};
     put_bool32(exposed_only, false);
     put_bool32(exposed_only, false);
     exposed_only.push_back(0x77U);
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_texture2d_native_decode(0U, exposed_only.data(), exposed_only.size(), 1U, &info,
-                                     &consumed, nullptr) == LU_OK);
+    CHECK(uasset_texture2d_native_decode(0U, exposed_only.data(), exposed_only.size(), 1U, &info,
+                                     &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == 10U && info.b_cooked == 0U && info.has_cooked_branch == 1U &&
           info.serialize_mip_data == 0U && info.cooked_platform_block_size == 1U);
-    CHECK(lu_texture2d_native_validate_uncooked(&info, nullptr) == LU_ERROR_UNSUPPORTED_COOKED);
+    CHECK(uasset_texture2d_native_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
 
     std::vector<std::uint8_t> truncated = {0U, 0U};
     put_bool32(truncated, true);
     truncated.push_back(0U); /* only 1 byte of bSerializeMipData bool */
-    CHECK(lu_texture2d_native_decode(0U, truncated.data(), truncated.size(), 0U, &info, &consumed,
-                                     nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_texture2d_native_decode(0U, truncated.data(), truncated.size(), 0U, &info, &consumed,
+                                     nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     std::vector<std::uint8_t> bad_bool = {0U, 0U};
     bad_bool.insert(bad_bool.end(), {2U, 0U, 0U, 0U});
-    CHECK(lu_texture2d_native_decode(0U, bad_bool.data(), bad_bool.size(), 0U, &info, &consumed,
-                                     nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(lu_texture2d_native_decode(0U, nullptr, 1U, 0U, &info, &consumed, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_texture2d_native_validate_uncooked(nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_texture2d_native_decode(0U, bad_bool.data(), bad_bool.size(), 0U, &info, &consumed,
+                                     nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_texture2d_native_decode(0U, nullptr, 1U, 0U, &info, &consumed, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_texture2d_native_validate_uncooked(nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void put_word_order(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
@@ -373,9 +375,9 @@ void test_tagged_metadata_property_spans_both_endian() {
         package->package.summary.byte_swapped = swap;
         std::vector<std::uint8_t> before;
         CHECK(copy_payload(package.get(), before));
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_property_frame == 1U && info.tagged_property_count == 3U);
         CHECK(info.has_source_property == 1U && info.source_value_offset + 4U <= payload.size() &&
               info.source_value_size == 4U);
@@ -415,11 +417,11 @@ void test_package_texture_exports() {
         make_engine_texture_package("Texture", texture_payload, script_end);
     CHECK(texture_package != nullptr);
     if (texture_package != nullptr) {
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(texture_package.get(), 0U, 0U, &info, nullptr) ==
-              LU_OK);
-        CHECK(info.struct_size == sizeof(info) && info.family == LU_ASSET_FAMILY_TEXTURE &&
+        CHECK(uasset_package_inspect_texture_export(texture_package.get(), 0U, 0U, &info, nullptr) ==
+              UASSET_OK);
+        CHECK(info.struct_size == sizeof(info) && info.family == UASSET_ASSET_FAMILY_TEXTURE &&
               info.is_texture2d == 0U && info.has_property_frame == 1U &&
               info.has_texture_prefix == 1U);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 0U &&
@@ -449,17 +451,17 @@ void test_package_texture_exports() {
         make_engine_texture_package("Texture2D", uncooked_payload, script_end);
     CHECK(uncooked_package != nullptr);
     if (uncooked_package != nullptr) {
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(uncooked_package.get(), 0U, 0U, &info, nullptr) ==
-              LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_TEXTURE2D && info.is_texture2d == 1U &&
+        CHECK(uasset_package_inspect_texture_export(uncooked_package.get(), 0U, 0U, &info, nullptr) ==
+              UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_TEXTURE2D && info.is_texture2d == 1U &&
               info.has_texture_prefix == 1U && info.b_cooked == 0U &&
               info.has_cooked_branch == 0U && info.has_serialize_mip_data == 0U);
         CHECK(info.prefix_consumed_size == 6U && info.has_opaque_native_tail == 0U &&
               info.platform_block_size == 0U);
         CHECK(info.has_source_property == 1U && info.source_value_size == 4U);
-        CHECK(lu_texture2d_native_validate_uncooked(nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_texture2d_native_validate_uncooked(nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     std::vector<std::uint8_t> cooked_tail = {0U, kClassFlags};
@@ -472,11 +474,11 @@ void test_package_texture_exports() {
         make_engine_texture_package("Texture2D", cooked_payload, script_end);
     CHECK(cooked_package != nullptr);
     if (cooked_package != nullptr) {
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(cooked_package.get(), 0U, 0U, &info, nullptr) ==
-              LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_TEXTURE2D && info.b_cooked == 1U &&
+        CHECK(uasset_package_inspect_texture_export(cooked_package.get(), 0U, 0U, &info, nullptr) ==
+              UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_TEXTURE2D && info.b_cooked == 1U &&
               info.has_cooked_branch == 1U && info.has_serialize_mip_data == 1U &&
               info.serialize_mip_data == 1U);
         CHECK(info.prefix_consumed_size == 10U &&
@@ -492,17 +494,17 @@ void test_package_texture_exports() {
         make_engine_texture_package("Material", material_payload, script_end);
     CHECK(material_package != nullptr);
     if (material_package != nullptr) {
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(material_package.get(), 0U, 0U, &info, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_inspect_texture_export(material_package.get(), 0U, 0U, &info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
-    lu_texture_export_inspection info;
+    uasset_texture_export_inspection info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_inspect_texture_export(nullptr, 0U, 0U, &info, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_inspect_texture_export(texture_package.get(), 1U, 0U, &info, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspect_texture_export(nullptr, 0U, 0U, &info, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspect_texture_export(texture_package.get(), 1U, 0U, &info, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_source_bulk_classification() {
@@ -532,12 +534,12 @@ void test_source_bulk_classification() {
         package->package.trailer.entries[0].identifier = other_id;
         package->package.trailer.entries[1].identifier = content_id;
         package->package.trailer.entries[1].access_mode = 0U;
-        lu_texture_export_inspection info;
+        uasset_texture_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info));
         CHECK(info.has_source_bulk_prefix == 1U &&
-              info.source_bulk_branch == static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_TRAILER));
+              info.source_bulk_branch == static_cast<std::uint32_t>(UASSET_EDITOR_BULK_BRANCH_TRAILER));
         CHECK(info.source_bulk_flags == kEditorBulkTrailerFlag &&
               info.has_source_bulk_offset_in_file == 0U && info.source_bulk_offset_in_file == 0 &&
               info.source_bulk_payload_size == kTrailerRawSize &&
@@ -549,7 +551,7 @@ void test_source_bulk_classification() {
 
         package->package.trailer.entries[1].identifier = other_id;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+        CHECK(uasset_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_source_bulk_prefix == 1U && info.source_bulk_requires_trailer_lookup == 1U &&
               info.has_source_bulk_trailer_entry == 0U &&
               info.source_bulk_trailer_entry_index == kNoTrailerEntryIndex);
@@ -565,11 +567,11 @@ void test_source_bulk_classification() {
             inline_package->package.byte_swapped = swap;
             inline_package->package.summary.byte_swapped = swap;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(inline_package.get(), 0U, 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_inspect_texture_export(inline_package.get(), 0U, 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_source_bulk_prefix == 1U &&
                   info.source_bulk_branch ==
-                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_SELF_CONTAINED_INLINE));
+                      static_cast<std::uint32_t>(UASSET_EDITOR_BULK_BRANCH_SELF_CONTAINED_INLINE));
             CHECK(info.source_bulk_flags == 0U && info.has_source_bulk_offset_in_file == 1U &&
                   info.source_bulk_offset_in_file == static_cast<std::int64_t>(inline_offset) &&
                   info.source_bulk_payload_size == kOffsetRawSize &&
@@ -592,11 +594,11 @@ void test_source_bulk_classification() {
             additional_package->package.byte_swapped = swap;
             additional_package->package.summary.byte_swapped = swap;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(additional_package.get(), 0U, 0U, &info,
-                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_inspect_texture_export(additional_package.get(), 0U, 0U, &info,
+                                                    nullptr) == UASSET_OK);
             CHECK(info.has_source_bulk_prefix == 1U &&
                   info.source_bulk_branch ==
-                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_ADDITIONAL_DATA));
+                      static_cast<std::uint32_t>(UASSET_EDITOR_BULK_BRANCH_ADDITIONAL_DATA));
             CHECK(info.has_source_bulk_offset_in_file == 1U &&
                   info.source_bulk_offset_in_file == static_cast<std::int64_t>(additional_offset) &&
                   info.source_bulk_payload_size == kOffsetRawSize);
@@ -613,11 +615,11 @@ void test_source_bulk_classification() {
             legacy_package->package.byte_swapped = swap;
             legacy_package->package.summary.byte_swapped = swap;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(legacy_package.get(), 0U, 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_inspect_texture_export(legacy_package.get(), 0U, 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_source_bulk_prefix == 1U &&
                   info.source_bulk_branch ==
-                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_LEGACY_REFERENCE));
+                      static_cast<std::uint32_t>(UASSET_EDITOR_BULK_BRANCH_LEGACY_REFERENCE));
             CHECK(info.source_bulk_flags ==
                       (kEditorBulkLegacyFlag | kEditorBulkLegacyCompressedFlag) &&
                   info.has_source_bulk_offset_in_file == 1U &&
@@ -627,7 +629,7 @@ void test_source_bulk_classification() {
     }
 }
 
-bool source_bulk_is_default(const lu_texture_export_inspection& info) {
+bool source_bulk_is_default(const uasset_texture_export_inspection& info) {
     if (info.has_source_bulk_prefix != 0U || info.source_bulk_branch != 0U ||
         info.source_bulk_flags != 0U || info.has_source_bulk_offset_in_file != 0U ||
         info.source_bulk_offset_in_file != 0 || info.source_bulk_payload_size != 0 ||
@@ -679,10 +681,10 @@ void test_source_bulk_fallback() {
             }
             package->package.byte_swapped = swap;
             package->package.summary.byte_swapped = swap;
-            lu_texture_export_inspection info;
+            uasset_texture_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_source_property == 1U &&
                   info.source_value_size == static_cast<std::uint64_t>(source.size()));
             CHECK(info.has_texture_prefix == 1U && info.b_cooked == 0U);
@@ -712,10 +714,10 @@ void test_source_bulk_schema_gate() {
         if (int_source_package != nullptr) {
             int_source_package->package.byte_swapped = swap;
             int_source_package->package.summary.byte_swapped = swap;
-            lu_texture_export_inspection info;
+            uasset_texture_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(int_source_package.get(), 0U, 0U, &info,
-                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_inspect_texture_export(int_source_package.get(), 0U, 0U, &info,
+                                                    nullptr) == UASSET_OK);
             CHECK(info.has_source_property == 1U &&
                   info.source_value_size == static_cast<std::uint64_t>(valid_prefix.size()));
             CHECK(source_bulk_is_default(info));
@@ -732,10 +734,10 @@ void test_source_bulk_schema_gate() {
         if (wrong_struct_package != nullptr) {
             wrong_struct_package->package.byte_swapped = swap;
             wrong_struct_package->package.summary.byte_swapped = swap;
-            lu_texture_export_inspection info;
+            uasset_texture_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(wrong_struct_package.get(), 0U, 0U, &info,
-                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_inspect_texture_export(wrong_struct_package.get(), 0U, 0U, &info,
+                                                    nullptr) == UASSET_OK);
             CHECK(info.has_source_property == 1U &&
                   info.source_value_size == static_cast<std::uint64_t>(valid_prefix.size()));
             CHECK(source_bulk_is_default(info));
@@ -752,10 +754,10 @@ void test_source_bulk_schema_gate() {
         if (other_name_package != nullptr) {
             other_name_package->package.byte_swapped = swap;
             other_name_package->package.summary.byte_swapped = swap;
-            lu_texture_export_inspection info;
+            uasset_texture_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_texture_export(other_name_package.get(), 0U, 0U, &info,
-                                                    nullptr) == LU_OK);
+            CHECK(uasset_package_inspect_texture_export(other_name_package.get(), 0U, 0U, &info,
+                                                    nullptr) == UASSET_OK);
             CHECK(info.has_source_property == 0U && info.has_asset_import_data_property == 1U &&
                   info.asset_import_data_value_size ==
                       static_cast<std::uint64_t>(valid_prefix.size()));

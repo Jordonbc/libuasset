@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/object_reference_property.h>
 
 #include <algorithm>
@@ -7,7 +10,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr int32_t GStockUE5 = 1018;
 constexpr int32_t GPreviousUE5 = 1017;
@@ -35,7 +38,7 @@ void word(std::vector<uint8_t>& out, uint32_t n, bool swapped) {
 
 /** Synthesize a package with a holder, one local annotation target and two imports. */
 Owner fixture(int32_t version, bool swapped, const std::vector<uint8_t>& wire) {
-    Owner result(lu_package_create(nullptr), lu_package_release);
+    Owner result(uasset_package_create(nullptr), uasset_package_release);
     CHECK(result);
     if (!result)
         return result;
@@ -55,28 +58,28 @@ Owner fixture(int32_t version, bool swapped, const std::vector<uint8_t>& wire) {
                         "LazyObjectProperty"};
     uint32_t index = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(result.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info i{};
+        CHECK(uasset_package_add_name(result.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info i{};
     i.class_package.index = 1;
     i.class_name.index = 2;
     i.object_name.index = 1;
-    CHECK(lu_package_add_import(result.get(), &i, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(result.get(), &i, &index, nullptr) == UASSET_OK);
     i.class_name.index = 3;
     i.object_name.index = 4;
     i.outer_index = -1;
-    CHECK(lu_package_add_import(result.get(), &i, &index, nullptr) == LU_OK);
-    lu_export_info e{};
+    CHECK(uasset_package_add_import(result.get(), &i, &index, nullptr) == UASSET_OK);
+    uasset_export_info e{};
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(lu_package_add_export(result.get(), &e, wire.data(), wire.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(result.get(), &e, wire.data(), wire.size(), &index, nullptr) ==
+          UASSET_OK);
     e.object_name.index = 6;
     // A holder can refer to an entirely opaque export; its runtime class and
     // annotation cannot be guessed by the index codec.
     constexpr uint8_t target[]{0x37, 0x97, 0x30};
-    CHECK(lu_package_add_export(result.get(), &e, target, sizeof(target), &index, nullptr) ==
-              LU_OK &&
+    CHECK(uasset_package_add_export(result.get(), &e, target, sizeof(target), &index, nullptr) ==
+              UASSET_OK &&
           index == 1);
     return result;
 }
@@ -85,19 +88,19 @@ struct ReferenceCase {
     uint32_t tag;
     uint32_t kind;
     int32_t before;
-    lu_reference_kind before_kind;
+    uasset_reference_kind before_kind;
     int32_t before_index;
     int32_t after;
-    lu_reference_kind after_kind;
+    uasset_reference_kind after_kind;
     int32_t after_index;
 };
 
 constexpr ReferenceCase GSamples[]{
-    {GHardType, LU_OBJECT_REF_PROPERTY_HARD, 0, LU_REFERENCE_NULL, -1, -2, LU_REFERENCE_IMPORT, 1},
-    {GHardType, LU_OBJECT_REF_PROPERTY_HARD, 2, LU_REFERENCE_EXPORT, 1, 0, LU_REFERENCE_NULL, -1},
-    {GWeakType, LU_OBJECT_REF_PROPERTY_WEAK, -2, LU_REFERENCE_IMPORT, 1, 2, LU_REFERENCE_EXPORT, 1},
-    {GWeakType, LU_OBJECT_REF_PROPERTY_WEAK, 0, LU_REFERENCE_NULL, -1, -2, LU_REFERENCE_IMPORT, 1},
-    {GLazyType, LU_OBJECT_REF_PROPERTY_LAZY, 2, LU_REFERENCE_EXPORT, 1, 0, LU_REFERENCE_NULL, -1},
+    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 0, UASSET_REFERENCE_NULL, -1, -2, UASSET_REFERENCE_IMPORT, 1},
+    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 2, UASSET_REFERENCE_EXPORT, 1, 0, UASSET_REFERENCE_NULL, -1},
+    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, -2, UASSET_REFERENCE_IMPORT, 1, 2, UASSET_REFERENCE_EXPORT, 1},
+    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, 0, UASSET_REFERENCE_NULL, -1, -2, UASSET_REFERENCE_IMPORT, 1},
+    {GLazyType, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, UASSET_REFERENCE_EXPORT, 1, 0, UASSET_REFERENCE_NULL, -1},
 };
 
 /** Confirm writer boundary and unchanged other bytes for each declared package version. */
@@ -119,52 +122,52 @@ void verify(const ReferenceCase& t, int32_t version, bool swapped, bool modern, 
     word(bytes, static_cast<uint32_t>(t.before), swapped);
     word(bytes, 0, swapped);
     word(bytes, 0, swapped);
-    const lu_tagged_stream_range range{1, bytes.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, bytes.size() - 1, 0, 0};
     bytes.push_back(0xbe);
 
     Owner p = fixture(version, swapped, bytes);
     if (!p)
         return;
-    lu_object_ref_property_value value{999, -999, LU_REFERENCE_INVALID, -888};
-    const lu_status actual =
-        lu_package_get_object_ref_property(p.get(), &range, 0, &value, nullptr);
+    uasset_object_ref_property_value value{999, -999, UASSET_REFERENCE_INVALID, -888};
+    const uasset_status actual =
+        uasset_package_get_object_ref_property(p.get(), &range, 0, &value, nullptr);
     if (accepted) {
-        CHECK(actual == LU_OK && value.property_kind == t.kind && value.package_index == t.before &&
+        CHECK(actual == UASSET_OK && value.property_kind == t.kind && value.package_index == t.before &&
               value.reference_kind == t.before_kind && value.table_index == t.before_index);
-        lu_tagged_stream_range truncated = range;
+        uasset_tagged_stream_range truncated = range;
         --truncated.length;
-        CHECK(lu_package_get_object_ref_property(p.get(), &truncated, 0, &value, nullptr) !=
-                  LU_OK &&
+        CHECK(uasset_package_get_object_ref_property(p.get(), &truncated, 0, &value, nullptr) !=
+                  UASSET_OK &&
               value.package_index == t.before);
-        CHECK(lu_package_set_object_ref_property(p.get(), &truncated, 0, t.kind, t.after,
-                                                 nullptr) != LU_OK);
-        CHECK(lu_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_set_object_ref_property(p.get(), &truncated, 0, t.kind, t.after,
+                                                 nullptr) != UASSET_OK);
+        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> raw;
         word(raw, static_cast<uint32_t>(t.after), swapped);
         std::copy(raw.begin(), raw.end(), bytes.begin() + static_cast<ptrdiff_t>(value_start));
     } else {
-        CHECK(actual == LU_ERROR_UNSUPPORTED_VERSION && value.property_kind == 999 &&
+        CHECK(actual == UASSET_ERROR_UNSUPPORTED_VERSION && value.property_kind == 999 &&
               value.package_index == -999 && value.table_index == -888);
-        CHECK(lu_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
-              LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_VERSION);
     }
 
     uint8_t* file = nullptr;
     size_t size = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &file, &size, nullptr) == LU_OK);
-    Owner reopened(lu_package_open_memory(file, size, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(file);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &file, &size, nullptr) == UASSET_OK);
+    Owner reopened(uasset_package_open_memory(file, size, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(file);
     CHECK(reopened);
     if (!reopened)
         return;
     const uint8_t* payload = nullptr;
-    CHECK(lu_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
           payload && size == bytes.size() && std::equal(bytes.begin(), bytes.end(), payload));
     if (accepted) {
         value = {};
-        CHECK(lu_package_get_object_ref_property(reopened.get(), &range, 0, &value, nullptr) ==
-                  LU_OK &&
+        CHECK(uasset_package_get_object_ref_property(reopened.get(), &range, 0, &value, nullptr) ==
+                  UASSET_OK &&
               value.property_kind == t.kind && value.package_index == t.after &&
               value.reference_kind == t.after_kind && value.table_index == t.after_index);
     }

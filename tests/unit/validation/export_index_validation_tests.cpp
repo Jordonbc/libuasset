@@ -70,14 +70,14 @@ bool contains(const std::string& text, const char* expected) {
 void expect_public_open_error(const std::vector<std::uint8_t>& bytes, const char* expected_section,
                               const char* expected_path, const char* expected_limit,
                               const char* expected_message) {
-    lu_error error{};
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package == nullptr);
     if (package != nullptr) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return;
     }
-    CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == expected_section);
     CHECK(std::string(error.path) == expected_path);

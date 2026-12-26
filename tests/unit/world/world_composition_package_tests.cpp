@@ -1,4 +1,8 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/world/world_composition.h>
 
 #include <cstdint>
@@ -268,16 +272,16 @@ std::vector<std::uint8_t> build_payload(bool swapped, PayloadKind kind,
 }
 
 struct Fixture {
-    std::unique_ptr<lu_package, decltype(&lu_package_release)> owner{nullptr, lu_package_release};
+    std::unique_ptr<uasset_package, decltype(&uasset_package_release)> owner{nullptr, uasset_package_release};
     std::uint32_t target_export = 0U;
 };
 
 /** Adds one exported object using the synthetic WorldComposition class import. */
-std::uint32_t add_composition_export(lu_package* package, std::uint32_t import_index,
+std::uint32_t add_composition_export(uasset_package* package, std::uint32_t import_index,
                                      std::uint32_t object_name,
                                      const std::vector<std::uint8_t>& payload,
                                      std::size_t script_end) {
-    lu_export_info target{};
+    uasset_export_info target{};
     target.class_index = -static_cast<std::int32_t>(import_index) - 1;
     target.object_name.index = object_name;
     target.first_export_dependency = -1;
@@ -285,8 +289,8 @@ std::uint32_t add_composition_export(lu_package* package, std::uint32_t import_i
     target.script_serialization_start_offset = 0;
     target.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t target_index = 0U;
-    CHECK(lu_package_add_export(package, &target, payload.data(), payload.size(), &target_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package, &target, payload.data(), payload.size(), &target_index,
+                                nullptr) == UASSET_OK);
     return target_index;
 }
 
@@ -294,43 +298,43 @@ std::uint32_t add_composition_export(lu_package* package, std::uint32_t import_i
 Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload, std::size_t script_end,
                      ExportLayout layout) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr) {
         return fixture;
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info world_import{};
+    uasset_import_info world_import{};
     world_import.class_package.index = N_CORE;
     world_import.class_name.index = N_CLASS;
     world_import.object_name.index = N_WORLD;
     world_import.package_name.index = N_ENGINE;
     world_import.has_package_name = 1U;
     std::uint32_t world_import_index = 0U;
-    CHECK(lu_package_add_import(fixture.owner.get(), &world_import, &world_import_index, nullptr) ==
-          LU_OK);
-    lu_import_info composition_import{};
+    CHECK(uasset_package_add_import(fixture.owner.get(), &world_import, &world_import_index, nullptr) ==
+          UASSET_OK);
+    uasset_import_info composition_import{};
     composition_import.class_package.index = N_CORE;
     composition_import.class_name.index = N_CLASS;
     composition_import.object_name.index = N_WORLD_COMPOSITION;
     composition_import.package_name.index = N_ENGINE;
     composition_import.has_package_name = 1U;
     std::uint32_t composition_import_index = 0U;
-    CHECK(lu_package_add_import(fixture.owner.get(), &composition_import, &composition_import_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(fixture.owner.get(), &composition_import, &composition_import_index,
+                                nullptr) == UASSET_OK);
 
     const std::uint8_t neighbor_payload[1] = {GNeighborPayloadByte};
-    lu_export_info neighbor_export{};
+    uasset_export_info neighbor_export{};
     neighbor_export.class_index = -static_cast<std::int32_t>(world_import_index) - 1;
     neighbor_export.object_name.index = N_NEIGHBOR_EXPORT;
     neighbor_export.first_export_dependency = -1;
     std::uint32_t neighbor_index = 0U;
-    CHECK(lu_package_add_export(fixture.owner.get(), &neighbor_export, neighbor_payload,
-                                sizeof(neighbor_payload), &neighbor_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(fixture.owner.get(), &neighbor_export, neighbor_payload,
+                                sizeof(neighbor_payload), &neighbor_index, nullptr) == UASSET_OK);
 
     if (layout != ExportLayout::no_world_composition) {
         fixture.target_export = add_composition_export(
@@ -345,23 +349,23 @@ Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload, std
     return fixture;
 }
 
-std::string take_string(lu_string& value) {
+std::string take_string(uasset_string& value) {
     if (value.data == nullptr) {
         return {};
     }
     std::string text(value.data, value.length);
-    lu_string_release(&value);
+    uasset_string_release(&value);
     return text;
 }
 
-void verify_tile_one(lu_world_composition_tile* tile) {
-    lu_name_ref package_name{};
-    CHECK(lu_world_composition_tile_package_name(tile, &package_name, nullptr) == LU_OK);
+void verify_tile_one(uasset_world_composition_tile* tile) {
+    uasset_name_ref package_name{};
+    CHECK(uasset_world_composition_tile_package_name(tile, &package_name, nullptr) == UASSET_OK);
     CHECK(package_name.index == static_cast<std::int32_t>(N_TILE_PKG_A) &&
           package_name.number == 0);
 
-    lu_world_tile_info_data info{};
-    CHECK(lu_world_composition_tile_info(tile, &info, nullptr) == LU_OK);
+    uasset_world_tile_info_data info{};
+    CHECK(uasset_world_composition_tile_info(tile, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.position_x == GTileOneX && info.position_y == GTileOneY &&
           info.position_z == GTileOneZ && info.has_3d_position == 1U);
@@ -374,33 +378,33 @@ void verify_tile_one(lu_world_composition_tile* tile) {
           info.layer_streaming_distance == GTileOneStreamingDistance);
     CHECK(info.layer_distance_streaming_enabled == 1U && info.hide_in_tile_view == 1U);
     CHECK(info.lod_count == 1U && info.z_order == GTileOneZOrder);
-    lu_string layer_name{};
-    lu_string parent_name{};
-    CHECK(lu_world_composition_tile_layer_name(tile, &layer_name, nullptr) == LU_OK);
-    CHECK(lu_world_composition_tile_parent_name(tile, &parent_name, nullptr) == LU_OK);
+    uasset_string layer_name{};
+    uasset_string parent_name{};
+    CHECK(uasset_world_composition_tile_layer_name(tile, &layer_name, nullptr) == UASSET_OK);
+    CHECK(uasset_world_composition_tile_parent_name(tile, &parent_name, nullptr) == UASSET_OK);
     CHECK(take_string(layer_name) == "LayerA");
     CHECK(take_string(parent_name) == "ParentPkg");
 
-    lu_name_ref lod_name{};
-    CHECK(lu_world_composition_tile_lod_name(tile, 0U, &lod_name, nullptr) == LU_OK);
+    uasset_name_ref lod_name{};
+    CHECK(uasset_world_composition_tile_lod_name(tile, 0U, &lod_name, nullptr) == UASSET_OK);
     CHECK(lod_name.index == static_cast<std::int32_t>(N_LOD_PKG) &&
           lod_name.number == GLodPackageNumber);
-    lu_world_tile_lod_info lod_info{};
+    uasset_world_tile_lod_info lod_info{};
     std::memset(&lod_info, 0, sizeof(lod_info));
-    CHECK(lu_world_composition_tile_get_lod_info(tile, 0U, &lod_info, nullptr) == LU_OK);
+    CHECK(uasset_world_composition_tile_get_lod_info(tile, 0U, &lod_info, nullptr) == UASSET_OK);
     CHECK(lod_info.struct_size == sizeof(lod_info) &&
           lod_info.relative_streaming_distance == GLodRelativeStreamingDistance &&
           lod_info.reserved0 == GLodReserved0 && lod_info.reserved1 == GLodReserved1 &&
           lod_info.reserved2 == GLodReserved2 && lod_info.reserved3 == GLodReserved3);
 }
 
-void verify_tile_two(lu_world_composition_tile* tile) {
-    lu_name_ref package_name{};
-    CHECK(lu_world_composition_tile_package_name(tile, &package_name, nullptr) == LU_OK);
+void verify_tile_two(uasset_world_composition_tile* tile) {
+    uasset_name_ref package_name{};
+    CHECK(uasset_world_composition_tile_package_name(tile, &package_name, nullptr) == UASSET_OK);
     CHECK(package_name.index == static_cast<std::int32_t>(N_TILE_PKG_B) &&
           package_name.number == 0);
-    lu_world_tile_info_data info{};
-    CHECK(lu_world_composition_tile_info(tile, &info, nullptr) == LU_OK);
+    uasset_world_tile_info_data info{};
+    CHECK(uasset_world_composition_tile_info(tile, &info, nullptr) == UASSET_OK);
     CHECK(info.position_x == GTileTwoX && info.position_y == GTileTwoY &&
           info.position_z == GTileTwoZ && info.has_3d_position == 1U);
     for (std::uint32_t index = 0U; index < GBoundsCount; ++index) {
@@ -412,31 +416,31 @@ void verify_tile_two(lu_world_composition_tile* tile) {
           info.layer_streaming_distance == GTileTwoStreamingDistance);
     CHECK(info.layer_distance_streaming_enabled == 0U && info.hide_in_tile_view == 0U);
     CHECK(info.lod_count == 0U && info.z_order == GTileTwoZOrder);
-    lu_string layer_name{};
-    lu_string parent_name{};
-    CHECK(lu_world_composition_tile_layer_name(tile, &layer_name, nullptr) == LU_OK);
-    CHECK(lu_world_composition_tile_parent_name(tile, &parent_name, nullptr) == LU_OK);
+    uasset_string layer_name{};
+    uasset_string parent_name{};
+    CHECK(uasset_world_composition_tile_layer_name(tile, &layer_name, nullptr) == UASSET_OK);
+    CHECK(uasset_world_composition_tile_parent_name(tile, &parent_name, nullptr) == UASSET_OK);
     CHECK(take_string(layer_name) == "LayerB");
     CHECK(take_string(parent_name).empty());
 }
 
-void verify_tiles(const lu_world_composition_tiles* tiles) {
+void verify_tiles(const uasset_world_composition_tiles* tiles) {
     CHECK(tiles != nullptr);
     if (tiles == nullptr) {
         return;
     }
-    CHECK(lu_world_composition_tiles_count(tiles) == GTileCount);
-    lu_world_composition_tile* first = nullptr;
-    lu_world_composition_tile* second = nullptr;
-    CHECK(lu_world_composition_tiles_get_tile(tiles, 0U, &first, nullptr) == LU_OK);
-    CHECK(lu_world_composition_tiles_get_tile(tiles, 1U, &second, nullptr) == LU_OK);
+    CHECK(uasset_world_composition_tiles_count(tiles) == GTileCount);
+    uasset_world_composition_tile* first = nullptr;
+    uasset_world_composition_tile* second = nullptr;
+    CHECK(uasset_world_composition_tiles_get_tile(tiles, 0U, &first, nullptr) == UASSET_OK);
+    CHECK(uasset_world_composition_tiles_get_tile(tiles, 1U, &second, nullptr) == UASSET_OK);
     if (first != nullptr) {
         verify_tile_one(first);
-        lu_world_composition_tile_release(first);
+        uasset_world_composition_tile_release(first);
     }
     if (second != nullptr) {
         verify_tile_two(second);
-        lu_world_composition_tile_release(second);
+        uasset_world_composition_tile_release(second);
     }
 }
 
@@ -451,19 +455,19 @@ void test_success(bool swapped) {
     }
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export, &before_data,
-                                        &before_size, nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(fixture.owner.get(), fixture.target_export, &before_data,
+                                        &before_size, nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
 
-    lu_world_composition_tiles* tiles = nullptr;
-    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == LU_OK);
+    uasset_world_composition_tiles* tiles = nullptr;
+    CHECK(uasset_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == UASSET_OK);
     verify_tiles(tiles);
-    lu_world_composition_tiles_release(tiles);
+    uasset_world_composition_tiles_release(tiles);
 
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
-    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export, &after_data,
-                                        &after_size, nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(fixture.owner.get(), fixture.target_export, &after_data,
+                                        &after_size, nullptr) == UASSET_OK);
     CHECK(after_size == before.size() &&
           std::memcmp(after_data, before.data(), before.size()) == 0);
 }
@@ -477,13 +481,13 @@ void test_missing_tiles(bool swapped) {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_world_composition_tiles* tiles = nullptr;
-    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == LU_OK);
-    CHECK(tiles != nullptr && lu_world_composition_tiles_count(tiles) == 0U);
-    lu_world_composition_tiles_release(tiles);
+    uasset_world_composition_tiles* tiles = nullptr;
+    CHECK(uasset_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == UASSET_OK);
+    CHECK(tiles != nullptr && uasset_world_composition_tiles_count(tiles) == 0U);
+    uasset_world_composition_tiles_release(tiles);
 }
 
-void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout, lu_status expected) {
+void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout, uasset_status expected) {
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = build_payload(swapped, kind, script_end);
     Fixture fixture = make_fixture(swapped, payload, script_end, layout);
@@ -491,23 +495,23 @@ void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout, lu
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_world_composition_tiles* tiles = nullptr;
-    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) ==
+    uasset_world_composition_tiles* tiles = nullptr;
+    CHECK(uasset_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) ==
           expected);
     CHECK(tiles == nullptr);
 }
 
 void test_rejections(bool swapped) {
     expect_decode_error(swapped, PayloadKind::normal, ExportLayout::no_world_composition,
-                        LU_ERROR_UNSUPPORTED_OPERATION);
+                        UASSET_ERROR_UNSUPPORTED_OPERATION);
     expect_decode_error(swapped, PayloadKind::normal, ExportLayout::duplicate_world_composition,
-                        LU_ERROR_UNSUPPORTED_OPERATION);
+                        UASSET_ERROR_UNSUPPORTED_OPERATION);
     expect_decode_error(swapped, PayloadKind::wrong_tiles_type, ExportLayout::unique,
-                        LU_ERROR_UNSUPPORTED_OPERATION);
+                        UASSET_ERROR_UNSUPPORTED_OPERATION);
     expect_decode_error(swapped, PayloadKind::truncated_tiles, ExportLayout::unique,
-                        LU_ERROR_MALFORMED_STRUCTURE);
+                        UASSET_ERROR_MALFORMED_STRUCTURE);
     expect_decode_error(swapped, PayloadKind::trailing_tiles, ExportLayout::unique,
-                        LU_ERROR_MALFORMED_PROPERTY);
+                        UASSET_ERROR_MALFORMED_PROPERTY);
 
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload =
@@ -516,20 +520,20 @@ void test_rejections(bool swapped) {
     CHECK(old_fixture.owner != nullptr);
     if (old_fixture.owner != nullptr) {
         old_fixture.owner->package.summary.versions.ue4 = GOldUnsupportedUe4;
-        lu_world_composition_tiles* tiles = nullptr;
-        CHECK(lu_package_decode_world_composition_tiles(old_fixture.owner.get(), &tiles, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_world_composition_tiles* tiles = nullptr;
+        CHECK(uasset_package_decode_world_composition_tiles(old_fixture.owner.get(), &tiles, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(tiles == nullptr);
     }
 
     Fixture fixture = make_fixture(swapped, payload, script_end, ExportLayout::unique);
     CHECK(fixture.owner != nullptr);
     if (fixture.owner != nullptr) {
-        lu_world_composition_tiles* tiles = nullptr;
-        CHECK(lu_package_decode_world_composition_tiles(nullptr, &tiles, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        uasset_world_composition_tiles* tiles = nullptr;
+        CHECK(uasset_package_decode_world_composition_tiles(nullptr, &tiles, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_world_composition_tiles(fixture.owner.get(), nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 

@@ -25,7 +25,7 @@ struct CompactField {
 /** Validate UTF-8 as Unicode without changing or returning converted code
  * units. */
 Status validate_encoding(uint32_t encoding, std::string_view bytes) {
-    if (encoding == LU_COMPACT_STRING_UTF8) {
+    if (encoding == UASSET_COMPACT_STRING_UTF8) {
         const ValueResult<std::u16string> validated = utf8_to_utf16(bytes);
         if (!validated)
             return std::unexpected(validated.error());
@@ -34,7 +34,7 @@ Status validate_encoding(uint32_t encoding, std::string_view bytes) {
 }
 
 /** Read a bounded compact string using the explicit stored tag type. */
-ValueResult<CompactField> read_field(const Package& package, const lu_tagged_stream_range& range,
+ValueResult<CompactField> read_field(const Package& package, const uasset_tagged_stream_range& range,
                                      uint32_t ordinal) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
@@ -60,9 +60,9 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
 
     uint32_t encoding = 0;
     if (tag.root_type_name == "Utf8StrProperty")
-        encoding = LU_COMPACT_STRING_UTF8;
+        encoding = UASSET_COMPACT_STRING_UTF8;
     else if (tag.root_type_name == "AnsiStrProperty")
-        encoding = LU_COMPACT_STRING_ANSI;
+        encoding = UASSET_COMPACT_STRING_ANSI;
     else
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag is not Utf8StrProperty or AnsiStrProperty",
@@ -85,16 +85,16 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
 }
 } // namespace
 
-lu_status lu_package_get_compact_string_property(lu_package* package,
-                                                 const lu_tagged_stream_range* range,
+uasset_status uasset_package_get_compact_string_property(uasset_package* package,
+                                                 const uasset_tagged_stream_range* range,
                                                  uint32_t ordinal, uint32_t* out_encoding,
                                                  uint8_t** out_bytes, size_t* out_size,
-                                                 lu_error* error) {
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !out_encoding || !out_bytes || !out_size)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing package, range or compact string output", GSection);
             const ValueResult<CompactField> field = read_field(package->package, *range, ordinal);
             if (!field)
@@ -103,35 +103,35 @@ lu_status lu_package_get_compact_string_property(lu_package* package,
             if (!field->bytes.empty()) {
                 output = static_cast<uint8_t*>(std::malloc(field->bytes.size()));
                 if (!output)
-                    return tagged_error(error, LU_ERROR_INTERNAL,
+                    return tagged_error(error, UASSET_ERROR_INTERNAL,
                                         "Compact string allocation failed", GSection);
                 std::memcpy(output, field->bytes.data(), field->bytes.size());
             }
             *out_size = field->bytes.size();
             *out_encoding = field->encoding;
             *out_bytes = output;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection);
 }
 
-lu_status lu_package_set_compact_string_property(lu_package* package,
-                                                 const lu_tagged_stream_range* range,
+uasset_status uasset_package_set_compact_string_property(uasset_package* package,
+                                                 const uasset_tagged_stream_range* range,
                                                  uint32_t ordinal, uint32_t encoding,
                                                  const uint8_t* bytes, size_t size,
-                                                 lu_error* error) {
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || (!bytes && size != 0) ||
-                (encoding != LU_COMPACT_STRING_UTF8 && encoding != LU_COMPACT_STRING_ANSI))
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                (encoding != UASSET_COMPACT_STRING_UTF8 && encoding != UASSET_COMPACT_STRING_ANSI))
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid package, range, bytes or encoding", GSection);
             const ValueResult<CompactField> field = read_field(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
             if (encoding != field->encoding || size != field->bytes.size())
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Compact string edit would change its encoding or byte count",
                                     GSection);
             const std::string_view new_bytes =
@@ -139,10 +139,10 @@ lu_status lu_package_set_compact_string_property(lu_package* package,
                           : std::string_view{};
             const Status valid = validate_encoding(encoding, new_bytes);
             if (!valid)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, valid.error().message.c_str(),
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, valid.error().message.c_str(),
                                     GSection);
             if (new_bytes == field->bytes)
-                return LU_OK;
+                return UASSET_OK;
             BinaryWriter writer(package->package.byte_swapped);
             const Status encoded = writer.write_compact_bytes(new_bytes);
             if (!encoded)
@@ -156,7 +156,7 @@ lu_status lu_package_set_compact_string_property(lu_package* package,
             const Status changed = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
-            return changed ? LU_OK : set_error(error, changed.error());
+            return changed ? UASSET_OK : set_error(error, changed.error());
         },
         GSection);
 }

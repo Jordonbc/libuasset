@@ -42,8 +42,8 @@ constexpr std::int32_t kNodeOwningRef = 3;
 /** Fixture package plus reusable wire byte fixtures. */
 struct BlueprintSweepFixture {
     blueprint_fixture_pkg package{};
-    lu_blueprint_format format{};
-    lu_blueprint_object_context struct_context{};
+    uasset_blueprint_format format{};
+    uasset_blueprint_object_context struct_context{};
     std::uint32_t blueprint_export = 0U;
     std::uint32_t graph_export = 0U;
     std::uint32_t node_export = 0U;
@@ -57,13 +57,13 @@ struct BlueprintSweepFixture {
     std::vector<std::uint8_t> pin_ref_array_bytes;
     std::vector<std::uint8_t> pin_body_bytes;
     std::vector<std::uint8_t> pin_array_bytes;
-    lu_blueprint_text_span pin_friendly_span{};
+    uasset_blueprint_text_span pin_friendly_span{};
     std::uint8_t map_guid[16] = {};
 };
 
 /** Builds the Blueprint format snapshot used by every fixture decode. */
-inline lu_blueprint_format make_format() {
-    lu_blueprint_format format{};
+inline uasset_blueprint_format make_format() {
+    uasset_blueprint_format format{};
     format.struct_size = static_cast<std::uint32_t>(sizeof(format));
     format.file_version_ue4 = kUe4Version;
     format.blueprints_object_version = kBlueprintsVersion;
@@ -345,17 +345,17 @@ inline void build_pin_fixtures(blueprint_fixture_pkg* package, BlueprintSweepFix
 
 /** Decodes the standalone pin body once package exports exist and captures its text span. */
 inline bool capture_pin_friendly_span(BlueprintSweepFixture& fixture) {
-    lu_blueprint_pin pin{};
+    uasset_blueprint_pin pin{};
     std::size_t consumed = 0U;
-    lu_error error{};
-    const lu_status decoded = lu_blueprint_decode_pin(
+    uasset_error error{};
+    const uasset_status decoded = uasset_blueprint_decode_pin(
         fixture.package.package, fixture.pin_body_bytes.data(), fixture.pin_body_bytes.size(),
         &fixture.format, &pin, &consumed, &error);
-    if (decoded == LU_OK) {
+    if (decoded == UASSET_OK) {
         fixture.pin_friendly_span = pin.friendly_name;
     }
-    lu_blueprint_pin_release(&pin);
-    return decoded == LU_OK && fixture.pin_friendly_span.present != 0U;
+    uasset_blueprint_pin_release(&pin);
+    return decoded == UASSET_OK && fixture.pin_friendly_span.present != 0U;
 }
 
 /** Builds the rich Blueprint export payload and stores the nested variable bytes. */
@@ -676,13 +676,13 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
     using namespace allocation_test;
     {
         Outputs warmup{};
-        lu_error warmup_error{};
+        uasset_error warmup_error{};
         std::memset(&warmup_error, 0x5A, sizeof(warmup_error));
         SweepResult warm = injected_call(
-            kFailureDisabled, [&]() -> lu_status { return operation(warmup, &warmup_error); });
+            kFailureDisabled, [&]() -> uasset_status { return operation(warmup, &warmup_error); });
         check(!warm.escaped_exception, "!warmup.escaped_exception", __LINE__);
-        check(warm.status == LU_OK, "warmup.status == LU_OK", __LINE__);
-        if (warm.status == LU_OK) {
+        check(warm.status == UASSET_OK, "warmup.status == UASSET_OK", __LINE__);
+        if (warm.status == UASSET_OK) {
             verify(warmup, warm);
         }
         cleanup(warmup);
@@ -693,10 +693,10 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs{};
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result =
-            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
+            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         end_injection();
         check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
         if (result.escaped_exception) {
@@ -704,8 +704,8 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
         }
         const bool failure_injected = result.allocation_attempts > failure_index;
         if (!failure_injected) {
-            check(result.status == LU_OK, "result.status == LU_OK", __LINE__);
-            if (result.status == LU_OK) {
+            check(result.status == UASSET_OK, "result.status == UASSET_OK", __LINE__);
+            if (result.status == UASSET_OK) {
                 saw_success = true;
                 verify(outputs, result);
                 cleanup(outputs);
@@ -713,7 +713,7 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
             check(live_allocations() == baseline, "live_allocations() == baseline", __LINE__);
             break;
         }
-        if (result.status == LU_OK) {
+        if (result.status == UASSET_OK) {
             saw_success = true;
             verify(outputs, result);
             cleanup(outputs);
@@ -743,15 +743,15 @@ void free_case(const char* label, Operation operation, Verify verify, Cleanup cl
     using namespace allocation_test;
     const long baseline = live_allocations();
     Outputs outputs{};
-    lu_error error{};
+    uasset_error error{};
     std::memset(&error, 0x5A, sizeof(error));
     SweepResult result =
-        injected_call(kFailureDisabled, [&]() -> lu_status { return operation(outputs, &error); });
+        injected_call(kFailureDisabled, [&]() -> uasset_status { return operation(outputs, &error); });
     end_injection();
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
     check(result.allocation_attempts == 0, "result.allocation_attempts == 0", __LINE__);
-    check(result.status == LU_OK, "result.status == LU_OK", __LINE__);
-    if (result.status == LU_OK) {
+    check(result.status == UASSET_OK, "result.status == UASSET_OK", __LINE__);
+    if (result.status == UASSET_OK) {
         verify(outputs, result);
         cleanup(outputs);
     }

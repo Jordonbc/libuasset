@@ -1,5 +1,6 @@
 #include <libuasset/advanced/property/fstring.h>
-#include <libuasset/advanced/property/soft_path_property.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
 #include <libuasset/advanced/world/world_serialization.h>
@@ -66,47 +67,47 @@ void put_guid_order(std::vector<uint8_t>& out, uint32_t a, uint32_t b, uint32_t 
     put32_order(out, d, swapped);
 }
 
-using FStringOwner = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
+using FStringOwner = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 
 FStringOwner ascii(const char* text) {
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_ANSI;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_ANSI;
     view.units = std::strlen(text);
     view.ansi = reinterpret_cast<const uint8_t*>(text);
-    lu_fstring_value* value = nullptr;
-    CHECK(lu_fstring_create(&view, &value, nullptr) == LU_OK);
-    return {value, lu_fstring_release};
+    uasset_fstring_value* value = nullptr;
+    CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
+    return {value, uasset_fstring_release};
 }
 
 struct BytesOwner {
     uint8_t* data = nullptr;
     size_t size = 0U;
     ~BytesOwner() {
-        lu_buffer_release(data);
+        uasset_buffer_release(data);
     }
 };
 
 void test_cell_data_and_data_layers(bool swapped) {
     const FStringOwner name = ascii("CellB");
     BytesOwner bytes;
-    CHECK(lu_wp_runtime_cell_data_encode(swapped ? 1U : 0U, name.get(), &bytes.data, &bytes.size,
-                                         nullptr) == LU_OK);
+    CHECK(uasset_wp_runtime_cell_data_encode(swapped ? 1U : 0U, name.get(), &bytes.data, &bytes.size,
+                                         nullptr) == UASSET_OK);
     std::vector<uint8_t> expected;
     put_fstring_order(expected, "CellB", swapped);
     CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
           std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
-    lu_wp_cell_data_info info{};
-    lu_string decoded_name{};
+    uasset_wp_cell_data_info info{};
+    uasset_string decoded_name{};
     size_t consumed = 0U;
-    CHECK(lu_wp_runtime_cell_data_decode(swapped ? 1U : 0U, bytes.data, bytes.size, &info,
-                                         &decoded_name, &consumed, nullptr) == LU_OK);
+    CHECK(uasset_wp_runtime_cell_data_decode(swapped ? 1U : 0U, bytes.data, bytes.size, &info,
+                                         &decoded_name, &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == expected.size() && decoded_name.length == 5U);
-    lu_string_release(&decoded_name);
+    uasset_string_release(&decoded_name);
 
-    const lu_name_ref names[2] = {{3, 0}, {4, 1}};
+    const uasset_name_ref names[2] = {{3, 0}, {4, 1}};
     BytesOwner layers;
-    CHECK(lu_wp_data_layer_names_encode(swapped ? 1U : 0U, 1U, names, 2U, &layers.data,
-                                        &layers.size, nullptr) == LU_OK);
+    CHECK(uasset_wp_data_layer_names_encode(swapped ? 1U : 0U, 1U, names, 2U, &layers.data,
+                                        &layers.size, nullptr) == UASSET_OK);
     expected.clear();
     put32_order(expected, 1U, swapped);
     put32_order(expected, 2U, swapped);
@@ -119,11 +120,11 @@ void test_cell_data_and_data_layers(bool swapped) {
     uint8_t sentinel = 0xAAU;
     uint8_t* unchanged = &sentinel;
     size_t unchanged_size = 99U;
-    CHECK(lu_wp_runtime_cell_data_encode(2U, name.get(), &unchanged, &unchanged_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_wp_runtime_cell_data_encode(2U, name.get(), &unchanged, &unchanged_size, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == &sentinel && unchanged_size == 99U);
-    CHECK(lu_wp_data_layer_names_encode(swapped ? 1U : 0U, 2U, names, 1U, &unchanged,
-                                        &unchanged_size, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_wp_data_layer_names_encode(swapped ? 1U : 0U, 2U, names, 1U, &unchanged,
+                                        &unchanged_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == &sentinel && unchanged_size == 99U);
 }
 
@@ -138,18 +139,18 @@ void test_cell_streaming_data(bool swapped) {
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
     const FStringOwner package_name = ascii("CellPkg");
-    lu_string subpath{};
+    uasset_string subpath{};
     subpath.data = const_cast<char*>("Sub");
     subpath.length = 3U;
-    lu_soft_path_value path{};
+    uasset_soft_path_value path{};
     path.table_index = -1;
     path.package_name = {5, 0};
     path.asset_name = {6, 0};
     path.sub_path = subpath;
     BytesOwner bytes;
-    CHECK(lu_package_encode_world_partition_cell_streaming_data(package.get(), package_name.get(),
+    CHECK(uasset_package_encode_world_partition_cell_streaming_data(package.get(), package_name.get(),
                                                                 &path, &bytes.data, &bytes.size,
-                                                                nullptr) == LU_OK);
+                                                                nullptr) == UASSET_OK);
     std::vector<uint8_t> expected;
     put_fstring_order(expected, "CellPkg", swapped);
     put_name_order(expected, 5, swapped, 0);
@@ -158,27 +159,27 @@ void test_cell_streaming_data(bool swapped) {
     CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
           std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
 
-    lu_string decoded_package{};
-    lu_string decoded_asset{};
+    uasset_string decoded_package{};
+    uasset_string decoded_asset{};
     size_t consumed = 0U;
-    CHECK(lu_package_decode_world_partition_cell_streaming_data(
+    CHECK(uasset_package_decode_world_partition_cell_streaming_data(
               package.get(), bytes.data, bytes.size, &decoded_package, &decoded_asset, &consumed,
-              nullptr) == LU_OK);
+              nullptr) == UASSET_OK);
     CHECK(consumed == expected.size() &&
           std::string(decoded_package.data, decoded_package.length) == "CellPkg" &&
           std::string(decoded_asset.data, decoded_asset.length).find("CellAsset") !=
               std::string::npos);
-    lu_string_release(&decoded_package);
-    lu_string_release(&decoded_asset);
+    uasset_string_release(&decoded_package);
+    uasset_string_release(&decoded_asset);
 
     /* Old versions refuse modern soft path encoding. */
     package->package.summary.versions.ue5 = 1006;
     uint8_t sentinel = 0xBBU;
     uint8_t* unchanged = &sentinel;
     size_t unchanged_size = 77U;
-    CHECK(lu_package_encode_world_partition_cell_streaming_data(
+    CHECK(uasset_package_encode_world_partition_cell_streaming_data(
               package.get(), package_name.get(), &path, &unchanged, &unchanged_size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
 }
 
@@ -194,7 +195,7 @@ void test_cell_mapping(bool swapped) {
         return;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    lu_wp_cell_mapping_encode_input input{};
+    uasset_wp_cell_mapping_encode_input input{};
     input.struct_size = sizeof(input);
     input.package = {5, 0};
     input.path = {6, 0};
@@ -229,8 +230,8 @@ void test_cell_mapping(bool swapped) {
     input.opaque_override_bytes = opaque;
     input.opaque_override_size = sizeof(opaque);
     BytesOwner bytes;
-    CHECK(lu_package_encode_wp_runtime_cell_object_mapping(package.get(), &input, &bytes.data,
-                                                           &bytes.size, nullptr) == LU_OK);
+    CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(package.get(), &input, &bytes.data,
+                                                           &bytes.size, nullptr) == UASSET_OK);
 
     std::vector<uint8_t> expected;
     put_name_order(expected, 5, swapped, 0);
@@ -263,27 +264,27 @@ void test_cell_mapping(bool swapped) {
     CHECK(bytes.data != nullptr && bytes.size == expected.size() &&
           std::memcmp(bytes.data, expected.data(), expected.size()) == 0);
 
-    lu_wp_cell_mapping_info info{};
+    uasset_wp_cell_mapping_info info{};
     const uint8_t* decoded_opaque = nullptr;
     size_t decoded_opaque_size = 0U;
     size_t consumed = 0U;
-    CHECK(lu_package_decode_wp_runtime_cell_object_mapping(package.get(), bytes.data, bytes.size,
+    CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(package.get(), bytes.data, bytes.size,
                                                            &info, &consumed, &decoded_opaque,
-                                                           &decoded_opaque_size, nullptr) == LU_OK);
+                                                           &decoded_opaque_size, nullptr) == UASSET_OK);
     CHECK(consumed == expected.size() && info.package.index == 5 &&
           info.container_id_words[0] == 0xA1U && info.container_rotation[0] == 1.0 &&
           info.loaded_path.index == 13 && info.is_editor_only == 1U &&
           info.property_override_count == 1U && decoded_opaque_size == 4U &&
           std::memcmp(decoded_opaque, opaque, sizeof(opaque)) == 0);
 
-    lu_wp_cell_mapping_encode_input bad = input;
+    uasset_wp_cell_mapping_encode_input bad = input;
     bad.package = {99, 0};
     uint8_t sentinel = 0xCCU;
     uint8_t* unchanged = &sentinel;
     size_t unchanged_size = 55U;
-    CHECK(lu_package_encode_wp_runtime_cell_object_mapping(package.get(), &bad, &unchanged,
+    CHECK(uasset_package_encode_wp_runtime_cell_object_mapping(package.get(), &bad, &unchanged,
                                                            &unchanged_size,
-                                                           nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                           nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == &sentinel && unchanged_size == 55U);
 }
 

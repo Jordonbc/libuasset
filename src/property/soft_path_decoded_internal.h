@@ -25,10 +25,10 @@ namespace libuasset::c_api_detail {
  * @param versions Stored package versions controlling compatibility flags.
  * @param out Receives decoded public fields.
  * @param error Optional error output.
- * @return LU_OK or an error status.
+ * @return UASSET_OK or an error status.
  */
-lu_status export_soft_path_decoded(const Package& package, const SoftObjectPath& path,
+uasset_status export_soft_path_decoded(const Package& package, const SoftObjectPath& path,
                                    int32_t table_index, const VersionView& versions,
-                                   lu_soft_path_decoded& out, lu_error* error);
+                                   uasset_soft_path_decoded& out, uasset_error* error);
 
 } // namespace libuasset::c_api_detail

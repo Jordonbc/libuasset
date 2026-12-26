@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/tagged_native.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -20,7 +23,7 @@ namespace {
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t GCurrentUe4Version = 522U;
 constexpr std::uint32_t GCurrentUe5Version = 1018U;
@@ -30,8 +33,8 @@ constexpr std::uint32_t GFirstNativeStructUe4 = 466U;
 constexpr std::uint32_t GMatrix44fLaneWords = 16U;
 constexpr std::uint32_t GScriptSerializationOffsetUe5Version = 1010U;
 constexpr std::uint8_t GNativFlag = 0x08U;
-constexpr std::uint32_t GBinary32 = LU_FLOAT_STRUCT_BINARY32;
-constexpr std::uint32_t GBinary64 = LU_FLOAT_STRUCT_BINARY64;
+constexpr std::uint32_t GBinary32 = UASSET_FLOAT_STRUCT_BINARY32;
+constexpr std::uint32_t GBinary64 = UASSET_FLOAT_STRUCT_BINARY64;
 constexpr std::uint64_t GDoubleBase = 0x3ff0000000000000ULL;
 constexpr std::uint64_t GFloatBase = 0x3f800000ULL;
 constexpr std::uint64_t GEditedDoubleBase = 0x4000000000000000ULL;
@@ -114,9 +117,9 @@ std::size_t put_legacy_tag(std::vector<std::uint8_t>& out, const std::vector<std
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
     std::size_t value_offset = 0U;
 };
 
@@ -124,29 +127,29 @@ Fixture make_fixture(const char* struct_name, const std::vector<std::uint8_t>& v
                      std::uint32_t ue5_version, bool modern,
                      std::uint32_t ue4_version = GCurrentUe4Version) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
         const char* text = name == N_STRUCT_NAME ? struct_name : GBaseNames[name];
-        if (lu_package_add_name(fixture.owner.get(), text, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), text, &index, nullptr) != UASSET_OK) {
             return fixture;
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4_version);
@@ -166,7 +169,7 @@ Fixture make_fixture(const char* struct_name, const std::vector<std::uint8_t>& v
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
@@ -175,8 +178,8 @@ Fixture make_fixture(const char* struct_name, const std::vector<std::uint8_t>& v
     entry.script_serialization_end_offset = ue5_version >= GScriptSerializationOffsetUe5Version
                                                 ? static_cast<std::int64_t>(stream_length)
                                                 : 0;
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;
@@ -194,26 +197,26 @@ struct FloatSpec {
 };
 
 constexpr FloatSpec GFloatSpecs[] = {
-    {"Vector2D", LU_FLOAT_STRUCT_VECTOR2D, 2U, true},
-    {"FVector2D", LU_FLOAT_STRUCT_VECTOR2D, 2U, true},
-    {"Vector2d", LU_FLOAT_STRUCT_VECTOR2D, 2U, true},
-    {"FVector2d", LU_FLOAT_STRUCT_VECTOR2D, 2U, true},
-    {"Vector2f", LU_FLOAT_STRUCT_VECTOR2F, 2U, false},
-    {"FVector2f", LU_FLOAT_STRUCT_VECTOR2F, 2U, false},
-    {"Vector4", LU_FLOAT_STRUCT_VECTOR4, 4U, true},
-    {"FVector4", LU_FLOAT_STRUCT_VECTOR4, 4U, true},
-    {"Vector4d", LU_FLOAT_STRUCT_VECTOR4, 4U, true},
-    {"FVector4d", LU_FLOAT_STRUCT_VECTOR4, 4U, true},
-    {"Vector4f", LU_FLOAT_STRUCT_VECTOR4F, 4U, false},
-    {"FVector4f", LU_FLOAT_STRUCT_VECTOR4F, 4U, false},
-    {"LinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR, 4U, false},
-    {"FLinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR, 4U, false},
-    {"Rotator", LU_FLOAT_STRUCT_ROTATOR, 3U, true},
-    {"Rotator3d", LU_FLOAT_STRUCT_ROTATOR, 3U, true},
-    {"FRotator", LU_FLOAT_STRUCT_ROTATOR, 3U, true},
-    {"FRotator3d", LU_FLOAT_STRUCT_ROTATOR, 3U, true},
-    {"Rotator3f", LU_FLOAT_STRUCT_ROTATOR3F, 3U, false},
-    {"FRotator3f", LU_FLOAT_STRUCT_ROTATOR3F, 3U, false},
+    {"Vector2D", UASSET_FLOAT_STRUCT_VECTOR2D, 2U, true},
+    {"FVector2D", UASSET_FLOAT_STRUCT_VECTOR2D, 2U, true},
+    {"Vector2d", UASSET_FLOAT_STRUCT_VECTOR2D, 2U, true},
+    {"FVector2d", UASSET_FLOAT_STRUCT_VECTOR2D, 2U, true},
+    {"Vector2f", UASSET_FLOAT_STRUCT_VECTOR2F, 2U, false},
+    {"FVector2f", UASSET_FLOAT_STRUCT_VECTOR2F, 2U, false},
+    {"Vector4", UASSET_FLOAT_STRUCT_VECTOR4, 4U, true},
+    {"FVector4", UASSET_FLOAT_STRUCT_VECTOR4, 4U, true},
+    {"Vector4d", UASSET_FLOAT_STRUCT_VECTOR4, 4U, true},
+    {"FVector4d", UASSET_FLOAT_STRUCT_VECTOR4, 4U, true},
+    {"Vector4f", UASSET_FLOAT_STRUCT_VECTOR4F, 4U, false},
+    {"FVector4f", UASSET_FLOAT_STRUCT_VECTOR4F, 4U, false},
+    {"LinearColor", UASSET_FLOAT_STRUCT_LINEAR_COLOR, 4U, false},
+    {"FLinearColor", UASSET_FLOAT_STRUCT_LINEAR_COLOR, 4U, false},
+    {"Rotator", UASSET_FLOAT_STRUCT_ROTATOR, 3U, true},
+    {"Rotator3d", UASSET_FLOAT_STRUCT_ROTATOR, 3U, true},
+    {"FRotator", UASSET_FLOAT_STRUCT_ROTATOR, 3U, true},
+    {"FRotator3d", UASSET_FLOAT_STRUCT_ROTATOR, 3U, true},
+    {"Rotator3f", UASSET_FLOAT_STRUCT_ROTATOR3F, 3U, false},
+    {"FRotator3f", UASSET_FLOAT_STRUCT_ROTATOR3F, 3U, false},
 };
 
 struct CoreSpec {
@@ -223,9 +226,9 @@ struct CoreSpec {
 };
 
 constexpr CoreSpec GCoreSpecs[] = {
-    {"IntPoint", LU_CORE_INT_POINT, 2U},     {"FIntPoint", LU_CORE_INT_POINT, 2U},
-    {"IntVector", LU_CORE_INT_VECTOR, 3U},   {"FIntVector", LU_CORE_INT_VECTOR, 3U},
-    {"IntVector4", LU_CORE_INT_VECTOR4, 4U}, {"FIntVector4", LU_CORE_INT_VECTOR4, 4U},
+    {"IntPoint", UASSET_CORE_INT_POINT, 2U},     {"FIntPoint", UASSET_CORE_INT_POINT, 2U},
+    {"IntVector", UASSET_CORE_INT_VECTOR, 3U},   {"FIntVector", UASSET_CORE_INT_VECTOR, 3U},
+    {"IntVector4", UASSET_CORE_INT_VECTOR4, 4U}, {"FIntVector4", UASSET_CORE_INT_VECTOR4, 4U},
 };
 
 std::vector<std::uint8_t> float_wire(const FloatSpec& spec, std::uint64_t base, std::uint32_t width,
@@ -253,8 +256,8 @@ std::vector<std::uint8_t> core_wire(const CoreSpec& spec, bool swapped) {
 bool payload_matches(const Fixture& fixture, const std::vector<std::uint8_t>& expected) {
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    return lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
-               LU_OK &&
+    return uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
+               UASSET_OK &&
            bytes != nullptr && size == expected.size() &&
            std::memcmp(bytes, expected.data(), size) == 0;
 }
@@ -266,9 +269,9 @@ bool test_float_modern(bool swapped) {
             float_wire(spec, width == GBinary64 ? GDoubleBase : GFloatBase, width, swapped);
         Fixture fixture = make_fixture(spec.name, initial, swapped, GCurrentUe5Version, true);
         CHECK(fixture.owner != nullptr);
-        lu_float_struct_value decoded{};
-        CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &decoded, nullptr) == LU_OK);
+        uasset_float_struct_value decoded{};
+        CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &decoded, nullptr) == UASSET_OK);
         CHECK(decoded.kind == spec.kind && decoded.component_width == width);
         const std::uint64_t base = width == GBinary64 ? GDoubleBase : GFloatBase;
         for (std::uint32_t lane = 0U; lane < spec.lanes; ++lane) {
@@ -276,12 +279,12 @@ bool test_float_modern(bool swapped) {
         }
 
         const std::uint64_t edited_base = width == GBinary64 ? GEditedDoubleBase : GEditedFloatBase;
-        lu_float_struct_value replacement = decoded;
+        uasset_float_struct_value replacement = decoded;
         for (std::uint32_t lane = 0U; lane < spec.lanes; ++lane) {
             replacement.component_bits[lane] = edited_base + lane;
         }
-        CHECK(lu_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &replacement, nullptr) == LU_OK);
+        CHECK(uasset_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &replacement, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected = fixture.payload;
         const std::vector<std::uint8_t> edited = float_wire(spec, edited_base, width, swapped);
         std::memcpy(expected.data() + fixture.value_offset, edited.data(), edited.size());
@@ -289,27 +292,27 @@ bool test_float_modern(bool swapped) {
 
         Fixture refused = make_fixture(spec.name, initial, swapped, GCurrentUe5Version, true);
         CHECK(refused.owner != nullptr);
-        lu_float_struct_value wrong = decoded;
+        uasset_float_struct_value wrong = decoded;
         wrong.component_width = width == GBinary64 ? GBinary32 : GBinary64;
         const std::vector<std::uint8_t> unchanged = refused.payload;
-        CHECK(lu_package_set_native_float_struct_property(refused.owner.get(), &refused.range, 0U,
+        CHECK(uasset_package_set_native_float_struct_property(refused.owner.get(), &refused.range, 0U,
                                                           &wrong,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(payload_matches(refused, unchanged));
 
-        lu_float_struct_value malformed_out{};
+        uasset_float_struct_value malformed_out{};
         malformed_out.kind = GUnknownKindSentinel;
         std::vector<std::uint8_t> truncated = initial;
         truncated.pop_back();
         Fixture malformed = make_fixture(spec.name, truncated, swapped, GCurrentUe5Version, true);
         CHECK(malformed.owner != nullptr);
-        CHECK(lu_package_get_native_float_struct_property(malformed.owner.get(), &malformed.range,
+        CHECK(uasset_package_get_native_float_struct_property(malformed.owner.get(), &malformed.range,
                                                           0U, &malformed_out,
-                                                          nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                          nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(malformed_out.kind == GUnknownKindSentinel);
-        CHECK(lu_package_set_native_float_struct_property(malformed.owner.get(), &malformed.range,
+        CHECK(uasset_package_set_native_float_struct_property(malformed.owner.get(), &malformed.range,
                                                           0U, &replacement,
-                                                          nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                          nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(payload_matches(malformed, malformed.payload));
     }
     return true;
@@ -320,28 +323,28 @@ bool test_float_prelwc(bool swapped) {
         const std::vector<std::uint8_t> initial = float_wire(spec, GFloatBase, GBinary32, swapped);
         Fixture fixture = make_fixture(spec.name, initial, swapped, GPrelwcUe5Version, false);
         CHECK(fixture.owner != nullptr);
-        lu_float_struct_value decoded{};
-        CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &decoded, nullptr) == LU_OK);
+        uasset_float_struct_value decoded{};
+        CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &decoded, nullptr) == UASSET_OK);
         CHECK(decoded.kind == spec.kind && decoded.component_width == GBinary32);
         for (std::uint32_t lane = 0U; lane < spec.lanes; ++lane) {
             CHECK(decoded.component_bits[lane] == GFloatBase + lane);
         }
 
-        lu_float_struct_value wrong = decoded;
+        uasset_float_struct_value wrong = decoded;
         wrong.component_width = GBinary64;
         const std::vector<std::uint8_t> unchanged = fixture.payload;
-        CHECK(lu_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
+        CHECK(uasset_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
                                                           &wrong,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(payload_matches(fixture, unchanged));
 
-        lu_float_struct_value replacement = decoded;
+        uasset_float_struct_value replacement = decoded;
         for (std::uint32_t lane = 0U; lane < spec.lanes; ++lane) {
             replacement.component_bits[lane] = GEditedFloatBase + lane;
         }
-        CHECK(lu_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &replacement, nullptr) == LU_OK);
+        CHECK(uasset_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &replacement, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected = fixture.payload;
         const std::vector<std::uint8_t> edited =
             float_wire(spec, GEditedFloatBase, GBinary32, swapped);
@@ -352,37 +355,37 @@ bool test_float_prelwc(bool swapped) {
 }
 
 bool test_version_gate(bool swapped) {
-    const FloatSpec rotator{"Rotator", LU_FLOAT_STRUCT_ROTATOR, 3U, true};
+    const FloatSpec rotator{"Rotator", UASSET_FLOAT_STRUCT_ROTATOR, 3U, true};
     const std::vector<std::uint8_t> rotator_value =
         float_wire(rotator, GFloatBase, GBinary32, swapped);
     for (const std::uint32_t ue4_version : {GBeforeNativeStructUe4, GFirstNativeStructUe4}) {
         Fixture fixture =
             make_fixture("Rotator", rotator_value, swapped, GPrelwcUe5Version, false, ue4_version);
         CHECK(fixture.owner != nullptr);
-        lu_float_struct_value decoded{};
+        uasset_float_struct_value decoded{};
         decoded.kind = GUnknownKindSentinel;
-        lu_float_struct_value replacement = {};
-        replacement.kind = LU_FLOAT_STRUCT_ROTATOR;
+        uasset_float_struct_value replacement = {};
+        replacement.kind = UASSET_FLOAT_STRUCT_ROTATOR;
         replacement.component_width = GBinary32;
         replacement.component_bits[0] = GEditedFloatBase;
         replacement.component_bits[1] = GFloatBase + 1U;
         replacement.component_bits[2] = GFloatBase + 2U;
         const std::vector<std::uint8_t> unchanged = fixture.payload;
         if (ue4_version == GBeforeNativeStructUe4) {
-            CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range,
+            CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range,
                                                               0U, &decoded, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(decoded.kind == GUnknownKindSentinel);
-            CHECK(lu_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range,
+            CHECK(uasset_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range,
                                                               0U, &replacement, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(payload_matches(fixture, unchanged));
         } else {
-            CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range,
-                                                              0U, &decoded, nullptr) == LU_OK);
-            CHECK(decoded.kind == LU_FLOAT_STRUCT_ROTATOR && decoded.component_width == GBinary32);
-            CHECK(lu_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range,
-                                                              0U, &replacement, nullptr) == LU_OK);
+            CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range,
+                                                              0U, &decoded, nullptr) == UASSET_OK);
+            CHECK(decoded.kind == UASSET_FLOAT_STRUCT_ROTATOR && decoded.component_width == GBinary32);
+            CHECK(uasset_package_set_native_float_struct_property(fixture.owner.get(), &fixture.range,
+                                                              0U, &replacement, nullptr) == UASSET_OK);
             std::vector<std::uint8_t> expected = fixture.payload;
             std::vector<std::uint8_t> edited;
             put_word(edited, GEditedFloatBase, swapped);
@@ -393,34 +396,34 @@ bool test_version_gate(bool swapped) {
         }
     }
 
-    const CoreSpec int_point{"IntPoint", LU_CORE_INT_POINT, 2U};
+    const CoreSpec int_point{"IntPoint", UASSET_CORE_INT_POINT, 2U};
     const std::vector<std::uint8_t> int_value = core_wire(int_point, swapped);
     for (const std::uint32_t ue4_version : {GBeforeNativeStructUe4, GFirstNativeStructUe4}) {
         Fixture fixture =
             make_fixture("IntPoint", int_value, swapped, GPrelwcUe5Version, false, ue4_version);
         CHECK(fixture.owner != nullptr);
-        lu_core_struct_value decoded{};
+        uasset_core_struct_value decoded{};
         decoded.kind = GUnknownKindSentinel;
-        lu_core_struct_value replacement = {};
-        replacement.kind = LU_CORE_INT_POINT;
+        uasset_core_struct_value replacement = {};
+        replacement.kind = UASSET_CORE_INT_POINT;
         replacement.value.coordinates[0] = GEditedCoreValue;
         replacement.value.coordinates[1] = GCoreBase + 1;
         const std::vector<std::uint8_t> unchanged = fixture.payload;
         if (ue4_version == GBeforeNativeStructUe4) {
-            CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range,
+            CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range,
                                                              0U, &decoded, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(decoded.kind == GUnknownKindSentinel);
-            CHECK(lu_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range,
+            CHECK(uasset_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range,
                                                              0U, &replacement, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(payload_matches(fixture, unchanged));
         } else {
-            CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range,
-                                                             0U, &decoded, nullptr) == LU_OK);
-            CHECK(decoded.kind == LU_CORE_INT_POINT);
-            CHECK(lu_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range,
-                                                             0U, &replacement, nullptr) == LU_OK);
+            CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &decoded, nullptr) == UASSET_OK);
+            CHECK(decoded.kind == UASSET_CORE_INT_POINT);
+            CHECK(uasset_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &replacement, nullptr) == UASSET_OK);
             std::vector<std::uint8_t> expected = fixture.payload;
             std::vector<std::uint8_t> edited;
             put_word(edited, static_cast<std::uint32_t>(GEditedCoreValue), swapped);
@@ -435,27 +438,27 @@ bool test_version_gate(bool swapped) {
         Fixture fixture =
             make_fixture("Matrix44f", matrix_value, swapped, GCurrentUe5Version, true, ue4_version);
         CHECK(fixture.owner != nullptr);
-        lu_native_geometry_value decoded{};
+        uasset_native_geometry_value decoded{};
         decoded.kind = GUnknownKindSentinel;
-        lu_native_geometry_value replacement = {};
-        replacement.kind = LU_NATIVE_MATRIX44F;
+        uasset_native_geometry_value replacement = {};
+        replacement.kind = UASSET_NATIVE_MATRIX44F;
         replacement.component_width = GBinary32;
         const std::vector<std::uint8_t> unchanged = fixture.payload;
         if (ue4_version == GBeforeNativeStructUe4) {
-            CHECK(lu_package_get_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
+            CHECK(uasset_package_get_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
                                                           &decoded, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(decoded.kind == GUnknownKindSentinel);
-            CHECK(lu_package_set_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
+            CHECK(uasset_package_set_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
                                                           &replacement, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(payload_matches(fixture, unchanged));
         } else {
-            CHECK(lu_package_get_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &decoded, nullptr) == LU_OK);
-            CHECK(decoded.kind == LU_NATIVE_MATRIX44F && decoded.component_width == GBinary32);
-            CHECK(lu_package_set_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
-                                                          &replacement, nullptr) == LU_OK);
+            CHECK(uasset_package_get_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &decoded, nullptr) == UASSET_OK);
+            CHECK(decoded.kind == UASSET_NATIVE_MATRIX44F && decoded.component_width == GBinary32);
+            CHECK(uasset_package_set_native_geometry_property(fixture.owner.get(), &fixture.range, 0U,
+                                                          &replacement, nullptr) == UASSET_OK);
             CHECK(payload_matches(fixture, unchanged));
         }
     }
@@ -467,17 +470,17 @@ bool test_core_case(bool swapped, bool modern, std::uint32_t ue5_version) {
         const std::vector<std::uint8_t> initial = core_wire(spec, swapped);
         Fixture fixture = make_fixture(spec.name, initial, swapped, ue5_version, modern);
         CHECK(fixture.owner != nullptr);
-        lu_core_struct_value decoded{};
-        CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &decoded, nullptr) == LU_OK);
+        uasset_core_struct_value decoded{};
+        CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &decoded, nullptr) == UASSET_OK);
         CHECK(decoded.kind == spec.kind);
         for (std::uint32_t index = 0U; index < spec.count; ++index) {
             CHECK(decoded.value.coordinates[index] == GCoreBase + static_cast<std::int32_t>(index));
         }
-        lu_core_struct_value replacement = decoded;
+        uasset_core_struct_value replacement = decoded;
         replacement.value.coordinates[spec.count - 1U] = GEditedCoreValue;
-        CHECK(lu_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &replacement, nullptr) == LU_OK);
+        CHECK(uasset_package_set_native_core_struct_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &replacement, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected = fixture.payload;
         std::vector<std::uint8_t> edited;
         for (std::uint32_t index = 0U; index < spec.count; ++index) {
@@ -491,27 +494,27 @@ bool test_core_case(bool swapped, bool modern, std::uint32_t ue5_version) {
 
         Fixture refused = make_fixture(spec.name, initial, swapped, ue5_version, modern);
         CHECK(refused.owner != nullptr);
-        lu_core_struct_value wrong = decoded;
-        wrong.kind = LU_CORE_GUID;
+        uasset_core_struct_value wrong = decoded;
+        wrong.kind = UASSET_CORE_GUID;
         const std::vector<std::uint8_t> unchanged = refused.payload;
-        CHECK(lu_package_set_native_core_struct_property(refused.owner.get(), &refused.range, 0U,
+        CHECK(uasset_package_set_native_core_struct_property(refused.owner.get(), &refused.range, 0U,
                                                          &wrong,
-                                                         nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(payload_matches(refused, unchanged));
 
         std::vector<std::uint8_t> truncated = initial;
         truncated.pop_back();
         Fixture malformed = make_fixture(spec.name, truncated, swapped, ue5_version, modern);
         CHECK(malformed.owner != nullptr);
-        lu_core_struct_value malformed_out{};
+        uasset_core_struct_value malformed_out{};
         malformed_out.kind = GUnknownKindSentinel;
-        CHECK(lu_package_get_native_core_struct_property(malformed.owner.get(), &malformed.range,
+        CHECK(uasset_package_get_native_core_struct_property(malformed.owner.get(), &malformed.range,
                                                          0U, &malformed_out,
-                                                         nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                         nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(malformed_out.kind == GUnknownKindSentinel);
-        CHECK(lu_package_set_native_core_struct_property(malformed.owner.get(), &malformed.range,
+        CHECK(uasset_package_set_native_core_struct_property(malformed.owner.get(), &malformed.range,
                                                          0U, &replacement,
-                                                         nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                         nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(payload_matches(malformed, malformed.payload));
     }
     return true;

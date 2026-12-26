@@ -173,7 +173,7 @@ struct StructSchemaResolution {
     std::vector<ResolvedNestedStructSchema> nested_structs;
     /** Configured nested validation depth limit used for this resolution. */
     std::size_t nesting_depth_limit = 64U;
-    /** Diagnostic error when status is not resolved; category maps to public lu_status. */
+    /** Diagnostic error when status is not resolved; category maps to public uasset_status. */
     Error error;
 };
 

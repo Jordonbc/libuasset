@@ -2,6 +2,7 @@
 #define LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_DESCRIPTOR_H
 
 #include <libuasset/advanced/world/world_partition.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -21,7 +22,7 @@ extern "C" {
  * decoding must populate the missing streams explicitly.
  * Numeric values are the documented gate ordinals from Specification 28 §5.
  */
-typedef struct lu_world_partition_versions {
+typedef struct uasset_world_partition_versions {
     /** Size of this structure in bytes, set by the caller/library. */
     uint32_t struct_size;
     /** FFortniteMainBranchObjectVersion value. */
@@ -70,7 +71,7 @@ typedef struct lu_world_partition_versions {
     uint8_t has_world_setting;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_world_partition_versions;
+} uasset_world_partition_versions;
 
 /**
  * Fills known custom-version streams from an ActorMetaData wrapper.
@@ -85,12 +86,12 @@ typedef struct lu_world_partition_versions {
  * streams are present in out_versions, which this helper alone cannot achieve;
  * callers that need descriptor decoding must supply those values explicitly.
  */
-LU_API lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadata,
-                                                       lu_world_partition_versions* out_versions,
-                                                       uint8_t* out_complete, lu_error* error);
+UASSET_API uasset_status uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
+                                                       uasset_world_partition_versions* out_versions,
+                                                       uint8_t* out_complete, uasset_error* error);
 
 /** Read-side validation report for one ActorMetaData/ActorMetaDataClass tag pair. */
-typedef struct lu_actor_registry_metadata_validation {
+typedef struct uasset_actor_registry_metadata_validation {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Total custom-version entries in the ActorMetaData container. */
@@ -119,7 +120,7 @@ typedef struct lu_actor_registry_metadata_validation {
     uint8_t has_descriptor_class_fields;
     /** Reserved padding; zero. */
     uint8_t reserved;
-} lu_actor_registry_metadata_validation;
+} uasset_actor_registry_metadata_validation;
 
 /**
  * Validates ActorMetaData/ActorMetaDataClass tags for one registry object.
@@ -137,28 +138,28 @@ typedef struct lu_actor_registry_metadata_validation {
  * documented gates, duplicate keys and invalid Base64 fail closed. Outputs are
  * unchanged on error.
  */
-LU_API lu_status lu_package_validate_actor_registry_metadata(
-    const lu_package* package, uint32_t object_index, const lu_world_partition_versions* versions,
-    lu_actor_registry_metadata_validation* out, lu_error* error);
+UASSET_API uasset_status uasset_package_validate_actor_registry_metadata(
+    const uasset_package* package, uint32_t object_index, const uasset_world_partition_versions* versions,
+    uasset_actor_registry_metadata_validation* out, uasset_error* error);
 
 /** Named FName or FTopLevelAssetPath reference components. */
-typedef struct lu_wp_asset_path_ref {
+typedef struct uasset_wp_asset_path_ref {
     /** Package-name FName (nonzero for FTopLevelAssetPath forms). */
-    lu_name_ref package_name;
+    uasset_name_ref package_name;
     /** Asset/name FName. */
-    lu_name_ref asset_name;
+    uasset_name_ref asset_name;
     /** Nonzero when package_name is populated (FTopLevelAssetPath form). */
     uint8_t has_package_name;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_wp_asset_path_ref;
+} uasset_wp_asset_path_ref;
 
 /** FSoftObjectPath direct-form components (names + UTF-8 subpath). */
-typedef struct lu_wp_soft_path_ref {
+typedef struct uasset_wp_soft_path_ref {
     /** Package-name FName. */
-    lu_name_ref package_name;
+    uasset_name_ref package_name;
     /** Asset-name FName. */
-    lu_name_ref asset_name;
+    uasset_name_ref asset_name;
     /** Nonzero when the field was present. */
     uint8_t present;
     /** Nonzero when package_name is meaningful. */
@@ -167,20 +168,20 @@ typedef struct lu_wp_soft_path_ref {
     uint8_t has_asset_name;
     /** Reserved padding; zero. */
     uint8_t reserved;
-} lu_wp_soft_path_ref;
+} uasset_wp_soft_path_ref;
 
 /** Decoded native FTransform value (Rotation FQuat, Translation, Scale3D). */
-typedef struct lu_wp_transform {
+typedef struct uasset_wp_transform {
     /** Rotation quaternion X,Y,Z,W. */
     double rotation[4];
     /** Translation X,Y,Z. */
     double translation[3];
     /** Scale X,Y,Z. */
     double scale[3];
-} lu_wp_transform;
+} uasset_wp_transform;
 
 /** Decoded FWorldPartitionRelativeBounds record. */
-typedef struct lu_wp_relative_bounds {
+typedef struct uasset_wp_relative_bounds {
     /** Bounds center X,Y,Z. */
     double center[3];
     /** Bounds rotation quaternion X,Y,Z,W. */
@@ -191,27 +192,27 @@ typedef struct lu_wp_relative_bounds {
     uint8_t is_valid;
     /** Reserved padding; zero. */
     uint8_t reserved[7];
-} lu_wp_relative_bounds;
+} uasset_wp_relative_bounds;
 
 /** Bounds representation selected by the stored gates. */
-typedef enum lu_wp_bounds_form {
-    LU_WP_BOUNDS_NONE = 0,
-    LU_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT = 1,
-    LU_WP_BOUNDS_VALIDITY_PLUS_VECTORS = 2,
-    LU_WP_BOUNDS_FBOX_RUNTIME_EDITOR = 3,
-    LU_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR = 4
-} lu_wp_bounds_form;
+typedef enum uasset_wp_bounds_form {
+    UASSET_WP_BOUNDS_NONE = 0,
+    UASSET_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT = 1,
+    UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS = 2,
+    UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR = 3,
+    UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR = 4
+} uasset_wp_bounds_form;
 
 /** Descriptor field where decoding stopped due to unspecified framing. */
-typedef enum lu_wp_stop_field {
-    LU_WP_STOP_NONE = 0,
-    LU_WP_STOP_PROPERTY_PAIRS_MAP = 1,
-    LU_WP_STOP_COMPONENT_PAYLOADS = 2,
-    LU_WP_STOP_UNKNOWN_TAIL = 3
-} lu_wp_stop_field;
+typedef enum uasset_wp_stop_field {
+    UASSET_WP_STOP_NONE = 0,
+    UASSET_WP_STOP_PROPERTY_PAIRS_MAP = 1,
+    UASSET_WP_STOP_COMPONENT_PAYLOADS = 2,
+    UASSET_WP_STOP_UNKNOWN_TAIL = 3
+} uasset_wp_stop_field;
 
 /** Decoded World Partition actor descriptor fields. */
-typedef struct lu_wp_actor_descriptor_info {
+typedef struct uasset_wp_actor_descriptor_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when bIsDefaultActorDesc was read. */
@@ -231,9 +232,9 @@ typedef struct lu_wp_actor_descriptor_info {
     /** Nonzero when a discarded pre-transient Guid was read. */
     uint8_t has_discarded_guid;
     /** BaseClass reference. */
-    lu_wp_asset_path_ref base_class;
+    uasset_wp_asset_path_ref base_class;
     /** NativeClass reference. */
-    lu_wp_asset_path_ref native_class;
+    uasset_wp_asset_path_ref native_class;
     /** Actor Guid words A..D. */
     uint32_t guid_words[4];
     /** Discarded pre-transient Guid words A..D. */
@@ -314,12 +315,12 @@ typedef struct lu_wp_actor_descriptor_info {
     uint8_t has_runtime_grid;
     /** Reserved padding; zero. */
     uint8_t reserved_pad[3];
-    /** Bounds form (lu_wp_bounds_form). */
+    /** Bounds form (uasset_wp_bounds_form). */
     uint32_t bounds_form;
     /** RuntimeGrid FName. */
-    lu_name_ref runtime_grid;
+    uasset_name_ref runtime_grid;
     /** Relative/absolute ActorTransform value. */
-    lu_wp_transform transform;
+    uasset_wp_transform transform;
     /** Older bounds location (VECTOR3F pair or validity form runtime bounds). */
     double bounds_runtime_location[3];
     /** Older bounds extent (VECTOR3F pair or validity form runtime bounds). */
@@ -333,23 +334,23 @@ typedef struct lu_wp_actor_descriptor_info {
     /** Editor bounds validity bool value. */
     uint8_t editor_bounds_valid;
     /** Runtime relative bounds record. */
-    lu_wp_relative_bounds bounds_runtime_relative;
+    uasset_wp_relative_bounds bounds_runtime_relative;
     /** Editor relative bounds record. */
-    lu_wp_relative_bounds bounds_editor_relative;
+    uasset_wp_relative_bounds bounds_editor_relative;
     /** ActorPackage FName. */
-    lu_name_ref actor_package;
+    uasset_name_ref actor_package;
     /** ActorPath FName when actor_path_is_soft_path is clear. */
-    lu_name_ref actor_path_name;
+    uasset_name_ref actor_path_name;
     /** ActorPath soft object path components. */
-    lu_wp_soft_path_ref actor_path_soft;
+    uasset_wp_soft_path_ref actor_path_soft;
     /** ActorLabel FName. */
-    lu_name_ref actor_label;
+    uasset_name_ref actor_label;
     /** HLODLayer FName when hlod_layer_is_soft_path is clear. */
-    lu_name_ref hlod_layer_name;
+    uasset_name_ref hlod_layer_name;
     /** HLODLayer soft object path components. */
-    lu_wp_soft_path_ref hlod_layer_soft;
+    uasset_wp_soft_path_ref hlod_layer_soft;
     /** FolderPath FName. */
-    lu_name_ref folder_path;
+    uasset_name_ref folder_path;
     /** ParentActor Guid words A..D. */
     uint32_t parent_actor_words[4];
     /** FolderGuid words A..D. */
@@ -357,7 +358,7 @@ typedef struct lu_wp_actor_descriptor_info {
     /** ContentBundleGuid words A..D. */
     uint32_t content_bundle_guid_words[4];
     /** ExternalDataLayerAsset soft object path components. */
-    lu_wp_soft_path_ref external_data_layer_asset;
+    uasset_wp_soft_path_ref external_data_layer_asset;
     /** Number of References GUIDs. */
     uint32_t reference_count;
     /** Number of EditorOnlyReferences GUIDs. */
@@ -376,16 +377,16 @@ typedef struct lu_wp_actor_descriptor_info {
     uint64_t opaque_tail_offset;
     /** Length of unspecified/opaque tail (0 when fully decoded). */
     uint64_t opaque_tail_size;
-    /** Field where decoding stopped (lu_wp_stop_field). */
+    /** Field where decoding stopped (uasset_wp_stop_field). */
     uint32_t stopped_at;
     /** Nonzero when component descriptor payload tail follows init data. */
     uint8_t has_component_payload_tail;
     /** Reserved padding; zero. */
     uint8_t reserved2[3];
-} lu_wp_actor_descriptor_info;
+} uasset_wp_actor_descriptor_info;
 
 /** Opaque decoded World Partition actor descriptor (arrays/strings/tails). */
-typedef struct lu_wp_actor_descriptor lu_wp_actor_descriptor;
+typedef struct uasset_wp_actor_descriptor uasset_wp_actor_descriptor;
 
 /**
  * Decodes a full World Partition actor descriptor payload.
@@ -398,65 +399,65 @@ typedef struct lu_wp_actor_descriptor lu_wp_actor_descriptor;
  * stopped_at field. Remaining trailing bytes are also reported as opaque.
  * Custom-version entries must have already been mapped by the caller.
  */
-LU_API lu_status lu_package_decode_world_partition_actor_descriptor(
-    const lu_package* package, const uint8_t* data, size_t size,
-    const lu_world_partition_versions* versions, lu_wp_actor_descriptor** out_descriptor,
-    size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_partition_actor_descriptor(
+    const uasset_package* package, const uint8_t* data, size_t size,
+    const uasset_world_partition_versions* versions, uasset_wp_actor_descriptor** out_descriptor,
+    size_t* out_consumed, uasset_error* error);
 
 /** Copies fixed descriptor info. */
-LU_API lu_status lu_wp_actor_descriptor_get_info(const lu_wp_actor_descriptor* descriptor,
-                                                 lu_wp_actor_descriptor_info* out, lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descriptor* descriptor,
+                                                 uasset_wp_actor_descriptor_info* out, uasset_error* error);
 
 /** Copies one References GUID (8 words? four uint32) by index. */
-LU_API lu_status lu_wp_actor_descriptor_get_reference(const lu_wp_actor_descriptor* descriptor,
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_reference(const uasset_wp_actor_descriptor* descriptor,
                                                       uint32_t index, uint32_t out_words[4],
-                                                      lu_error* error);
+                                                      uasset_error* error);
 
 /** Copies one EditorOnlyReferences GUID by index. */
-LU_API lu_status lu_wp_actor_descriptor_get_editor_only_reference(
-    const lu_wp_actor_descriptor* descriptor, uint32_t index, uint32_t out_words[4],
-    lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uint32_t out_words[4],
+    uasset_error* error);
 
 /** Copies one delta Tags FName reference by index. */
-LU_API lu_status lu_wp_actor_descriptor_get_tag(const lu_wp_actor_descriptor* descriptor,
-                                                uint32_t index, lu_name_ref* out_name,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor,
+                                                uint32_t index, uasset_name_ref* out_name,
+                                                uasset_error* error);
 
 /** Copies one deprecated/discarded Layers FName reference by index. */
-LU_API lu_status
-lu_wp_actor_descriptor_get_deprecated_layer(const lu_wp_actor_descriptor* descriptor,
-                                            uint32_t index, lu_name_ref* out_name, lu_error* error);
+UASSET_API uasset_status
+uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_actor_descriptor* descriptor,
+                                            uint32_t index, uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies one delta DataLayers FName reference by index. */
-LU_API lu_status lu_wp_actor_descriptor_get_data_layer(const lu_wp_actor_descriptor* descriptor,
-                                                       uint32_t index, lu_name_ref* out_name,
-                                                       lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_descriptor* descriptor,
+                                                       uint32_t index, uasset_name_ref* out_name,
+                                                       uasset_error* error);
 
 /**
  * Copies one component descriptor init entry.
  */
-LU_API lu_status lu_wp_actor_descriptor_get_component_init(const lu_wp_actor_descriptor* descriptor,
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_component_init(const uasset_wp_actor_descriptor* descriptor,
                                                            uint32_t index,
-                                                           lu_name_ref* out_type_package,
-                                                           lu_name_ref* out_type_asset,
-                                                           lu_name_ref* out_name, lu_error* error);
+                                                           uasset_name_ref* out_type_package,
+                                                           uasset_name_ref* out_type_asset,
+                                                           uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies one soft-path UTF-8 subpath for field 0=actor path 1=HLOD 2=external EDL. */
-LU_API lu_status lu_wp_actor_descriptor_get_soft_path_subpath(
-    const lu_wp_actor_descriptor* descriptor, uint32_t field, lu_string* out_subpath,
-    lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t field, uasset_string* out_subpath,
+    uasset_error* error);
 
 /** Copies stop reason/diagnostic text for opaque tail. */
-LU_API lu_status lu_wp_actor_descriptor_get_tail_reason(const lu_wp_actor_descriptor* descriptor,
-                                                        lu_string* out_reason, lu_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_descriptor* descriptor,
+                                                        uasset_string* out_reason, uasset_error* error);
 
 /** Borrows the opaque tail bytes inside the original handle-owned copy. */
-LU_API lu_status lu_wp_actor_descriptor_get_opaque_tail(const lu_wp_actor_descriptor* descriptor,
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_opaque_tail(const uasset_wp_actor_descriptor* descriptor,
                                                         const uint8_t** out_data, size_t* out_size,
-                                                        lu_error* error);
+                                                        uasset_error* error);
 
 /** Releases a decoded descriptor. NULL is accepted. */
-LU_API void lu_wp_actor_descriptor_release(lu_wp_actor_descriptor* descriptor);
+UASSET_API void uasset_wp_actor_descriptor_release(uasset_wp_actor_descriptor* descriptor);
 
 #ifdef __cplusplus
 }

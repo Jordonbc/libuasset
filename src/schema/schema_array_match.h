@@ -1,22 +1,22 @@
 #pragma once
 
 #include <cstdint>
+#include <libuasset/advanced/package/name_types.h>
 #include <string_view>
 
 #include <libuasset/advanced/schema/schema_match.h>
 
-#include "api/common/c_api_internal.h"
 #include "core/error.h"
 #include "property/properties.h"
 
 namespace libuasset {
 
-/** Match flag indicating a valid in-range array index (LU_SCHEMA_MATCH_ARRAY_INDEX). */
+/** Match flag indicating a valid in-range array index (UASSET_SCHEMA_MATCH_ARRAY_INDEX). */
 inline constexpr std::uint32_t GSchemaArrayIndexMatchFlag =
-    static_cast<std::uint32_t>(LU_SCHEMA_MATCH_ARRAY_INDEX);
+    static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_ARRAY_INDEX);
 
 /** Converts one public C ABI name reference to the internal representation. */
-inline NameRef schema_match_from_public(lu_name_ref reference) noexcept {
+inline NameRef schema_match_from_public(uasset_name_ref reference) noexcept {
     NameRef result;
     result.index = reference.index;
     result.number = reference.number;
@@ -24,8 +24,8 @@ inline NameRef schema_match_from_public(lu_name_ref reference) noexcept {
 }
 
 /** Converts one internal name reference to the public C ABI representation. */
-inline lu_name_ref schema_match_to_public(const NameRef& reference) noexcept {
-    lu_name_ref result{};
+inline uasset_name_ref schema_match_to_public(const NameRef& reference) noexcept {
+    uasset_name_ref result{};
     result.index = reference.index;
     result.number = reference.number;
     return result;
@@ -33,7 +33,7 @@ inline lu_name_ref schema_match_to_public(const NameRef& reference) noexcept {
 
 /** Result of checking a property tag's array index against a schema dimension. */
 struct SchemaArrayIndexMatch {
-    /** LU_SCHEMA_MATCH_ARRAY_INDEX when the index is within the dimension. */
+    /** UASSET_SCHEMA_MATCH_ARRAY_INDEX when the index is within the dimension. */
     std::uint32_t flags = 0U;
     /** True when a positive dimension exists but the index lies outside it. */
     bool out_of_range = false;
@@ -102,19 +102,11 @@ inline SchemaArrayDimLimitText format_schema_array_dim_limit(std::int32_t dim) n
 }
 
 /** Returns a structured out-of-range ArrayIndex failure with no output committed. */
-inline lu_status schema_array_index_error(lu_error* error, const TaggedPropertyTag& tag,
-                                          std::int32_t dim) noexcept {
+inline Error schema_array_index_error(const TaggedPropertyTag& tag, std::int32_t dim) {
     const SchemaArrayDimLimitText limit = format_schema_array_dim_limit(dim);
-    const lu_status status = c_api_detail::set_bounded_error(
-        error, LU_ERROR_MALFORMED_PROPERTY,
-        "Property ArrayIndex is outside the resolved schema ArrayDim", "schema-match");
-    if (error != nullptr) {
-        error->offset = tag.tag_offset;
-        error->has_offset = 1U;
-        c_api_detail::copy_c_string(error->path, sizeof(error->path), "property.array_index");
-        c_api_detail::copy_c_string(error->limit, sizeof(error->limit), limit.text);
-    }
-    return status;
+    return make_error(ErrorCategory::malformed_property,
+        "Property ArrayIndex is outside the resolved schema ArrayDim", "schema-match",
+        tag.tag_offset, "property.array_index", limit.text);
 }
 
 } // namespace libuasset

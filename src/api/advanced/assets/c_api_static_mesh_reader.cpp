@@ -40,25 +40,25 @@ void classify_strip_flags(std::uint8_t global_flags, std::uint8_t& editor_only,
 
 } // namespace
 
-lu_status lu_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                        uint8_t has_nav_collision_ref,
-                                       lu_static_mesh_native_info* out, lu_error* error) {
+                                       uasset_static_mesh_native_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output is required",
                                     GSection);
             }
-            lu_static_mesh_prefix_info prefix;
+            uasset_static_mesh_prefix_info prefix;
             std::memset(&prefix, 0, sizeof(prefix));
             std::size_t consumed = 0U;
-            const lu_status status = lu_static_mesh_prefix_decode(
+            const uasset_status status = uasset_static_mesh_prefix_decode(
                 swapped, data, size, has_nav_collision_ref, &prefix, &consumed, error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
-            lu_static_mesh_native_info result;
+            uasset_static_mesh_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.global_strip_flags = prefix.global_strip_flags;
@@ -79,48 +79,48 @@ lu_status lu_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, siz
             result.opaque_tail_offset = static_cast<std::uint64_t>(consumed);
             result.opaque_tail_size = static_cast<std::uint64_t>(size - consumed);
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected static mesh native decode failure");
 }
 
-lu_status lu_static_mesh_native_validate_uncooked(const lu_static_mesh_native_info* info,
-                                                  lu_error* error) {
+uasset_status uasset_static_mesh_native_validate_uncooked(const uasset_static_mesh_native_info* info,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info is required", GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Info is required", GSection);
             }
             if (info->opaque_tail_offset != info->prefix_size ||
                 (info->has_opaque_tail != 0U) != (info->opaque_tail_size != 0U)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "StaticMesh opaque tail bounds are inconsistent", GSection);
             }
             if (info->b_cooked != 0U) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "UStaticMesh bCooked selects cooked render-data scope",
                                     GSection);
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected static mesh uncooked validation failure");
 }
 
-lu_status lu_package_inspect_static_mesh_export(const lu_package* package, uint32_t export_index,
+uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* package, uint32_t export_index,
                                                 uint8_t has_nav_collision_ref,
-                                                lu_static_mesh_export_inspection* out,
-                                                lu_error* error) {
+                                                uasset_static_mesh_export_inspection* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
             const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
@@ -129,48 +129,48 @@ lu_status lu_package_inspect_static_mesh_export(const lu_package* package, uint3
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            lu_asset_class_info classification;
+            uasset_asset_class_info classification;
             std::memset(&classification, 0, sizeof(classification));
-            const lu_status classify_status =
-                lu_asset_classify_class_path(class_path->c_str(), &classification, error);
-            if (classify_status != LU_OK) {
+            const uasset_status classify_status =
+                uasset_asset_classify_class_path(class_path->c_str(), &classification, error);
+            if (classify_status != UASSET_OK) {
                 return classify_status;
             }
-            if (classification.family != LU_ASSET_FAMILY_STATIC_MESH) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+            if (classification.family != UASSET_ASSET_FAMILY_STATIC_MESH) {
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a documented UStaticMesh", GSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Export payload is unavailable", GSection);
             }
-            lu_object_property_frame frame;
+            uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            const lu_status discovery = lu_package_read_export_properties(
-                const_cast<lu_package*>(package), export_index, &frame, &list, error);
-            if (discovery != LU_OK) {
+            uasset_tagged_property_list* list = nullptr;
+            const uasset_status discovery = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            if (discovery != UASSET_OK) {
                 return discovery;
             }
-            const std::uint32_t property_count = lu_tagged_property_list_count(list);
-            lu_tagged_property_list_release(list);
+            const std::uint32_t property_count = uasset_tagged_property_list_count(list);
+            uasset_tagged_property_list_release(list);
             if (frame.native_tail_offset > payload.size()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Static mesh native tail offset exceeds export payload",
                                     GSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
-            lu_static_mesh_native_info native;
+            uasset_static_mesh_native_info native;
             std::memset(&native, 0, sizeof(native));
-            const lu_status decode_status =
-                lu_static_mesh_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
+            const uasset_status decode_status =
+                uasset_static_mesh_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
                                              tail.size(), has_nav_collision_ref, &native, error);
-            if (decode_status != LU_OK) {
+            if (decode_status != UASSET_OK) {
                 return decode_status;
             }
-            lu_static_mesh_export_inspection result;
+            uasset_static_mesh_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.family = classification.family;
@@ -201,7 +201,7 @@ lu_status lu_package_inspect_static_mesh_export(const lu_package* package, uint3
             result.opaque_tail_offset = frame.native_tail_offset + native.opaque_tail_offset;
             result.opaque_tail_size = native.opaque_tail_size;
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected static mesh export inspection failure");
 }

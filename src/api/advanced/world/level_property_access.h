@@ -20,7 +20,7 @@ namespace {
 
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -38,31 +38,31 @@ class PropertyAccessor {
     }
 
     ~PropertyAccessor() {
-        lu_tagged_property_list_release(list_);
+        uasset_tagged_property_list_release(list_);
     }
     PropertyAccessor(const PropertyAccessor&) = delete;
     PropertyAccessor& operator=(const PropertyAccessor&) = delete;
 
-    lu_status open(const lu_package* public_package, lu_error* error) {
+    uasset_status open(const uasset_package* public_package, uasset_error* error) {
         source_package_ = public_package;
-        const lu_status status = lu_package_read_export_properties(
-            const_cast<lu_package*>(public_package), export_index_, &frame_, &list_, error);
-        if (status != LU_OK) {
+        const uasset_status status = uasset_package_read_export_properties(
+            const_cast<uasset_package*>(public_package), export_index_, &frame_, &list_, error);
+        if (status != UASSET_OK) {
             return status;
         }
         if (list_ == nullptr) {
-            return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Export property list is unavailable", GSection);
         }
-        return LU_OK;
+        return UASSET_OK;
     }
 
     std::optional<std::uint32_t> find(const std::string& name) const {
-        const std::uint32_t count = lu_tagged_property_list_count(list_);
+        const std::uint32_t count = uasset_tagged_property_list_count(list_);
         for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
-            lu_tagged_property_info info;
+            uasset_tagged_property_info info;
             std::memset(&info, 0, sizeof(info));
-            if (lu_tagged_property_list_get(list_, ordinal, &info, nullptr) != LU_OK) {
+            if (uasset_tagged_property_list_get(list_, ordinal, &info, nullptr) != UASSET_OK) {
                 continue;
             }
             const ValueResult<std::string> resolved =
@@ -74,21 +74,21 @@ class PropertyAccessor {
         return std::nullopt;
     }
 
-    lu_status decode(const std::string& name, lu_property_value** out, bool& found,
-                     lu_error* error) const {
+    uasset_status decode(const std::string& name, uasset_property_value** out, bool& found,
+                     uasset_error* error) const {
         found = false;
         *out = nullptr;
         const std::optional<std::uint32_t> ordinal = find(name);
         if (!ordinal) {
-            return LU_OK;
+            return UASSET_OK;
         }
-        const lu_status status =
-            lu_package_decode_property_value(source_package_, &frame_.stream, *ordinal, out, error);
-        if (status != LU_OK) {
+        const uasset_status status =
+            uasset_package_decode_property_value(source_package_, &frame_.stream, *ordinal, out, error);
+        if (status != UASSET_OK) {
             return status;
         }
         found = true;
-        return LU_OK;
+        return UASSET_OK;
     }
 
     const libuasset::Package& package() const noexcept {
@@ -97,18 +97,18 @@ class PropertyAccessor {
 
   private:
     const libuasset::Package& package_;
-    const lu_package* source_package_ = nullptr;
+    const uasset_package* source_package_ = nullptr;
     std::uint32_t export_index_ = 0U;
-    lu_object_property_frame frame_{};
-    lu_tagged_property_list* list_ = nullptr;
+    uasset_object_property_frame frame_{};
+    uasset_tagged_property_list* list_ = nullptr;
 };
 
 /** Node info at an explicit value node index. */
-libuasset::Status node_info(const lu_property_value* value, std::uint32_t index,
-                            lu_value_node_info& out) {
+libuasset::Status node_info(const uasset_property_value* value, std::uint32_t index,
+                            uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
-    const lu_status status = lu_property_value_get_node(value, index, &out, nullptr);
-    if (status != LU_OK) {
+    const uasset_status status = uasset_property_value_get_node(value, index, &out, nullptr);
+    if (status != UASSET_OK) {
         return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_property,
                                                      "Property value node is unavailable",
                                                      GSection));
@@ -117,10 +117,10 @@ libuasset::Status node_info(const lu_property_value* value, std::uint32_t index,
 }
 
 /** Extracts a bool value from a root node. */
-[[maybe_unused]] libuasset::Status node_bool(const lu_property_value* value,
-                                             const lu_value_node_info& info, bool& out) {
+[[maybe_unused]] libuasset::Status node_bool(const uasset_property_value* value,
+                                             const uasset_value_node_info& info, bool& out) {
     (void)value;
-    if (info.kind == LU_VALUE_BOOL) {
+    if (info.kind == UASSET_VALUE_BOOL) {
         out = info.boolean != 0U;
         return {};
     }
@@ -129,39 +129,39 @@ libuasset::Status node_info(const lu_property_value* value, std::uint32_t index,
 }
 
 /** Extracts a numeric/double value from a node. */
-libuasset::Status node_number(const lu_property_value* value, const lu_value_node_info& info,
+libuasset::Status node_number(const uasset_property_value* value, const uasset_value_node_info& info,
                               double& out) {
     (void)value;
-    if (info.kind < LU_VALUE_INT8 || info.kind > LU_VALUE_DOUBLE) {
+    if (info.kind < UASSET_VALUE_INT8 || info.kind > UASSET_VALUE_DOUBLE) {
         return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_property,
                                                      "Property value is not numeric", GSection));
     }
     switch (info.numeric.kind) {
-    case LU_NUMERIC_INT8:
+    case UASSET_NUMERIC_INT8:
         out = static_cast<double>(info.numeric.value.i8);
         return {};
-    case LU_NUMERIC_INT16:
+    case UASSET_NUMERIC_INT16:
         out = static_cast<double>(info.numeric.value.i16);
         return {};
-    case LU_NUMERIC_INT32:
+    case UASSET_NUMERIC_INT32:
         out = static_cast<double>(info.numeric.value.i32);
         return {};
-    case LU_NUMERIC_INT64:
+    case UASSET_NUMERIC_INT64:
         out = static_cast<double>(info.numeric.value.i64);
         return {};
-    case LU_NUMERIC_UINT16:
+    case UASSET_NUMERIC_UINT16:
         out = static_cast<double>(info.numeric.value.u16);
         return {};
-    case LU_NUMERIC_UINT32:
+    case UASSET_NUMERIC_UINT32:
         out = static_cast<double>(info.numeric.value.u32);
         return {};
-    case LU_NUMERIC_UINT64:
+    case UASSET_NUMERIC_UINT64:
         out = static_cast<double>(info.numeric.value.u64);
         return {};
-    case LU_NUMERIC_FLOAT:
+    case UASSET_NUMERIC_FLOAT:
         out = static_cast<double>(info.numeric.value.f32);
         return {};
-    case LU_NUMERIC_DOUBLE:
+    case UASSET_NUMERIC_DOUBLE:
         out = info.numeric.value.f64;
         return {};
     default:
@@ -177,35 +177,35 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
  * Integer values are range-checked without floating-point conversion;
  * floating values must be finite and exact integers within int64 bounds.
  */
-[[maybe_unused]] libuasset::Status node_int(const lu_property_value* value,
-                                            const lu_value_node_info& info, std::int64_t& out) {
+[[maybe_unused]] libuasset::Status node_int(const uasset_property_value* value,
+                                            const uasset_value_node_info& info, std::int64_t& out) {
     constexpr double kInt64MinAsDouble = -9223372036854775808.0;
     constexpr double kInt64MaxExclusiveAsDouble = 9223372036854775808.0;
     (void)value;
-    if (info.kind < LU_VALUE_INT8 || info.kind > LU_VALUE_DOUBLE) {
+    if (info.kind < UASSET_VALUE_INT8 || info.kind > UASSET_VALUE_DOUBLE) {
         return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_property,
                                                      "Property value is not numeric", GSection));
     }
     switch (info.numeric.kind) {
-    case LU_NUMERIC_INT8:
+    case UASSET_NUMERIC_INT8:
         out = static_cast<std::int64_t>(info.numeric.value.i8);
         return {};
-    case LU_NUMERIC_INT16:
+    case UASSET_NUMERIC_INT16:
         out = static_cast<std::int64_t>(info.numeric.value.i16);
         return {};
-    case LU_NUMERIC_INT32:
+    case UASSET_NUMERIC_INT32:
         out = static_cast<std::int64_t>(info.numeric.value.i32);
         return {};
-    case LU_NUMERIC_INT64:
+    case UASSET_NUMERIC_INT64:
         out = info.numeric.value.i64;
         return {};
-    case LU_NUMERIC_UINT16:
+    case UASSET_NUMERIC_UINT16:
         out = static_cast<std::int64_t>(info.numeric.value.u16);
         return {};
-    case LU_NUMERIC_UINT32:
+    case UASSET_NUMERIC_UINT32:
         out = static_cast<std::int64_t>(info.numeric.value.u32);
         return {};
-    case LU_NUMERIC_UINT64:
+    case UASSET_NUMERIC_UINT64:
         if (info.numeric.value.u64 >
             static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
             return std::unexpected(
@@ -214,9 +214,9 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
         }
         out = static_cast<std::int64_t>(info.numeric.value.u64);
         return {};
-    case LU_NUMERIC_FLOAT:
-    case LU_NUMERIC_DOUBLE: {
-        const double number = info.numeric.kind == LU_NUMERIC_FLOAT
+    case UASSET_NUMERIC_FLOAT:
+    case UASSET_NUMERIC_DOUBLE: {
+        const double number = info.numeric.kind == UASSET_NUMERIC_FLOAT
                                   ? static_cast<double>(info.numeric.value.f32)
                                   : info.numeric.value.f64;
         if (!std::isfinite(number) || number < kInt64MinAsDouble ||
@@ -236,7 +236,7 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
 }
 
 /** Extracts FName reference from Name/Enum node. */
-[[maybe_unused]] bool node_name_ref(const lu_value_node_info& info,
+[[maybe_unused]] bool node_name_ref(const uasset_value_node_info& info,
                                     libuasset::NameRef& out) noexcept {
     if (info.has_name_ref == 0U) {
         return false;
@@ -253,7 +253,7 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
 }
 
 /** Extracts an object/class reference package index. */
-[[maybe_unused]] libuasset::Status node_object_ref(const lu_value_node_info& info,
+[[maybe_unused]] libuasset::Status node_object_ref(const uasset_value_node_info& info,
                                                    std::int32_t& out) {
     if (info.has_package_index == 0U) {
         return std::unexpected(
@@ -266,11 +266,11 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
 
 /** Decodes a vector property from wire bytes or X/Y/Z children. */
 [[maybe_unused]] libuasset::Status node_vector(const libuasset::Package& package,
-                                               const lu_property_value* value,
-                                               const lu_value_node_info& info, double out[3]) {
-    lu_value_wire_view wire;
+                                               const uasset_property_value* value,
+                                               const uasset_value_node_info& info, double out[3]) {
+    uasset_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(value, 0U, &wire, nullptr) == LU_OK && wire.data != nullptr) {
+    if (uasset_property_value_get_wire(value, 0U, &wire, nullptr) == UASSET_OK && wire.data != nullptr) {
         const bool wide =
             package.summary.versions.ue5_at_least(libuasset::ue5_version::kLargeWorldCoordinates);
         const std::size_t needed = wide ? 24U : 12U;
@@ -300,25 +300,25 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
     bool found[3] = {false, false, false};
     const char* names[3] = {"X", "Y", "Z"};
     std::uint32_t child = info.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info child_info;
+    while (child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info child_info;
         libuasset::Status status = node_info(value, child, child_info);
         if (!status) {
             return status;
         }
-        lu_string label{nullptr, 0U};
-        if (lu_property_value_get_property_name(value, child, &label, nullptr) == LU_OK) {
+        uasset_string label{nullptr, 0U};
+        if (uasset_property_value_get_property_name(value, child, &label, nullptr) == UASSET_OK) {
             for (std::size_t index = 0U; index < 3U; ++index) {
                 if (label.data != nullptr && std::strcmp(label.data, names[index]) == 0) {
                     status = node_number(value, child_info, values[index]);
                     found[index] = status.has_value();
                 }
             }
-            lu_string_release(&label);
+            uasset_string_release(&label);
         }
         child = child_info.next_sibling;
     }
-    if (info.kind == LU_VALUE_STRUCT && (found[0] || found[1] || found[2])) {
+    if (info.kind == UASSET_VALUE_STRUCT && (found[0] || found[1] || found[2])) {
         out[0] = values[0];
         out[1] = values[1];
         out[2] = values[2];
@@ -330,31 +330,31 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
 }
 
 /** Decodes FQuat/FVector child wire bytes. */
-[[maybe_unused]] bool decode_component_wire(const lu_package* package,
-                                            const lu_property_value* value,
+[[maybe_unused]] bool decode_component_wire(const uasset_package* package,
+                                            const uasset_property_value* value,
                                             const std::string& field, double* out,
                                             std::size_t count) {
-    const std::uint32_t total = lu_property_value_node_count(value);
+    const std::uint32_t total = uasset_property_value_node_count(value);
     for (std::uint32_t index = 0U; index < total; ++index) {
-        lu_value_node_info info;
-        if (lu_property_value_get_node(value, index, &info, nullptr) != LU_OK) {
+        uasset_value_node_info info;
+        if (uasset_property_value_get_node(value, index, &info, nullptr) != UASSET_OK) {
             continue;
         }
-        if (info.kind != LU_VALUE_STRUCT && info.kind != LU_VALUE_NONE) {
+        if (info.kind != UASSET_VALUE_STRUCT && info.kind != UASSET_VALUE_NONE) {
             continue;
         }
-        lu_string label{nullptr, 0U};
-        if (lu_property_value_get_property_name(value, index, &label, nullptr) != LU_OK) {
+        uasset_string label{nullptr, 0U};
+        if (uasset_property_value_get_property_name(value, index, &label, nullptr) != UASSET_OK) {
             continue;
         }
         const bool match = label.data != nullptr && field == label.data;
-        lu_string_release(&label);
+        uasset_string_release(&label);
         if (!match) {
             continue;
         }
-        lu_value_wire_view wire;
+        uasset_value_wire_view wire;
         std::memset(&wire, 0, sizeof(wire));
-        if (lu_property_value_get_wire(value, index, &wire, nullptr) != LU_OK ||
+        if (uasset_property_value_get_wire(value, index, &wire, nullptr) != UASSET_OK ||
             wire.data == nullptr) {
             return false;
         }
@@ -386,11 +386,11 @@ libuasset::Status node_number(const lu_property_value* value, const lu_value_nod
 
 /** Iterates children and extracts name refs/object refs. */
 template <typename Callback>
-libuasset::Status for_each_child(const lu_property_value* value, const lu_value_node_info& info,
+libuasset::Status for_each_child(const uasset_property_value* value, const uasset_value_node_info& info,
                                  Callback callback) {
     std::uint32_t child = info.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info child_info;
+    while (child != UASSET_VALUE_NO_INDEX) {
+        uasset_value_node_info child_info;
         libuasset::Status status = node_info(value, child, child_info);
         if (!status) {
             return status;

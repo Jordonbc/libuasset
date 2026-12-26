@@ -134,12 +134,12 @@ Guid guid_from_bytes(const std::uint8_t bytes[GGuidBytes]) {
 
 /** Writes one single pin reference into an existing writer. */
 Status write_pin_ref(BinaryWriter& writer, const Package& package,
-                     const lu_blueprint_pin_ref& reference, const char* field) {
-    if (reference.kind == LU_BLUEPRINT_PIN_REF_NULL) {
+                     const uasset_blueprint_pin_ref& reference, const char* field) {
+    if (reference.kind == UASSET_BLUEPRINT_PIN_REF_NULL) {
         writer.write_bool32(true);
         return {};
     }
-    if (reference.kind != LU_BLUEPRINT_PIN_REF_RECORD) {
+    if (reference.kind != UASSET_BLUEPRINT_PIN_REF_RECORD) {
         return std::unexpected(argument_error("Unknown pin reference kind"));
     }
     const Status name_status = require_ref(package, field, reference.owning_node);
@@ -153,14 +153,14 @@ Status write_pin_ref(BinaryWriter& writer, const Package& package,
 }
 
 Status write_pin_ref_array(BinaryWriter& writer, const Package& package,
-                           std::span<const lu_blueprint_pin_ref> entries, const char* field) {
+                           std::span<const uasset_blueprint_pin_ref> entries, const char* field) {
     if (static_cast<std::uint64_t>(entries.size()) > GMaxPinRefEntries) {
         return std::unexpected(
             encode_error(ErrorCategory::unsupported_operation,
                          std::string(field) + ": pin reference array exceeds the 65536-entry cap"));
     }
     writer.write_i32(static_cast<std::int32_t>(entries.size()));
-    for (const lu_blueprint_pin_ref& entry : entries) {
+    for (const uasset_blueprint_pin_ref& entry : entries) {
         const Status status = write_pin_ref(writer, package, entry, field);
         if (!status) {
             return status;
@@ -169,7 +169,7 @@ Status write_pin_ref_array(BinaryWriter& writer, const Package& package,
     return {};
 }
 
-Status validate_terminal(const Package& package, const lu_blueprint_terminal_type_desc& terminal,
+Status validate_terminal(const Package& package, const uasset_blueprint_terminal_type_desc& terminal,
                          const BlueprintFormat& format) {
     const Status category = require_name(
         package, {terminal.category.index, terminal.category.number}, "TerminalCategory");
@@ -199,7 +199,7 @@ Status validate_terminal(const Package& package, const lu_blueprint_terminal_typ
     return {};
 }
 
-void write_terminal(BinaryWriter& writer, const lu_blueprint_terminal_type_desc& terminal,
+void write_terminal(BinaryWriter& writer, const uasset_blueprint_terminal_type_desc& terminal,
                     const BlueprintFormat& format) {
     writer.write_name_ref({terminal.category.index, terminal.category.number});
     writer.write_name_ref({terminal.sub_category.index, terminal.sub_category.number});
@@ -222,7 +222,7 @@ Status validate_text_record(const Package& package, const std::uint8_t* data, st
     PropertyTypeSpec type;
     type.name = "TextProperty";
     const ValueResult<std::uint32_t> root = value_detail::decode_text_value(
-        state, reader, 0U, type, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U);
+        state, reader, 0U, type, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, 0U);
     if (!root) {
         return std::unexpected(encode_error(ErrorCategory::malformed_property,
                                             std::string(field) + ": " + root.error().message));
@@ -238,7 +238,7 @@ Status validate_text_record(const Package& package, const std::uint8_t* data, st
 } // namespace
 
 ValueResult<std::vector<std::uint8_t>>
-encode_terminal_type(const Package& package, const lu_blueprint_terminal_type_desc& terminal,
+encode_terminal_type(const Package& package, const uasset_blueprint_terminal_type_desc& terminal,
                      const BlueprintFormat& format) {
     const Status status = validate_terminal(package, terminal, format);
     if (!status) {
@@ -250,9 +250,9 @@ encode_terminal_type(const Package& package, const lu_blueprint_terminal_type_de
 }
 
 ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
-                                                       const lu_blueprint_pin_type_desc& pin_type,
+                                                       const uasset_blueprint_pin_type_desc& pin_type,
                                                        const BlueprintFormat& format) {
-    if (pin_type.struct_size != 0U && pin_type.struct_size < sizeof(lu_blueprint_pin_type_desc)) {
+    if (pin_type.struct_size != 0U && pin_type.struct_size < sizeof(uasset_blueprint_pin_type_desc)) {
         return std::unexpected(argument_error("PinType descriptor struct_size is too small"));
     }
     if (format.file_version_ue4 < GMinSupportedUe4) {
@@ -373,7 +373,7 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
 }
 
 ValueResult<std::vector<std::uint8_t>> encode_pin_ref(const Package& package,
-                                                      const lu_blueprint_pin_ref& reference,
+                                                      const uasset_blueprint_pin_ref& reference,
                                                       const BlueprintFormat& format) {
     BinaryWriter writer(format.swapped);
     const Status status = write_pin_ref(writer, package, reference, "PinRef");
@@ -384,7 +384,7 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_ref(const Package& package,
 }
 
 ValueResult<std::vector<std::uint8_t>>
-encode_pin_ref_array(const Package& package, std::span<const lu_blueprint_pin_ref> entries,
+encode_pin_ref_array(const Package& package, std::span<const uasset_blueprint_pin_ref> entries,
                      const BlueprintFormat& format) {
     BinaryWriter writer(format.swapped);
     const Status status = write_pin_ref_array(writer, package, entries, "PinRefArray");
@@ -395,9 +395,9 @@ encode_pin_ref_array(const Package& package, std::span<const lu_blueprint_pin_re
 }
 
 ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
-                                                  const lu_blueprint_pin_desc& pin,
+                                                  const uasset_blueprint_pin_desc& pin,
                                                   const BlueprintFormat& format) {
-    if (pin.struct_size != 0U && pin.struct_size < sizeof(lu_blueprint_pin_desc)) {
+    if (pin.struct_size != 0U && pin.struct_size < sizeof(uasset_blueprint_pin_desc)) {
         return std::unexpected(argument_error("Pin descriptor struct_size is too small"));
     }
     if (format.file_version_ue4 < GMinSupportedUe4) {
@@ -511,7 +511,7 @@ ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
 }
 
 ValueResult<std::vector<std::uint8_t>>
-encode_pin_array(const Package& package, std::span<const lu_blueprint_pin_array_entry> entries,
+encode_pin_array(const Package& package, std::span<const uasset_blueprint_pin_array_entry> entries,
                  const BlueprintFormat& format) {
     if (format.blueprints_object_version < GEdGraphPinOptimizedBlueprints) {
         return std::unexpected(
@@ -524,7 +524,7 @@ encode_pin_array(const Package& package, std::span<const lu_blueprint_pin_array_
     }
     BinaryWriter writer(format.swapped);
     writer.write_i32(static_cast<std::int32_t>(entries.size()));
-    for (const lu_blueprint_pin_array_entry& entry : entries) {
+    for (const uasset_blueprint_pin_array_entry& entry : entries) {
         if (entry.reserved[0] != 0U || entry.reserved[1] != 0U || entry.reserved[2] != 0U) {
             return std::unexpected(argument_error("Pin array entry reserved padding must be zero"));
         }
@@ -535,7 +535,7 @@ encode_pin_array(const Package& package, std::span<const lu_blueprint_pin_array_
         if (entry.pin == nullptr) {
             return std::unexpected(argument_error("Non-null pin array entry is missing its pin"));
         }
-        const lu_blueprint_pin_desc& pin = *entry.pin;
+        const uasset_blueprint_pin_desc& pin = *entry.pin;
         const Status owning = require_ref(package, "OwningNode", pin.owning_node);
         if (!owning)
             return std::unexpected(owning.error());

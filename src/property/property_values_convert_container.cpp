@@ -13,10 +13,10 @@ Status convert_map_pair(ConvertContext const& context, std::uint32_t pair_index,
                         bool& any_changed) {
     const DecodedValueNode& pair = context.document.nodes[pair_index];
     std::uint32_t child = pair.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
+    while (child != UASSET_VALUE_NO_INDEX) {
         const std::uint32_t next = context.document.nodes[child].next_sibling;
         const std::uint32_t role = context.document.nodes[child].role;
-        if (role == LU_VALUE_ROLE_MAP_KEY) {
+        if (role == UASSET_VALUE_ROLE_MAP_KEY) {
             bool converted = false;
             const Status status =
                 convert_node(context, child, stored_key, destination_key, depth, converted);
@@ -24,7 +24,7 @@ Status convert_map_pair(ConvertContext const& context, std::uint32_t pair_index,
                 return status;
             }
             any_changed = any_changed || converted;
-        } else if (role == LU_VALUE_ROLE_MAP_VALUE) {
+        } else if (role == UASSET_VALUE_ROLE_MAP_VALUE) {
             bool converted = false;
             const Status status =
                 convert_node(context, child, stored_value, destination_value, depth, converted);
@@ -55,16 +55,16 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
     }
     DecodedValueNode& root = context.document.nodes[node_index];
     std::uint32_t child = root.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
+    while (child != UASSET_VALUE_NO_INDEX) {
         const std::uint32_t next = context.document.nodes[child].next_sibling;
         const DecodedValueNode& section = context.document.nodes[child];
         const std::uint32_t role = section.role;
         const bool override_role =
-            role == LU_VALUE_ROLE_OVERRIDE_REPLACED || role == LU_VALUE_ROLE_OVERRIDE_REMOVED ||
-            role == LU_VALUE_ROLE_OVERRIDE_MODIFIED || role == LU_VALUE_ROLE_OVERRIDE_SHADOWED ||
-            role == LU_VALUE_ROLE_OVERRIDE_ADDED;
+            role == UASSET_VALUE_ROLE_OVERRIDE_REPLACED || role == UASSET_VALUE_ROLE_OVERRIDE_REMOVED ||
+            role == UASSET_VALUE_ROLE_OVERRIDE_MODIFIED || role == UASSET_VALUE_ROLE_OVERRIDE_SHADOWED ||
+            role == UASSET_VALUE_ROLE_OVERRIDE_ADDED;
         if (stored.name == "MapProperty") {
-            if (role == LU_VALUE_ROLE_MAP_REMOVAL) {
+            if (role == UASSET_VALUE_ROLE_MAP_REMOVAL) {
                 bool converted = false;
                 const Status status = convert_node(context, child, stored.children[0],
                                                    destination.children[0], depth + 1U, converted);
@@ -72,7 +72,7 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                     return status;
                 }
                 changed = changed || converted;
-            } else if (role == LU_VALUE_ROLE_MAP_ENTRY) {
+            } else if (role == UASSET_VALUE_ROLE_MAP_ENTRY) {
                 bool converted = false;
                 const Status status = convert_map_pair(
                     context, child, stored.children[0], stored.children[1], destination.children[0],
@@ -81,9 +81,9 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                     return status;
                 }
                 changed = changed || converted;
-            } else if (role == LU_VALUE_ROLE_OVERRIDE_REMOVED) {
+            } else if (role == UASSET_VALUE_ROLE_OVERRIDE_REMOVED) {
                 std::uint32_t key_child = section.first_child;
-                while (key_child != LU_VALUE_NO_INDEX) {
+                while (key_child != UASSET_VALUE_NO_INDEX) {
                     const std::uint32_t key_next = context.document.nodes[key_child].next_sibling;
                     bool converted = false;
                     const Status status =
@@ -95,9 +95,9 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                     changed = changed || converted;
                     key_child = key_next;
                 }
-            } else if (override_role && section.kind == LU_VALUE_MAP) {
+            } else if (override_role && section.kind == UASSET_VALUE_MAP) {
                 std::uint32_t pair_child = section.first_child;
-                while (pair_child != LU_VALUE_NO_INDEX) {
+                while (pair_child != UASSET_VALUE_NO_INDEX) {
                     const std::uint32_t pair_next = context.document.nodes[pair_child].next_sibling;
                     bool converted = false;
                     const Status status = convert_map_pair(
@@ -110,9 +110,9 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                     pair_child = pair_next;
                 }
             }
-        } else if (override_role && section.kind == LU_VALUE_ARRAY) {
+        } else if (override_role && section.kind == UASSET_VALUE_ARRAY) {
             std::uint32_t element = section.first_child;
-            while (element != LU_VALUE_NO_INDEX) {
+            while (element != UASSET_VALUE_NO_INDEX) {
                 const std::uint32_t element_next = context.document.nodes[element].next_sibling;
                 bool converted = false;
                 const Status status = convert_node(context, element, stored.children[0],

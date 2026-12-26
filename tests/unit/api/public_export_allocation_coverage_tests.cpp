@@ -11,6 +11,9 @@
 
 namespace {
 
+constexpr const char kApiMarker[] = "UASSET_API";
+constexpr std::size_t kApiMarkerLength = sizeof(kApiMarker) - 1U;
+
 int GFailures = 0;
 std::vector<std::string> GPendingExports;
 
@@ -125,13 +128,13 @@ std::vector<std::string> split_lines(const std::string& text) {
     return lines;
 }
 
-bool parse_lu_api_declaration(const std::string& declaration, std::string& return_type,
+bool parse_uasset_api_declaration(const std::string& declaration, std::string& return_type,
                               std::string& function_name) {
-    const std::size_t marker = declaration.find("LU_API");
+    const std::size_t marker = declaration.find(kApiMarker);
     if (marker == std::string::npos) {
         return false;
     }
-    const std::string body = declaration.substr(marker + 6U);
+    const std::string body = declaration.substr(marker + kApiMarkerLength);
     const std::size_t open_paren = body.find('(');
     if (open_paren == std::string::npos) {
         return false;
@@ -148,7 +151,7 @@ bool parse_lu_api_declaration(const std::string& declaration, std::string& retur
     }
     function_name = prefix.substr(begin, end - begin);
     return_type = trim(prefix.substr(0U, begin));
-    return function_name.rfind("lu_", 0U) == 0U;
+    return function_name.rfind("uasset_", 0U) == 0U;
 }
 
 std::vector<ExportDeclaration> scan_header(const std::filesystem::path& path) {
@@ -169,12 +172,12 @@ std::vector<ExportDeclaration> scan_header(const std::filesystem::path& path) {
         std::size_t marker = std::string::npos;
         std::size_t search = 0U;
         while (search < trimmed.size()) {
-            const std::size_t found = trimmed.find("LU_API", search);
+            const std::size_t found = trimmed.find(kApiMarker, search);
             if (found == std::string::npos) {
                 break;
             }
             const bool left_ok = found == 0U || !is_identifier_char(trimmed[found - 1U]);
-            const std::size_t after = found + 6U;
+            const std::size_t after = found + kApiMarkerLength;
             const bool right_ok = after >= trimmed.size() || !is_identifier_char(trimmed[after]);
             if (left_ok && right_ok) {
                 marker = found;
@@ -194,8 +197,8 @@ std::vector<ExportDeclaration> scan_header(const std::filesystem::path& path) {
         }
         std::string return_type;
         std::string function_name;
-        if (!parse_lu_api_declaration(declaration, return_type, function_name)) {
-            std::fprintf(stderr, "failed to parse LU_API declaration in %s: %s\n",
+        if (!parse_uasset_api_declaration(declaration, return_type, function_name)) {
+            std::fprintf(stderr, "failed to parse UASSET_API declaration in %s: %s\n",
                          path.filename().string().c_str(), declaration.c_str());
             ++GFailures;
             continue;

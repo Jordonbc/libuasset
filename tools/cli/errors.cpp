@@ -4,8 +4,8 @@
 
 namespace cli {
 
-void print_lu_error(const lu_error& error, std::ostream& out) {
-    out << "error [" << lu_status_name(error.code) << "]";
+void print_uasset_error(const uasset_error& error, std::ostream& out) {
+    out << "error [" << uasset_status_name(error.code) << "]";
     if (error.category[0] != '\0') {
         out << " " << error.category;
     }

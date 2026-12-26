@@ -35,7 +35,7 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_STRUCT &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_STRUCT &&
                       decoded->nodes[0].child_count == 0U &&
                       node_text(*decoded, decoded->nodes[0].name_text) == "MyStruct");
                 const libuasset::Diagnostic* diagnostic =
@@ -60,11 +60,11 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_STRUCT &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_STRUCT &&
                       decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_INT32 &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_INT32 &&
                       decoded->nodes[1].numeric.value.i32 == 5 &&
-                      decoded->nodes[1].role == LU_VALUE_ROLE_FIELD);
+                      decoded->nodes[1].role == UASSET_VALUE_ROLE_FIELD);
                 CHECK(find_diagnostic(*decoded, "not a known core layout") != nullptr);
             }
         }
@@ -81,7 +81,7 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_UNKNOWN &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_UNKNOWN &&
                       decoded->nodes[0].value_size == value.size());
                 const libuasset::Diagnostic* diagnostic =
                     find_diagnostic(*decoded, "preserved as opaque bytes");
@@ -100,7 +100,7 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_UNKNOWN &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_UNKNOWN &&
                       decoded->nodes[0].value_size == value.size());
                 CHECK(find_diagnostic(*decoded, "preserved as opaque bytes") != nullptr);
             }
@@ -117,11 +117,11 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_STRUCT &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_STRUCT &&
                       decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_UNKNOWN &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_UNKNOWN &&
                       decoded->nodes[1].value_size == unknown_value.size() &&
-                      decoded->nodes[1].role == LU_VALUE_ROLE_FIELD);
+                      decoded->nodes[1].role == UASSET_VALUE_ROLE_FIELD);
                 CHECK(decoded->nodes[1].value_offset + 3U <= decoded->value_bytes.size());
                 if (decoded->nodes[1].value_offset + 3U <= decoded->value_bytes.size()) {
                     CHECK(decoded->value_bytes[decoded->nodes[1].value_offset] == 0xAAU);
@@ -138,7 +138,7 @@ void test_custom_unknown_structs() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_UNKNOWN &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_UNKNOWN &&
                       decoded->nodes[0].value_size == value.size());
                 const libuasset::Diagnostic* diagnostic =
                     find_diagnostic(*decoded, "preserved as opaque bytes");

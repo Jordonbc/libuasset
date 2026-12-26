@@ -7,11 +7,11 @@
 namespace libuasset::container_detail {
 namespace {
 
-constexpr std::uint32_t GAllowedEditFlags = LU_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST;
+constexpr std::uint32_t GAllowedEditFlags = UASSET_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST;
 
 bool is_container(std::uint32_t kind) noexcept {
-    return kind == LU_TYPED_CONTAINER_ARRAY || kind == LU_TYPED_CONTAINER_SET ||
-           kind == LU_TYPED_CONTAINER_MAP || kind == LU_TYPED_CONTAINER_OPTIONAL;
+    return kind == UASSET_TYPED_CONTAINER_ARRAY || kind == UASSET_TYPED_CONTAINER_SET ||
+           kind == UASSET_TYPED_CONTAINER_MAP || kind == UASSET_TYPED_CONTAINER_OPTIONAL;
 }
 
 /** Locates a node by depth-first pre-order index, tracking its schema. */
@@ -26,9 +26,9 @@ bool locate(Value& value, const TypeSpec* spec, std::uint32_t target, std::uint3
     if (spec == nullptr || !is_container(spec->kind)) {
         return false;
     }
-    if (spec->kind == LU_TYPED_CONTAINER_MAP) {
+    if (spec->kind == UASSET_TYPED_CONTAINER_MAP) {
         for (Value& child : value.children) {
-            if (child.kind == LU_TYPED_CONTAINER_MAP_PAIR) {
+            if (child.kind == UASSET_TYPED_CONTAINER_MAP_PAIR) {
                 if (next == target) {
                     out_value = &child;
                     out_spec = nullptr;
@@ -57,9 +57,9 @@ bool locate(Value& value, const TypeSpec* spec, std::uint32_t target, std::uint3
     return false;
 }
 
-Status build_map_pair_unit(const TypeSpec& map_type, std::span<const lu_typed_container_node> nodes,
+Status build_map_pair_unit(const TypeSpec& map_type, std::span<const uasset_typed_container_node> nodes,
                            Value& out) {
-    if (nodes.empty() || nodes[0].kind != LU_TYPED_CONTAINER_MAP_PAIR ||
+    if (nodes.empty() || nodes[0].kind != UASSET_TYPED_CONTAINER_MAP_PAIR ||
         nodes[0].child_count != 2U || nodes[0].flags != 0U || nodes[0].member_flags != 0U) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Map entry value must be a two-child MAP_PAIR"));
@@ -88,7 +88,7 @@ Status build_map_pair_unit(const TypeSpec& map_type, std::span<const lu_typed_co
             ErrorCategory::invalid_argument, "Map entry key and value cannot carry member flags"));
     }
     out = Value{};
-    out.kind = LU_TYPED_CONTAINER_MAP_PAIR;
+    out.kind = UASSET_TYPED_CONTAINER_MAP_PAIR;
     out.flags = 0U;
     out.member_flags = 0U;
     out.children.push_back(std::move(key));
@@ -109,7 +109,7 @@ void split_set(Value& target, std::vector<Value>& removals, std::vector<Value>& 
     removals.reserve(target.children.size());
     elements.reserve(target.children.size());
     for (Value& child : target.children) {
-        if (child.member_flags == LU_TYPED_CONTAINER_NODE_SET_REMOVAL) {
+        if (child.member_flags == UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL) {
             removals.push_back(std::move(child));
         } else {
             elements.push_back(std::move(child));
@@ -130,7 +130,7 @@ void split_map(Value& target, std::vector<Value>& removals, std::vector<Value>& 
     removals.reserve(target.children.size());
     pairs.reserve(target.children.size());
     for (Value& child : target.children) {
-        if (child.kind == LU_TYPED_CONTAINER_MAP_PAIR) {
+        if (child.kind == UASSET_TYPED_CONTAINER_MAP_PAIR) {
             pairs.push_back(std::move(child));
         } else {
             removals.push_back(std::move(child));
@@ -149,12 +149,12 @@ void join_map(Value& target, std::vector<Value>& removals, std::vector<Value>& p
 
 Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
                    std::uint32_t position, std::uint32_t edit_flags,
-                   std::span<const lu_typed_container_node> new_nodes, const Context& context) {
+                   std::span<const uasset_typed_container_node> new_nodes, const Context& context) {
     if (edit_flags != 0U) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Array edits cannot use a removal-list flag"));
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_CLEAR) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_CLEAR) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Clear does not accept value nodes"));
@@ -163,7 +163,7 @@ Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
         target.flags = 0U;
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_RESIZE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_RESIZE) {
         const Status count_status = check_resize_count(context, position);
         if (!count_status)
             return count_status;
@@ -191,7 +191,7 @@ Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
         }
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_INSERT) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_INSERT) {
         if (position > target.children.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Insert position is out of range"));
@@ -207,7 +207,7 @@ Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
         target.children.insert(target.children.begin() + position, std::move(unit));
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REMOVE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REMOVE) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Remove does not accept value nodes"));
@@ -219,7 +219,7 @@ Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
         target.children.erase(target.children.begin() + position);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REPLACE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REPLACE) {
         if (position >= target.children.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Replace position is out of range"));
@@ -241,15 +241,15 @@ Status apply_array(Value& target, const TypeSpec& spec, std::uint32_t operation,
 
 Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
                  std::uint32_t position, std::uint32_t edit_flags,
-                 std::span<const lu_typed_container_node> new_nodes, const Context& context) {
+                 std::span<const uasset_typed_container_node> new_nodes, const Context& context) {
     std::vector<Value> removals;
     std::vector<Value> elements;
     split_set(target, removals, elements);
-    const bool removal_list = (edit_flags & LU_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST) != 0U;
+    const bool removal_list = (edit_flags & UASSET_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST) != 0U;
     std::vector<Value>& list = removal_list ? removals : elements;
     const std::uint32_t list_flag =
-        removal_list ? static_cast<std::uint32_t>(LU_TYPED_CONTAINER_NODE_SET_REMOVAL) : 0U;
-    if (operation == LU_TYPED_CONTAINER_EDIT_CLEAR) {
+        removal_list ? static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL) : 0U;
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_CLEAR) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Clear does not accept value nodes"));
@@ -259,7 +259,7 @@ Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_set(target, removals, elements);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_RESIZE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_RESIZE) {
         const Status count_status = check_resize_count(context, position);
         if (!count_status)
             return count_status;
@@ -284,7 +284,7 @@ Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_set(target, removals, elements);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_INSERT) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_INSERT) {
         if (position > list.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Insert position is out of range"));
@@ -298,7 +298,7 @@ Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_set(target, removals, elements);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REMOVE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REMOVE) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Remove does not accept value nodes"));
@@ -311,7 +311,7 @@ Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_set(target, removals, elements);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REPLACE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REPLACE) {
         if (position >= list.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Replace position is out of range"));
@@ -331,34 +331,34 @@ Status apply_set(Value& target, const TypeSpec& spec, std::uint32_t operation,
 
 Status apply_map(Value& target, const TypeSpec& spec, std::uint32_t operation,
                  std::uint32_t position, std::uint32_t edit_flags,
-                 std::span<const lu_typed_container_node> new_nodes, const Context& context) {
+                 std::span<const uasset_typed_container_node> new_nodes, const Context& context) {
     std::vector<Value> removals;
     std::vector<Value> pairs;
     split_map(target, removals, pairs);
-    const bool removal_list = (edit_flags & LU_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST) != 0U;
+    const bool removal_list = (edit_flags & UASSET_TYPED_CONTAINER_EDIT_FLAG_REMOVAL_LIST) != 0U;
     std::vector<Value>& list = removal_list ? removals : pairs;
     auto build_unit = [&](Value& unit) -> Status {
         if (removal_list) {
             const Status status = build_value_from_nodes(spec.children[0], new_nodes, unit);
             if (!status)
                 return status;
-            unit.member_flags = LU_TYPED_CONTAINER_NODE_MAP_REMOVAL;
+            unit.member_flags = UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL;
             return {};
         }
         return build_map_pair_unit(spec, new_nodes, unit);
     };
-    if (operation == LU_TYPED_CONTAINER_EDIT_CLEAR) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_CLEAR) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Clear does not accept value nodes"));
         }
         removals.clear();
         pairs.clear();
-        target.flags &= ~static_cast<std::uint32_t>(LU_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL);
+        target.flags &= ~static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL);
         join_map(target, removals, pairs);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_RESIZE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_RESIZE) {
         const Status count_status = check_resize_count(context, position);
         if (!count_status)
             return count_status;
@@ -382,7 +382,7 @@ Status apply_map(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_map(target, removals, pairs);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_INSERT) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_INSERT) {
         if (position > list.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Insert position is out of range"));
@@ -395,7 +395,7 @@ Status apply_map(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_map(target, removals, pairs);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REMOVE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REMOVE) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Remove does not accept value nodes"));
@@ -408,7 +408,7 @@ Status apply_map(Value& target, const TypeSpec& spec, std::uint32_t operation,
         join_map(target, removals, pairs);
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REPLACE) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REPLACE) {
         if (position >= list.size()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Replace position is out of range"));
@@ -427,12 +427,12 @@ Status apply_map(Value& target, const TypeSpec& spec, std::uint32_t operation,
 
 Status apply_optional(Value& target, const TypeSpec& spec, std::uint32_t operation,
                       std::uint32_t edit_flags,
-                      std::span<const lu_typed_container_node> new_nodes) {
+                      std::span<const uasset_typed_container_node> new_nodes) {
     if (edit_flags != 0U) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Optional edits cannot use a list flag"));
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_OPTIONAL_SET) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_SET) {
         Value unit;
         const Status status = build_value_from_nodes(spec.children[0], new_nodes, unit);
         if (!status)
@@ -446,7 +446,7 @@ Status apply_optional(Value& target, const TypeSpec& spec, std::uint32_t operati
         target.flags = 0U;
         return {};
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
         if (!new_nodes.empty()) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Optional unset does not accept value nodes"));
@@ -464,13 +464,13 @@ Status apply_optional(Value& target, const TypeSpec& spec, std::uint32_t operati
 Status apply_edit_operation(const TypeSpec& type, Value& root, std::uint32_t operation,
                             std::uint32_t target_node_index, std::uint32_t position,
                             std::uint32_t edit_flags,
-                            std::span<const lu_typed_container_node> new_nodes,
+                            std::span<const uasset_typed_container_node> new_nodes,
                             const Context& context) {
     if ((edit_flags & ~GAllowedEditFlags) != 0U) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Unknown container edit flag"));
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_REPLACE_ROOT) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_REPLACE_ROOT) {
         if (target_node_index != 0U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Root replacement must target node zero"));
@@ -486,8 +486,8 @@ Status apply_edit_operation(const TypeSpec& type, Value& root, std::uint32_t ope
         root = std::move(replacement);
         return {};
     }
-    if (operation < LU_TYPED_CONTAINER_EDIT_INSERT ||
-        operation > LU_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
+    if (operation < UASSET_TYPED_CONTAINER_EDIT_INSERT ||
+        operation > UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Unknown container edit operation"));
     }
@@ -499,27 +499,27 @@ Status apply_edit_operation(const TypeSpec& type, Value& root, std::uint32_t ope
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Container edit target node is out of range"));
     }
-    if ((target_spec->flags & LU_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U) {
+    if ((target_spec->flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U) {
         return std::unexpected(
             container_error(ErrorCategory::unsupported_operation,
                             "Structural edits of override-mode container records are unsupported"));
     }
-    if (target_spec->kind == LU_TYPED_CONTAINER_OPTIONAL) {
+    if (target_spec->kind == UASSET_TYPED_CONTAINER_OPTIONAL) {
         return apply_optional(*target, *target_spec, operation, edit_flags, new_nodes);
     }
-    if (operation == LU_TYPED_CONTAINER_EDIT_OPTIONAL_SET ||
-        operation == LU_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
+    if (operation == UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_SET ||
+        operation == UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Optional operations require an optional target"));
     }
     switch (target_spec->kind) {
-    case LU_TYPED_CONTAINER_ARRAY:
+    case UASSET_TYPED_CONTAINER_ARRAY:
         return apply_array(*target, *target_spec, operation, position, edit_flags, new_nodes,
                            context);
-    case LU_TYPED_CONTAINER_SET:
+    case UASSET_TYPED_CONTAINER_SET:
         return apply_set(*target, *target_spec, operation, position, edit_flags, new_nodes,
                          context);
-    case LU_TYPED_CONTAINER_MAP:
+    case UASSET_TYPED_CONTAINER_MAP:
         return apply_map(*target, *target_spec, operation, position, edit_flags, new_nodes,
                          context);
     default:

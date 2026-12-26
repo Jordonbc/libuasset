@@ -1,4 +1,6 @@
 #include <libuasset/advanced/world/data_layers.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -93,7 +95,7 @@ constexpr std::size_t GDescriptorTransformDoubles = 10U;
 constexpr std::size_t GDescriptorBoundsPairBytes = 168U;
 constexpr std::size_t GBool32Bytes = 4U;
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 /** Appends one little- or big-endian 32-bit word to a synthetic byte stream. */
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
@@ -186,11 +188,11 @@ void append_lazy_marker(std::vector<std::uint8_t>& stream) {
 }
 
 /** Adds one synthetic export with a leading property stream and trailing marker. */
-std::uint32_t add_export(lu_package* package, std::uint32_t class_import_index,
+std::uint32_t add_export(uasset_package* package, std::uint32_t class_import_index,
                          std::uint32_t object_name_index, std::vector<std::uint8_t> stream) {
     const std::size_t script_end = stream.size();
     append_lazy_marker(stream);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -static_cast<std::int32_t>(class_import_index) - 1;
     entry.object_name.index = static_cast<std::int32_t>(object_name_index);
@@ -199,14 +201,14 @@ std::uint32_t add_export(lu_package* package, std::uint32_t class_import_index,
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package, &entry, stream.data(), stream.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package, &entry, stream.data(), stream.size(), &export_index,
+                                nullptr) == UASSET_OK);
     return export_index;
 }
 
 /** Adds one Engine class import for a local class name index. */
-std::uint32_t add_class_import(lu_package* package, std::uint32_t class_name_index) {
-    lu_import_info imported;
+std::uint32_t add_class_import(uasset_package* package, std::uint32_t class_name_index) {
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = static_cast<std::int32_t>(N_CORE);
     imported.class_name.index = static_cast<std::int32_t>(N_CLASS);
@@ -215,7 +217,7 @@ std::uint32_t add_class_import(lu_package* package, std::uint32_t class_name_ind
     imported.has_package_name = 1U;
     imported.outer_index = 0;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package, &imported, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package, &imported, &import_index, nullptr) == UASSET_OK);
     return import_index;
 }
 
@@ -230,7 +232,7 @@ bool set_fstring(libuasset::FString& out, const char* text) {
 }
 
 /** Installs Base64 ActorMetaData registry tags carrying a descriptor payload. */
-void set_registry_metadata(lu_package* package, const std::vector<std::uint8_t>& descriptor) {
+void set_registry_metadata(uasset_package* package, const std::vector<std::uint8_t>& descriptor) {
     std::vector<std::uint8_t> raw;
     put_word(raw, 0U, false);
     raw.insert(raw.end(), descriptor.begin(), descriptor.end());
@@ -245,13 +247,13 @@ void set_registry_metadata(lu_package* package, const std::vector<std::uint8_t>&
     CHECK(set_fstring(entry.tags[1].value, metadata.c_str()));
 }
 
-/** Copies and releases one owned lu_string into std::string. */
-std::string take_text(lu_string& text) {
+/** Copies and releases one owned uasset_string into std::string. */
+std::string take_text(uasset_string& text) {
     if (text.data == nullptr) {
         return std::string();
     }
     std::string result(text.data, text.length);
-    lu_string_release(&text);
+    uasset_string_release(&text);
     return result;
 }
 
@@ -300,8 +302,8 @@ std::vector<std::uint8_t> build_descriptor(bool swapped) {
 }
 
 /** Builds a fully present descriptor gate version set for synthetic decoding. */
-lu_world_partition_versions descriptor_versions() {
-    lu_world_partition_versions versions;
+uasset_world_partition_versions descriptor_versions() {
+    uasset_world_partition_versions versions;
     std::memset(&versions, 0, sizeof(versions));
     versions.struct_size = sizeof(versions);
     versions.has_fortnite_main = 1U;
@@ -318,7 +320,7 @@ lu_world_partition_versions descriptor_versions() {
 /** Owning synthetic package plus its temporary import indices. */
 struct PackageFixture {
     /** Package handle under test. */
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
     /** Import index for WorldDataLayers class references. */
     std::uint32_t wdl_class_import = 0U;
     /** Import index for DataLayerInstance class references. */
@@ -342,13 +344,13 @@ PackageFixture make_consistency_package(bool swapped, bool invalid_wdl_ref,
                                         const std::vector<std::int32_t>* wdl_elements = nullptr,
                                         bool local_actor_soft_path = false) {
     PackageFixture fixture;
-    fixture.package.reset(lu_package_create(nullptr));
+    fixture.package.reset(uasset_package_create(nullptr));
     if (fixture.package == nullptr) {
         return fixture;
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(fixture.package.get(), GNames[index], &added, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(fixture.package.get(), GNames[index], &added, nullptr) == UASSET_OK);
     }
     fixture.package->package.summary.versions.ue4 = 522;
     fixture.package->package.summary.versions.ue5 = 1018;
@@ -413,17 +415,17 @@ void test_consistency_collection(bool swapped) {
     if (fixture.package == nullptr) {
         return;
     }
-    const lu_world_partition_versions versions = descriptor_versions();
-    lu_world_data_layers_consistency_report* report = nullptr;
-    CHECK(lu_package_validate_data_layer_membership_consistency(fixture.package.get(), &versions,
-                                                                &report, nullptr) == LU_OK);
+    const uasset_world_partition_versions versions = descriptor_versions();
+    uasset_world_data_layers_consistency_report* report = nullptr;
+    CHECK(uasset_package_validate_data_layer_membership_consistency(fixture.package.get(), &versions,
+                                                                &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
     }
-    lu_world_data_layers_consistency_info info;
+    uasset_world_data_layers_consistency_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_world_data_layers_consistency_report_get_info(report, &info, nullptr) == LU_OK);
+    CHECK(uasset_world_data_layers_consistency_report_get_info(report, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.export_count == 5U &&
           info.world_data_layers_export_count == 1U &&
           info.data_layer_instance_export_count == 2U && info.actor_export_count == 1U &&
@@ -436,71 +438,71 @@ void test_consistency_collection(bool swapped) {
           info.has_world_data_layers_export == 1U && info.has_data_layer_instance_export == 1U &&
           info.has_actor_data_layer_assets == 1U && info.has_actor_descriptor_entries == 1U &&
           info.has_runtime_cell_entries == 1U && info.correlation_rules_specified == 0U);
-    CHECK(lu_world_data_layers_consistency_report_entry_count(report) == 6U);
-    CHECK(lu_world_data_layers_consistency_report_entry_count(nullptr) == 0U);
+    CHECK(uasset_world_data_layers_consistency_report_entry_count(report) == 6U);
+    CHECK(uasset_world_data_layers_consistency_report_entry_count(nullptr) == 0U);
 
-    lu_data_layer_membership_entry_info entry;
+    uasset_data_layer_membership_entry_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    lu_string text{nullptr, 0U};
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 0U, &entry, &text, nullptr) ==
-          LU_OK);
+    uasset_string text{nullptr, 0U};
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 0U, &entry, &text, nullptr) ==
+          UASSET_OK);
     CHECK(entry.struct_size == sizeof(entry) &&
-          entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_WORLD_DATA_LAYERS_INSTANCE &&
+          entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_WORLD_DATA_LAYERS_INSTANCE &&
           entry.source_export_index == 0U && entry.source_ordinal == 0U &&
-          entry.stored_package_index == 2 && entry.reference_kind == LU_REFERENCE_EXPORT &&
+          entry.stored_package_index == 2 && entry.reference_kind == UASSET_REFERENCE_EXPORT &&
           entry.resolved_export_index == 1U &&
           entry.local_class_matches_data_layer_instance == 1U &&
           entry.text_is_local_export_name == 1U && entry.unresolved_flags == 0U &&
           text.data != nullptr && std::string(text.data, text.length) == "DLI_A");
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 2U, &entry, &text, nullptr) ==
-          LU_OK);
-    CHECK(entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DATA_LAYER_ASSET &&
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 2U, &entry, &text, nullptr) ==
+          UASSET_OK);
+    CHECK(entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DATA_LAYER_ASSET &&
           entry.source_export_index == 3U && entry.has_soft_path_names == 1U &&
           entry.soft_package_name.index == static_cast<int32_t>(N_DL_PACKAGE) &&
           entry.soft_asset_name.index == static_cast<int32_t>(N_DL_ASSET) &&
           (entry.unresolved_flags &
-           LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED) != 0U &&
-          (entry.unresolved_flags & LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) != 0U &&
+           UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED) != 0U &&
+          (entry.unresolved_flags & UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) != 0U &&
           text.data != nullptr && text.length != 0U);
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 3U, &entry, &text, nullptr) ==
-          LU_OK);
-    CHECK(entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_RUNTIME_CELL &&
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 3U, &entry, &text, nullptr) ==
+          UASSET_OK);
+    CHECK(entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_RUNTIME_CELL &&
           entry.source_export_index == 4U && entry.source_ordinal == 0U &&
           entry.stored_name.index == static_cast<int32_t>(N_LAYERS_FROM_CELL) &&
           entry.unresolved_flags ==
-              LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED &&
+              UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED &&
           text.data != nullptr && std::string(text.data, text.length) == "LayerFromCell");
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 5U, &entry, &text, nullptr) ==
-          LU_OK);
-    CHECK(entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DESCRIPTOR &&
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 5U, &entry, &text, nullptr) ==
+          UASSET_OK);
+    CHECK(entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DESCRIPTOR &&
           entry.source_export_index == 0xFFFFFFFFU && entry.source_object_index == 0U &&
           entry.stored_name.index == static_cast<int32_t>(N_DATA_LAYER_A) &&
           entry.unresolved_flags ==
-              LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED &&
+              UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED &&
           text.data != nullptr && std::string(text.data, text.length) == "DataLayerA");
-    lu_string_release(&text);
+    uasset_string_release(&text);
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 6U, &entry, &text, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_world_data_layers_consistency_report_release(report);
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 6U, &entry, &text, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_data_layers_consistency_report_release(report);
 
-    lu_world_data_layers_consistency_report* skipped_report = nullptr;
-    CHECK(lu_package_validate_data_layer_membership_consistency(fixture.package.get(), nullptr,
-                                                                &skipped_report, nullptr) == LU_OK);
+    uasset_world_data_layers_consistency_report* skipped_report = nullptr;
+    CHECK(uasset_package_validate_data_layer_membership_consistency(fixture.package.get(), nullptr,
+                                                                &skipped_report, nullptr) == UASSET_OK);
     CHECK(skipped_report != nullptr);
     if (skipped_report != nullptr) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_world_data_layers_consistency_report_get_info(skipped_report, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_world_data_layers_consistency_report_get_info(skipped_report, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.descriptor_decoded_count == 0U && info.descriptor_skipped_count == 1U &&
               info.actor_descriptor_entry_count == 0U && info.entry_count == 5U);
-        lu_world_data_layers_consistency_report_release(skipped_report);
+        uasset_world_data_layers_consistency_report_release(skipped_report);
     }
 }
 
@@ -509,26 +511,26 @@ void test_consistency_errors(bool swapped) {
     PackageFixture fixture = make_consistency_package(swapped, true);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_world_partition_versions versions = descriptor_versions();
+        uasset_world_partition_versions versions = descriptor_versions();
         versions.struct_size = 2U;
-        lu_world_data_layers_consistency_report* report = nullptr;
-        CHECK(lu_package_validate_data_layer_membership_consistency(
-                  fixture.package.get(), &versions, &report, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        uasset_world_data_layers_consistency_report* report = nullptr;
+        CHECK(uasset_package_validate_data_layer_membership_consistency(
+                  fixture.package.get(), &versions, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(report == nullptr);
-        CHECK(lu_package_validate_data_layer_membership_consistency(
-                  fixture.package.get(), &versions, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_validate_data_layer_membership_consistency(
-                  nullptr, &versions, &report, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        report = reinterpret_cast<lu_world_data_layers_consistency_report*>(
+        CHECK(uasset_package_validate_data_layer_membership_consistency(
+                  fixture.package.get(), &versions, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_validate_data_layer_membership_consistency(
+                  nullptr, &versions, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        report = reinterpret_cast<uasset_world_data_layers_consistency_report*>(
             static_cast<std::uintptr_t>(1U));
-        const lu_world_data_layers_consistency_report* sentinel = report;
-        CHECK(lu_package_validate_data_layer_membership_consistency(
-                  fixture.package.get(), nullptr, &report, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        const uasset_world_data_layers_consistency_report* sentinel = report;
+        CHECK(uasset_package_validate_data_layer_membership_consistency(
+                  fixture.package.get(), nullptr, &report, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(report == sentinel);
     }
-    CHECK(lu_world_data_layers_consistency_report_get_info(nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_world_data_layers_consistency_report_release(nullptr);
+    CHECK(uasset_world_data_layers_consistency_report_get_info(nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_world_data_layers_consistency_report_release(nullptr);
 }
 
 /** Exercises imported/null WorldDataLayers references and local actor soft paths. */
@@ -539,63 +541,63 @@ void test_reference_classification(bool swapped) {
     if (fixture.package == nullptr) {
         return;
     }
-    const lu_world_partition_versions versions = descriptor_versions();
-    lu_world_data_layers_consistency_report* report = nullptr;
-    CHECK(lu_package_validate_data_layer_membership_consistency(fixture.package.get(), &versions,
-                                                                &report, nullptr) == LU_OK);
+    const uasset_world_partition_versions versions = descriptor_versions();
+    uasset_world_data_layers_consistency_report* report = nullptr;
+    CHECK(uasset_package_validate_data_layer_membership_consistency(fixture.package.get(), &versions,
+                                                                &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
     }
-    lu_world_data_layers_consistency_info info;
+    uasset_world_data_layers_consistency_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_world_data_layers_consistency_report_get_info(report, &info, nullptr) == LU_OK);
+    CHECK(uasset_world_data_layers_consistency_report_get_info(report, &info, nullptr) == UASSET_OK);
     CHECK(info.entry_count == 7U && info.world_data_layers_instance_entry_count == 3U &&
           info.actor_data_layer_asset_entry_count == 1U &&
           info.actor_descriptor_entry_count == 1U && info.runtime_cell_entry_count == 2U &&
           info.unresolved_entry_count == 5U && info.external_unresolved_entry_count == 1U);
 
-    lu_data_layer_membership_entry_info entry;
+    uasset_data_layer_membership_entry_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    lu_string text{nullptr, 0U};
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 0U, &entry, &text, nullptr) ==
-          LU_OK);
-    CHECK(entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_WORLD_DATA_LAYERS_INSTANCE &&
+    uasset_string text{nullptr, 0U};
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 0U, &entry, &text, nullptr) ==
+          UASSET_OK);
+    CHECK(entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_WORLD_DATA_LAYERS_INSTANCE &&
           entry.source_ordinal == 0U && entry.stored_package_index == -1 &&
-          entry.reference_kind == LU_REFERENCE_IMPORT &&
+          entry.reference_kind == UASSET_REFERENCE_IMPORT &&
           entry.resolved_export_index == 0xFFFFFFFFU && entry.has_text == 0U &&
           entry.local_class_matches_data_layer_instance == 0U &&
-          entry.unresolved_flags == LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE);
+          entry.unresolved_flags == UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE);
     CHECK(take_text(text).empty());
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 1U, &entry, &text, nullptr) ==
-          LU_OK);
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 1U, &entry, &text, nullptr) ==
+          UASSET_OK);
     CHECK(entry.source_ordinal == 1U && entry.stored_package_index == 0 &&
-          entry.reference_kind == LU_REFERENCE_NULL && entry.resolved_export_index == 0xFFFFFFFFU &&
+          entry.reference_kind == UASSET_REFERENCE_NULL && entry.resolved_export_index == 0xFFFFFFFFU &&
           entry.has_text == 0U && entry.local_class_matches_data_layer_instance == 0U &&
           entry.unresolved_flags == 0U);
     CHECK(take_text(text).empty());
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 2U, &entry, &text, nullptr) ==
-          LU_OK);
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 2U, &entry, &text, nullptr) ==
+          UASSET_OK);
     CHECK(entry.source_ordinal == 2U && entry.stored_package_index == 2 &&
-          entry.reference_kind == LU_REFERENCE_EXPORT && entry.resolved_export_index == 1U &&
+          entry.reference_kind == UASSET_REFERENCE_EXPORT && entry.resolved_export_index == 1U &&
           entry.local_class_matches_data_layer_instance == 1U &&
           entry.text_is_local_export_name == 1U && entry.unresolved_flags == 0U);
     CHECK(take_text(text) == "DLI_A");
 
-    CHECK(lu_world_data_layers_consistency_report_get_entry(report, 3U, &entry, &text, nullptr) ==
-          LU_OK);
-    CHECK(entry.source_kind == LU_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DATA_LAYER_ASSET &&
+    CHECK(uasset_world_data_layers_consistency_report_get_entry(report, 3U, &entry, &text, nullptr) ==
+          UASSET_OK);
+    CHECK(entry.source_kind == UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DATA_LAYER_ASSET &&
           entry.source_export_index == 3U && entry.source_ordinal == 0U &&
           entry.has_soft_path_names == 1U &&
           entry.soft_package_name.index == static_cast<std::int32_t>(N_LOCAL_PACKAGE) &&
           entry.soft_asset_name.index == static_cast<std::int32_t>(N_DL_ASSET) &&
           entry.has_text == 1U &&
           entry.unresolved_flags ==
-              LU_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED);
+              UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED);
     CHECK(take_text(text) == "/Game/Map.AssetA");
-    lu_world_data_layers_consistency_report_release(report);
+    uasset_world_data_layers_consistency_report_release(report);
 }
 
 } // namespace

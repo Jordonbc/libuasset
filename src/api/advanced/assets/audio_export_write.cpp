@@ -21,35 +21,35 @@ constexpr std::uint32_t GCookedFlag = 0x00000001U;
 
 } // namespace
 
-lu_status lu_package_encode_sound_wave_export_payload(const lu_package* package,
-                                                      const lu_sound_wave_export_write_desc* desc,
+uasset_status uasset_package_encode_sound_wave_export_payload(const uasset_package* package,
+                                                      const uasset_sound_wave_export_write_desc* desc,
                                                       std::uint8_t** out_data,
-                                                      std::size_t* out_size, lu_error* error) {
+                                                      std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, SoundWave description and outputs are required",
                                     GSection);
             }
-            if (desc->struct_size != sizeof(lu_sound_wave_export_write_desc) ||
+            if (desc->struct_size != sizeof(uasset_sound_wave_export_write_desc) ||
                 desc->has_legacy_compression_name > 1U || desc->is_class_default_object > 1U ||
                 desc->has_lazy_guid > 1U || desc->reserved != 0U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid SoundWave payload descriptor size, flags or padding",
                                     GSection);
             }
             if ((desc->flags & GCookedFlag) != 0U) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "Cooked USoundWave native data is outside uncooked scope",
                                     GSection);
             }
             if (desc->has_legacy_compression_name == 0U &&
                 (desc->legacy_compression_name.index != 0 ||
                  desc->legacy_compression_name.number != 0)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Legacy compression FName supplied while the gate is clear",
                                     GSection);
             }
@@ -57,18 +57,18 @@ lu_status lu_package_encode_sound_wave_export_payload(const lu_package* package,
                 const NameRef legacy{desc->legacy_compression_name.index,
                                      desc->legacy_compression_name.number};
                 if (!package->package.names.validate_reference(legacy, package->package.limits)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Legacy compression FName is outside the name table",
                                         GSection);
                 }
             }
             if (desc->opaque_payload_size != 0U && desc->opaque_payload == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "SoundWave opaque payload bytes are missing", GSection);
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK)
+            if (marker != UASSET_OK)
                 return marker;
             BinaryWriter tail_writer(package->package.byte_swapped);
             tail_writer.write_u32(desc->flags);
@@ -93,16 +93,16 @@ lu_status lu_package_encode_sound_wave_export_payload(const lu_package* package,
         GSection, "Unexpected SoundWave export payload encode error");
 }
 
-lu_status lu_package_encode_sound_cue_export_payload(const lu_package* package,
-                                                     const lu_sound_cue_export_write_desc* desc,
+uasset_status uasset_package_encode_sound_cue_export_payload(const uasset_package* package,
+                                                     const uasset_sound_cue_export_write_desc* desc,
                                                      std::uint8_t** out_data, std::size_t* out_size,
-                                                     lu_error* error) {
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, SoundCue description and outputs are required",
                                     GSection);
             }
@@ -111,25 +111,25 @@ lu_status lu_package_encode_sound_cue_export_payload(const lu_package* package,
                 if (byte != 0U)
                     reserved_zero = false;
             }
-            if (desc->struct_size != sizeof(lu_sound_cue_export_write_desc) || !reserved_zero ||
+            if (desc->struct_size != sizeof(uasset_sound_cue_export_write_desc) || !reserved_zero ||
                 desc->has_strip_and_graph_gate > 1U || desc->is_class_default_object > 1U ||
                 desc->has_lazy_guid > 1U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid SoundCue payload descriptor size, flags or padding",
                                     GSection);
             }
             if (desc->has_strip_and_graph_gate == 0U && desc->sound_cue_graph_ref != 0) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "SoundCueGraph reference supplied while the gate is clear",
                                     GSection);
             }
             if (desc->opaque_tail_size != 0U && desc->opaque_tail == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "SoundCue opaque tail bytes are missing", GSection);
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK)
+            if (marker != UASSET_OK)
                 return marker;
             BinaryWriter tail_writer(package->package.byte_swapped);
             if (desc->has_strip_and_graph_gate != 0U) {

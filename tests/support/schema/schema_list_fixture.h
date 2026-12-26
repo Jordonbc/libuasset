@@ -1,6 +1,8 @@
 #pragma once
 
 #include <libuasset/advanced/schema/schema.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -200,61 +202,61 @@ static inline void wire_metadata_pair(test_wire* wire, uint32_t key, const char*
 }
 
 /** Creates the synthetic package with names, imports and one export. */
-static inline lu_package* make_package(void) {
-    lu_error error = {0};
-    lu_package* package = lu_package_create(&error);
+static inline uasset_package* make_package(void) {
+    uasset_error error = {0};
+    uasset_package* package = uasset_package_create(&error);
     CHECK(package != NULL);
     if (package == NULL) {
         return NULL;
     }
     uint32_t index = 0U;
     for (uint32_t i = (uint32_t)N_INT_PROPERTY; i < (uint32_t)N_NAME_COUNT; ++i) {
-        CHECK(lu_package_add_name(package, GNames[i], &index, NULL) == LU_OK);
+        CHECK(uasset_package_add_name(package, GNames[i], &index, NULL) == UASSET_OK);
         CHECK(index == i);
     }
     for (uint32_t i = 0U; i < (uint32_t)WIRE_IMPORT_COUNT; ++i) {
-        lu_import_info import = {0};
+        uasset_import_info import = {0};
         import.class_package.index = N_FIELD_A;
         import.class_name.index = N_FIELD_A;
         import.object_name.index = N_FIELD_A;
         import.outer_index = 0;
-        CHECK(lu_package_add_import(package, &import, &index, NULL) == LU_OK);
+        CHECK(uasset_package_add_import(package, &import, &index, NULL) == UASSET_OK);
         CHECK(index == i);
     }
     int32_t class_index = 0;
-    CHECK(lu_test_add_object_class_import(package, &class_index, NULL) == LU_OK);
-    lu_export_info info = {0};
+    CHECK(uasset_test_add_object_class_import(package, &class_index, NULL) == UASSET_OK);
+    uasset_export_info info = {0};
     info.class_index = class_index;
     info.object_name.index = N_FIELD_A;
     info.first_export_dependency = -1;
-    CHECK(lu_package_add_export(package, &info, NULL, 0U, &index, NULL) == LU_OK);
+    CHECK(uasset_package_add_export(package, &info, NULL, 0U, &index, NULL) == UASSET_OK);
     CHECK(index == 0U);
     return package;
 }
 
 /** Decodes a golden wire buffer and checks success plus exact consumption. */
-static inline lu_schema_list* decode_ok(const lu_package* package, const test_wire* wire) {
-    lu_schema_list* list = NULL;
+static inline uasset_schema_list* decode_ok(const uasset_package* package, const test_wire* wire) {
+    uasset_schema_list* list = NULL;
     size_t consumed = 0U;
-    lu_error error = {0};
+    uasset_error error = {0};
     CHECK(wire->overflow == 0);
-    CHECK(lu_package_decode_schema_list(package, wire->bytes, wire->pos, 1U, &list, &consumed,
-                                        &error) == LU_OK);
-    CHECK(error.code == LU_OK);
+    CHECK(uasset_package_decode_schema_list(package, wire->bytes, wire->pos, 1U, &list, &consumed,
+                                        &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
     CHECK(consumed == wire->pos);
     CHECK(list != NULL);
     return list;
 }
 
 /** Verifies a decode failure leaves both caller outputs untouched. */
-static inline void expect_decode_fail(const lu_package* package, const test_wire* wire,
-                                      uint8_t editor_metadata, lu_status expected) {
-    lu_schema_list* sentinel = (lu_schema_list*)(uintptr_t)1U;
-    lu_schema_list* out_list = sentinel;
+static inline void expect_decode_fail(const uasset_package* package, const test_wire* wire,
+                                      uint8_t editor_metadata, uasset_status expected) {
+    uasset_schema_list* sentinel = (uasset_schema_list*)(uintptr_t)1U;
+    uasset_schema_list* out_list = sentinel;
     size_t out_consumed = SIZE_MAX;
-    lu_error error = {0};
+    uasset_error error = {0};
     CHECK(wire->overflow == 0);
-    const lu_status status = lu_package_decode_schema_list(
+    const uasset_status status = uasset_package_decode_schema_list(
         package, wire->bytes, wire->pos, editor_metadata, &out_list, &out_consumed, &error);
     CHECK(status == expected);
     CHECK(error.code == expected);
@@ -263,26 +265,26 @@ static inline void expect_decode_fail(const lu_package* package, const test_wire
 }
 
 /** Fetches one node and checks its struct size and error state. */
-static inline lu_schema_node_info get_node_checked(const lu_schema_list* list, uint32_t index) {
-    lu_schema_node_info info = {0};
-    lu_error error = {0};
-    CHECK(lu_schema_list_get_node(list, index, &info, &error) == LU_OK);
-    CHECK(error.code == LU_OK);
-    CHECK(info.struct_size == sizeof(lu_schema_node_info));
+static inline uasset_schema_node_info get_node_checked(const uasset_schema_list* list, uint32_t index) {
+    uasset_schema_node_info info = {0};
+    uasset_error error = {0};
+    CHECK(uasset_schema_list_get_node(list, index, &info, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
+    CHECK(info.struct_size == sizeof(uasset_schema_node_info));
     return info;
 }
 
 /** Checks a metadata node's owned string value and releases it. */
-static inline void check_metadata_text(const lu_schema_list* list, uint32_t index,
+static inline void check_metadata_text(const uasset_schema_list* list, uint32_t index,
                                        const char* expected) {
-    lu_string value = {0};
-    lu_error error = {0};
-    CHECK(lu_schema_list_get_metadata_value(list, index, &value, &error) == LU_OK);
-    CHECK(error.code == LU_OK);
+    uasset_string value = {0};
+    uasset_error error = {0};
+    CHECK(uasset_schema_list_get_metadata_value(list, index, &value, &error) == UASSET_OK);
+    CHECK(error.code == UASSET_OK);
     CHECK(value.data != NULL);
     CHECK(value.length == strlen(expected));
     if (value.data != NULL && value.length == strlen(expected)) {
         CHECK(memcmp(value.data, expected, value.length) == 0);
     }
-    lu_string_release(&value);
+    uasset_string_release(&value);
 }

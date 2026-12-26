@@ -34,9 +34,9 @@ std::vector<std::uint8_t> script_none_swapped(bool swapped) {
     return out;
 }
 
-lu_blueprint_format make_format(uint8_t swapped, std::int32_t ue4, std::int32_t framework,
+uasset_blueprint_format make_format(uint8_t swapped, std::int32_t ue4, std::int32_t framework,
                                 std::int32_t ue5_main) {
-    lu_blueprint_format format{};
+    uasset_blueprint_format format{};
     format.struct_size = static_cast<std::uint32_t>(sizeof(format));
     format.swapped = swapped;
     format.file_version_ue4 = ue4;
@@ -82,13 +82,13 @@ void test_legacy_core_fields(bool swapped) {
     CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_core_ref,
                                        blueprint_fixture_tag_name(&pkg, "LegacyCore"),
                                        payload.data(), payload.size(), script_end, 0U) == 0);
-    lu_blueprint_format format = make_format(swapped ? 1U : 0U, 239, 34, 50);
-    lu_blueprint_object* object = nullptr;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
+    uasset_blueprint_format format = make_format(swapped ? 1U : 0U, 239, 34, 50);
+    uasset_blueprint_object* object = nullptr;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
     CHECK(object != nullptr);
-    lu_blueprint_object_info info{};
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    uasset_blueprint_object_info info{};
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 1U && info.legacy_discarded_bool == 1U);
     CHECK(info.has_legacy_skeleton_generated_class == 1U &&
           info.legacy_skeleton_generated_class_ref == 1);
@@ -96,22 +96,22 @@ void test_legacy_core_fields(bool swapped) {
     CHECK(info.legacy_tail_consumed == 12U && info.trailing_size == 2U);
     const std::uint8_t* trailing = nullptr;
     std::size_t trailing_size = 0U;
-    CHECK(lu_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
+              UASSET_OK &&
           trailing_size == 2U && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     /* Regenerating context suppresses the GeneratedClass ref read. */
-    lu_blueprint_object_context context{};
+    uasset_blueprint_object_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
     context.legacy_regenerating_on_load = 1U;
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 1U && info.has_legacy_skeleton_generated_class == 1U &&
           info.has_legacy_generated_class == 0U && info.legacy_tail_consumed == 8U &&
           info.trailing_size == 6U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }
 
@@ -124,16 +124,16 @@ void test_legacy_version_gates(void) {
     CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
                                        blueprint_fixture_tag_name(&pkg, "Version221"),
                                        payload.data(), payload.size(), 9, 0U) == 0);
-    lu_blueprint_format format = make_format(0U, 221, 34, 50);
-    lu_blueprint_object* object = nullptr;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
-    lu_blueprint_object_info info{};
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    uasset_blueprint_format format = make_format(0U, 221, 34, 50);
+    uasset_blueprint_object* object = nullptr;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    uasset_blueprint_object_info info{};
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 1U && info.has_legacy_skeleton_generated_class == 0U &&
           info.has_legacy_generated_class == 0U && info.legacy_tail_consumed == 4U &&
           info.trailing_size == 2U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     /* Framework >= 35 omits bool but old UE4 still carries class refs. */
     blueprint_fixture_release_package(&pkg);
@@ -145,12 +145,12 @@ void test_legacy_version_gates(void) {
                                        payload.data(), payload.size(), 9, 0U) == 0);
     format = make_format(0U, 239, 35, 50);
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 0U && info.has_legacy_skeleton_generated_class == 1U &&
           info.has_legacy_generated_class == 1U && info.legacy_tail_consumed == 8U &&
           info.trailing_size == 2U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }
 
@@ -163,12 +163,12 @@ void test_legacy_malformed(void) {
     CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
                                        blueprint_fixture_tag_name(&pkg, "BadLegacy"),
                                        payload.data(), payload.size(), 9, 0U) == 0);
-    lu_blueprint_format format = make_format(0U, 239, 34, 50);
-    lu_blueprint_object* sentinel = reinterpret_cast<lu_blueprint_object*>(0x1234U);
-    lu_blueprint_object* unchanged = sentinel;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    uasset_blueprint_format format = make_format(0U, 239, 34, 50);
+    uasset_blueprint_object* sentinel = reinterpret_cast<uasset_blueprint_object*>(0x1234U);
+    uasset_blueprint_object* unchanged = sentinel;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel);
     blueprint_fixture_release_package(&pkg);
 
@@ -184,8 +184,8 @@ void test_legacy_malformed(void) {
                                        blueprint_fixture_tag_name(&pkg, "BadSkeleton"),
                                        payload.data(), payload.size(), 9, 0U) == 0);
     unchanged = sentinel;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel);
     blueprint_fixture_release_package(&pkg);
 }
@@ -202,35 +202,35 @@ void test_bgc_sparse_gate(bool swapped) {
     CHECK(blueprint_fixture_add_export(
               &pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "BGC_CDO"), payload.data(),
               payload.size(), script_end, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
-    lu_blueprint_format format = make_format(swapped ? 1U : 0U, 522, 40, 50);
-    lu_blueprint_object_context context{};
+    uasset_blueprint_format format = make_format(swapped ? 1U : 0U, 522, 40, 50);
+    uasset_blueprint_object_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
     context.sparse_class_data_serializable = 1U;
-    lu_blueprint_object* object = nullptr;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
-    lu_blueprint_object_info info{};
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    uasset_blueprint_object* object = nullptr;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    uasset_blueprint_object_info info{};
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 1);
     CHECK(info.has_sparse_class_data == 1U && info.sparse_class_data_size == 2U &&
           info.sparse_class_data_offset == 13U);
     CHECK(info.legacy_tail_consumed == 6U && info.trailing_size == 0U);
     const std::uint8_t* sparse = nullptr;
     std::size_t sparse_size = 0U;
-    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
+              UASSET_OK &&
           sparse_size == 2U && sparse[0] == 0xAAU && sparse[1] == 0xBBU);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     /* Skipped sparse block preserves tail without parsing a ref. */
     context.sparse_class_data_serializable = 0U;
     context.sparse_class_data_skipped = 1U;
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.sparse_class_data_skipped == 1U && info.has_sparse_class_struct_ref == 0U &&
           info.legacy_tail_consumed == 0U && info.trailing_size == 6U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     /* Missing/mismatched SparseClassDataStruct skips data and preserves tail. */
     context.sparse_class_data_skipped = 0U;
@@ -238,21 +238,21 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_struct_unavailable = 1U;
     format.ue5_main_stream_version = 50;
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 1);
     CHECK(info.has_sparse_class_data == 0U && info.sparse_class_data_skipped == 1U &&
           info.sparse_class_data_struct_unavailable == 1U);
     CHECK(info.legacy_tail_consumed == 4U && info.trailing_size == 2U);
     const std::uint8_t* trailing = nullptr;
     std::size_t trailing_size = 0U;
-    CHECK(lu_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
+              UASSET_OK &&
           trailing_size == 2U && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
-    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
-              LU_OK &&
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
+              UASSET_OK &&
           sparse == nullptr && sparse_size == 0U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
 
     /* Pre-33 gate carries serialized sparse bytes directly without struct ref. */
     context.sparse_class_data_struct_unavailable = 0U;
@@ -260,11 +260,11 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_serializable = 1U;
     format.ue5_main_stream_version = 32;
     object = nullptr;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
-    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 0U && info.has_sparse_class_data == 1U &&
           info.sparse_class_data_offset == 9U && info.sparse_class_data_size == 6U);
-    lu_blueprint_object_release(object);
+    uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }
 
@@ -278,14 +278,14 @@ void test_bgc_sparse_malformed(void) {
     CHECK(blueprint_fixture_add_export(
               &pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "TruncatedSparse"),
               payload.data(), payload.size(), 9, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
-    lu_blueprint_format format = make_format(0U, 522, 40, 50);
-    lu_blueprint_object_context context{};
+    uasset_blueprint_format format = make_format(0U, 522, 40, 50);
+    uasset_blueprint_object_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
-    lu_blueprint_object* sentinel = reinterpret_cast<lu_blueprint_object*>(0x1234U);
-    lu_blueprint_object* unchanged = sentinel;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &unchanged, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    uasset_blueprint_object* sentinel = reinterpret_cast<uasset_blueprint_object*>(0x1234U);
+    uasset_blueprint_object* unchanged = sentinel;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &unchanged, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel);
     blueprint_fixture_release_package(&pkg);
 }
@@ -304,12 +304,12 @@ void test_blueprint_native_class_identity(void) {
     CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref,
                                        blueprint_fixture_tag_name(&pkg, "WrongIdentity"),
                                        payload.data(), payload.size(), 9, 0U) == 0);
-    lu_blueprint_format format = make_format(0U, 522, 40, 50);
-    lu_blueprint_object* sentinel = reinterpret_cast<lu_blueprint_object*>(0x1234U);
-    lu_blueprint_object* unchanged = sentinel;
-    lu_error error{};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    uasset_blueprint_format format = make_format(0U, 522, 40, 50);
+    uasset_blueprint_object* sentinel = reinterpret_cast<uasset_blueprint_object*>(0x1234U);
+    uasset_blueprint_object* unchanged = sentinel;
+    uasset_error error{};
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unchanged == sentinel);
     blueprint_fixture_release_package(&pkg);
 }

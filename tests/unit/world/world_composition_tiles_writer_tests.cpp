@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <libuasset/advanced/package/name_types.h>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -26,7 +27,7 @@ struct BufferOwner {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
     ~BufferOwner() {
-        lu_buffer_release(data);
+        uasset_buffer_release(data);
     }
 };
 
@@ -52,26 +53,26 @@ void append_name(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint3
 
 void test_world_composition_tiles_writer() {
     for (const bool swapped : {false, true}) {
-        lu_fstring_view layer{};
-        layer.form = LU_FSTRING_ANSI;
+        uasset_fstring_view layer{};
+        layer.form = UASSET_FSTRING_ANSI;
         layer.units = 5U;
         layer.ansi = reinterpret_cast<const std::uint8_t*>("Layer");
-        lu_fstring_value* layer_value = nullptr;
-        CHECK(lu_fstring_create(&layer, &layer_value, nullptr) == LU_OK);
+        uasset_fstring_value* layer_value = nullptr;
+        CHECK(uasset_fstring_create(&layer, &layer_value, nullptr) == UASSET_OK);
         layer.units = 6U;
         layer.ansi = reinterpret_cast<const std::uint8_t*>("Parent");
-        lu_fstring_value* parent_value = nullptr;
-        CHECK(lu_fstring_create(&layer, &parent_value, nullptr) == LU_OK);
+        uasset_fstring_value* parent_value = nullptr;
+        CHECK(uasset_fstring_create(&layer, &parent_value, nullptr) == UASSET_OK);
 
-        lu_world_tile_lod_info lod{};
+        uasset_world_tile_lod_info lod{};
         lod.struct_size = sizeof(lod);
         lod.relative_streaming_distance = 21;
         lod.reserved0 = 0.25F;
         lod.reserved1 = -1.5F;
         lod.reserved2 = 22;
         lod.reserved3 = 23;
-        const lu_name_ref lod_names[] = {{4, 0}, {5, 1}};
-        lu_world_tile_info_data info{};
+        const uasset_name_ref lod_names[] = {{4, 0}, {5, 1}};
+        uasset_world_tile_info_data info{};
         info.struct_size = sizeof(info);
         info.position_x = 12;
         info.position_y = -5;
@@ -89,9 +90,9 @@ void test_world_composition_tiles_writer() {
         info.hide_in_tile_view = 1U;
         info.has_3d_position = 1U;
         info.lod_count = 1U;
-        lu_world_composition_tile_desc tile{};
+        uasset_world_composition_tile_desc tile{};
         tile.struct_size = sizeof(tile);
-        tile.package_name = lu_name_ref{1, 0};
+        tile.package_name = uasset_name_ref{1, 0};
         tile.info = info;
         tile.layer_name = layer_value;
         tile.parent_name = parent_value;
@@ -100,8 +101,8 @@ void test_world_composition_tiles_writer() {
         tile.lod_names = lod_names;
         tile.lod_name_count = 2U;
         BufferOwner encoded;
-        CHECK(lu_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, &tile, 1U, &encoded.data,
-                                                &encoded.size, nullptr) == LU_OK);
+        CHECK(uasset_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, &tile, 1U, &encoded.data,
+                                                &encoded.size, nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected;
         append_word(expected, 1U, swapped);
         append_name(expected, 1U, 0U, swapped);
@@ -137,34 +138,34 @@ void test_world_composition_tiles_writer() {
         CHECK(encoded.data != nullptr && encoded.size == expected.size() &&
               std::memcmp(encoded.data, expected.data(), expected.size()) == 0);
 
-        lu_world_composition_tiles* decoded = nullptr;
+        uasset_world_composition_tiles* decoded = nullptr;
         size_t consumed = 0U;
-        CHECK(lu_world_composition_tiles_decode(swapped ? 1U : 0U, encoded.data, encoded.size, 3U,
-                                                &decoded, &consumed, nullptr) == LU_OK);
+        CHECK(uasset_world_composition_tiles_decode(swapped ? 1U : 0U, encoded.data, encoded.size, 3U,
+                                                &decoded, &consumed, nullptr) == UASSET_OK);
         CHECK(decoded != nullptr && consumed == expected.size() &&
-              lu_world_composition_tiles_count(decoded) == 1U);
-        lu_world_composition_tiles_release(decoded);
+              uasset_world_composition_tiles_count(decoded) == 1U);
+        uasset_world_composition_tiles_release(decoded);
 
         BufferOwner empty;
-        CHECK(lu_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, nullptr, 0U, &empty.data,
-                                                &empty.size, nullptr) == LU_OK);
+        CHECK(uasset_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, nullptr, 0U, &empty.data,
+                                                &empty.size, nullptr) == UASSET_OK);
         CHECK(empty.data != nullptr && empty.size == 4U && empty.data[0] == 0U &&
               empty.data[1] == 0U && empty.data[2] == 0U && empty.data[3] == 0U);
 
         std::uint8_t* untouched = reinterpret_cast<std::uint8_t*>(&GFailures);
         std::size_t untouched_size = 19U;
-        CHECK(lu_world_composition_tiles_encode(swapped ? 1U : 0U, 4U, &tile, 1U, &untouched,
+        CHECK(uasset_world_composition_tiles_encode(swapped ? 1U : 0U, 4U, &tile, 1U, &untouched,
                                                 &untouched_size,
-                                                nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(untouched == reinterpret_cast<std::uint8_t*>(&GFailures) && untouched_size == 19U);
-        lu_world_composition_tile_desc bad = tile;
+        uasset_world_composition_tile_desc bad = tile;
         bad.struct_size = 0U;
-        CHECK(lu_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, &bad, 1U, &untouched,
+        CHECK(uasset_world_composition_tiles_encode(swapped ? 1U : 0U, 3U, &bad, 1U, &untouched,
                                                 &untouched_size,
-                                                nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(untouched == reinterpret_cast<std::uint8_t*>(&GFailures) && untouched_size == 19U);
-        lu_fstring_release(layer_value);
-        lu_fstring_release(parent_value);
+        uasset_fstring_release(layer_value);
+        uasset_fstring_release(parent_value);
     }
 }
 

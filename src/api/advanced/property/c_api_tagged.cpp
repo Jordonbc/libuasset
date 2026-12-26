@@ -11,9 +11,9 @@
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
-struct lu_tagged_property_list {
-    std::vector<lu_tagged_property_info> entries;
-    std::vector<std::vector<lu_tagged_type_node_info>> type_trees;
+struct uasset_tagged_property_list {
+    std::vector<uasset_tagged_property_info> entries;
+    std::vector<std::vector<uasset_tagged_type_node_info>> type_trees;
     std::vector<libuasset::Diagnostic> diagnostics;
     bool has_root_class_control = false;
     std::uint8_t root_control_mask = 0U;
@@ -25,14 +25,14 @@ struct lu_tagged_property_list {
 
 ValueResult<ParsedTaggedExport>
 libuasset::c_api_detail::parse_tagged_export(const Package& package,
-                                             const lu_tagged_stream_range& range) {
-    const auto parsed = parse_property_stream_range(package, range);
+                                             const uasset_tagged_stream_range& range) {
+    const auto parsed = parse_property_stream_range(package, translate_tagged_range(range));
     if (!parsed)
         return std::unexpected(parsed.error());
     return ParsedTaggedExport{parsed->payload, std::move(parsed->stream)};
 }
 
-lu_status libuasset::c_api_detail::tagged_error(lu_error* error, lu_status code,
+uasset_status libuasset::c_api_detail::tagged_error(uasset_error* error, uasset_status code,
                                                 const char* description,
                                                 const char* section) noexcept {
     const std::string_view message =
@@ -56,8 +56,8 @@ void copy_guid_bytes(const libuasset::Guid& guid, std::uint8_t (&out)[16]) noexc
     }
 }
 
-lu_tagged_property_info metadata(const TaggedPropertyTag& tag, uint64_t base) {
-    lu_tagged_property_info info{};
+uasset_tagged_property_info metadata(const TaggedPropertyTag& tag, uint64_t base) {
+    uasset_tagged_property_info info{};
     info.struct_size = sizeof(info);
     info.name = {tag.name.index, tag.name.number};
     const NameRef& type = tag.modern ? tag.type_tree.front().name : tag.legacy_type;
@@ -137,23 +137,23 @@ lu_tagged_property_info metadata(const TaggedPropertyTag& tag, uint64_t base) {
 
 /** Flattens one recursive type-name node tree into preorder public records. */
 std::uint32_t append_type_node(const TypeNameNode& node, std::uint32_t parent, std::uint32_t depth,
-                               std::vector<lu_tagged_type_node_info>& out) {
+                               std::vector<uasset_tagged_type_node_info>& out) {
     const std::uint32_t index = static_cast<std::uint32_t>(out.size());
-    lu_tagged_type_node_info info{};
+    uasset_tagged_type_node_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.name = {node.name.index, node.name.number};
     info.inner_count = node.inner_count;
     info.parent_index = parent;
-    info.first_child = LU_TAGGED_TYPE_NO_INDEX;
-    info.next_sibling = LU_TAGGED_TYPE_NO_INDEX;
+    info.first_child = UASSET_TAGGED_TYPE_NO_INDEX;
+    info.next_sibling = UASSET_TAGGED_TYPE_NO_INDEX;
     info.depth = depth;
     out.push_back(info);
     if (!node.children.empty()) {
         out[index].first_child = static_cast<std::uint32_t>(out.size());
-        std::uint32_t previous = LU_TAGGED_TYPE_NO_INDEX;
+        std::uint32_t previous = UASSET_TAGGED_TYPE_NO_INDEX;
         for (const TypeNameNode& child : node.children) {
             const std::uint32_t child_index = append_type_node(child, index, depth + 1U, out);
-            if (previous != LU_TAGGED_TYPE_NO_INDEX) {
+            if (previous != UASSET_TAGGED_TYPE_NO_INDEX) {
                 out[previous].next_sibling = child_index;
             }
             previous = child_index;
@@ -163,18 +163,18 @@ std::uint32_t append_type_node(const TypeNameNode& node, std::uint32_t parent, s
 }
 } // namespace
 
-lu_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedPropertyStream& stream,
+uasset_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedPropertyStream& stream,
                                                               std::uint64_t base,
-                                                              lu_tagged_property_list** out_list,
-                                                              lu_error* error) {
+                                                              uasset_tagged_property_list** out_list,
+                                                              uasset_error* error) {
     const std::vector<TaggedPropertyTag>& tags = stream.properties;
     // The parser includes a validated None tag at the end.
     if (tags.empty() || tags.size() - 1 > std::numeric_limits<std::uint32_t>::max()) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Invalid number of parsed property tags");
     }
     const std::size_t count = tags.size() - 1;
-    std::unique_ptr<lu_tagged_property_list> list = std::make_unique<lu_tagged_property_list>();
+    std::unique_ptr<uasset_tagged_property_list> list = std::make_unique<uasset_tagged_property_list>();
     list->has_root_class_control = stream.has_root_class_control;
     list->root_control_mask = stream.root_control_mask;
     list->root_has_overridden_operation = stream.root_has_overridden_operation;
@@ -188,7 +188,7 @@ lu_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedProper
     for (std::size_t index = 0; index < count; ++index) {
         list->entries.push_back(metadata(tags[index], base));
         if (!tags[index].type_tree.empty()) {
-            (void)append_type_node(tags[index].type_tree.front(), LU_TAGGED_TYPE_NO_INDEX, 0U,
+            (void)append_type_node(tags[index].type_tree.front(), UASSET_TAGGED_TYPE_NO_INDEX, 0U,
                                    list->type_trees[index]);
         }
     }
@@ -271,15 +271,15 @@ lu_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedProper
         }
     }
     *out_list = list.release();
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status lu_package_read_tagged_properties(lu_package* package,
-                                            const lu_tagged_stream_range* range,
-                                            lu_tagged_property_list** out_list, lu_error* error) {
-    return guard_tagged_operation(error, [&]() -> lu_status {
+uasset_status uasset_package_read_tagged_properties(uasset_package* package,
+                                            const uasset_tagged_stream_range* range,
+                                            uasset_tagged_property_list** out_list, uasset_error* error) {
+    return guard_tagged_operation(error, [&]() -> uasset_status {
         if (!package || !range || !out_list)
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+            return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Missing package, range or output");
         const ValueResult<ParsedTaggedExport> parsed =
             parse_tagged_export(package->package, *range);
@@ -289,35 +289,35 @@ lu_status lu_package_read_tagged_properties(lu_package* package,
     });
 }
 
-uint32_t lu_tagged_property_list_count(const lu_tagged_property_list* list) {
+uint32_t uasset_tagged_property_list_count(const uasset_tagged_property_list* list) {
     return list ? static_cast<uint32_t>(list->entries.size()) : 0U;
 }
 
-lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list, uint32_t ordinal,
-                                      lu_tagged_property_info* out, lu_error* error) {
+uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list, uint32_t ordinal,
+                                      uasset_tagged_property_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!list || !out || ordinal >= list->entries.size())
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid property index or output");
             *out = list->entries[ordinal];
-            return LU_OK;
+            return UASSET_OK;
         },
         "property-tag", "Unexpected property-list entry read failure");
 }
 
-lu_status lu_tagged_property_list_get_root_control(const lu_tagged_property_list* list,
-                                                   lu_tagged_root_control_info* out,
-                                                   lu_error* error) {
+uasset_status uasset_tagged_property_list_get_root_control(const uasset_tagged_property_list* list,
+                                                   uasset_tagged_root_control_info* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (list == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Property list and root control output are required");
             }
-            lu_tagged_root_control_info result{};
+            uasset_tagged_root_control_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.has_root_class_control = list->has_root_class_control ? 1U : 0U;
             result.control_mask = list->root_control_mask;
@@ -326,12 +326,12 @@ lu_status lu_tagged_property_list_get_root_control(const lu_tagged_property_list
             result.offset = list->root_control_offset;
             result.size = list->root_control_size;
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         "property-tag", "Unexpected property-list root control read failure");
 }
 
-uint32_t lu_tagged_property_list_type_node_count(const lu_tagged_property_list* list,
+uint32_t uasset_tagged_property_list_type_node_count(const uasset_tagged_property_list* list,
                                                  uint32_t ordinal) {
     if (list == nullptr || ordinal >= list->type_trees.size() ||
         list->type_trees[ordinal].size() > UINT32_MAX) {
@@ -340,68 +340,68 @@ uint32_t lu_tagged_property_list_type_node_count(const lu_tagged_property_list* 
     return static_cast<uint32_t>(list->type_trees[ordinal].size());
 }
 
-lu_status lu_tagged_property_list_get_type_node(const lu_tagged_property_list* list,
+uasset_status uasset_tagged_property_list_get_type_node(const uasset_tagged_property_list* list,
                                                 uint32_t ordinal, uint32_t node_index,
-                                                lu_tagged_type_node_info* out, lu_error* error) {
+                                                uasset_tagged_type_node_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (list == nullptr || out == nullptr || ordinal >= list->type_trees.size() ||
                 node_index >= list->type_trees[ordinal].size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid property list, ordinal, node index or output");
             }
             *out = list->type_trees[ordinal][node_index];
             out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-            return LU_OK;
+            return UASSET_OK;
         },
         "property-tag", "Unexpected property-list type node read failure");
 }
 
-uint32_t lu_tagged_property_list_diagnostic_count(const lu_tagged_property_list* list) {
+uint32_t uasset_tagged_property_list_diagnostic_count(const uasset_tagged_property_list* list) {
     if (list == nullptr || list->diagnostics.size() > UINT32_MAX) {
         return 0U;
     }
     return static_cast<uint32_t>(list->diagnostics.size());
 }
 
-lu_status lu_tagged_property_list_get_diagnostic(const lu_tagged_property_list* list,
-                                                 uint32_t index, lu_severity* out_severity,
-                                                 lu_string* out_message, lu_error* error) {
+uasset_status uasset_tagged_property_list_get_diagnostic(const uasset_tagged_property_list* list,
+                                                 uint32_t index, uasset_severity* out_severity,
+                                                 uasset_string* out_message, uasset_error* error) {
     if (list == nullptr || out_severity == nullptr || out_message == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Invalid property list diagnostic arguments");
     }
     if (index >= list->diagnostics.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Property list diagnostic index is out of range");
     }
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             const libuasset::Diagnostic& diagnostic = list->diagnostics[index];
-            lu_severity severity = LU_SEVERITY_INFO;
+            uasset_severity severity = UASSET_SEVERITY_INFO;
             switch (diagnostic.severity) {
             case libuasset::Severity::info:
-                severity = LU_SEVERITY_INFO;
+                severity = UASSET_SEVERITY_INFO;
                 break;
             case libuasset::Severity::warning:
-                severity = LU_SEVERITY_WARNING;
+                severity = UASSET_SEVERITY_WARNING;
                 break;
             case libuasset::Severity::error:
-                severity = LU_SEVERITY_ERROR;
+                severity = UASSET_SEVERITY_ERROR;
                 break;
             }
-            const lu_status status = make_lu_string(diagnostic.message, out_message, error);
-            if (status != LU_OK) {
+            const uasset_status status = make_uasset_string(diagnostic.message, out_message, error);
+            if (status != UASSET_OK) {
                 return status;
             }
             *out_severity = severity;
-            return LU_OK;
+            return UASSET_OK;
         },
         "property-tag", "Unexpected property-list diagnostic copy failure");
 }
 
-void lu_tagged_property_list_release(lu_tagged_property_list* list) {
+void uasset_tagged_property_list_release(uasset_tagged_property_list* list) {
     delete list;
 }

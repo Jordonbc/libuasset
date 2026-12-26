@@ -1,4 +1,6 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
 
 #include <cstdint>
@@ -10,7 +12,7 @@
 
 namespace {
 
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 unsigned GFailures = 0;
 
@@ -145,13 +147,13 @@ std::size_t put_script_none(std::vector<std::uint8_t>& out, bool swapped) {
 /** Adds one import record and verifies its expected index. */
 void add_import(Owner& package, std::int32_t outer, std::uint32_t object_name,
                 std::uint32_t expected_index) {
-    lu_import_info info{};
+    uasset_import_info info{};
     info.class_package.index = static_cast<std::int32_t>(N_CORE);
     info.class_name.index = static_cast<std::int32_t>(N_CLASS);
     info.outer_index = outer;
     info.object_name.index = static_cast<std::int32_t>(object_name);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package.get(), &info, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &info, &index, nullptr) == UASSET_OK);
     CHECK(index == expected_index);
 }
 
@@ -159,7 +161,7 @@ void add_import(Owner& package, std::int32_t outer, std::uint32_t object_name,
 void add_export(Owner& package, std::int32_t class_ref, std::int32_t outer,
                 std::uint32_t object_name, const std::vector<std::uint8_t>& payload,
                 std::size_t script_end, std::uint32_t expected_index, std::int32_t super_ref = 0) {
-    lu_export_info info{};
+    uasset_export_info info{};
     info.class_index = class_ref;
     info.super_index = super_ref;
     info.outer_index = outer;
@@ -168,8 +170,8 @@ void add_export(Owner& package, std::int32_t class_ref, std::int32_t outer,
     info.script_serialization_start_offset = 0;
     info.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package.get(), &info, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &info, payload.data(), payload.size(), &index,
+                                nullptr) == UASSET_OK);
     CHECK(index == expected_index);
 }
 
@@ -186,7 +188,7 @@ std::vector<std::uint8_t> expected_present_marker(bool swapped) {
 
 /** Constructs the synthetic package with external, local, invalid and lazy edges. */
 Owner make_package(bool swapped) {
-    Owner package(lu_package_create(nullptr), lu_package_release);
+    Owner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -197,7 +199,7 @@ Owner make_package(bool swapped) {
     package->package.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_NAME_COUNT; ++index) {
         std::uint32_t actual = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[index], &actual, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), GNames[index], &actual, nullptr) == UASSET_OK);
         CHECK(actual == index);
     }
 
@@ -250,24 +252,24 @@ void test_diagnostics(bool swapped) {
     if (!package) {
         return;
     }
-    lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &graph, nullptr) == LU_OK &&
+    uasset_object_graph* graph = nullptr;
+    CHECK(uasset_package_build_object_graph(package.get(), &graph, nullptr) == UASSET_OK &&
           graph != nullptr);
     if (!graph) {
         return;
     }
-    CHECK(lu_object_graph_export_count(graph) == kExpectedExportCount);
-    CHECK(lu_object_graph_import_count(graph) == kExpectedImportCount);
-    CHECK(lu_object_graph_edge_count(graph) == kExpectedEdgeCount);
+    CHECK(uasset_object_graph_export_count(graph) == kExpectedExportCount);
+    CHECK(uasset_object_graph_import_count(graph) == kExpectedImportCount);
+    CHECK(uasset_object_graph_edge_count(graph) == kExpectedEdgeCount);
 
-    lu_object_graph_node_info node{};
-    CHECK(lu_object_graph_get_export_node(graph, 0U, &node, nullptr) == LU_OK);
-    CHECK(node.class_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
-    CHECK(node.super_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL);
-    CHECK(node.template_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL);
+    uasset_object_graph_node_info node{};
+    CHECK(uasset_object_graph_get_export_node(graph, 0U, &node, nullptr) == UASSET_OK);
+    CHECK(node.class_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
+    CHECK(node.super_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL);
+    CHECK(node.template_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL);
     CHECK(node.object_path_resolved == 1U);
-    CHECK(node.lazy_guid_state == LU_OBJECT_GRAPH_LAZY_GUID_PRESENT);
+    CHECK(node.lazy_guid_state == UASSET_OBJECT_GRAPH_LAZY_GUID_PRESENT);
     CHECK(node.has_lazy_guid_marker == 1U && node.has_lazy_guid == 1U);
     CHECK(node.lazy_guid_marker_size == kExpectedLazyMarkerSize);
     CHECK(node.lazy_guid_words[0] == kGuidWord0 && node.lazy_guid_words[1] == kGuidWord1 &&
@@ -275,8 +277,8 @@ void test_diagnostics(bool swapped) {
 
     const std::uint8_t* marker_data = nullptr;
     std::size_t marker_size = 0U;
-    CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 0U, &marker_data, &marker_size,
-                                                          nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 0U, &marker_data, &marker_size,
+                                                          nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> expected_marker = expected_present_marker(swapped);
     CHECK(marker_size == expected_marker.size() && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == expected_marker.size()) {
@@ -284,88 +286,88 @@ void test_diagnostics(bool swapped) {
     }
     CHECK(node.lazy_guid_marker_offset + node.lazy_guid_marker_size == node.payload_size - 2U);
 
-    CHECK(lu_object_graph_get_export_node(graph, 1U, &node, nullptr) == LU_OK);
-    CHECK(node.class_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
-    CHECK(node.super_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_INVALID);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL);
+    CHECK(uasset_object_graph_get_export_node(graph, 1U, &node, nullptr) == UASSET_OK);
+    CHECK(node.class_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
+    CHECK(node.super_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_INVALID);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL);
     CHECK(node.object_path_resolved == 1U);
-    CHECK(node.lazy_guid_state == LU_OBJECT_GRAPH_LAZY_GUID_ABSENT);
+    CHECK(node.lazy_guid_state == UASSET_OBJECT_GRAPH_LAZY_GUID_ABSENT);
     CHECK(node.has_lazy_guid_marker == 1U && node.has_lazy_guid == 0U);
     CHECK(node.lazy_guid_marker_size == kAbsentMarkerSize);
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
-    CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 1U, &marker_data, &marker_size,
-                                                          nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 1U, &marker_data, &marker_size,
+                                                          nullptr) == UASSET_OK);
     CHECK(marker_size == kAbsentMarkerSize && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == kAbsentMarkerSize) {
         const std::uint8_t zeros[kAbsentMarkerSize] = {0U, 0U, 0U, 0U};
         CHECK(std::memcmp(marker_data, zeros, kAbsentMarkerSize) == 0);
     }
 
-    CHECK(lu_object_graph_get_export_node(graph, 2U, &node, nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_export_node(graph, 2U, &node, nullptr) == UASSET_OK);
     CHECK(node.object_path_resolved == 1U);
-    CHECK(node.class_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
-    CHECK(node.lazy_guid_state == LU_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE);
+    CHECK(node.class_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
+    CHECK(node.lazy_guid_state == UASSET_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE);
     CHECK(node.has_lazy_guid_marker == 0U && node.has_lazy_guid == 0U);
     CHECK(node.lazy_guid_marker_size == 0U && node.lazy_guid_marker_offset == 0U);
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
-    CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 2U, &marker_data, &marker_size,
-                                                          nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 2U, &marker_data, &marker_size,
+                                                          nullptr) == UASSET_OK);
     CHECK(marker_size == 0U && marker_data == nullptr);
 
-    CHECK(lu_object_graph_get_export_node(graph, 3U, &node, nullptr) == LU_OK);
-    CHECK(node.class_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_INVALID);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_INVALID);
+    CHECK(uasset_object_graph_get_export_node(graph, 3U, &node, nullptr) == UASSET_OK);
+    CHECK(node.class_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_INVALID);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_INVALID);
     CHECK(node.outer_chain_cycle == 1U);
     CHECK(node.object_path_resolved == 0U);
-    CHECK(node.lazy_guid_state == LU_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE);
-    lu_string path{};
-    CHECK(lu_object_graph_get_object_path(graph, 4, &path, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(node.lazy_guid_state == UASSET_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE);
+    uasset_string path{};
+    CHECK(uasset_object_graph_get_object_path(graph, 4, &path, nullptr) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(path.data == nullptr);
 
-    CHECK(lu_object_graph_get_import_node(graph, 0U, &node, nullptr) == LU_OK);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL);
+    CHECK(uasset_object_graph_get_import_node(graph, 0U, &node, nullptr) == UASSET_OK);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL);
     CHECK(node.object_path_resolved == 1U);
-    CHECK(lu_object_graph_get_import_node(graph, 1U, &node, nullptr) == LU_OK);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
-    CHECK(lu_object_graph_get_import_node(graph, 2U, &node, nullptr) == LU_OK);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_LOCAL_EXPORT);
+    CHECK(uasset_object_graph_get_import_node(graph, 1U, &node, nullptr) == UASSET_OK);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
+    CHECK(uasset_object_graph_get_import_node(graph, 2U, &node, nullptr) == UASSET_OK);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_LOCAL_EXPORT);
     CHECK(node.object_path_resolved == 1U);
-    CHECK(lu_object_graph_get_import_node(graph, 3U, &node, nullptr) == LU_OK);
-    CHECK(node.outer_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
+    CHECK(uasset_object_graph_get_import_node(graph, 3U, &node, nullptr) == UASSET_OK);
+    CHECK(node.outer_ref_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
 
-    lu_object_graph_edge_info edge{};
-    CHECK(lu_object_graph_get_edge(graph, 0U, &edge, nullptr) == LU_OK);
-    CHECK(edge.kind == LU_OBJECT_GRAPH_REF_OBJECT &&
+    uasset_object_graph_edge_info edge{};
+    CHECK(uasset_object_graph_get_edge(graph, 0U, &edge, nullptr) == UASSET_OK);
+    CHECK(edge.kind == UASSET_OBJECT_GRAPH_REF_OBJECT &&
           edge.target_package_index == kExternalObjectRef &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT &&
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT &&
           edge.target_is_valid == 1U);
-    CHECK(lu_object_graph_get_edge(graph, 1U, &edge, nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_edge(graph, 1U, &edge, nullptr) == UASSET_OK);
     CHECK(edge.target_package_index == kLocalChildRef &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_LOCAL_IMPORT &&
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_LOCAL_IMPORT &&
           edge.target_is_valid == 1U);
-    CHECK(lu_object_graph_get_edge(graph, 2U, &edge, nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_edge(graph, 2U, &edge, nullptr) == UASSET_OK);
     CHECK(edge.target_package_index == kInvalidPackageRef &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_INVALID &&
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_INVALID &&
           edge.target_is_valid == 0U);
-    CHECK(lu_object_graph_get_edge(graph, 3U, &edge, nullptr) == LU_OK);
+    CHECK(uasset_object_graph_get_edge(graph, 3U, &edge, nullptr) == UASSET_OK);
     CHECK(edge.target_package_index == 0 &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL && edge.target_is_valid == 1U);
-    CHECK(lu_object_graph_get_edge(graph, 4U, &edge, nullptr) == LU_OK);
-    CHECK(edge.kind == LU_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_SOFT_PATH &&
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL && edge.target_is_valid == 1U);
+    CHECK(uasset_object_graph_get_edge(graph, 4U, &edge, nullptr) == UASSET_OK);
+    CHECK(edge.kind == UASSET_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_SOFT_PATH &&
           edge.target_is_valid == 1U && edge.has_soft_path_table_index == 0U &&
           edge.has_soft_path_names == 1U &&
           edge.soft_package_name.index == static_cast<std::int32_t>(N_SOFT_PACKAGE) &&
           edge.soft_asset_name.index == static_cast<std::int32_t>(N_SOFT_ASSET));
 
-    CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 99U, &marker_data, &marker_size,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 0U, nullptr, &marker_size,
-                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    lu_object_graph_release(graph);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 99U, &marker_data, &marker_size,
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 0U, nullptr, &marker_size,
+                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_object_graph_release(graph);
 }
 
 } // namespace

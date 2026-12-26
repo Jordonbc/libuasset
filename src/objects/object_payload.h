@@ -13,7 +13,7 @@ namespace libuasset {
 /** Owned object payload framing snapshot backing the public C ABI. */
 struct ObjectPayloadSnapshot {
     /** Public framing record. */
-    lu_object_payload_info info{};
+    uasset_object_payload_info info{};
     /** Resolved class path text; empty when class_index is the exact UClass sentinel. */
     std::string class_path;
     /** Exact copy of the export payload bytes for read-only boundary access. */

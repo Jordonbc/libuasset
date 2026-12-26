@@ -176,17 +176,17 @@ std::vector<SectionDescriptor> collect_sections(const libuasset::Package& packag
 
 extern "C" {
 
-lu_status lu_package_get_details(lu_package* package, lu_package_details* out_details,
-                                 lu_error* error) {
+uasset_status uasset_package_get_details(uasset_package* package, uasset_package_details* out_details,
+                                 uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected package details failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected package details failure", [&]() -> uasset_status {
             if (package == nullptr || out_details == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output details must be non-NULL");
             }
             std::memset(out_details, 0, sizeof(*out_details));
-            out_details->struct_size = static_cast<std::uint32_t>(sizeof(lu_package_details));
+            out_details->struct_size = static_cast<std::uint32_t>(sizeof(uasset_package_details));
             const libuasset::Package& p = package->package;
             const libuasset::PackageSummary& summary = p.summary;
 
@@ -339,43 +339,43 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
             out_details->has_saved_engine_version = summary.has_saved_by_engine_version ? 1U : 0U;
             out_details->has_compatible_engine_version =
                 summary.has_compatible_with_engine_version ? 1U : 0U;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string* out_name,
-                                 lu_section_info* out_info, lu_error* error) {
+uasset_status uasset_package_get_section(uasset_package* package, uint32_t index, uasset_string* out_name,
+                                 uasset_section_info* out_info, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected package section failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected package section failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr || out_info == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package, output name and section info must be non-NULL");
             }
             const std::vector<SectionDescriptor> sections = collect_sections(package->package);
             if (index >= sections.size()) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Section index is out of range");
             }
             const SectionDescriptor& section = sections[index];
-            lu_section_info staged_info;
+            uasset_section_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_section_info));
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_section_info));
             staged_info.present = section.present ? 1U : 0U;
             staged_info.offset = section.offset;
             staged_info.end_offset = section.end;
             staged_info.size = section.end >= section.offset ? section.end - section.offset : 0U;
-            const lu_status string_status = make_lu_string(section.name, out_name, error);
-            if (string_status != LU_OK) {
+            const uasset_status string_status = make_uasset_string(section.name, out_name, error);
+            if (string_status != UASSET_OK) {
                 return string_status;
             }
             *out_info = staged_info;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-uint32_t lu_package_section_count(lu_package* package) {
+uint32_t uasset_package_section_count(uasset_package* package) {
     if (package == nullptr) {
         return 0U;
     }
@@ -386,37 +386,37 @@ uint32_t lu_package_section_count(lu_package* package) {
     }
 }
 
-lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name, lu_error* error) {
+uasset_status uasset_package_get_package_name(uasset_package* package, uasset_string* out_name, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected package name failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected package name failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output string must be non-NULL");
             }
-            return make_lu_string(package->package.summary.package_name.to_utf8(), out_name, error);
+            return make_uasset_string(package->package.summary.package_name.to_utf8(), out_name, error);
         });
 }
 
-lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id, lu_error* error) {
+uasset_status uasset_package_get_localization_id(uasset_package* package, uasset_string* out_id, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected localization ID failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected localization ID failure", [&]() -> uasset_status {
             if (package == nullptr || out_id == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output string must be non-NULL");
             }
-            return make_lu_string(package->package.summary.localization_id.to_utf8(), out_id,
+            return make_uasset_string(package->package.summary.localization_id.to_utf8(), out_id,
                                   error);
         });
 }
 
-lu_status lu_package_describe_flags(lu_package* package, uint32_t flags, lu_string* out_names,
-                                    lu_error* error) {
+uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t flags, uasset_string* out_names,
+                                    uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected package flag formatting failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected package flag formatting failure", [&]() -> uasset_status {
             if (package == nullptr || out_names == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output string must be non-NULL");
             }
@@ -453,50 +453,50 @@ lu_status lu_package_describe_flags(lu_package* package, uint32_t flags, lu_stri
                     }
                 }
             }
-            return make_lu_string(names, out_names, error);
+            return make_uasset_string(names, out_names, error);
         });
 }
 
-lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
-                                        lu_engine_version_info* out_info, lu_string* out_branch,
-                                        lu_error* error) {
+uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_engine_version_kind kind,
+                                        uasset_engine_version_info* out_info, uasset_string* out_branch,
+                                        uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected engine version read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected engine version read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_branch == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointers must be non-NULL");
             }
             const auto kind_bits = enum_storage_bits(kind);
-            if (kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
-                                 LU_ENGINE_VERSION_SAVED) &&
-                kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
-                                 LU_ENGINE_VERSION_COMPATIBLE) &&
-                kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
-                                 LU_ENGINE_VERSION_RAW_SAVED) &&
-                kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
-                                 LU_ENGINE_VERSION_RAW_COMPATIBLE)) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+            if (kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
+                                 UASSET_ENGINE_VERSION_SAVED) &&
+                kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
+                                 UASSET_ENGINE_VERSION_COMPATIBLE) &&
+                kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
+                                 UASSET_ENGINE_VERSION_RAW_SAVED) &&
+                kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
+                                 UASSET_ENGINE_VERSION_RAW_COMPATIBLE)) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Engine version kind is invalid");
             }
-            const lu_engine_version_kind checked_kind =
-                static_cast<lu_engine_version_kind>(kind_bits);
+            const uasset_engine_version_kind checked_kind =
+                static_cast<uasset_engine_version_kind>(kind_bits);
             const libuasset::PackageSummary& summary = package->package.summary;
-            if (checked_kind == LU_ENGINE_VERSION_RAW_SAVED ||
-                checked_kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+            if (checked_kind == UASSET_ENGINE_VERSION_RAW_SAVED ||
+                checked_kind == UASSET_ENGINE_VERSION_RAW_COMPATIBLE) {
                 try {
-                    const bool raw_saved = checked_kind == LU_ENGINE_VERSION_RAW_SAVED;
+                    const bool raw_saved = checked_kind == UASSET_ENGINE_VERSION_RAW_SAVED;
                     const bool raw_present = raw_saved
                                                  ? summary.has_raw_saved_by_engine_version
                                                  : summary.has_raw_compatible_with_engine_version;
                     const libuasset::EngineVersion& raw =
                         raw_saved ? summary.raw_saved_by_engine_version
                                   : summary.raw_compatible_with_engine_version;
-                    lu_engine_version_info staged_info;
+                    uasset_engine_version_info staged_info;
                     std::memset(&staged_info, 0, sizeof(staged_info));
                     staged_info.struct_size =
-                        static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
+                        static_cast<std::uint32_t>(sizeof(uasset_engine_version_info));
                     staged_info.present = raw_present ? 1U : 0U;
                     if (raw_present) {
                         staged_info.major = raw.major;
@@ -508,19 +508,19 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
                     }
                     const std::string raw_branch =
                         raw_present ? raw.branch.to_utf8() : std::string();
-                    const lu_status string_status = make_lu_string(raw_branch, out_branch, error);
-                    if (string_status != LU_OK) {
+                    const uasset_status string_status = make_uasset_string(raw_branch, out_branch, error);
+                    if (string_status != UASSET_OK) {
                         return string_status;
                     }
                     *out_info = staged_info;
-                    return LU_OK;
+                    return UASSET_OK;
                 } catch (const std::bad_alloc&) {
-                    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
                                              "Failed to allocate raw engine version result",
                                              "engine-version");
                 }
             }
-            const bool saved = checked_kind == LU_ENGINE_VERSION_SAVED;
+            const bool saved = checked_kind == UASSET_ENGINE_VERSION_SAVED;
             const bool derived =
                 summary.has_legacy_engine_changelist && summary.engine_changelist != 0;
             const bool present = derived || (saved ? summary.has_saved_by_engine_version
@@ -537,9 +537,9 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
             const auto& stored =
                 saved ? summary.saved_by_engine_version : summary.compatible_with_engine_version;
             const auto& version = derived ? legacy : stored;
-            lu_engine_version_info staged_info;
+            uasset_engine_version_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_engine_version_info));
             staged_info.present = present ? 1U : 0U;
             if (present) {
                 staged_info.major = version.major;
@@ -550,33 +550,33 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
                 staged_info.changelist_number = version.changelist_number();
             }
             const std::string branch = present ? version.branch.to_utf8() : std::string();
-            const lu_status string_status = make_lu_string(branch, out_branch, error);
-            if (string_status != LU_OK) {
+            const uasset_status string_status = make_uasset_string(branch, out_branch, error);
+            if (string_status != UASSET_OK) {
                 return string_status;
             }
             *out_info = staged_info;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatible,
-                                          const lu_engine_version_info* engine,
-                                          uint8_t* out_compatible, lu_error* error) {
+uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_info* compatible,
+                                          const uasset_engine_version_info* engine,
+                                          uint8_t* out_compatible, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected engine version comparison failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected engine version comparison failure", [&]() -> uasset_status {
             if (compatible == nullptr || engine == nullptr || out_compatible == nullptr) {
                 return make_error_status(
-                    error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                     "Compatible version, engine version and output must be non-NULL");
             }
             if (compatible->struct_size != 0U &&
-                compatible->struct_size < sizeof(lu_engine_version_info)) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                compatible->struct_size < sizeof(uasset_engine_version_info)) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Compatible engine version struct_size is too small");
             }
-            if (engine->struct_size != 0U && engine->struct_size < sizeof(lu_engine_version_info)) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+            if (engine->struct_size != 0U && engine->struct_size < sizeof(uasset_engine_version_info)) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Engine version struct_size is too small");
             }
@@ -593,48 +593,48 @@ lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatib
             *out_compatible =
                 libuasset::engine_version_is_compatible(compatible_version, engine_version) ? 1U
                                                                                             : 0U;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_info* out_info,
-                              lu_string* out_formatted, lu_error* error) {
+uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind, uasset_guid_info* out_info,
+                              uasset_string* out_formatted, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected package GUID read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected package GUID read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_formatted == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointers must be non-NULL");
             }
             const auto kind_bits = enum_storage_bits(kind);
             const auto legacy_kind =
-                static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_LEGACY);
+                static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_LEGACY);
             const auto persistent_kind =
-                static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_PERSISTENT);
+                static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_PERSISTENT);
             const auto owner_kind =
-                static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_OWNER);
+                static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_OWNER);
             if (kind_bits != legacy_kind && kind_bits != persistent_kind &&
                 kind_bits != owner_kind) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument, "GUID kind is invalid");
             }
-            const lu_guid_kind checked_kind = static_cast<lu_guid_kind>(kind_bits);
+            const uasset_guid_kind checked_kind = static_cast<uasset_guid_kind>(kind_bits);
             const libuasset::PackageSummary& summary = package->package.summary;
             const libuasset::Guid* guid = nullptr;
             bool present = false;
-            if (checked_kind == LU_GUID_LEGACY) {
+            if (checked_kind == UASSET_GUID_LEGACY) {
                 guid = &summary.legacy_guid;
                 present = summary.has_legacy_guid;
-            } else if (checked_kind == LU_GUID_PERSISTENT) {
+            } else if (checked_kind == UASSET_GUID_PERSISTENT) {
                 guid = &summary.persistent_guid;
                 present = summary.has_persistent_guid;
             } else {
                 guid = &summary.owner_persistent_guid;
                 present = summary.has_owner_persistent_guid;
             }
-            lu_guid_info staged_info;
+            uasset_guid_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_guid_info));
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_guid_info));
             staged_info.present = present ? 1U : 0U;
             std::string formatted;
             if (present && guid != nullptr) {
@@ -644,73 +644,73 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
                 staged_info.d = guid->d;
                 formatted = guid->to_string();
             }
-            const lu_status string_status = make_lu_string(formatted, out_formatted, error);
-            if (string_status != LU_OK) {
+            const uasset_status string_status = make_uasset_string(formatted, out_formatted, error);
+            if (string_status != UASSET_OK) {
                 return string_status;
             }
             *out_info = staged_info;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-uint32_t lu_package_generation_count(lu_package* package) {
+uint32_t uasset_package_generation_count(uasset_package* package) {
     return package == nullptr ? 0U
                               : static_cast<uint32_t>(package->package.summary.generations.size());
 }
 
-lu_status lu_package_get_generation(lu_package* package, uint32_t index,
-                                    lu_generation_info* out_info, lu_error* error) {
+uasset_status uasset_package_get_generation(uasset_package* package, uint32_t index,
+                                    uasset_generation_info* out_info, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected generation read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected generation read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output generation info must be non-NULL");
             }
             if (index >= package->package.summary.generations.size()) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Generation index is out of range");
             }
             const libuasset::GenerationInfo& generation =
                 package->package.summary.generations[index];
             std::memset(out_info, 0, sizeof(*out_info));
-            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_generation_info));
+            out_info->struct_size = static_cast<std::uint32_t>(sizeof(uasset_generation_info));
             out_info->export_count = generation.export_count;
             out_info->name_count = generation.name_count;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-uint32_t lu_package_custom_version_count(lu_package* package) {
+uint32_t uasset_package_custom_version_count(uasset_package* package) {
     return package == nullptr
                ? 0U
                : static_cast<uint32_t>(package->package.summary.custom_versions.size());
 }
 
-lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
-                                        lu_custom_version_info* out_info, lu_string* out_key,
-                                        lu_string* out_friendly_name,
-                                        lu_string* out_registered_name, lu_error* error) {
+uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_t index,
+                                        uasset_custom_version_info* out_info, uasset_string* out_key,
+                                        uasset_string* out_friendly_name,
+                                        uasset_string* out_registered_name, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected custom version read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected custom version read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_key == nullptr ||
                 out_friendly_name == nullptr || out_registered_name == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointers must be non-NULL");
             }
             const std::vector<libuasset::CustomVersionEntry>& entries =
                 package->package.summary.custom_versions.entries();
             if (index >= entries.size()) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Custom version index is out of range");
             }
             const libuasset::CustomVersionEntry& entry = entries[index];
-            lu_custom_version_info staged_info;
+            uasset_custom_version_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_custom_version_info));
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_custom_version_info));
             staged_info.key_a = entry.key.a;
             staged_info.key_b = entry.key.b;
             staged_info.key_c = entry.key.c;
@@ -726,55 +726,55 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
             const std::string formatted_key = entry.key.to_string();
             const std::string friendly_name =
                 entry.has_friendly_name ? entry.friendly_name.to_utf8() : std::string();
-            const lu_status strings_status =
-                make_lu_strings({{&formatted_key, out_key},
+            const uasset_status strings_status =
+                make_uasset_strings({{&formatted_key, out_key},
                                  {&friendly_name, out_friendly_name},
                                  {&registered_name, out_registered_name}},
                                 error);
-            if (strings_status != LU_OK) {
+            if (strings_status != UASSET_OK) {
                 return strings_status;
             }
             *out_info = staged_info;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* out_chunk_id,
-                                  lu_error* error) {
+uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index, int32_t* out_chunk_id,
+                                  uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected chunk ID read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected chunk ID read failure", [&]() -> uasset_status {
             if (package == nullptr || out_chunk_id == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointer must be non-NULL");
             }
             if (index >= package->package.summary.chunk_ids.size()) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Chunk ID index is out of range");
             }
             *out_chunk_id = package->package.summary.chunk_ids[index];
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 
-lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
-                                            lu_string* out_name, lu_error* error) {
+uasset_status uasset_package_get_additional_package(uasset_package* package, uint32_t index,
+                                            uasset_string* out_name, uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata", "Unexpected additional package read failure", [&]() -> lu_status {
+        error, "metadata", "Unexpected additional package read failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Package and output string must be non-NULL");
             }
             const std::vector<libuasset::FString>& packages =
                 package->package.summary.additional_packages_to_cook;
             if (index >= packages.size()) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Additional package index is out of range");
             }
-            return make_lu_string(packages[index].to_utf8(), out_name, error);
+            return make_uasset_string(packages[index].to_utf8(), out_name, error);
         });
 }
 

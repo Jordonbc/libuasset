@@ -24,6 +24,8 @@
 #include <libuasset/advanced/package/compressed_buffer.h>
 #include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/property/ftext.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -120,7 +122,7 @@ constexpr std::int64_t GEditorBulkOffset = 64;
 constexpr std::uint64_t GEditorBulkStreamPosition = 56U;
 constexpr std::uint32_t GEditorBulkCount = 1U;
 constexpr std::int32_t GPreservationCustomVersion = 273;
-constexpr lu_custom_version_key GPreservationCustomKey = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
+constexpr uasset_custom_version_key GPreservationCustomKey = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
                                                           0x0DEAC7D6U};
 constexpr std::int32_t GMetaOffset = 4096;
 constexpr std::int32_t GThumbnailOffset = 8192;
@@ -131,10 +133,10 @@ constexpr std::uint32_t GFormatOptionMinIntegral = 1U;
 constexpr std::uint32_t GFormatOptionMaxIntegral = 2U;
 constexpr std::uint32_t GFormatOptionMinFractional = 3U;
 constexpr std::uint32_t GFormatOptionMaxFractional = 4U;
-constexpr std::uint32_t GFtextMaskStoredFlags = LU_FTEXT_FLAG_CONVERTED_PROPERTY |
-                                                LU_FTEXT_FLAG_INITIALIZED_FROM_STRING |
-                                                LU_FTEXT_FLAG_IMMUTABLE;
-constexpr std::uint32_t GLegacyBulkFlags = LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+constexpr std::uint32_t GFtextMaskStoredFlags = UASSET_FTEXT_FLAG_CONVERTED_PROPERTY |
+                                                UASSET_FTEXT_FLAG_INITIALIZED_FROM_STRING |
+                                                UASSET_FTEXT_FLAG_IMMUTABLE;
+constexpr std::uint32_t GLegacyBulkFlags = UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
 constexpr std::uint32_t GCompressedRawLayoutBytes = 4U;
 
 /** Appends one host little-endian word. */
@@ -291,7 +293,7 @@ inline Bytes build_bulk_record_bytes() {
 /** Builds a one-entry package with modern tagged attributes. */
 inline PackageOwner make_ftext_package(std::uint32_t ue5, const Bytes& wire,
                                        std::int32_t custom_version) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -300,48 +302,48 @@ inline PackageOwner make_ftext_package(std::uint32_t ue5, const Bytes& wire,
     package->package.summary.byte_swapped = false;
     package->package.byte_swapped = false;
     if (custom_version >= 0) {
-        const lu_custom_version_key key{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
-        if (lu_package_declare_custom_version(package.get(), key, custom_version, nullptr) !=
-            LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        const uasset_custom_version_key key{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
+        if (uasset_package_declare_custom_version(package.get(), key, custom_version, nullptr) !=
+            UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     const char* names[] = {"None",    "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
                            "Caption", "TextProperty"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
-        if (lu_package_add_name(package.get(), name, &index, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_name(package.get(), name, &index, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &index, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &index, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
-    if (lu_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index, nullptr) !=
-        LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index, nullptr) !=
+        UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
 /** Package plus verified tagged range for one FText view fixture. */
 struct FtextFixture {
-    PackageOwner package{nullptr, lu_package_release};
-    lu_tagged_stream_range range{};
+    PackageOwner package{nullptr, uasset_package_release};
+    uasset_tagged_stream_range range{};
 };
 
 /** Appends a modern TextProperty tag carrying a Base history value. */
@@ -371,7 +373,7 @@ inline FtextFixture make_ftext_base_fixture() {
     append_base_tag_header(wire, static_cast<std::uint32_t>(text.size()), 0xABU);
     wire.insert(wire.end(), text.begin(), text.end());
     put_name(wire, 0);
-    fixture.range = lu_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
+    fixture.range = uasset_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
     fixture.package = make_ftext_package(GUe5Version, wire, -1);
     return fixture;
 }
@@ -386,7 +388,7 @@ inline FtextFixture make_ftext_none_fixture() {
     append_base_tag_header(wire, static_cast<std::uint32_t>(text.size()), 0xBAU);
     wire.insert(wire.end(), text.begin(), text.end());
     put_name(wire, 0);
-    fixture.range = lu_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
+    fixture.range = uasset_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
     fixture.package = make_ftext_package(GUe5Version, wire, -1);
     return fixture;
 }
@@ -407,14 +409,14 @@ inline FtextFixture make_ftext_table_fixture() {
     append_base_tag_header(wire, static_cast<std::uint32_t>(text.size()), 0x2AU);
     wire.insert(wire.end(), text.begin(), text.end());
     put_name(wire, 0);
-    fixture.range = lu_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
+    fixture.range = uasset_tagged_stream_range{1U, wire.size() - 1U, 0U, 0U};
     fixture.package = make_ftext_package(GUe5Version, wire, -1);
     return fixture;
 }
 
 /** Builds a Texture2D export with custom version, metadata offsets and opaque tail. */
 inline PackageOwner make_preservation_package() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -424,23 +426,23 @@ inline PackageOwner make_preservation_package() {
     package->package.byte_swapped = false;
     for (const char* name : GPreservationNames) {
         std::uint32_t index = 0U;
-        if (lu_package_add_name(package.get(), name, &index, nullptr) != LU_OK) {
-            return PackageOwner(nullptr, lu_package_release);
+        if (uasset_package_add_name(package.get(), name, &index, nullptr) != UASSET_OK) {
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    if (lu_package_declare_custom_version(package.get(), GPreservationCustomKey,
-                                          GPreservationCustomVersion, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_declare_custom_version(package.get(), GPreservationCustomKey,
+                                          GPreservationCustomVersion, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 3;
     import.object_name.index = 5;
     import.package_name.index = 4;
     import.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    if (lu_package_add_import(package.get(), &import, &import_index, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &import_index, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
 
     Bytes tags;
@@ -471,7 +473,7 @@ inline PackageOwner make_preservation_package() {
     payload.insert(payload.end(), editor_prefix.begin(), editor_prefix.end());
     payload.insert(payload.end(), GBulkPayload, GBulkPayload + sizeof(GBulkPayload));
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -static_cast<std::int32_t>(import_index) - 1;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
@@ -479,9 +481,9 @@ inline PackageOwner make_preservation_package() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     package->package.summary.metadata_offset = GMetaOffset;
     package->package.summary.thumbnail_table_offset = GThumbnailOffset;
@@ -491,15 +493,15 @@ inline PackageOwner make_preservation_package() {
 }
 
 /** Appends one synthetic target export with names matching the package name table. */
-inline bool add_target_export(lu_package* package, std::uint32_t object_name_index) {
+inline bool add_target_export(uasset_package* package, std::uint32_t object_name_index) {
     const Bytes payload = {0U};
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(object_name_index);
     entry.first_export_dependency = -1;
     std::uint32_t index = 0U;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), &index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &index,
+                                 nullptr) == UASSET_OK;
 }
 
 /** Builds a decoded UInputAction fixture with non-empty trigger/modifier arrays. */
@@ -522,7 +524,7 @@ inline PackageOwner make_input_action_package() {
         "/Script/EnhancedInput", "InputAction", payload, static_cast<std::int64_t>(script_end),
         {"Triggers", "Modifiers", "ObjectProperty", "ArrayProperty", "Target"});
     if (package && !add_target_export(package.get(), GTargetName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -544,7 +546,7 @@ inline PackageOwner make_umg_widget_tree_package() {
         "/Script/UMG", "WidgetTree", payload, static_cast<std::int64_t>(script_end),
         {"RootWidget", "AllWidgets", "ObjectProperty", "ArrayProperty", "Target"});
     if (package && !add_target_export(package.get(), GTargetName)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -568,18 +570,18 @@ void sweep_assets_case(const char* label, Outputs before, Operation operation, V
         Outputs outputs = before;
         const std::array<unsigned char, sizeof(Outputs)> initial_bytes =
             allocation_test::snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         allocation_test::SweepResult result = allocation_test::injected_call(
-            failure_index, [&]() -> lu_status { return operation(outputs, &error); });
+            failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         allocation_test::end_injection();
         CHECK(!result.escaped_exception);
         if (result.escaped_exception) {
             break;
         }
         if (!(result.allocation_attempts > failure_index)) {
-            saw_success = result.status == LU_OK;
-            if (result.status == LU_OK) {
+            saw_success = result.status == UASSET_OK;
+            if (result.status == UASSET_OK) {
                 if (!expect_failure_points) {
                     CHECK(result.allocation_attempts == 0L);
                 }
@@ -589,7 +591,7 @@ void sweep_assets_case(const char* label, Outputs before, Operation operation, V
             CHECK(allocation_test::live_allocations() == baseline);
             break;
         }
-        if (result.status == LU_OK) {
+        if (result.status == UASSET_OK) {
             saw_success = true;
             verify(outputs, result);
             cleanup(outputs);
@@ -616,7 +618,7 @@ template <typename Operation>
 void sweep_no_outputs(const char* label, Operation operation, bool expect_failure_points) {
     struct NoOutputs {};
     sweep_assets_case<NoOutputs>(
-        label, NoOutputs{}, [&](NoOutputs&, lu_error* error) { return operation(error); },
+        label, NoOutputs{}, [&](NoOutputs&, uasset_error* error) { return operation(error); },
         [](const NoOutputs&, const allocation_test::SweepResult&) {}, [](NoOutputs&) {},
         expect_failure_points);
 }

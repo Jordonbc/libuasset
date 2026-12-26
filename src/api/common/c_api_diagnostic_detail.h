@@ -19,15 +19,15 @@ namespace libuasset::c_api_detail {
  * @param diagnostic Internal diagnostic to convert.
  * @return Populated public diagnostic info record.
  */
-inline lu_diagnostic_info make_diagnostic_info(const Diagnostic& diagnostic) {
-    lu_diagnostic_info info{};
-    info.struct_size = static_cast<std::uint32_t>(sizeof(lu_diagnostic_info));
+inline uasset_diagnostic_info make_diagnostic_info(const Diagnostic& diagnostic) {
+    uasset_diagnostic_info info{};
+    info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_diagnostic_info));
     if (diagnostic.severity == Severity::info) {
-        info.severity = LU_SEVERITY_INFO;
+        info.severity = UASSET_SEVERITY_INFO;
     } else if (diagnostic.severity == Severity::warning) {
-        info.severity = LU_SEVERITY_WARNING;
+        info.severity = UASSET_SEVERITY_WARNING;
     } else {
-        info.severity = LU_SEVERITY_ERROR;
+        info.severity = UASSET_SEVERITY_ERROR;
     }
     info.has_offset = diagnostic.has_offset ? 1U : 0U;
     info.no_output = diagnostic.no_output ? 1U : 0U;

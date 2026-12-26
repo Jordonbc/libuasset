@@ -1,6 +1,7 @@
 #pragma once
 
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/schema/class_resolution.h>
 
 #include <cstdint>
@@ -47,16 +48,16 @@ inline constexpr std::uint8_t GCdoTrailingByte = 0xAAU;
 /** RAII owner for an external schema context used by class-resolution tests. */
 struct ContextOwner {
     /** Created context handle, or nullptr before creation. */
-    lu_external_schema_context* context = nullptr;
+    uasset_external_schema_context* context = nullptr;
 
     /** Releases the owned context when leaving scope. */
     ~ContextOwner() {
-        lu_external_schema_context_release(context);
+        uasset_external_schema_context_release(context);
     }
 };
 
 /** Ensures one name is present in package and fixture name ordering. */
-inline std::uint32_t ensure_name(lu_package* package, NameMap& names, const std::string& text) {
+inline std::uint32_t ensure_name(uasset_package* package, NameMap& names, const std::string& text) {
     return external_schema_fixture::ensure_name(package, names, text);
 }
 
@@ -74,22 +75,22 @@ inline PackageOwner create_package(bool swapped, NameMap& names) {
         external_schema_fixture::add_import(package.get(), names, "/Script/CoreUObject", "Class",
                                             "ScriptStruct", -1, std::nullopt);
     if (!ok) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
 /** Adds a package import plus an object import; returns the object reference. */
-inline bool add_object_import(lu_package* package, NameMap& names, const std::string& package_path,
+inline bool add_object_import(uasset_package* package, NameMap& names, const std::string& package_path,
                               const std::string& object_name, bool script_struct,
                               std::int32_t& out_reference) {
-    const std::uint32_t package_import = lu_package_import_count(package);
+    const std::uint32_t package_import = uasset_package_import_count(package);
     if (!external_schema_fixture::add_import(package, names, "/Script/CoreUObject", "Package",
                                              package_path, 0, std::nullopt)) {
         return false;
     }
     const std::int32_t package_ref = -static_cast<std::int32_t>(package_import) - 1;
-    const std::uint32_t object_import = lu_package_import_count(package);
+    const std::uint32_t object_import = uasset_package_import_count(package);
     if (!external_schema_fixture::add_import(package, names, "/Script/CoreUObject",
                                              script_struct ? "ScriptStruct" : "Class", object_name,
                                              package_ref, std::nullopt)) {
@@ -118,7 +119,7 @@ struct FieldSpec {
 };
 
 /** Appends one synthetic schema property node payload. */
-inline bool append_schema_field(Bytes& out, bool swapped, lu_package* package, NameMap& names,
+inline bool append_schema_field(Bytes& out, bool swapped, uasset_package* package, NameMap& names,
                                 const FieldSpec& field) {
     const std::uint32_t type_name = ensure_name(package, names, field.type_name);
     const std::uint32_t field_name = ensure_name(package, names, field.name);
@@ -143,7 +144,7 @@ inline bool append_schema_field(Bytes& out, bool swapped, lu_package* package, N
 }
 
 /** Builds a synthetic UClass or UScriptStruct native payload with fields. */
-inline Bytes make_class_or_struct_payload(bool swapped, lu_package* package, NameMap& names,
+inline Bytes make_class_or_struct_payload(bool swapped, uasset_package* package, NameMap& names,
                                           std::int32_t super_reference,
                                           const std::vector<FieldSpec>& fields, bool is_class) {
     const std::uint32_t none_name = ensure_name(package, names, "None");
@@ -184,7 +185,7 @@ inline Bytes make_class_or_struct_payload(bool swapped, lu_package* package, Nam
 }
 
 /** Appends one export with explicit class, script offset and object flags. */
-inline bool add_export_with_flags(lu_package* package, NameMap& names, std::int32_t class_index,
+inline bool add_export_with_flags(uasset_package* package, NameMap& names, std::int32_t class_index,
                                   const std::string& object_name, const Bytes& payload,
                                   std::int64_t script_end, std::uint32_t object_flags,
                                   std::uint32_t* out_index, std::int32_t outer_index = 0) {
@@ -192,7 +193,7 @@ inline bool add_export_with_flags(lu_package* package, NameMap& names, std::int3
     if (object_name_index == UINT32_MAX) {
         return false;
     }
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.outer_index = outer_index;
@@ -201,12 +202,12 @@ inline bool add_export_with_flags(lu_package* package, NameMap& names, std::int3
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
+                                 nullptr) == UASSET_OK;
 }
 
 /** Adds a synthetic UClass or UScriptStruct export and returns its index. */
-inline bool add_class_export(lu_package* package, NameMap& names, const std::string& object_name,
+inline bool add_class_export(uasset_package* package, NameMap& names, const std::string& object_name,
                              std::int32_t super_reference, const std::vector<FieldSpec>& fields,
                              std::uint32_t& out_index, bool is_class = true) {
     const Bytes payload = make_class_or_struct_payload(package->package.byte_swapped, package,
@@ -246,7 +247,7 @@ inline void append_tag_flags(Bytes& out, bool swapped, std::uint32_t name, std::
 }
 
 /** Wraps synthetic tag bytes into a class-control-framed tagged stream. */
-inline TaggedStream make_tagged_stream(bool swapped, lu_package* package, NameMap& names,
+inline TaggedStream make_tagged_stream(bool swapped, uasset_package* package, NameMap& names,
                                        const Bytes& tags, bool cdo) {
     TaggedStream result;
     const std::uint32_t none_name = ensure_name(package, names, "None");

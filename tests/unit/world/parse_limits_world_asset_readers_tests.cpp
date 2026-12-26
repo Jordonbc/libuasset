@@ -71,21 +71,21 @@ void test_umg_widget_tree_limits() {
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
     package->package.limits.max_section_entries = 1U;
-    lu_umg_widget_tree* tree = reinterpret_cast<lu_umg_widget_tree*>(0x1);
-    lu_umg_widget_tree* const sentinel = tree;
-    lu_error error{};
-    CHECK(lu_package_decode_umg_widget_tree(package.get(), 0U, &tree, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    uasset_umg_widget_tree* tree = reinterpret_cast<uasset_umg_widget_tree*>(0x1);
+    uasset_umg_widget_tree* const sentinel = tree;
+    uasset_error error{};
+    CHECK(uasset_package_decode_umg_widget_tree(package.get(), 0U, &tree, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(tree == sentinel);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(lu_package_decode_umg_widget_tree(package.get(), 0U, &tree, &error) == LU_OK);
+    CHECK(uasset_package_decode_umg_widget_tree(package.get(), 0U, &tree, &error) == UASSET_OK);
     CHECK(tree != nullptr && tree != sentinel);
     if (tree != nullptr && tree != sentinel) {
-        lu_umg_widget_tree_info info{};
-        CHECK(lu_umg_widget_tree_get_info(tree, &info, nullptr) == LU_OK);
+        uasset_umg_widget_tree_info info{};
+        CHECK(uasset_umg_widget_tree_get_info(tree, &info, nullptr) == UASSET_OK);
         CHECK(info.has_root_widget == 1U && info.has_all_widgets == 1U &&
               info.all_widgets_count == kElementCount);
-        lu_umg_widget_tree_release(tree);
+        uasset_umg_widget_tree_release(tree);
     }
 }
 
@@ -111,20 +111,20 @@ void test_ai_input_action_limits() {
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
     package->package.limits.max_section_entries = 1U;
-    lu_input_action* action = reinterpret_cast<lu_input_action*>(0x1);
-    lu_input_action* const sentinel = action;
-    lu_error error{};
-    CHECK(lu_package_decode_input_action(package.get(), 0U, &action, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    uasset_input_action* action = reinterpret_cast<uasset_input_action*>(0x1);
+    uasset_input_action* const sentinel = action;
+    uasset_error error{};
+    CHECK(uasset_package_decode_input_action(package.get(), 0U, &action, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(action == sentinel);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(lu_package_decode_input_action(package.get(), 0U, &action, &error) == LU_OK);
+    CHECK(uasset_package_decode_input_action(package.get(), 0U, &action, &error) == UASSET_OK);
     CHECK(action != nullptr && action != sentinel);
     if (action != nullptr && action != sentinel) {
-        lu_input_action_info info{};
-        CHECK(lu_input_action_get_info(action, &info, nullptr) == LU_OK);
+        uasset_input_action_info info{};
+        CHECK(uasset_input_action_get_info(action, &info, nullptr) == UASSET_OK);
         CHECK(info.trigger_count == kElementCount && info.modifier_count == 0U);
-        lu_input_action_release(action);
+        uasset_input_action_release(action);
     }
 }
 
@@ -147,20 +147,20 @@ void test_world_actor_member_limits() {
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
     package->package.limits.max_section_entries = 1U;
-    lu_actor_member_arrays* arrays = reinterpret_cast<lu_actor_member_arrays*>(0x1);
-    lu_actor_member_arrays* const sentinel = arrays;
-    lu_error error{};
-    CHECK(lu_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    uasset_actor_member_arrays* arrays = reinterpret_cast<uasset_actor_member_arrays*>(0x1);
+    uasset_actor_member_arrays* const sentinel = arrays;
+    uasset_error error{};
+    CHECK(uasset_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(arrays == sentinel);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(lu_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) == LU_OK);
+    CHECK(uasset_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) == UASSET_OK);
     CHECK(arrays != nullptr && arrays != sentinel);
     if (arrays != nullptr && arrays != sentinel) {
-        lu_actor_member_arrays_info info{};
-        CHECK(lu_actor_member_arrays_get_info(arrays, &info, nullptr) == LU_OK);
+        uasset_actor_member_arrays_info info{};
+        CHECK(uasset_actor_member_arrays_get_info(arrays, &info, nullptr) == UASSET_OK);
         CHECK(info.has_children == 1U && info.children_count == kElementCount);
-        lu_actor_member_arrays_release(arrays);
+        uasset_actor_member_arrays_release(arrays);
     }
 }
 
@@ -181,25 +181,25 @@ void test_world_native_limits() {
     }
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
-    lu_world_native* world = reinterpret_cast<lu_world_native*>(0x1);
-    lu_world_native* const sentinel = world;
-    lu_error error{};
+    uasset_world_native* world = reinterpret_cast<uasset_world_native*>(0x1);
+    uasset_world_native* const sentinel = world;
+    uasset_error error{};
     package->package.limits.max_section_entries = 1U;
-    CHECK(lu_package_decode_world_native(package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
+                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(world == sentinel);
     package->package.limits.max_section_entries = static_cast<std::size_t>(kWorldLevelCount);
     package->package.limits.max_string_characters = 4U;
-    CHECK(lu_package_decode_world_native(package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) != LU_OK);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
+                                         &error) != UASSET_OK);
     CHECK(world == sentinel);
     package->package.limits.max_string_characters = 5U;
-    CHECK(lu_package_decode_world_native(package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) == LU_OK);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
+                                         &error) == UASSET_OK);
     CHECK(world != nullptr && world != sentinel);
     if (world != nullptr && world != sentinel) {
-        CHECK(lu_world_native_level_count(world) == kWorldLevelCount);
-        lu_world_native_release(world);
+        CHECK(uasset_world_native_level_count(world) == kWorldLevelCount);
+        uasset_world_native_release(world);
     }
 }
 
@@ -224,21 +224,21 @@ void test_world_partition_native_limits() {
     put32(data, 0U);
     constexpr std::uint32_t kPieDuplicateMode = 1U;
     package->package.limits.max_section_entries = 1U;
-    lu_wp_native_state* state = reinterpret_cast<lu_wp_native_state*>(0x1);
-    lu_wp_native_state* const sentinel = state;
+    uasset_wp_native_state* state = reinterpret_cast<uasset_wp_native_state*>(0x1);
+    uasset_wp_native_state* const sentinel = state;
     std::size_t consumed = kSentinelCount;
-    lu_error error{};
-    CHECK(lu_package_decode_world_partition_native(package.get(), data.data(), data.size(),
+    uasset_error error{};
+    CHECK(uasset_package_decode_world_partition_native(package.get(), data.data(), data.size(),
                                                    kPieDuplicateMode, 0U, &state, &consumed,
-                                                   &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(state == sentinel && consumed == kSentinelCount);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(lu_package_decode_world_partition_native(package.get(), data.data(), data.size(),
+    CHECK(uasset_package_decode_world_partition_native(package.get(), data.data(), data.size(),
                                                    kPieDuplicateMode, 0U, &state, &consumed,
-                                                   &error) == LU_OK);
+                                                   &error) == UASSET_OK);
     CHECK(state != nullptr && state != sentinel && consumed == data.size());
     if (state != nullptr && state != sentinel) {
-        lu_wp_native_state_release(state);
+        uasset_wp_native_state_release(state);
     }
 }
 
@@ -261,13 +261,13 @@ void test_world_composition_limits() {
     }
     valid_package->package.summary.versions.ue4 = kUe4Version;
     valid_package->package.summary.versions.ue5 = kUe5Version;
-    lu_world_composition_tiles* tiles_out = nullptr;
-    lu_error error{};
-    CHECK(lu_package_decode_world_composition_tiles(valid_package.get(), &tiles_out, &error) ==
-          LU_OK);
-    CHECK(tiles_out != nullptr && lu_world_composition_tiles_count(tiles_out) == 0U);
+    uasset_world_composition_tiles* tiles_out = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_decode_world_composition_tiles(valid_package.get(), &tiles_out, &error) ==
+          UASSET_OK);
+    CHECK(tiles_out != nullptr && uasset_world_composition_tiles_count(tiles_out) == 0U);
     if (tiles_out != nullptr) {
-        lu_world_composition_tiles_release(tiles_out);
+        uasset_world_composition_tiles_release(tiles_out);
     }
 
     std::vector<std::uint8_t> bounded_value;
@@ -286,10 +286,10 @@ void test_world_composition_limits() {
     bounded_package->package.summary.versions.ue4 = kUe4Version;
     bounded_package->package.summary.versions.ue5 = kUe5Version;
     bounded_package->package.limits.max_section_entries = 1U;
-    tiles_out = reinterpret_cast<lu_world_composition_tiles*>(0x1);
-    lu_world_composition_tiles* const sentinel = tiles_out;
-    CHECK(lu_package_decode_world_composition_tiles(bounded_package.get(), &tiles_out, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    tiles_out = reinterpret_cast<uasset_world_composition_tiles*>(0x1);
+    uasset_world_composition_tiles* const sentinel = tiles_out;
+    CHECK(uasset_package_decode_world_composition_tiles(bounded_package.get(), &tiles_out, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(tiles_out == sentinel);
 }
 
@@ -313,13 +313,13 @@ void test_data_table_header_limits() {
     std::uint64_t offset = 1U;
     std::uint64_t size = 2U;
     std::uint8_t opaque = 3U;
-    lu_error error{};
-    CHECK(lu_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
-                                              &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    uasset_error error{};
+    CHECK(uasset_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
+                                              &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(rows == kSentinelRows);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(lu_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
-                                              &error) == LU_OK);
+    CHECK(uasset_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
+                                              &error) == UASSET_OK);
     CHECK(rows == static_cast<std::int32_t>(kElementCount) && opaque == 1U && size != 0U);
 }
 

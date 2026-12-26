@@ -218,7 +218,7 @@ Status resolve_struct_name(const Package& package, const NameRef& reference,
 
 /** Validates and extracts modern or legacy StructProperty identity metadata. */
 Status extract_identity(const Package& package, const TaggedPropertyTag& tag,
-                        lu_struct_serialization_info& info, StockCategory& category) {
+                        uasset_struct_serialization_info& info, StockCategory& category) {
     category = StockCategory::none;
     if (tag.modern) {
         if (tag.type_tree.empty()) {
@@ -297,29 +297,29 @@ Status extract_identity(const Package& package, const TaggedPropertyTag& tag,
 }
 
 /** Fills classification metadata and commits output only after success. */
-lu_status classify_impl(const Package& package, const lu_tagged_stream_range& range,
+uasset_status classify_impl(const Package& package, const uasset_tagged_stream_range& range,
                         std::uint32_t property_ordinal, bool caller_immutable,
-                        lu_struct_serialization_info* out, lu_error* error) {
+                        uasset_struct_serialization_info* out, uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed) {
         return set_error(error, parsed.error());
     }
     const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (property_ordinal >= tags.size() || tags[property_ordinal].terminator) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Property ordinal is outside the tagged stream", GSection);
     }
     const TaggedPropertyTag& tag = tags[property_ordinal];
     if (tag.root_type_name != GStructPropertyName) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Selected property is not a StructProperty", GSection);
     }
     if (!tag.has_value_bytes && !tag.skipped_serialize) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "StructProperty tag has no value region", GSection);
     }
 
-    lu_struct_serialization_info info{};
+    uasset_struct_serialization_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.tag_offset = static_cast<std::uint64_t>(range.offset) + tag.tag_offset;
     info.tag_size = tag.tag_size;
@@ -352,50 +352,50 @@ lu_status classify_impl(const Package& package, const lu_tagged_stream_range& ra
     info.known_tagged_only = category == StockCategory::tagged_only ? 1U : 0U;
 
     if (tag.has_unknown_flags) {
-        info.mode = LU_STRUCT_SERIALIZATION_UNKNOWN;
+        info.mode = UASSET_STRUCT_SERIALIZATION_UNKNOWN;
         info.schema_required = 1U;
     } else if (!tag.modern) {
         if (info.known_native_serializer != 0U) {
-            info.mode = LU_STRUCT_SERIALIZATION_NATIVE;
+            info.mode = UASSET_STRUCT_SERIALIZATION_NATIVE;
         } else if (info.known_tagged_only != 0U) {
-            info.mode = LU_STRUCT_SERIALIZATION_TAGGED;
+            info.mode = UASSET_STRUCT_SERIALIZATION_TAGGED;
         } else if (caller_immutable && info.immutable_schema_gate_open != 0U) {
-            info.mode = LU_STRUCT_SERIALIZATION_BINARY;
+            info.mode = UASSET_STRUCT_SERIALIZATION_BINARY;
             info.schema_required = 1U;
             info.selected_from_caller_schema = 1U;
         } else {
-            info.mode = LU_STRUCT_SERIALIZATION_UNKNOWN;
+            info.mode = UASSET_STRUCT_SERIALIZATION_UNKNOWN;
             info.schema_required = 1U;
         }
     } else if (!tag.has_binary_or_native_serialize) {
-        info.mode = LU_STRUCT_SERIALIZATION_TAGGED;
+        info.mode = UASSET_STRUCT_SERIALIZATION_TAGGED;
     } else if (info.known_native_serializer != 0U) {
-        info.mode = LU_STRUCT_SERIALIZATION_NATIVE;
+        info.mode = UASSET_STRUCT_SERIALIZATION_NATIVE;
     } else if (caller_immutable && info.immutable_schema_gate_open != 0U) {
-        info.mode = LU_STRUCT_SERIALIZATION_BINARY;
+        info.mode = UASSET_STRUCT_SERIALIZATION_BINARY;
         info.schema_required = 1U;
         info.selected_from_caller_schema = 1U;
     } else {
-        info.mode = LU_STRUCT_SERIALIZATION_NATIVE_OR_BINARY;
+        info.mode = UASSET_STRUCT_SERIALIZATION_NATIVE_OR_BINARY;
         info.schema_required = 1U;
     }
 
     *out = info;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_classify_struct_property(const lu_package* package,
-                                              const lu_tagged_stream_range* range,
+uasset_status uasset_package_classify_struct_property(const uasset_package* package,
+                                              const uasset_tagged_stream_range* range,
                                               uint32_t property_ordinal,
                                               uint8_t caller_declares_immutable_schema,
-                                              lu_struct_serialization_info* out, lu_error* error) {
+                                              uasset_struct_serialization_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || range == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, tagged range and output are required", GSection);
             }
             return classify_impl(package->package, *range, property_ordinal,

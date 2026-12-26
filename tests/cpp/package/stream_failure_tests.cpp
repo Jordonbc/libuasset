@@ -26,19 +26,19 @@ int reject_length(void*, uint8_t*, size_t, size_t*) {
 /** Verifies exception containment with and without a caller error buffer. */
 int main() {
     bool delivered = false;
-    lu_read_callbacks callbacks{sizeof(lu_read_callbacks), &delivered, fail_after_chunk};
-    lu_error error{};
-    if (lu_package_open_stream(&callbacks, nullptr, &error) != nullptr || !delivered ||
-        error.code != LU_ERROR_INTERNAL || error.severity != LU_SEVERITY_ERROR ||
+    uasset_read_callbacks callbacks{sizeof(uasset_read_callbacks), &delivered, fail_after_chunk};
+    uasset_error error{};
+    if (uasset_package_open_stream(&callbacks, nullptr, &error) != nullptr || !delivered ||
+        error.code != UASSET_ERROR_INTERNAL || error.severity != UASSET_SEVERITY_ERROR ||
         std::strcmp(error.category, "internal-error") != 0 || error.section[0] == '\0') {
         return 1;
     }
-    if (lu_package_open_stream(&callbacks, nullptr, nullptr) != nullptr) {
+    if (uasset_package_open_stream(&callbacks, nullptr, nullptr) != nullptr) {
         return 1;
     }
     callbacks.read = reject_length;
-    return lu_package_open_stream(&callbacks, nullptr, &error) == nullptr &&
-                   error.code == LU_ERROR_IO && std::strcmp(error.category, "io-error") == 0
+    return uasset_package_open_stream(&callbacks, nullptr, &error) == nullptr &&
+                   error.code == UASSET_ERROR_IO && std::strcmp(error.category, "io-error") == 0
                ? 0
                : 1;
 }

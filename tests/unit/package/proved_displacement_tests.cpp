@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 
@@ -19,8 +21,8 @@
 
 namespace {
 
-using Handle = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Edit = std::unique_ptr<lu_tagged_value_edit, decltype(&lu_tagged_value_edit_release)>;
+using Handle = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Edit = std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 constexpr std::uint32_t GFirst = 0, GSecond = 1, GTarget = 0, GExportCount = 2;
@@ -54,14 +56,14 @@ std::uint64_t wire_u64(std::span<const std::uint8_t> wire, bool swapped) {
 }
 
 /** Discover the table location through public metadata, decode its contents independently. */
-lu_section_info section(lu_package* p, std::string_view name) {
-    for (std::uint32_t index = 0; index < lu_package_section_count(p); ++index) {
-        lu_string text{};
-        lu_section_info span{};
-        const lu_status status = lu_package_get_section(p, index, &text, &span, nullptr);
-        const bool matched = status == LU_OK && text.data != nullptr &&
+uasset_section_info section(uasset_package* p, std::string_view name) {
+    for (std::uint32_t index = 0; index < uasset_package_section_count(p); ++index) {
+        uasset_string text{};
+        uasset_section_info span{};
+        const uasset_status status = uasset_package_get_section(p, index, &text, &span, nullptr);
+        const bool matched = status == UASSET_OK && text.data != nullptr &&
                              name == std::string_view(text.data, text.length);
-        lu_string_release(&text);
+        uasset_string_release(&text);
         if (matched) {
             return span;
         }
@@ -72,11 +74,11 @@ lu_section_info section(lu_package* p, std::string_view name) {
 
 /** Hash-checked workflow via a real written file. */
 Handle open(const char* path) {
-    lu_open_options options{};
-    lu_open_options_init(&options);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    lu_error error{};
-    Handle package(lu_package_open_file(path, &options, &error), lu_package_release);
+    uasset_error error{};
+    Handle package(uasset_package_open_file(path, &options, &error), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         std::cerr << error.message << '\n';
@@ -88,7 +90,7 @@ enum class Shape { canonical, opaque, native_tail, spot, zero_gap, optional_text
 
 /** Build ordinary two-export layouts; the proof must distinguish optional/opaque cases. */
 Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped, Shape shape) {
-    Handle package(lu_package_create(nullptr), lu_package_release);
+    Handle package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -103,14 +105,14 @@ Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped
     const bool opaque = shape == Shape::opaque;
     const std::uint8_t* later = opaque ? GOpaqueBytes.data() : second.data;
     const std::size_t later_size = opaque ? GOpaqueBytes.size() : second.size;
-    CHECK(re_add_exports(package.get(), &first, later, later_size) == LU_OK);
+    CHECK(re_add_exports(package.get(), &first, later, later_size) == UASSET_OK);
     if (!opaque) {
-        CHECK(lu_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
+        CHECK(uasset_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
                                             static_cast<std::int64_t>(second.script_end),
-                                            nullptr) == LU_OK);
+                                            nullptr) == UASSET_OK);
     }
     if (shape == Shape::spot) {
-        CHECK(lu_package_set_primary_offset_table(package.get(), 1, nullptr) == LU_OK);
+        CHECK(uasset_package_set_primary_offset_table(package.get(), 1, nullptr) == UASSET_OK);
     }
     if (shape == Shape::optional_text) {
         libuasset::GatherableTextData item;
@@ -123,11 +125,11 @@ Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped
 }
 
 /** Compare independent stock wire fields and exact body slices after hash-enabled reopen. */
-void check_written(lu_package* p, const Bytes& bytes, const recon_bytes& first,
+void check_written(uasset_package* p, const Bytes& bytes, const recon_bytes& first,
                    const recon_bytes& second, bool swapped) {
-    const lu_section_info table = section(p, "export table");
-    lu_package_info info{};
-    CHECK(lu_package_get_info(p, &info, nullptr) == LU_OK);
+    const uasset_section_info table = section(p, "export table");
+    uasset_package_info info{};
+    CHECK(uasset_package_get_info(p, &info, nullptr) == UASSET_OK);
     const std::size_t row = static_cast<std::size_t>(table.size) / GExportCount;
     CHECK(table.present && table.size % GExportCount == 0 &&
           row >= GOffsetField + 3U * GWideFileWord);
@@ -166,26 +168,26 @@ void growth(const char* path, bool swapped) {
     if (!authored) {
         return;
     }
-    CHECK(lu_package_write_file(authored.get(), path, nullptr, nullptr) == LU_OK);
+    CHECK(uasset_package_write_file(authored.get(), path, nullptr, nullptr) == UASSET_OK);
     Handle package = open(path);
     if (!package) {
         return;
     }
     const Bytes before = disk_bytes(path);
     check_written(package.get(), before, first, second, swapped);
-    lu_tagged_value_edit* raw = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
-          LU_OK);
-    const Edit edit(raw, lu_tagged_value_edit_release);
-    lu_error error{};
-    const lu_status changed = lu_package_apply_tagged_value_edit(package.get(), edit.get(),
+    uasset_tagged_value_edit* raw = nullptr;
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
+          UASSET_OK);
+    const Edit edit(raw, uasset_tagged_value_edit_release);
+    uasset_error error{};
+    const uasset_status changed = uasset_package_apply_tagged_value_edit(package.get(), edit.get(),
                                                                  larger.data, larger.size, &error);
-    CHECK(changed == LU_OK);
-    if (changed != LU_OK) {
+    CHECK(changed == UASSET_OK);
+    if (changed != UASSET_OK) {
         std::cerr << error.message << '\n';
         return;
     }
-    CHECK(lu_package_write_file(package.get(), path, nullptr, &error) == LU_OK);
+    CHECK(uasset_package_write_file(package.get(), path, nullptr, &error) == UASSET_OK);
     package = open(path);
     if (package) {
         const Bytes after = disk_bytes(path);
@@ -193,10 +195,10 @@ void growth(const char* path, bool swapped) {
         CHECK(after.size() == before.size() + expected.size - first.size);
         CHECK(std::ranges::equal(std::span(before).last(GFileWord),
                                  std::span(after).last(GFileWord)));
-        const lu_section_info sum = section(package.get(), "summary");
-        const lu_section_info table = section(package.get(), "export table");
-        lu_package_info info{};
-        CHECK(lu_package_get_info(package.get(), &info, nullptr) == LU_OK);
+        const uasset_section_info sum = section(package.get(), "summary");
+        const uasset_section_info table = section(package.get(), "export table");
+        uasset_package_info info{};
+        CHECK(uasset_package_get_info(package.get(), &info, nullptr) == UASSET_OK);
         const std::size_t head = static_cast<std::size_t>(info.total_header_size);
         if (head <= before.size() && head <= after.size() && sum.end_offset <= table.offset &&
             table.end_offset <= head) {
@@ -213,12 +215,12 @@ void growth(const char* path, bool swapped) {
 }
 
 /** A known zero gap is still not an owned relocation region for this scope. */
-void create_zero_gap(lu_package* package, bool swapped) {
+void create_zero_gap(uasset_package* package, bool swapped) {
     const recon_bytes small_value = re_nested_value("x", swapped);
     const recon_bytes small = re_export(&small_value, swapped, 0, RE_INT, RE_FLAG_STANDARD, 0);
-    CHECK(lu_package_set_export_payload(package, GFirst, small.data, small.size, 0,
+    CHECK(uasset_package_set_export_payload(package, GFirst, small.data, small.size, 0,
                                         static_cast<std::int64_t>(small.script_end),
-                                        nullptr) == LU_OK);
+                                        nullptr) == UASSET_OK);
 }
 
 /** Unsupported shapes retain both the live representation and raw destination bytes. */
@@ -234,14 +236,14 @@ void refuse(const char* path, Shape shape) {
     if (!authored) {
         return;
     }
-    CHECK(lu_package_write_file(authored.get(), path, nullptr, nullptr) == LU_OK);
+    CHECK(uasset_package_write_file(authored.get(), path, nullptr, nullptr) == UASSET_OK);
     Handle package = open(path);
     if (!package) {
         return;
     }
     if (shape == Shape::zero_gap) {
         create_zero_gap(package.get(), false);
-        CHECK(lu_package_write_file(package.get(), path, nullptr, nullptr) == LU_OK);
+        CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) == UASSET_OK);
         package = open(path);
         if (!package) {
             return;
@@ -254,40 +256,40 @@ void refuse(const char* path, Shape shape) {
             return;
         }
         with_tail.insert(with_tail.end() - static_cast<std::ptrdiff_t>(GFileWord), 0x67U);
-        package.reset(lu_package_open_memory(with_tail.data(), with_tail.size(), nullptr, nullptr));
+        package.reset(uasset_package_open_memory(with_tail.data(), with_tail.size(), nullptr, nullptr));
         CHECK(package != nullptr);
         if (!package) {
             return;
         }
-        CHECK(lu_package_write_file(package.get(), path, nullptr, nullptr) == LU_OK);
+        CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) == UASSET_OK);
         package = open(path);
         if (!package) {
             return;
         }
     }
     const Bytes baseline = disk_bytes(path);
-    lu_tagged_value_edit* raw = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
-          LU_OK);
-    const Edit edit(raw, lu_tagged_value_edit_release);
+    uasset_tagged_value_edit* raw = nullptr;
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
+          UASSET_OK);
+    const Edit edit(raw, uasset_tagged_value_edit_release);
     CHECK(edit != nullptr);
-    CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), bigger.data, bigger.size,
-                                             nullptr) == LU_ERROR_PRESERVATION);
+    CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), bigger.data, bigger.size,
+                                             nullptr) == UASSET_ERROR_PRESERVATION);
     CHECK(disk_bytes(path) == baseline);
     std::uint8_t* bytes = nullptr;
     std::size_t length = 0;
-    CHECK(lu_package_write_memory(package.get(), nullptr, &bytes, &length, nullptr) == LU_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &bytes, &length, nullptr) == UASSET_OK);
     CHECK(bytes != nullptr && length == baseline.size() &&
           std::ranges::equal(std::span(bytes, length), baseline));
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 
     // The raw ABI intentionally stages a complete replacement without automatic
     // writer preflight. A failing write still must not touch the existing file.
     const recon_bytes staged = re_export(&bigger, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
-    CHECK(lu_package_set_export_payload(package.get(), GFirst, staged.data, staged.size, 0,
+    CHECK(uasset_package_set_export_payload(package.get(), GFirst, staged.data, staged.size, 0,
                                         static_cast<std::int64_t>(staged.script_end),
-                                        nullptr) == LU_OK);
-    CHECK(lu_package_write_file(package.get(), path, nullptr, nullptr) == LU_ERROR_PRESERVATION);
+                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) == UASSET_ERROR_PRESERVATION);
     CHECK(disk_bytes(path) == baseline);
 }
 

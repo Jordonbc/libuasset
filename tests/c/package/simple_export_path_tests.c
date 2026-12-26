@@ -16,89 +16,89 @@
 
 static unsigned GFailures;
 
-static lu_package* open_fixture(const uint8_t* bytes, size_t size) {
-    lu_error error = {0};
-    lu_package* package = lu_package_open_memory(bytes, size, NULL, &error);
+static uasset_package* open_fixture(const uint8_t* bytes, size_t size) {
+    uasset_error error = {0};
+    uasset_package* package = uasset_package_open_memory(bytes, size, NULL, &error);
     if (package == NULL) {
         fprintf(stderr, "fixture open failed: %s\n", error.message);
     }
     return package;
 }
 
-static int string_equals(const lu_string* value, const char* expected) {
+static int string_equals(const uasset_string* value, const char* expected) {
     const size_t expected_length = strlen(expected);
     return value->data != NULL && value->length == expected_length &&
            memcmp(value->data, expected, expected_length) == 0;
 }
 
-static void test_export_paths(lu_package* package) {
-    lu_string path = {0};
-    lu_error error = {0};
+static void test_export_paths(uasset_package* package) {
+    uasset_string path = {0};
+    uasset_error error = {0};
 
-    CHECK(lu_package_get_export_path(package, 0U, &path, &error) == LU_OK);
+    CHECK(uasset_package_get_export_path(package, 0U, &path, &error) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/Test.Asset"));
-    lu_string_release(&path);
+    uasset_string_release(&path);
     memset(&path, 0, sizeof(path));
 
-    CHECK(lu_package_get_export_path(package, 1U, &path, &error) == LU_OK);
+    CHECK(uasset_package_get_export_path(package, 1U, &path, &error) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/Test.Extra"));
-    lu_string_release(&path);
+    uasset_string_release(&path);
 
     uint8_t found = 0U;
     uint32_t export_index = UINT32_MAX;
-    CHECK(lu_package_find_export_by_path(package, "/Game/Test.Asset", &found, &export_index,
-                                         &error) == LU_OK);
+    CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Asset", &found, &export_index,
+                                         &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 0U);
 
     found = 0U;
     export_index = UINT32_MAX;
-    CHECK(lu_package_find_export_by_path(package, "/game/test.extra", &found, &export_index,
-                                         &error) == LU_OK);
+    CHECK(uasset_package_find_export_by_path(package, "/game/test.extra", &found, &export_index,
+                                         &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 1U);
 
     /* Duplicate canonical paths resolve to the first matching export. */
     found = 0U;
     export_index = UINT32_MAX;
-    CHECK(lu_package_find_export_by_path(package, "/GAME/TEST.ASSET", &found, &export_index,
-                                         &error) == LU_OK);
+    CHECK(uasset_package_find_export_by_path(package, "/GAME/TEST.ASSET", &found, &export_index,
+                                         &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 0U);
 
     found = 1U;
     export_index = 0xDEADBEEFU;
-    CHECK(lu_package_find_export_by_path(package, "/Game/Test.Missing", &found, &export_index,
-                                         &error) == LU_OK);
+    CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Missing", &found, &export_index,
+                                         &error) == UASSET_OK);
     CHECK(found == 0U && export_index == 0xDEADBEEFU);
 }
 
-static void test_invalid_arguments(lu_package* package) {
+static void test_invalid_arguments(uasset_package* package) {
     char sentinel_char = 'S';
-    lu_string sentinel = {&sentinel_char, 91U};
-    lu_error error = {0};
+    uasset_string sentinel = {&sentinel_char, 91U};
+    uasset_error error = {0};
 
-    CHECK(lu_package_get_export_path(package, 3U, &sentinel, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(package, 3U, &sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == &sentinel_char && sentinel.length == 91U);
-    CHECK(lu_package_get_export_path(NULL, 0U, &sentinel, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(NULL, 0U, &sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == &sentinel_char && sentinel.length == 91U);
-    CHECK(lu_package_get_export_path(package, 0U, NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(package, 0U, NULL, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 
     uint8_t found = 1U;
     uint32_t export_index = 0xCAFEBABEU;
-    CHECK(lu_package_find_export_by_path(package, "/Game/Test.Asset", &found, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Asset", &found, NULL, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
-    CHECK(lu_package_find_export_by_path(package, "/Game/Test.Asset", NULL, &export_index,
-                                         &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Asset", NULL, &export_index,
+                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
-    CHECK(lu_package_find_export_by_path(package, NULL, &found, &export_index, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_export_by_path(package, NULL, &found, &export_index, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
-    CHECK(lu_package_find_export_by_path(NULL, "/Game/Test.Asset", &found, &export_index, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_export_by_path(NULL, "/Game/Test.Asset", &found, &export_index, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
 }
 
 static void test_write_reopen(const uint8_t* bytes, size_t size) {
-    lu_package* package = open_fixture(bytes, size);
+    uasset_package* package = open_fixture(bytes, size);
     CHECK(package != NULL);
     if (package == NULL) {
         return;
@@ -106,24 +106,24 @@ static void test_write_reopen(const uint8_t* bytes, size_t size) {
 
     uint8_t* wire = NULL;
     size_t wire_size = 0U;
-    lu_error error = {0};
-    CHECK(lu_package_write_memory(package, NULL, &wire, &wire_size, &error) == LU_OK);
+    uasset_error error = {0};
+    CHECK(uasset_package_write_memory(package, NULL, &wire, &wire_size, &error) == UASSET_OK);
     CHECK(wire != NULL && wire_size > 0U);
-    lu_package_release(package);
+    uasset_package_release(package);
     if (wire == NULL || wire_size == 0U) {
-        lu_buffer_release(wire);
+        uasset_buffer_release(wire);
         return;
     }
 
-    lu_package* reopened = open_fixture(wire, wire_size);
-    lu_buffer_release(wire);
+    uasset_package* reopened = open_fixture(wire, wire_size);
+    uasset_buffer_release(wire);
     CHECK(reopened != NULL);
     if (reopened == NULL) {
         return;
     }
     test_export_paths(reopened);
     test_invalid_arguments(reopened);
-    lu_package_release(reopened);
+    uasset_package_release(reopened);
 }
 
 int main(void) {
@@ -132,19 +132,19 @@ int main(void) {
     size_t script_end = 0U;
     uint8_t opaque[4] = {0};
 
-    lu_test_build_c_abi_acceptance_package(0, &bytes, &size, &script_end, opaque);
+    uasset_test_build_c_abi_acceptance_package(0, &bytes, &size, &script_end, opaque);
     CHECK(bytes != NULL && size > 0U && script_end > 0U);
 
-    lu_package* package = open_fixture(bytes, size);
+    uasset_package* package = open_fixture(bytes, size);
     CHECK(package != NULL);
     if (package != NULL) {
         test_export_paths(package);
         test_invalid_arguments(package);
-        lu_package_release(package);
+        uasset_package_release(package);
     }
 
     test_write_reopen(bytes, size);
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
     if (GFailures != 0) {
         fprintf(stderr, "%u simple export path check(s) failed\n", GFailures);
         return 1;

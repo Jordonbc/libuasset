@@ -22,7 +22,7 @@ using libuasset::ParseLimits;
 using libuasset::Status;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -53,14 +53,14 @@ bool classify_custom_version_format(std::int32_t legacy_file_version,
         return false;
     }
     if (legacy_file_version == GLegacyNoCustomVersions) {
-        out_format = LU_CUSTOM_VERSION_WIRE_NONE;
+        out_format = UASSET_CUSTOM_VERSION_WIRE_NONE;
     } else if (legacy_file_version == GLegacyTaggedCustomVersions) {
-        out_format = LU_CUSTOM_VERSION_WIRE_ENUM_TAG;
+        out_format = UASSET_CUSTOM_VERSION_WIRE_ENUM_TAG;
     } else if (legacy_file_version >= GLegacyGuidFriendlyMinimum &&
                legacy_file_version <= GLegacyGuidFriendlyMaximum) {
-        out_format = LU_CUSTOM_VERSION_WIRE_GUID_FRIENDLY;
+        out_format = UASSET_CUSTOM_VERSION_WIRE_GUID_FRIENDLY;
     } else if (legacy_file_version <= GLegacyOptimizedMaximum) {
-        out_format = LU_CUSTOM_VERSION_WIRE_OPTIMIZED;
+        out_format = UASSET_CUSTOM_VERSION_WIRE_OPTIMIZED;
     } else {
         return false;
     }
@@ -68,8 +68,8 @@ bool classify_custom_version_format(std::int32_t legacy_file_version,
 }
 
 /** Builds public engine-version metadata from one decoded wire value. */
-lu_engine_version_info engine_version_info(const EngineVersion& version) noexcept {
-    lu_engine_version_info info{};
+uasset_engine_version_info engine_version_info(const EngineVersion& version) noexcept {
+    uasset_engine_version_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.major = version.major;
     info.minor = version.minor;
@@ -83,15 +83,15 @@ lu_engine_version_info engine_version_info(const EngineVersion& version) noexcep
 
 } // namespace
 
-lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                   lu_engine_version_info* out_info, lu_string* out_branch,
-                                   size_t* out_consumed, lu_error* error) {
+uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                   uasset_engine_version_info* out_info, uasset_string* out_branch,
+                                   size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((swapped != GLittleEndian && swapped != GBigEndian) || data == nullptr ||
                 out_info == nullptr || out_branch == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Byte order, input, metadata, branch and consumed outputs "
                                     "are required",
                                     GSection);
@@ -101,29 +101,29 @@ lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t 
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
-            lu_string branch{};
-            const lu_status branch_status =
-                make_lu_string(parsed->branch.to_utf8(), &branch, error);
-            if (branch_status != LU_OK) {
+            uasset_string branch{};
+            const uasset_status branch_status =
+                make_uasset_string(parsed->branch.to_utf8(), &branch, error);
+            if (branch_status != UASSET_OK) {
                 return branch_status;
             }
-            const lu_engine_version_info info = engine_version_info(*parsed);
+            const uasset_engine_version_info info = engine_version_info(*parsed);
             const size_t consumed = static_cast<size_t>(reader.position());
             *out_info = info;
             *out_branch = branch;
             *out_consumed = consumed;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected binary primitive decode error");
 }
 
-lu_status lu_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
-                               size_t* out_consumed, lu_error* error) {
+uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
+                               size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (data == nullptr || out_value == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input, value and consumed outputs are required", GSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size));
@@ -135,18 +135,18 @@ lu_status lu_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_v
             const size_t consumed = static_cast<size_t>(reader.position());
             *out_value = decoded;
             *out_consumed = consumed;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected packed 32-bit integer decode error");
 }
 
-lu_status lu_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
-                               size_t* out_consumed, lu_error* error) {
+uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
+                               size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (data == nullptr || out_value == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input, value and consumed outputs are required", GSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size));
@@ -158,30 +158,30 @@ lu_status lu_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_v
             const size_t consumed = static_cast<size_t>(reader.position());
             *out_value = decoded;
             *out_consumed = consumed;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected packed 64-bit integer decode error");
 }
 
-lu_status lu_package_get_version_layout(const lu_package* package, lu_package_version_layout* out,
-                                        lu_error* error) {
+uasset_status uasset_package_get_version_layout(const uasset_package* package, uasset_package_version_layout* out,
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and layout output are required", GSection);
             }
             const PackageSummary& summary = package->package.summary;
             const PackageFileVersion& versions = summary.versions;
-            std::uint8_t custom_version_wire_format = LU_CUSTOM_VERSION_WIRE_NONE;
+            std::uint8_t custom_version_wire_format = UASSET_CUSTOM_VERSION_WIRE_NONE;
             if (!classify_custom_version_format(versions.legacy_file_version,
                                                 custom_version_wire_format)) {
                 return tagged_error(
-                    error, LU_ERROR_UNSUPPORTED_VERSION,
+                    error, UASSET_ERROR_UNSUPPORTED_VERSION,
                     "LegacyFileVersion is outside the supported -9..-1 format range", GSection);
             }
-            lu_package_version_layout layout{};
+            uasset_package_version_layout layout{};
             layout.struct_size = static_cast<std::uint32_t>(sizeof(layout));
             layout.legacy_file_version = versions.legacy_file_version;
             layout.has_legacy_ue3_version_field = versions.legacy_ue3_field_present ? 1U : 0U;
@@ -201,7 +201,7 @@ lu_status lu_package_get_version_layout(const lu_package* package, lu_package_ve
                 versions.ue4_at_least(libuasset::ue4_version::k64BitExportMapSizes) ? 1U : 0U;
             layout.custom_version_wire_format = custom_version_wire_format;
             *out = layout;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected package version layout error");
 }

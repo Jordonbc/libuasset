@@ -197,11 +197,11 @@ void check_accepted_summary(bool swapped, std::int32_t ue5, std::int32_t export_
     }
     CHECK(validate_summary(*parsed).has_value());
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package.summary = *parsed;
-    lu_verse_cell_summary_info info;
+    uasset_verse_cell_summary_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    CHECK(lu_package_get_verse_cell_summary(&handle, &info, nullptr) == LU_OK);
+    CHECK(uasset_package_get_verse_cell_summary(&handle, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.present == expected_present);
     CHECK(info.reserved[0] == 0U && info.reserved[1] == 0U && info.reserved[2] == 0U);
@@ -210,8 +210,8 @@ void check_accepted_summary(bool swapped, std::int32_t ue5, std::int32_t export_
     CHECK(info.cell_import_count == 0);
     CHECK(info.cell_import_offset == (expected_present != 0U ? import_offset : 0));
 
-    lu_package_details details{};
-    CHECK(lu_package_get_details(&handle, &details, nullptr) == LU_OK);
+    uasset_package_details details{};
+    CHECK(uasset_package_get_details(&handle, &details, nullptr) == UASSET_OK);
     CHECK(details.cell_export_count == 0);
     CHECK(details.cell_import_count == 0);
     CHECK(details.cell_export_offset ==
@@ -291,15 +291,15 @@ void check_nonzero_rejected(bool swapped) {
 }
 
 void check_getter_errors() {
-    lu_verse_cell_summary_info sentinel;
+    uasset_verse_cell_summary_info sentinel;
     std::memset(&sentinel, 0x5A, sizeof(sentinel));
-    const lu_verse_cell_summary_info before = sentinel;
-    CHECK(lu_package_get_verse_cell_summary(nullptr, &sentinel, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    const uasset_verse_cell_summary_info before = sentinel;
+    CHECK(uasset_package_get_verse_cell_summary(nullptr, &sentinel, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    lu_package handle{};
-    CHECK(lu_package_get_verse_cell_summary(&handle, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_package handle{};
+    CHECK(uasset_package_get_verse_cell_summary(&handle, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

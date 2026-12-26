@@ -7,7 +7,6 @@
 #include <libuasset/advanced/package/section_inspection.h>
 #include <libuasset/advanced/package/stream.h>
 #include <libuasset/advanced/package/trailer.h>
-#include <libuasset/advanced/package/trailer_payloads.h>
 #include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
@@ -58,94 +57,94 @@ bool set_fstring(libuasset::FString& out, const char* text) {
 }
 
 /** Sweeps metadata query exports over the metadata-rich fixture. */
-void test_metadata_getter_sweeps(lu_package* package) {
+void test_metadata_getter_sweeps(uasset_package* package) {
     libuasset::FString additional;
     CHECK(set_fstring(additional, kLongAdditionalPackage));
     package->package.summary.additional_packages_to_cook.push_back(std::move(additional));
     const std::uint32_t additional_index = static_cast<std::uint32_t>(
         package->package.summary.additional_packages_to_cook.size() - 1U);
     sweep_package_case<OneString>(
-        "lu_package_get_additional_package", package,
-        [additional_index](lu_package* p, OneString& o, lu_error* e) {
-            return lu_package_get_additional_package(p, additional_index, &o.value, e);
+        "uasset_package_get_additional_package", package,
+        [additional_index](uasset_package* p, OneString& o, uasset_error* e) {
+            return uasset_package_get_additional_package(p, additional_index, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     struct AlignmentSpanOutputs {
-        lu_alignment_span_info info{};
+        uasset_alignment_span_info info{};
     };
-    CHECK(lu_package_alignment_span_count(package) > 0U);
+    CHECK(uasset_package_alignment_span_count(package) > 0U);
     sweep_package_case<AlignmentSpanOutputs>(
-        "lu_package_get_alignment_span", package,
-        [](lu_package* p, AlignmentSpanOutputs& o, lu_error* e) {
-            return lu_package_get_alignment_span(p, 0U, &o.info, e);
+        "uasset_package_get_alignment_span", package,
+        [](uasset_package* p, AlignmentSpanOutputs& o, uasset_error* e) {
+            return uasset_package_get_alignment_span(p, 0U, &o.info, e);
         },
         [](const AlignmentSpanOutputs&, const SweepResult&) {}, [](AlignmentSpanOutputs&) {});
 
     struct AlignmentReportOutputs {
-        lu_alignment_report_info info{};
+        uasset_alignment_report_info info{};
     };
     sweep_package_case<AlignmentReportOutputs>(
-        "lu_package_get_alignment_report", package,
-        [](lu_package* p, AlignmentReportOutputs& o, lu_error* e) {
-            return lu_package_get_alignment_report(p, &o.info, e);
+        "uasset_package_get_alignment_report", package,
+        [](uasset_package* p, AlignmentReportOutputs& o, uasset_error* e) {
+            return uasset_package_get_alignment_report(p, &o.info, e);
         },
         [](const AlignmentReportOutputs&, const SweepResult&) {}, [](AlignmentReportOutputs&) {});
 
-    CHECK(lu_package_dependency_count(package, LU_DEPENDENCY_HARD) > 0U);
+    CHECK(uasset_package_dependency_count(package, UASSET_DEPENDENCY_HARD) > 0U);
     sweep_package_case<OneString>(
-        "lu_package_get_dependency", package,
-        [](lu_package* p, OneString& o, lu_error* e) {
-            return lu_package_get_dependency(p, LU_DEPENDENCY_HARD, 0U, &o.value, e);
+        "uasset_package_get_dependency", package,
+        [](uasset_package* p, OneString& o, uasset_error* e) {
+            return uasset_package_get_dependency(p, UASSET_DEPENDENCY_HARD, 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     libuasset::ExportEntry& edge_source_export = package->package.exports.entries()[0];
     edge_source_export.first_export_dependency = 0;
     edge_source_export.serialization_before_serialization_dependencies = 1;
-    CHECK(lu_package_dependency_edge_count(package) > 0U);
+    CHECK(uasset_package_dependency_edge_count(package) > 0U);
     struct DependencyEdgeOutputs {
-        lu_dependency_edge_info info{};
-        lu_string target{};
+        uasset_dependency_edge_info info{};
+        uasset_string target{};
     };
     sweep_package_case<DependencyEdgeOutputs>(
-        "lu_package_get_dependency_edge", package,
-        [](lu_package* p, DependencyEdgeOutputs& o, lu_error* e) {
-            return lu_package_get_dependency_edge(p, 0U, &o.info, &o.target, e);
+        "uasset_package_get_dependency_edge", package,
+        [](uasset_package* p, DependencyEdgeOutputs& o, uasset_error* e) {
+            return uasset_package_get_dependency_edge(p, 0U, &o.info, &o.target, e);
         },
         [](const DependencyEdgeOutputs& o, const SweepResult& r) { verify_string(o.target, r); },
-        [](DependencyEdgeOutputs& o) { lu_string_release(&o.target); });
+        [](DependencyEdgeOutputs& o) { uasset_string_release(&o.target); });
 
-    CHECK(lu_package_gatherable_text_count(package) > 0U);
+    CHECK(uasset_package_gatherable_text_count(package) > 0U);
     struct GatherableEntryOutputs {
-        lu_gatherable_text_info info{};
-        lu_string names{}; // namespace
-        lu_string source{};
+        uasset_gatherable_text_info info{};
+        uasset_string names{}; // namespace
+        uasset_string source{};
     };
     sweep_package_case<GatherableEntryOutputs>(
-        "lu_package_get_gatherable_text_entry", package,
-        [](lu_package* p, GatherableEntryOutputs& o, lu_error* e) {
-            return lu_package_get_gatherable_text_entry(p, 0U, &o.info, &o.names, &o.source, e);
+        "uasset_package_get_gatherable_text_entry", package,
+        [](uasset_package* p, GatherableEntryOutputs& o, uasset_error* e) {
+            return uasset_package_get_gatherable_text_entry(p, 0U, &o.info, &o.names, &o.source, e);
         },
         [](const GatherableEntryOutputs& o, const SweepResult& r) {
             verify_string(o.names, r);
             verify_string(o.source, r);
         },
         [](GatherableEntryOutputs& o) {
-            lu_string_release(&o.names);
-            lu_string_release(&o.source);
+            uasset_string_release(&o.names);
+            uasset_string_release(&o.source);
         });
 
     struct GatherableContextOutputs {
-        lu_gatherable_text_context_info info{};
-        lu_string key{};
-        lu_string site{};
-        lu_string notes{};
+        uasset_gatherable_text_context_info info{};
+        uasset_string key{};
+        uasset_string site{};
+        uasset_string notes{};
     };
     sweep_package_case<GatherableContextOutputs>(
-        "lu_package_get_gatherable_text_context", package,
-        [](lu_package* p, GatherableContextOutputs& o, lu_error* e) {
-            return lu_package_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.key, &o.site,
+        "uasset_package_get_gatherable_text_context", package,
+        [](uasset_package* p, GatherableContextOutputs& o, uasset_error* e) {
+            return uasset_package_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.key, &o.site,
                                                           &o.notes, e);
         },
         [](const GatherableContextOutputs& o, const SweepResult& r) {
@@ -154,36 +153,36 @@ void test_metadata_getter_sweeps(lu_package* package) {
             verify_string(o.notes, r);
         },
         [](GatherableContextOutputs& o) {
-            lu_string_release(&o.key);
-            lu_string_release(&o.site);
-            lu_string_release(&o.notes);
+            uasset_string_release(&o.key);
+            uasset_string_release(&o.site);
+            uasset_string_release(&o.notes);
         });
 
     struct LocMetadataOutputs {
-        lu_loc_metadata_value_info info{};
-        lu_string key{};
-        lu_string text{};
+        uasset_loc_metadata_value_info info{};
+        uasset_string key{};
+        uasset_string text{};
     };
     sweep_package_case<LocMetadataOutputs>(
-        "lu_package_get_gatherable_text_metadata", package,
-        [](lu_package* p, LocMetadataOutputs& o, lu_error* e) {
-            return lu_package_get_gatherable_text_metadata(
-                p, 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 0U, &o.info, &o.key, &o.text, e);
+        "uasset_package_get_gatherable_text_metadata", package,
+        [](uasset_package* p, LocMetadataOutputs& o, uasset_error* e) {
+            return uasset_package_get_gatherable_text_metadata(
+                p, 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 0U, &o.info, &o.key, &o.text, e);
         },
         [](const LocMetadataOutputs& o, const SweepResult& r) {
             verify_string(o.key, r);
             verify_string(o.text, r);
         },
         [](LocMetadataOutputs& o) {
-            lu_string_release(&o.key);
-            lu_string_release(&o.text);
+            uasset_string_release(&o.key);
+            uasset_string_release(&o.text);
         });
 
-    CHECK(lu_package_import_type_hierarchy_count(package) > 0U);
+    CHECK(uasset_package_import_type_hierarchy_count(package) > 0U);
     sweep_package_case<FourStrings>(
-        "lu_package_get_import_type_resource", package,
-        [](lu_package* p, FourStrings& o, lu_error* e) {
-            return lu_package_get_import_type_resource(p, 0U, 0U, &o.first, &o.second, &o.third,
+        "uasset_package_get_import_type_resource", package,
+        [](uasset_package* p, FourStrings& o, uasset_error* e) {
+            return uasset_package_get_import_type_resource(p, 0U, 0U, &o.first, &o.second, &o.third,
                                                        &o.fourth, e);
         },
         [](const FourStrings& o, const SweepResult& r) {
@@ -195,43 +194,43 @@ void test_metadata_getter_sweeps(lu_package* package) {
         cleanup_four);
 
     struct NameDiagnosticsOutputs {
-        lu_name_table_diagnostics_info info{};
+        uasset_name_table_diagnostics_info info{};
     };
     sweep_package_case<NameDiagnosticsOutputs>(
-        "lu_package_get_name_table_diagnostics", package,
-        [](lu_package* p, NameDiagnosticsOutputs& o, lu_error* e) {
-            return lu_package_get_name_table_diagnostics(p, &o.info, e);
+        "uasset_package_get_name_table_diagnostics", package,
+        [](uasset_package* p, NameDiagnosticsOutputs& o, uasset_error* e) {
+            return uasset_package_get_name_table_diagnostics(p, &o.info, e);
         },
         [](const NameDiagnosticsOutputs&, const SweepResult&) {}, [](NameDiagnosticsOutputs&) {});
 
     struct NameEntryDiagnosticsOutputs {
-        lu_name_table_entry_diagnostics_info info{};
+        uasset_name_table_entry_diagnostics_info info{};
     };
     sweep_package_case<NameEntryDiagnosticsOutputs>(
-        "lu_package_get_name_table_entry_diagnostics", package,
-        [](lu_package* p, NameEntryDiagnosticsOutputs& o, lu_error* e) {
-            return lu_package_get_name_table_entry_diagnostics(p, 0U, &o.info, e);
+        "uasset_package_get_name_table_entry_diagnostics", package,
+        [](uasset_package* p, NameEntryDiagnosticsOutputs& o, uasset_error* e) {
+            return uasset_package_get_name_table_entry_diagnostics(p, 0U, &o.info, e);
         },
         [](const NameEntryDiagnosticsOutputs&, const SweepResult&) {},
         [](NameEntryDiagnosticsOutputs&) {});
 
     package->package.diagnostics.info("Allocation sweep diagnostic", "allocation-sweep");
-    CHECK(lu_package_diagnostic_count(package) > 0U);
+    CHECK(uasset_package_diagnostic_count(package) > 0U);
     struct DiagnosticOutputs {
-        lu_severity severity = LU_SEVERITY_ERROR;
-        lu_string message{};
+        uasset_severity severity = UASSET_SEVERITY_ERROR;
+        uasset_string message{};
     };
     sweep_package_case<DiagnosticOutputs>(
-        "lu_package_get_diagnostic", package,
-        [](lu_package* p, DiagnosticOutputs& o, lu_error* e) {
-            return lu_package_get_diagnostic(p, 0U, &o.severity, &o.message, e);
+        "uasset_package_get_diagnostic", package,
+        [](uasset_package* p, DiagnosticOutputs& o, uasset_error* e) {
+            return uasset_package_get_diagnostic(p, 0U, &o.severity, &o.message, e);
         },
         [](const DiagnosticOutputs& o, const SweepResult& r) { verify_string(o.message, r); },
-        [](DiagnosticOutputs& o) { lu_string_release(&o.message); });
+        [](DiagnosticOutputs& o) { uasset_string_release(&o.message); });
 }
 
 /** Sweeps actor registry metadata extraction and discovery exports. */
-void test_actor_metadata_sweeps(lu_package* package) {
+void test_actor_metadata_sweeps(uasset_package* package) {
     libuasset::RegistryObjectEntry& object = package->package.asset_registry.objects[0];
     object.tags.clear();
     object.tags.resize(2U);
@@ -242,16 +241,16 @@ void test_actor_metadata_sweeps(lu_package* package) {
     package->package.asset_registry.present = true;
 
     struct MetadataOutputs {
-        lu_string class_path{};
-        lu_actor_metadata* metadata = nullptr;
+        uasset_string class_path{};
+        uasset_actor_metadata* metadata = nullptr;
     };
     sweep_package_case<MetadataOutputs>(
-        "lu_package_get_actor_registry_metadata", package,
-        [](lu_package* p, MetadataOutputs& o, lu_error* e) {
-            return lu_package_get_actor_registry_metadata(p, 0U, &o.class_path, &o.metadata, e);
+        "uasset_package_get_actor_registry_metadata", package,
+        [](uasset_package* p, MetadataOutputs& o, uasset_error* e) {
+            return uasset_package_get_actor_registry_metadata(p, 0U, &o.class_path, &o.metadata, e);
         },
         [](const MetadataOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.class_path.data != nullptr);
                 CHECK(o.metadata != nullptr);
             } else if (!r.escaped_exception) {
@@ -260,26 +259,26 @@ void test_actor_metadata_sweeps(lu_package* package) {
             }
         },
         [](MetadataOutputs& o) {
-            lu_string_release(&o.class_path);
+            uasset_string_release(&o.class_path);
             if (o.metadata != nullptr) {
-                lu_actor_metadata_release(o.metadata);
+                uasset_actor_metadata_release(o.metadata);
             }
         });
 
     struct FindOutputs {
         uint8_t found = 0U;
         uint32_t index = 77U;
-        lu_string class_path{};
-        lu_actor_metadata* metadata = nullptr;
+        uasset_string class_path{};
+        uasset_actor_metadata* metadata = nullptr;
     };
     sweep_package_case<FindOutputs>(
-        "lu_package_find_actor_registry_metadata", package,
-        [](lu_package* p, FindOutputs& o, lu_error* e) {
-            return lu_package_find_actor_registry_metadata(p, &o.found, &o.index, &o.class_path,
+        "uasset_package_find_actor_registry_metadata", package,
+        [](uasset_package* p, FindOutputs& o, uasset_error* e) {
+            return uasset_package_find_actor_registry_metadata(p, &o.found, &o.index, &o.class_path,
                                                            &o.metadata, e);
         },
         [](const FindOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.found == 1U);
                 CHECK(o.class_path.data != nullptr);
                 CHECK(o.metadata != nullptr);
@@ -290,22 +289,22 @@ void test_actor_metadata_sweeps(lu_package* package) {
             }
         },
         [](FindOutputs& o) {
-            lu_string_release(&o.class_path);
+            uasset_string_release(&o.class_path);
             if (o.metadata != nullptr) {
-                lu_actor_metadata_release(o.metadata);
+                uasset_actor_metadata_release(o.metadata);
             }
         });
 
     struct DiscoveryOutputs {
-        lu_actor_registry_discovery* discovery = nullptr;
+        uasset_actor_registry_discovery* discovery = nullptr;
     };
     sweep_package_case<DiscoveryOutputs>(
-        "lu_package_discover_actor_registry_metadata", package,
-        [](lu_package* p, DiscoveryOutputs& o, lu_error* e) {
-            return lu_package_discover_actor_registry_metadata(p, &o.discovery, e);
+        "uasset_package_discover_actor_registry_metadata", package,
+        [](uasset_package* p, DiscoveryOutputs& o, uasset_error* e) {
+            return uasset_package_discover_actor_registry_metadata(p, &o.discovery, e);
         },
         [](const DiscoveryOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.discovery != nullptr);
             } else if (!r.escaped_exception) {
                 CHECK(o.discovery == nullptr);
@@ -313,24 +312,24 @@ void test_actor_metadata_sweeps(lu_package* package) {
         },
         [](DiscoveryOutputs& o) {
             if (o.discovery != nullptr) {
-                lu_actor_registry_discovery_release(o.discovery);
+                uasset_actor_registry_discovery_release(o.discovery);
             }
         });
 }
 
 /** Sweeps inspection string extraction exports over the parsed snapshot. */
-void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
-    CHECK(lu_package_inspection_soft_object_path_count(inspection) > 0U);
+void test_inspection_string_sweeps(const uasset_package_inspection* inspection) {
+    CHECK(uasset_package_inspection_soft_object_path_count(inspection) > 0U);
     struct SoftObjectPathOutputs {
-        lu_inspection_soft_object_path_info info{};
-        lu_string first{};
-        lu_string second{};
-        lu_string third{};
+        uasset_inspection_soft_object_path_info info{};
+        uasset_string first{};
+        uasset_string second{};
+        uasset_string third{};
     };
     sweep_package_case<SoftObjectPathOutputs>(
-        "lu_package_inspection_get_soft_object_path", inspection,
-        [](const lu_package_inspection* p, SoftObjectPathOutputs& o, lu_error* e) {
-            return lu_package_inspection_get_soft_object_path(p, 0U, &o.info, &o.first, &o.second,
+        "uasset_package_inspection_get_soft_object_path", inspection,
+        [](const uasset_package_inspection* p, SoftObjectPathOutputs& o, uasset_error* e) {
+            return uasset_package_inspection_get_soft_object_path(p, 0U, &o.info, &o.first, &o.second,
                                                               &o.third, e);
         },
         [](const SoftObjectPathOutputs& o, const SweepResult& r) {
@@ -339,31 +338,31 @@ void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
             verify_string(o.third, r);
         },
         [](SoftObjectPathOutputs& o) {
-            lu_string_release(&o.first);
-            lu_string_release(&o.second);
-            lu_string_release(&o.third);
+            uasset_string_release(&o.first);
+            uasset_string_release(&o.second);
+            uasset_string_release(&o.third);
         });
 
-    CHECK(lu_package_inspection_searchable_name_entry_count(inspection) > 0U);
+    CHECK(uasset_package_inspection_searchable_name_entry_count(inspection) > 0U);
     sweep_package_case<OneString>(
-        "lu_package_inspection_get_searchable_name", inspection,
-        [](const lu_package_inspection* p, OneString& o, lu_error* e) {
-            return lu_package_inspection_get_searchable_name(p, 0U, 0U, &o.value, e);
+        "uasset_package_inspection_get_searchable_name", inspection,
+        [](const uasset_package_inspection* p, OneString& o, uasset_error* e) {
+            return uasset_package_inspection_get_searchable_name(p, 0U, 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
-    CHECK(lu_package_inspection_import_type_hierarchy_count(inspection) > 0U);
+    CHECK(uasset_package_inspection_import_type_hierarchy_count(inspection) > 0U);
     struct TypeResourceOutputs {
-        lu_inspection_import_type_resource_info info{};
-        lu_string first{};
-        lu_string second{};
-        lu_string third{};
-        lu_string fourth{};
+        uasset_inspection_import_type_resource_info info{};
+        uasset_string first{};
+        uasset_string second{};
+        uasset_string third{};
+        uasset_string fourth{};
     };
     sweep_package_case<TypeResourceOutputs>(
-        "lu_package_inspection_get_import_type_resource", inspection,
-        [](const lu_package_inspection* p, TypeResourceOutputs& o, lu_error* e) {
-            return lu_package_inspection_get_import_type_resource(
+        "uasset_package_inspection_get_import_type_resource", inspection,
+        [](const uasset_package_inspection* p, TypeResourceOutputs& o, uasset_error* e) {
+            return uasset_package_inspection_get_import_type_resource(
                 p, 0U, 0U, &o.info, &o.first, &o.second, &o.third, &o.fourth, e);
         },
         [](const TypeResourceOutputs& o, const SweepResult& r) {
@@ -373,22 +372,22 @@ void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
             verify_string(o.fourth, r);
         },
         [](TypeResourceOutputs& o) {
-            lu_string_release(&o.first);
-            lu_string_release(&o.second);
-            lu_string_release(&o.third);
-            lu_string_release(&o.fourth);
+            uasset_string_release(&o.first);
+            uasset_string_release(&o.second);
+            uasset_string_release(&o.third);
+            uasset_string_release(&o.fourth);
         });
 
-    CHECK(lu_package_inspection_gatherable_text_count(inspection) > 0U);
+    CHECK(uasset_package_inspection_gatherable_text_count(inspection) > 0U);
     struct GatherableOutputs {
-        lu_gatherable_text_info info{};
-        lu_string first{};
-        lu_string second{};
+        uasset_gatherable_text_info info{};
+        uasset_string first{};
+        uasset_string second{};
     };
     sweep_package_case<GatherableOutputs>(
-        "lu_package_inspection_get_gatherable_text", inspection,
-        [](const lu_package_inspection* p, GatherableOutputs& o, lu_error* e) {
-            return lu_package_inspection_get_gatherable_text(p, 0U, &o.info, &o.first, &o.second,
+        "uasset_package_inspection_get_gatherable_text", inspection,
+        [](const uasset_package_inspection* p, GatherableOutputs& o, uasset_error* e) {
+            return uasset_package_inspection_get_gatherable_text(p, 0U, &o.info, &o.first, &o.second,
                                                              e);
         },
         [](const GatherableOutputs& o, const SweepResult& r) {
@@ -396,20 +395,20 @@ void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
             verify_string(o.second, r);
         },
         [](GatherableOutputs& o) {
-            lu_string_release(&o.first);
-            lu_string_release(&o.second);
+            uasset_string_release(&o.first);
+            uasset_string_release(&o.second);
         });
 
     struct GatherContextOutputs {
-        lu_gatherable_text_context_info info{};
-        lu_string first{};
-        lu_string second{};
-        lu_string third{};
+        uasset_gatherable_text_context_info info{};
+        uasset_string first{};
+        uasset_string second{};
+        uasset_string third{};
     };
     sweep_package_case<GatherContextOutputs>(
-        "lu_package_inspection_get_gatherable_text_context", inspection,
-        [](const lu_package_inspection* p, GatherContextOutputs& o, lu_error* e) {
-            return lu_package_inspection_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.first,
+        "uasset_package_inspection_get_gatherable_text_context", inspection,
+        [](const uasset_package_inspection* p, GatherContextOutputs& o, uasset_error* e) {
+            return uasset_package_inspection_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.first,
                                                                      &o.second, &o.third, e);
         },
         [](const GatherContextOutputs& o, const SweepResult& r) {
@@ -418,24 +417,24 @@ void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
             verify_string(o.third, r);
         },
         [](GatherContextOutputs& o) {
-            lu_string_release(&o.first);
-            lu_string_release(&o.second);
-            lu_string_release(&o.third);
+            uasset_string_release(&o.first);
+            uasset_string_release(&o.second);
+            uasset_string_release(&o.third);
         });
 }
 
 /** Sweeps layered validation report construction exports. */
-void test_validation_report_sweeps(lu_package* package) {
+void test_validation_report_sweeps(uasset_package* package) {
     struct ReportOutputs {
-        lu_validation_report* report = nullptr;
+        uasset_validation_report* report = nullptr;
     };
     sweep_package_case<ReportOutputs>(
-        "lu_package_validate_layers_with_value", package,
-        [](lu_package* p, ReportOutputs& o, lu_error* e) {
-            return lu_package_validate_layers_with_value(p, nullptr, &o.report, e);
+        "uasset_package_validate_layers_with_value", package,
+        [](uasset_package* p, ReportOutputs& o, uasset_error* e) {
+            return uasset_package_validate_layers_with_value(p, nullptr, &o.report, e);
         },
         [](const ReportOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.report != nullptr);
             } else if (!r.escaped_exception) {
                 CHECK(o.report == nullptr);
@@ -443,17 +442,17 @@ void test_validation_report_sweeps(lu_package* package) {
         },
         [](ReportOutputs& o) {
             if (o.report != nullptr) {
-                lu_validation_report_release(o.report);
+                uasset_validation_report_release(o.report);
             }
         });
 
     sweep_package_case<ReportOutputs>(
-        "lu_package_validate_layers_with_options", package,
-        [](lu_package* p, ReportOutputs& o, lu_error* e) {
-            return lu_package_validate_layers_with_options(p, nullptr, nullptr, &o.report, e);
+        "uasset_package_validate_layers_with_options", package,
+        [](uasset_package* p, ReportOutputs& o, uasset_error* e) {
+            return uasset_package_validate_layers_with_options(p, nullptr, nullptr, &o.report, e);
         },
         [](const ReportOutputs& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.report != nullptr);
             } else if (!r.escaped_exception) {
                 CHECK(o.report == nullptr);
@@ -461,7 +460,7 @@ void test_validation_report_sweeps(lu_package* package) {
         },
         [](ReportOutputs& o) {
             if (o.report != nullptr) {
-                lu_validation_report_release(o.report);
+                uasset_validation_report_release(o.report);
             }
         });
 }
@@ -485,16 +484,16 @@ void test_unknown_range_sweep() {
     package.exports.entries().push_back(entry);
     package.original_export_offsets = {32};
     package.original_export_sizes = {8};
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(package);
 
     struct RangeOutputs {
-        lu_unknown_range_info info{};
+        uasset_unknown_range_info info{};
     };
     sweep_package_case<RangeOutputs>(
-        "lu_package_get_unknown_range", &handle,
-        [](lu_package* p, RangeOutputs& o, lu_error* e) {
-            return lu_package_get_unknown_range(p, 2U, &o.info, e);
+        "uasset_package_get_unknown_range", &handle,
+        [](uasset_package* p, RangeOutputs& o, uasset_error* e) {
+            return uasset_package_get_unknown_range(p, 2U, &o.info, e);
         },
         [](const RangeOutputs&, const SweepResult&) {}, [](RangeOutputs&) {});
 }
@@ -502,27 +501,27 @@ void test_unknown_range_sweep() {
 /** Sweeps custom-version declaration with leak and state checks. */
 void test_declare_custom_version_sweep() {
     const long baseline = live_allocations();
-    const lu_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-    sweep_allocation_failures("lu_package_declare_custom_version", [&](long failure_index) {
-        lu_error setup_error{};
-        lu_package* package = lu_package_create(&setup_error);
+    const uasset_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
+    sweep_allocation_failures("uasset_package_declare_custom_version", [&](long failure_index) {
+        uasset_error setup_error{};
+        uasset_package* package = uasset_package_create(&setup_error);
         CHECK(package != nullptr);
         if (package == nullptr) {
             return SweepResult{};
         }
-        const uint32_t before = lu_package_custom_version_count(package);
-        lu_error error{};
+        const uint32_t before = uasset_package_custom_version_count(package);
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return lu_package_declare_custom_version(package, key, 273, &error);
+        SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
+            return uasset_package_declare_custom_version(package, key, 273, &error);
         });
-        if (result.status == LU_OK) {
-            CHECK(lu_package_custom_version_count(package) == before + 1U);
+        if (result.status == UASSET_OK) {
+            CHECK(uasset_package_custom_version_count(package) == before + 1U);
         } else if (!result.escaped_exception) {
-            CHECK(lu_package_custom_version_count(package) == before);
+            CHECK(uasset_package_custom_version_count(package) == before);
             check_structured_internal(error);
         }
-        lu_package_release(package);
+        uasset_package_release(package);
         CHECK(live_allocations() == baseline);
         return result;
     });
@@ -535,26 +534,26 @@ void test_open_variant_sweeps(const std::vector<std::uint8_t>& bytes, const char
                 static_cast<std::streamsize>(bytes.size()));
     CHECK(static_cast<bool>(input));
     input.close();
-    lu_parse_limits limits{};
-    lu_parse_limits_init(&limits);
+    uasset_parse_limits limits{};
+    uasset_parse_limits_init(&limits);
     const long baseline = live_allocations();
-    sweep_package_pointer("lu_package_open_memory_with_limits", baseline, [&](lu_error* error) {
-        return lu_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, &limits,
+    sweep_package_pointer("uasset_package_open_memory_with_limits", baseline, [&](uasset_error* error) {
+        return uasset_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, &limits,
                                                   error);
     });
-    sweep_package_pointer("lu_package_open_file_with_limits", baseline, [&](lu_error* error) {
-        return lu_package_open_file_with_limits(input_path, nullptr, &limits, error);
+    sweep_package_pointer("uasset_package_open_file_with_limits", baseline, [&](uasset_error* error) {
+        return uasset_package_open_file_with_limits(input_path, nullptr, &limits, error);
     });
-    sweep_package_pointer("lu_package_open_file_mapped", baseline, [&](lu_error* error) {
-        return lu_package_open_file_mapped(input_path, nullptr, error);
+    sweep_package_pointer("uasset_package_open_file_mapped", baseline, [&](uasset_error* error) {
+        return uasset_package_open_file_mapped(input_path, nullptr, error);
     });
     std::remove(input_path);
 }
 
 /** Sweeps trailer payload validation and trailer-entry extraction exports. */
 void test_trailer_sweeps(const std::vector<std::uint8_t>& bytes) {
-    lu_error open_error{};
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_error open_error{};
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -566,50 +565,50 @@ void test_trailer_sweeps(const std::vector<std::uint8_t>& bytes) {
         uint32_t virtualized_count = 0U;
     };
     sweep_package_case<TrailerCounts>(
-        "lu_package_validate_trailer_payloads", package,
-        [](lu_package* p, TrailerCounts& o, lu_error* e) {
-            return lu_package_validate_trailer_payloads(
+        "uasset_package_validate_trailer_payloads", package,
+        [](uasset_package* p, TrailerCounts& o, uasset_error* e) {
+            return uasset_package_validate_trailer_payloads(
                 p, &o.entry_count, &o.local_count, &o.referenced_count, &o.virtualized_count, e);
         },
         [](const TrailerCounts& o, const SweepResult& r) {
-            if (r.status == LU_OK) {
+            if (r.status == UASSET_OK) {
                 CHECK(o.entry_count == 1U && o.local_count == 1U);
             }
         },
         [](TrailerCounts&) {});
     struct PackageTrailerEntryOutputs {
-        lu_trailer_entry_info info{};
-        lu_string access_mode{};
+        uasset_trailer_entry_info info{};
+        uasset_string access_mode{};
     };
     sweep_package_case<PackageTrailerEntryOutputs>(
-        "lu_package_get_trailer_entry", package,
-        [](lu_package* p, PackageTrailerEntryOutputs& o, lu_error* e) {
-            return lu_package_get_trailer_entry(p, 0U, &o.info, &o.access_mode, e);
+        "uasset_package_get_trailer_entry", package,
+        [](uasset_package* p, PackageTrailerEntryOutputs& o, uasset_error* e) {
+            return uasset_package_get_trailer_entry(p, 0U, &o.info, &o.access_mode, e);
         },
         [](const PackageTrailerEntryOutputs& o, const SweepResult& r) {
             verify_string(o.access_mode, r);
         },
-        [](PackageTrailerEntryOutputs& o) { lu_string_release(&o.access_mode); });
-    lu_package_release(package);
+        [](PackageTrailerEntryOutputs& o) { uasset_string_release(&o.access_mode); });
+    uasset_package_release(package);
 
-    lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        bytes.data(), bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_ALL), nullptr,
+    uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
+        bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
         &open_error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
-        CHECK(lu_package_inspection_trailer_entry_count(inspection) > 0U);
+        CHECK(uasset_package_inspection_trailer_entry_count(inspection) > 0U);
         struct TrailerEntryOutputs {
-            lu_trailer_entry_info info{};
-            lu_string mode{};
+            uasset_trailer_entry_info info{};
+            uasset_string mode{};
         };
         sweep_package_case<TrailerEntryOutputs>(
-            "lu_package_inspection_get_trailer_entry", inspection,
-            [](const lu_package_inspection* p, TrailerEntryOutputs& o, lu_error* e) {
-                return lu_package_inspection_get_trailer_entry(p, 0U, &o.info, &o.mode, e);
+            "uasset_package_inspection_get_trailer_entry", inspection,
+            [](const uasset_package_inspection* p, TrailerEntryOutputs& o, uasset_error* e) {
+                return uasset_package_inspection_get_trailer_entry(p, 0U, &o.info, &o.mode, e);
             },
             [](const TrailerEntryOutputs& o, const SweepResult& r) { verify_string(o.mode, r); },
-            [](TrailerEntryOutputs& o) { lu_string_release(&o.mode); });
-        lu_package_inspection_release(inspection);
+            [](TrailerEntryOutputs& o) { uasset_string_release(&o.mode); });
+        uasset_package_inspection_release(inspection);
     }
 }
 
@@ -619,23 +618,23 @@ int main(int argc, char** argv) {
     const char* output_path = argc > 1 ? argv[1] : "allocation_package_metadata_sweeps.out";
     const std::string input_path = std::string(output_path) + ".input";
     const std::vector<std::uint8_t> metadata = test_fixtures::build_metadata_rich_package();
-    lu_error open_error{};
-    lu_package* package =
-        lu_package_open_memory(metadata.data(), metadata.size(), nullptr, &open_error);
+    uasset_error open_error{};
+    uasset_package* package =
+        uasset_package_open_memory(metadata.data(), metadata.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package != nullptr) {
         test_metadata_getter_sweeps(package);
         test_actor_metadata_sweeps(package);
         test_validation_report_sweeps(package);
-        lu_package_release(package);
+        uasset_package_release(package);
     }
-    lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        metadata.data(), metadata.size(), static_cast<std::uint32_t>(LU_INSPECTION_ALL), nullptr,
+    uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
+        metadata.data(), metadata.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
         &open_error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         test_inspection_string_sweeps(inspection);
-        lu_package_inspection_release(inspection);
+        uasset_package_inspection_release(inspection);
     }
     test_unknown_range_sweep();
     test_declare_custom_version_sweep();

@@ -39,25 +39,25 @@ constexpr std::uint64_t kGuidSize = 16U;
 
 } // namespace
 
-lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                       uint8_t has_legacy_compression_name,
-                                      lu_sound_wave_native_info* out, size_t* out_consumed,
-                                      lu_error* error) {
+                                      uasset_sound_wave_native_info* out, size_t* out_consumed,
+                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input bytes and outputs are required", kAudioSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
             std::uint32_t flags = 0U;
             libuasset::Status status = reader.read_u32(flags);
             if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "USoundWave Flags is truncated", kAudioSection);
             }
-            lu_sound_wave_native_info result;
+            uasset_sound_wave_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.flags = flags;
@@ -72,7 +72,7 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
                 libuasset::NameRef name;
                 status = reader.read_name_ref(name);
                 if (!status) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                         "USoundWave legacy compression FName is truncated",
                                         kAudioSection);
                 }
@@ -83,7 +83,7 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
             const std::uint64_t cue_points_offset = reader.position();
             const std::uint64_t input_size = static_cast<std::uint64_t>(size);
             if (input_size < cue_points_offset || input_size - cue_points_offset < kGuidSize) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "USoundWave native tail is shorter than CompressedDataGuid",
                                     kAudioSection);
             }
@@ -95,7 +95,7 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
             libuasset::Guid guid;
             status = reader.read_guid(guid);
             if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "USoundWave CompressedDataGuid is truncated", kAudioSection);
             }
             result.cue_points_offset = cue_points_offset;
@@ -108,49 +108,49 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
             result.compressed_data_guid_words[3] = guid.d;
             *out = result;
             *out_consumed = size;
-            return LU_OK;
+            return UASSET_OK;
         },
         kAudioSection, "Unexpected USoundWave native decode failure");
 }
 
-lu_status lu_sound_wave_validate_uncooked(const lu_sound_wave_native_info* info, lu_error* error) {
+uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "SoundWave info is required",
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "SoundWave info is required",
                                     kAudioSection);
             }
             if (info->is_cooked != 0U) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "Cooked USoundWave native data is outside uncooked scope",
                                     kAudioSection);
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         kAudioSection, "Unexpected USoundWave uncooked validation failure");
 }
 
-lu_status lu_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                      uint8_t has_strip_and_graph_gate,
-                                     lu_sound_cue_native_info* out, size_t* out_consumed,
-                                     lu_error* error) {
+                                     uasset_sound_cue_native_info* out, size_t* out_consumed,
+                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input bytes and outputs are required", kAudioSection);
             }
-            lu_sound_cue_prefix_info prefix;
+            uasset_sound_cue_prefix_info prefix;
             std::memset(&prefix, 0, sizeof(prefix));
             size_t consumed = 0U;
-            const lu_status status = lu_sound_cue_prefix_decode(
+            const uasset_status status = uasset_sound_cue_prefix_decode(
                 swapped, data, size, has_strip_and_graph_gate, &prefix, &consumed, error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
-            lu_sound_cue_native_info result;
+            uasset_sound_cue_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.has_strip_and_graph = prefix.has_strip_and_graph;
@@ -162,68 +162,68 @@ lu_status lu_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_
             result.has_opaque_tail = result.opaque_tail_size != 0U ? 1U : 0U;
             *out = result;
             *out_consumed = consumed;
-            return LU_OK;
+            return UASSET_OK;
         },
         kAudioSection, "Unexpected sound cue native decode failure");
 }
 
-lu_status lu_audio_asset_classify(const char* class_path, lu_audio_asset_composition* out,
-                                  lu_error* error) {
+uasset_status uasset_audio_asset_classify(const char* class_path, uasset_audio_asset_composition* out,
+                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (class_path == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Class path and output are required", kAudioSection);
             }
-            lu_asset_class_info base;
+            uasset_asset_class_info base;
             std::memset(&base, 0, sizeof(base));
-            const lu_status status = lu_asset_classify_class_path(class_path, &base, error);
-            if (status != LU_OK) {
+            const uasset_status status = uasset_asset_classify_class_path(class_path, &base, error);
+            if (status != UASSET_OK) {
                 return status;
             }
-            if (base.family != LU_ASSET_FAMILY_SOUND_WAVE &&
-                base.family != LU_ASSET_FAMILY_SOUND_CUE &&
-                base.family != LU_ASSET_FAMILY_SOUND_BASE) {
-                return make_error_status(error, LU_ERROR_UNSUPPORTED_OPERATION,
+            if (base.family != UASSET_ASSET_FAMILY_SOUND_WAVE &&
+                base.family != UASSET_ASSET_FAMILY_SOUND_CUE &&
+                base.family != UASSET_ASSET_FAMILY_SOUND_BASE) {
+                return make_error_status(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                          libuasset::ErrorCategory::unsupported_operation,
                                          "Class is not a documented audio asset type",
                                          kAudioSection);
             }
-            lu_audio_asset_composition result;
+            uasset_audio_asset_composition result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.family = base.family;
             result.has_native_prefix = base.has_native_prefix;
             result.has_tagged_properties = base.has_tagged_properties;
             result.reject_if_cooked = base.reject_if_cooked;
-            if (base.family == LU_ASSET_FAMILY_SOUND_WAVE) {
+            if (base.family == UASSET_ASSET_FAMILY_SOUND_WAVE) {
                 result.has_cue_points_boundary = 1U;
                 result.has_editor_bulk_payload = 1U;
                 result.has_compressed_data_guid = 1U;
-            } else if (base.family == LU_ASSET_FAMILY_SOUND_CUE) {
+            } else if (base.family == UASSET_ASSET_FAMILY_SOUND_CUE) {
                 result.requires_sound_cue_gate = 1U;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         kAudioSection, "Unexpected audio asset classification failure");
 }
 
-lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t export_index,
+uasset_status uasset_package_inspect_audio_export(const uasset_package* package, uint32_t export_index,
                                           uint8_t has_legacy_compression_name,
                                           uint8_t has_sound_cue_strip_and_graph,
-                                          lu_audio_export_inspection* out, lu_error* error) {
+                                          uasset_audio_export_inspection* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", kAudioSection);
             }
             const libuasset::Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", kAudioSection);
             }
             const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
@@ -232,34 +232,34 @@ lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t ex
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            lu_audio_asset_composition composition;
+            uasset_audio_asset_composition composition;
             std::memset(&composition, 0, sizeof(composition));
-            const lu_status classify_status =
-                lu_audio_asset_classify(class_path->c_str(), &composition, error);
-            if (classify_status != LU_OK) {
+            const uasset_status classify_status =
+                uasset_audio_asset_classify(class_path->c_str(), &composition, error);
+            if (classify_status != UASSET_OK) {
                 return classify_status;
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Export payload is unavailable", kAudioSection);
             }
-            lu_object_property_frame frame;
+            uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            const lu_status discovery = lu_package_read_export_properties(
-                const_cast<lu_package*>(package), export_index, &frame, &list, error);
-            if (discovery != LU_OK) {
+            uasset_tagged_property_list* list = nullptr;
+            const uasset_status discovery = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            if (discovery != UASSET_OK) {
                 return discovery;
             }
-            const std::uint32_t property_count = lu_tagged_property_list_count(list);
-            lu_tagged_property_list_release(list);
+            const std::uint32_t property_count = uasset_tagged_property_list_count(list);
+            uasset_tagged_property_list_release(list);
             if (frame.native_tail_offset > payload.size()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Audio native tail offset exceeds export payload",
                                     kAudioSection);
             }
-            lu_audio_export_inspection result;
+            uasset_audio_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.family = composition.family;
@@ -272,29 +272,29 @@ lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t ex
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
             result.native_tail_size = static_cast<std::uint64_t>(tail.size());
             result.has_native_tail = tail.empty() ? 0U : 1U;
-            if (composition.family == LU_ASSET_FAMILY_SOUND_WAVE) {
+            if (composition.family == UASSET_ASSET_FAMILY_SOUND_WAVE) {
                 size_t consumed = 0U;
-                const lu_status decode_status = lu_sound_wave_native_decode(
+                const uasset_status decode_status = uasset_sound_wave_native_decode(
                     source.byte_swapped ? 1U : 0U, tail.data(), tail.size(),
                     has_legacy_compression_name, &result.sound_wave, &consumed, error);
-                if (decode_status != LU_OK) {
+                if (decode_status != UASSET_OK) {
                     return decode_status;
                 }
                 result.has_sound_wave_native = 1U;
-            } else if (composition.family == LU_ASSET_FAMILY_SOUND_CUE) {
+            } else if (composition.family == UASSET_ASSET_FAMILY_SOUND_CUE) {
                 size_t consumed = 0U;
-                const lu_status decode_status = lu_sound_cue_native_decode(
+                const uasset_status decode_status = uasset_sound_cue_native_decode(
                     source.byte_swapped ? 1U : 0U, tail.data(), tail.size(),
                     has_sound_cue_strip_and_graph, &result.sound_cue, &consumed, error);
-                if (decode_status != LU_OK) {
+                if (decode_status != UASSET_OK) {
                     return decode_status;
                 }
                 result.has_sound_cue_native = 1U;
-            } else if (composition.family == LU_ASSET_FAMILY_SOUND_BASE && !tail.empty()) {
+            } else if (composition.family == UASSET_ASSET_FAMILY_SOUND_BASE && !tail.empty()) {
                 result.has_unexpected_native_tail = 1U;
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         kAudioSection, "Unexpected package audio export inspection failure");
 }

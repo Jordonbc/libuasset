@@ -1,4 +1,5 @@
 #include <libuasset/advanced/property/name_property.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstring>
 
@@ -46,7 +47,7 @@ namespace {
 
 constexpr const char* kSection = "name-property";
 
-lu_status report(lu_error* error, lu_status status, const char* message) noexcept {
+uasset_status report(uasset_error* error, uasset_status status, const char* message) noexcept {
     return tagged_error(error, status, message, kSection);
 }
 
@@ -58,7 +59,7 @@ struct Field {
     }
 };
 
-ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& range,
+ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_range& range,
                           uint32_t ordinal) {
     const auto parsed = parse_tagged_export(package, range);
     if (!parsed)
@@ -90,47 +91,47 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 
 } // namespace
 
-lu_status lu_package_decode_name_value(lu_package* package, const uint8_t* data, size_t size,
-                                       lu_name_ref* out, lu_error* error) {
+uasset_status uasset_package_decode_name_value(uasset_package* package, const uint8_t* data, size_t size,
+                                       uasset_name_ref* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !data || !out)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, input or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, input or output");
             const auto value = read_bare_name_property(package->package, {data, size});
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_package_encode_name_value(lu_package* package, lu_name_ref value, uint8_t* out,
-                                       size_t size, lu_error* error) {
+uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_name_ref value, uint8_t* out,
+                                       size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !out || size != GNamePropertyWireBytes)
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package or invalid output");
             if (!name_property_index_exists(package->package, value.index))
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Replacement name index is outside the package table");
             write_validated_bare_name_property(package->package, {value.index, value.number},
                                                {out, size});
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_package_get_name_property(lu_package* package, const lu_tagged_stream_range* range,
-                                       uint32_t ordinal, lu_name_ref* out, lu_error* error) {
+uasset_status uasset_package_get_name_property(uasset_package* package, const uasset_tagged_stream_range* range,
+                                       uint32_t ordinal, uasset_name_ref* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
@@ -138,18 +139,18 @@ lu_status lu_package_get_name_property(lu_package* package, const lu_tagged_stre
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
-            return LU_OK;
+            return UASSET_OK;
         },
         kSection);
 }
 
-lu_status lu_package_set_name_property(lu_package* package, const lu_tagged_stream_range* range,
-                                       uint32_t ordinal, lu_name_ref value, lu_error* error) {
+uasset_status uasset_package_set_name_property(uasset_package* package, const uasset_tagged_stream_range* range,
+                                       uint32_t ordinal, uasset_name_ref value, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range)
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package or range");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package or range");
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
@@ -157,10 +158,10 @@ lu_status lu_package_set_name_property(lu_package* package, const lu_tagged_stre
             if (!current)
                 return set_error(error, current.error());
             if (!name_property_index_exists(package->package, value.index))
-                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Replacement name index is outside the package table");
             if (current->index == value.index && current->number == value.number)
-                return LU_OK;
+                return UASSET_OK;
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             write_validated_bare_name_property(
                 package->package, {value.index, value.number},
@@ -169,7 +170,7 @@ lu_status lu_package_set_name_property(lu_package* package, const lu_tagged_stre
             const auto result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
-            return result ? LU_OK : set_error(error, result.error());
+            return result ? UASSET_OK : set_error(error, result.error());
         },
         kSection);
 }

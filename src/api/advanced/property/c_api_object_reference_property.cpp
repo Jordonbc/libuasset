@@ -25,7 +25,7 @@ struct Field {
 };
 
 /** Match the wire tag identity before inspecting the value bytes. */
-ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& range,
+ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_range& range,
                           uint32_t ordinal) {
     const PackageFileVersion& version = package.summary.versions;
     if (version.legacy_file_version != GSupportedLegacy || version.ue4 != GSupportedUE4 ||
@@ -65,11 +65,11 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 
     uint32_t kind = 0;
     if (root.name_text == "ObjectProperty")
-        kind = LU_OBJECT_REF_PROPERTY_HARD;
+        kind = UASSET_OBJECT_REF_PROPERTY_HARD;
     else if (root.name_text == "WeakObjectProperty")
-        kind = LU_OBJECT_REF_PROPERTY_WEAK;
+        kind = UASSET_OBJECT_REF_PROPERTY_WEAK;
     else if (root.name_text == "LazyObjectProperty")
-        kind = LU_OBJECT_REF_PROPERTY_LAZY;
+        kind = UASSET_OBJECT_REF_PROPERTY_LAZY;
     else
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag is not a supported package-index reference",
@@ -82,84 +82,84 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 }
 
 /** Read one raw field and classify only against the existing package tables. */
-lu_status read_value(lu_package* package, const Field& field, lu_object_ref_property_value& value,
-                     lu_error* error) {
+uasset_status read_value(uasset_package* package, const Field& field, uasset_object_ref_property_value& value,
+                     uasset_error* error) {
     BinaryReader reader(field.payload.subspan(field.offset, GReferenceSize),
                         package->package.byte_swapped);
     const Status read = reader.read_i32(value.package_index);
     if (!read)
         return set_error(error, read.error());
     value.property_kind = field.kind;
-    const lu_status status = lu_package_classify_reference(
+    const uasset_status status = uasset_package_classify_reference(
         package, value.package_index, &value.reference_kind, &value.table_index, error);
-    if (status != LU_OK)
+    if (status != UASSET_OK)
         return status;
-    if (value.reference_kind == LU_REFERENCE_INVALID)
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+    if (value.reference_kind == UASSET_REFERENCE_INVALID)
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Stored object-reference index is outside the package tables",
                             GSection);
-    return LU_OK;
+    return UASSET_OK;
 }
 } // namespace
 
-lu_status lu_package_get_object_ref_property(lu_package* package,
-                                             const lu_tagged_stream_range* range, uint32_t ordinal,
-                                             lu_object_ref_property_value* out, lu_error* error) {
+uasset_status uasset_package_get_object_ref_property(uasset_package* package,
+                                             const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                             uasset_object_ref_property_value* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !out)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing package, range or reference output", GSection);
             const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            lu_object_ref_property_value value{};
-            const lu_status status = read_value(package, *field, value, error);
-            if (status == LU_OK)
+            uasset_object_ref_property_value value{};
+            const uasset_status status = read_value(package, *field, value, error);
+            if (status == UASSET_OK)
                 *out = value;
             return status;
         },
         GSection);
 }
 
-lu_status lu_package_set_object_ref_property(lu_package* package,
-                                             const lu_tagged_stream_range* range, uint32_t ordinal,
+uasset_status uasset_package_set_object_ref_property(uasset_package* package,
+                                             const uasset_tagged_stream_range* range, uint32_t ordinal,
                                              uint32_t expected_property_kind, int32_t package_index,
-                                             lu_error* error) {
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range ||
-                (expected_property_kind != LU_OBJECT_REF_PROPERTY_HARD &&
-                 expected_property_kind != LU_OBJECT_REF_PROPERTY_WEAK &&
-                 expected_property_kind != LU_OBJECT_REF_PROPERTY_LAZY))
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                (expected_property_kind != UASSET_OBJECT_REF_PROPERTY_HARD &&
+                 expected_property_kind != UASSET_OBJECT_REF_PROPERTY_WEAK &&
+                 expected_property_kind != UASSET_OBJECT_REF_PROPERTY_LAZY))
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid package, range or requested reference kind", GSection);
             const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
             if (expected_property_kind != field->kind)
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Requested reference kind does not match its tag", GSection);
-            lu_object_ref_property_value original{};
-            const lu_status checked = read_value(package, *field, original, error);
-            if (checked != LU_OK)
+            uasset_object_ref_property_value original{};
+            const uasset_status checked = read_value(package, *field, original, error);
+            if (checked != UASSET_OK)
                 return checked;
             if (package_index == original.package_index)
-                return LU_OK;
-            if (field->kind == LU_OBJECT_REF_PROPERTY_LAZY && package_index != 0)
+                return UASSET_OK;
+            if (field->kind == UASSET_OBJECT_REF_PROPERTY_LAZY && package_index != 0)
                 return tagged_error(
-                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "A lazy reference can only be cleared; retargeting needs GUID proof", GSection);
-            lu_reference_kind replacement_kind = LU_REFERENCE_INVALID;
+            uasset_reference_kind replacement_kind = UASSET_REFERENCE_INVALID;
             int32_t replacement_index = -1;
-            const lu_status known = lu_package_classify_reference(
+            const uasset_status known = uasset_package_classify_reference(
                 package, package_index, &replacement_kind, &replacement_index, error);
-            if (known != LU_OK)
+            if (known != UASSET_OK)
                 return known;
-            if (replacement_kind == LU_REFERENCE_INVALID)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+            if (replacement_kind == UASSET_REFERENCE_INVALID)
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Replacement index is outside the same package tables",
                                     GSection);
             BinaryWriter writer(package->package.byte_swapped);
@@ -171,7 +171,7 @@ lu_status lu_package_set_object_ref_property(lu_package* package,
             const Status status = package->package.set_export_payload(
                 range->export_index, replacement, e.script_serialization_start_offset,
                 e.script_serialization_end_offset);
-            return status ? LU_OK : set_error(error, status.error());
+            return status ? UASSET_OK : set_error(error, status.error());
         },
         GSection);
 }

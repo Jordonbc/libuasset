@@ -16,7 +16,7 @@ extern "C" {
  * zero export/import counts, while nonzero counts are rejected as unsupported
  * during package validation. Offsets remain zero or non-negative when accepted.
  */
-typedef struct lu_verse_cell_summary_info {
+typedef struct uasset_verse_cell_summary_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the summary includes the Verse cell fields (UE5 >= 1015). */
@@ -31,7 +31,7 @@ typedef struct lu_verse_cell_summary_info {
     int32_t cell_import_count;
     /** Stored CellImportOffset value. */
     int32_t cell_import_offset;
-} lu_verse_cell_summary_info;
+} uasset_verse_cell_summary_info;
 
 /**
  * Copies stored Verse cell table summary fields and presence.
@@ -45,11 +45,11 @@ typedef struct lu_verse_cell_summary_info {
  * @param package Non-NULL package handle.
  * @param out_summary Non-NULL destination structure.
  * @param error Optional error output.
- * @return LU_OK, or LU_ERROR_INVALID_ARGUMENT for NULL arguments.
+ * @return UASSET_OK, or UASSET_ERROR_INVALID_ARGUMENT for NULL arguments.
  */
-LU_API lu_status lu_package_get_verse_cell_summary(const lu_package* package,
-                                                   lu_verse_cell_summary_info* out_summary,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_package_get_verse_cell_summary(const uasset_package* package,
+                                                   uasset_verse_cell_summary_info* out_summary,
+                                                   uasset_error* error);
 
 #ifdef __cplusplus
 }

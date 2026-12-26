@@ -124,14 +124,14 @@ struct DecodedObject {
  *
  * @param package Package supplying tables/versions.
  * @param export_index Export table index.
- * @param frame Frame returned by lu_package_read_export_properties.
+ * @param frame Frame returned by uasset_package_read_export_properties.
  * @param format Validated Blueprint format snapshot.
  * @param context Caller-supplied native-tail gate context.
  * @return Decoded snapshot or error.
  */
 ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
                                                    std::uint32_t export_index,
-                                                   const lu_object_property_frame& frame,
+                                                   const uasset_object_property_frame& frame,
                                                    const BlueprintFormat& format,
                                                    const ObjectGateContext& context);
 

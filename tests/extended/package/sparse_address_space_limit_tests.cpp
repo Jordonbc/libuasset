@@ -162,13 +162,13 @@ int probe_file_open_under_limit(const std::string& path) {
     if (!apply_address_space_limit(kFallbackAddressSpaceLimitBytes)) {
         return kChildProbeSkipExit;
     }
-    lu_error error{};
-    lu_package* package = lu_package_open_file(path.c_str(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_open_file(path.c_str(), nullptr, &error);
     if (package != nullptr) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return kChildProbeFailureExit;
     }
-    if (error.code != LU_ERROR_INTERNAL || error.no_output != 1U) {
+    if (error.code != UASSET_ERROR_INTERNAL || error.no_output != 1U) {
         return kChildProbeFailureExit;
     }
     return kChildProbeSuccessExit;
@@ -195,13 +195,13 @@ int probe_memory_open_under_limit(const std::vector<std::uint8_t>& prefix) {
         !apply_address_space_limit(kFallbackAddressSpaceLimitBytes)) {
         return kChildProbeSkipExit;
     }
-    lu_error error{};
-    lu_package* package = lu_package_open_memory(region.data(), region.size(), nullptr, &error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_open_memory(region.data(), region.size(), nullptr, &error);
     if (package != nullptr) {
-        lu_package_release(package);
+        uasset_package_release(package);
         return kChildProbeFailureExit;
     }
-    if (error.code != LU_ERROR_INTERNAL || error.no_output != 1U) {
+    if (error.code != UASSET_ERROR_INTERNAL || error.no_output != 1U) {
         return kChildProbeFailureExit;
     }
     return kChildProbeSuccessExit;

@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -21,7 +23,7 @@ int GFailures = 0;
     } while (false)
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t kUe4Version = 522;
 constexpr std::uint32_t kUe5Version = 1018;
@@ -65,7 +67,7 @@ void put_name(Bytes& out, std::uint32_t index, bool swapped) {
 }
 
 PackageOwner make_package(bool swapped, bool include_duplicate_fields = true) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -76,19 +78,19 @@ PackageOwner make_package(bool swapped, bool include_duplicate_fields = true) {
     package->package.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_CORE;
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
     import.class_name.index = N_CLASS;
     import.object_name.index = N_FUNCTION;
     import.outer_index = -1;
-    CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK &&
           import_index == 1U);
 
     Bytes payload;
@@ -111,26 +113,26 @@ PackageOwner make_package(bool swapped, bool include_duplicate_fields = true) {
         put_i32(payload, kFirstPropertyToInit, swapped);
     }
 
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                &export_index, nullptr) == UASSET_OK &&
           export_index == 0U);
     return package;
 }
 
-std::uint32_t count_field_edges(const lu_object_graph* graph, std::uint32_t native_field,
+std::uint32_t count_field_edges(const uasset_object_graph* graph, std::uint32_t native_field,
                                 std::int32_t target) {
     std::uint32_t count = 0U;
-    const std::uint32_t total = lu_object_graph_edge_count(graph);
+    const std::uint32_t total = uasset_object_graph_edge_count(graph);
     for (std::uint32_t index = 0U; index < total; ++index) {
-        lu_object_graph_edge_info edge{};
-        if (lu_object_graph_get_edge(graph, index, &edge, nullptr) != LU_OK) {
+        uasset_object_graph_edge_info edge{};
+        if (uasset_object_graph_get_edge(graph, index, &edge, nullptr) != UASSET_OK) {
             continue;
         }
         if (edge.native_field == native_field && edge.target_package_index == target) {
@@ -145,64 +147,64 @@ void test_endian(bool swapped) {
     if (!package) {
         return;
     }
-    lu_object_graph* ordinary = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &ordinary, nullptr) == LU_OK &&
+    uasset_object_graph* ordinary = nullptr;
+    CHECK(uasset_package_build_object_graph(package.get(), &ordinary, nullptr) == UASSET_OK &&
           ordinary != nullptr);
     if (ordinary != nullptr) {
-        CHECK(lu_object_graph_edge_count(ordinary) == 2U);
-        CHECK(count_field_edges(ordinary, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+        CHECK(uasset_object_graph_edge_count(ordinary) == 2U);
+        CHECK(count_field_edges(ordinary, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
                                 kFirstPropertyToInit) == 0U);
-        lu_object_graph_release(ordinary);
+        uasset_object_graph_release(ordinary);
     }
 
-    lu_object_graph_build_options options{};
+    uasset_object_graph_build_options options{};
     options.struct_size = sizeof(options);
     options.duplicate_archive = 1U;
-    lu_object_graph* duplicate = nullptr;
-    CHECK(lu_package_build_object_graph_with_options(package.get(), &options, &duplicate,
-                                                     nullptr) == LU_OK &&
+    uasset_object_graph* duplicate = nullptr;
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate,
+                                                     nullptr) == UASSET_OK &&
           duplicate != nullptr);
     if (duplicate != nullptr) {
-        CHECK(lu_object_graph_edge_count(duplicate) == 3U);
-        CHECK(count_field_edges(duplicate, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+        CHECK(uasset_object_graph_edge_count(duplicate) == 3U);
+        CHECK(count_field_edges(duplicate, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
                                 kFirstPropertyToInit) == 1U);
-        const std::uint32_t total = lu_object_graph_edge_count(duplicate);
+        const std::uint32_t total = uasset_object_graph_edge_count(duplicate);
         bool found_edge = false;
         for (std::uint32_t index = 0U; index < total; ++index) {
-            lu_object_graph_edge_info edge{};
-            if (lu_object_graph_get_edge(duplicate, index, &edge, nullptr) == LU_OK &&
-                edge.native_field == LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT) {
+            uasset_object_graph_edge_info edge{};
+            if (uasset_object_graph_get_edge(duplicate, index, &edge, nullptr) == UASSET_OK &&
+                edge.native_field == UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT) {
                 found_edge = true;
                 CHECK(edge.source_export_index == 0U &&
                       edge.target_package_index == kFirstPropertyToInit &&
                       edge.target_is_valid == 1U && edge.native_entry_index == 0U &&
-                      edge.kind == LU_OBJECT_GRAPH_REF_OBJECT);
+                      edge.kind == UASSET_OBJECT_GRAPH_REF_OBJECT);
             }
         }
         CHECK(found_edge);
-        lu_object_graph_release(duplicate);
+        uasset_object_graph_release(duplicate);
     }
 
-    lu_object_graph* unchanged =
-        reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U));
-    lu_object_graph_build_options invalid = options;
+    uasset_object_graph* unchanged =
+        reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U));
+    uasset_object_graph_build_options invalid = options;
     invalid.duplicate_archive = 2U;
-    CHECK(lu_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT &&
-          unchanged == reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U)));
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+          unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
     invalid = options;
     invalid.struct_size = 1U;
-    CHECK(lu_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT &&
-          unchanged == reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U)));
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+          unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
     invalid = options;
     invalid.reserved[2] = 1U;
-    CHECK(lu_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT &&
-          unchanged == reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U)));
-    CHECK(lu_package_build_object_graph_with_options(nullptr, &options, &unchanged, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
-          unchanged == reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U)));
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+          unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
+    CHECK(uasset_package_build_object_graph_with_options(nullptr, &options, &unchanged, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
+          unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
 }
 
 void test_truncated_duplicate_fields(bool swapped) {
@@ -210,27 +212,27 @@ void test_truncated_duplicate_fields(bool swapped) {
     if (!package) {
         return;
     }
-    lu_object_graph* ordinary = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &ordinary, nullptr) == LU_OK &&
+    uasset_object_graph* ordinary = nullptr;
+    CHECK(uasset_package_build_object_graph(package.get(), &ordinary, nullptr) == UASSET_OK &&
           ordinary != nullptr);
     if (ordinary != nullptr) {
-        CHECK(lu_object_graph_edge_count(ordinary) == 2U);
-        CHECK(count_field_edges(ordinary, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+        CHECK(uasset_object_graph_edge_count(ordinary) == 2U);
+        CHECK(count_field_edges(ordinary, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
                                 kFirstPropertyToInit) == 0U);
-        lu_object_graph_release(ordinary);
+        uasset_object_graph_release(ordinary);
     }
-    lu_object_graph_build_options options{};
+    uasset_object_graph_build_options options{};
     options.struct_size = sizeof(options);
     options.duplicate_archive = 1U;
-    lu_object_graph* duplicate = nullptr;
-    CHECK(lu_package_build_object_graph_with_options(package.get(), &options, &duplicate,
-                                                     nullptr) == LU_OK &&
+    uasset_object_graph* duplicate = nullptr;
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate,
+                                                     nullptr) == UASSET_OK &&
           duplicate != nullptr);
     if (duplicate != nullptr) {
-        CHECK(lu_object_graph_edge_count(duplicate) == 0U);
-        CHECK(count_field_edges(duplicate, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+        CHECK(uasset_object_graph_edge_count(duplicate) == 0U);
+        CHECK(count_field_edges(duplicate, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
                                 kFirstPropertyToInit) == 0U);
-        lu_object_graph_release(duplicate);
+        uasset_object_graph_release(duplicate);
     }
 }
 

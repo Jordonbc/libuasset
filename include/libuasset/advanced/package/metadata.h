@@ -2,14 +2,15 @@
 #define LIBUASSET_ADVANCED_PACKAGE_METADATA_H
 
 /** Types referenced by section queries pulled in by the umbrella header. */
-typedef struct lu_thumbnail_info lu_thumbnail_info;
-typedef struct lu_world_tile_info lu_world_tile_info;
-typedef struct lu_world_tile_lod_info lu_world_tile_lod_info;
-typedef struct lu_trailer_info lu_trailer_info;
-typedef struct lu_trailer_entry_info lu_trailer_entry_info;
-typedef struct lu_export_metadata lu_export_metadata;
-typedef struct lu_diagnostic_info lu_diagnostic_info;
+typedef struct uasset_thumbnail_info uasset_thumbnail_info;
+typedef struct uasset_world_tile_info uasset_world_tile_info;
+typedef struct uasset_world_tile_lod_info uasset_world_tile_lod_info;
+typedef struct uasset_trailer_info uasset_trailer_info;
+typedef struct uasset_trailer_entry_info uasset_trailer_entry_info;
+typedef struct uasset_export_metadata uasset_export_metadata;
+typedef struct uasset_diagnostic_info uasset_diagnostic_info;
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -19,56 +20,56 @@ extern "C" {
 /**
  * Presence or extraction state for an optional metadata field.
  */
-typedef enum lu_metadata_state {
+typedef enum uasset_metadata_state {
     /** Field is known to be absent. */
-    LU_METADATA_ABSENT = 0,
+    UASSET_METADATA_ABSENT = 0,
     /** Field is present and decoded. */
-    LU_METADATA_PRESENT = 1,
+    UASSET_METADATA_PRESENT = 1,
     /** Field requires additional schema or context. */
-    LU_METADATA_UNKNOWN = 2,
+    UASSET_METADATA_UNKNOWN = 2,
     /** Field requires an unsupported feature or layout. */
-    LU_METADATA_UNSUPPORTED = 3,
+    UASSET_METADATA_UNSUPPORTED = 3,
     /** Field could not be decoded because an optional parse failed. */
-    LU_METADATA_UNAVAILABLE = 4
-} lu_metadata_state;
+    UASSET_METADATA_UNAVAILABLE = 4
+} uasset_metadata_state;
 
 /**
- * Kinds of package GUID fields exposed by lu_package_get_guid.
+ * Kinds of package GUID fields exposed by uasset_package_get_guid.
  */
-typedef enum lu_guid_kind {
+typedef enum uasset_guid_kind {
     /** Legacy package GUID. */
-    LU_GUID_LEGACY = 0,
+    UASSET_GUID_LEGACY = 0,
     /** Persistent package GUID. */
-    LU_GUID_PERSISTENT = 1,
+    UASSET_GUID_PERSISTENT = 1,
     /** Owner persistent GUID. */
-    LU_GUID_OWNER = 2
-} lu_guid_kind;
+    UASSET_GUID_OWNER = 2
+} uasset_guid_kind;
 
 /**
- * Kinds of engine version fields exposed by lu_package_get_engine_version.
+ * Kinds of engine version fields exposed by uasset_package_get_engine_version.
  */
-typedef enum lu_engine_version_kind {
+typedef enum uasset_engine_version_kind {
     /** Engine version that saved the package. */
-    LU_ENGINE_VERSION_SAVED = 0,
+    UASSET_ENGINE_VERSION_SAVED = 0,
     /** Engine version the package is compatible with. */
-    LU_ENGINE_VERSION_COMPATIBLE = 1,
+    UASSET_ENGINE_VERSION_COMPATIBLE = 1,
     /**
      * Stored saved-by engine version before historical 4.26 licensee-bit
      * correction; present only when that field was captured from source.
      */
-    LU_ENGINE_VERSION_RAW_SAVED = 2,
+    UASSET_ENGINE_VERSION_RAW_SAVED = 2,
     /**
      * Stored compatible engine version before historical 4.26 licensee-bit
      * correction; absent when the field was within the 16-byte field or derived
      * on load (pre-336 or pre-444 packages).
      */
-    LU_ENGINE_VERSION_RAW_COMPATIBLE = 3
-} lu_engine_version_kind;
+    UASSET_ENGINE_VERSION_RAW_COMPATIBLE = 3
+} uasset_engine_version_kind;
 
 /**
  * Extended package summary and section metadata snapshot.
  */
-typedef struct lu_package_details {
+typedef struct uasset_package_details {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Source package buffer size in bytes (0 for programmatic packages). */
@@ -239,12 +240,12 @@ typedef struct lu_package_details {
     uint8_t has_compatible_engine_version;
     /** Reserved padding. */
     uint8_t reserved[3];
-} lu_package_details;
+} uasset_package_details;
 
 /**
  * Named package section range.
  */
-typedef struct lu_section_info {
+typedef struct uasset_section_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the section is present. */
@@ -257,12 +258,12 @@ typedef struct lu_section_info {
     uint64_t end_offset;
     /** Serialized section size in bytes. */
     uint64_t size;
-} lu_section_info;
+} uasset_section_info;
 
 /**
  * Engine version metadata.
  */
-typedef struct lu_engine_version_info {
+typedef struct uasset_engine_version_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Engine major version. */
@@ -279,12 +280,12 @@ typedef struct lu_engine_version_info {
     uint32_t changelist;
     /** Changelist with the licensee flag masked off. */
     uint32_t changelist_number;
-} lu_engine_version_info;
+} uasset_engine_version_info;
 
 /**
  * GUID metadata.
  */
-typedef struct lu_guid_info {
+typedef struct uasset_guid_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** First GUID word. */
@@ -299,24 +300,24 @@ typedef struct lu_guid_info {
     uint8_t present;
     /** Reserved padding. */
     uint8_t reserved[3];
-} lu_guid_info;
+} uasset_guid_info;
 
 /**
  * Package summary generation record.
  */
-typedef struct lu_generation_info {
+typedef struct uasset_generation_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Export count recorded for the generation. */
     int32_t export_count;
     /** Name count recorded for the generation. */
     int32_t name_count;
-} lu_generation_info;
+} uasset_generation_info;
 
 /**
  * Custom version entry metadata.
  */
-typedef struct lu_custom_version_info {
+typedef struct uasset_custom_version_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Custom version key GUID word A. */
@@ -335,12 +336,12 @@ typedef struct lu_custom_version_info {
     uint8_t is_registered;
     /** Reserved padding. */
     uint8_t reserved[2];
-} lu_custom_version_info;
+} uasset_custom_version_info;
 
 /**
  * Thumbnail entry summary.
  */
-struct lu_thumbnail_info {
+struct uasset_thumbnail_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Image width in pixels. */
@@ -362,7 +363,7 @@ struct lu_thumbnail_info {
 /**
  * World tile info metadata.
  */
-struct lu_world_tile_info {
+struct uasset_world_tile_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Tile position X coordinate. */
@@ -398,7 +399,7 @@ struct lu_world_tile_info {
 /**
  * World tile LOD record.
  */
-struct lu_world_tile_lod_info {
+struct uasset_world_tile_lod_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Relative streaming distance for this LOD. */
@@ -416,7 +417,7 @@ struct lu_world_tile_lod_info {
 /**
  * Package trailer summary.
  */
-struct lu_trailer_info {
+struct uasset_trailer_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Trailer format version. */
@@ -442,7 +443,7 @@ struct lu_trailer_info {
 /**
  * Package trailer lookup entry.
  */
-struct lu_trailer_entry_info {
+struct uasset_trailer_entry_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Payload flags bitmask. */
@@ -466,12 +467,12 @@ struct lu_trailer_entry_info {
 /**
  * Derived export metadata states.
  */
-struct lu_export_metadata {
+struct uasset_export_metadata {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** ParentClass metadata state (lu_metadata_state). */
+    /** ParentClass metadata state (uasset_metadata_state). */
     uint8_t parent_class_state;
-    /** GeneratedClass metadata state (lu_metadata_state). */
+    /** GeneratedClass metadata state (uasset_metadata_state). */
     uint8_t generated_class_state;
     /** Reserved padding. */
     uint8_t reserved[2];
@@ -480,11 +481,11 @@ struct lu_export_metadata {
 /**
  * Diagnostic detail metadata.
  */
-struct lu_diagnostic_info {
+struct uasset_diagnostic_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Diagnostic severity. */
-    lu_severity severity;
+    uasset_severity severity;
     /** Nonzero when offset is meaningful. */
     uint8_t has_offset;
     /** Nonzero when the diagnostic corresponds to a no-output failure. */
@@ -518,41 +519,41 @@ struct lu_diagnostic_info {
  * @param package Non-NULL package handle.
  * @param out_details Non-NULL destination structure.
  * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-LU_API lu_status lu_package_get_details(lu_package* package, lu_package_details* out_details,
-                                        lu_error* error);
+UASSET_API uasset_status uasset_package_get_details(uasset_package* package, uasset_package_details* out_details,
+                                        uasset_error* error);
 /**
  * Returns the number of named section ranges, or 0 for a NULL package.
  */
-LU_API uint32_t lu_package_section_count(lu_package* package);
+UASSET_API uint32_t uasset_package_section_count(uasset_package* package);
 /**
  * Copies a named section range and presence flag.
  *
  * @param package Non-NULL package handle.
  * @param index Section index.
- * @param out_name Non-NULL output name released with lu_string_release.
+ * @param out_name Non-NULL output name released with uasset_string_release.
  * @param out_info Non-NULL output range metadata.
  * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-LU_API lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string* out_name,
-                                        lu_section_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_package_get_section(uasset_package* package, uint32_t index, uasset_string* out_name,
+                                        uasset_section_info* out_info, uasset_error* error);
 /**
  * Copies the package name string from the summary.
  */
-LU_API lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_package_get_package_name(uasset_package* package, uasset_string* out_name,
+                                             uasset_error* error);
 /**
  * Copies the package localization ID string from the summary.
  */
-LU_API lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_package_get_localization_id(uasset_package* package, uasset_string* out_id,
+                                                uasset_error* error);
 /**
  * Decodes a raw package flag mask into a comma-separated name list.
  */
-LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
-                                           lu_string* out_names, lu_error* error);
+UASSET_API uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t flags,
+                                           uasset_string* out_names, uasset_error* error);
 /**
  * Queries the saved-by or compatible engine version and branch string.
  *
@@ -560,11 +561,11 @@ LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
  * value is returned as 4.0.0 with that changelist and an empty branch; the
  * compatible view defaults to the same value. A zero legacy changelist
  * remains absent. This interpretation does not set the serialized-field
- * presence flags returned by lu_package_get_details.
+ * presence flags returned by uasset_package_get_details.
  */
-LU_API lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
-                                               lu_engine_version_info* out_info,
-                                               lu_string* out_branch, lu_error* error);
+UASSET_API uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_engine_version_kind kind,
+                                               uasset_engine_version_info* out_info,
+                                               uasset_string* out_branch, uasset_error* error);
 /**
  * Evaluates engine version compatibility between package metadata and a target
  * engine version (Specifications/04-Versioning.md section 5).
@@ -578,66 +579,66 @@ LU_API lu_status lu_package_get_engine_version(lu_package* package, lu_engine_ve
  * @param engine Non-NULL target engine version info.
  * @param out_compatible Non-NULL output receiving 1 when compatible, else 0.
  * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for NULL pointers.
+ * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for NULL pointers.
  */
-LU_API lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatible,
-                                                 const lu_engine_version_info* engine,
-                                                 uint8_t* out_compatible, lu_error* error);
+UASSET_API uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_info* compatible,
+                                                 const uasset_engine_version_info* engine,
+                                                 uint8_t* out_compatible, uasset_error* error);
 
 /**
  * Queries a package GUID field and its formatted representation.
  */
-LU_API lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_info* out_info,
-                                     lu_string* out_formatted, lu_error* error);
+UASSET_API uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind, uasset_guid_info* out_info,
+                                     uasset_string* out_formatted, uasset_error* error);
 /**
  * Returns the number of generation records, or 0 for a NULL package.
  */
-LU_API uint32_t lu_package_generation_count(lu_package* package);
+UASSET_API uint32_t uasset_package_generation_count(uasset_package* package);
 /**
  * Copies one generation export/name count record.
  */
-LU_API lu_status lu_package_get_generation(lu_package* package, uint32_t index,
-                                           lu_generation_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_package_get_generation(uasset_package* package, uint32_t index,
+                                           uasset_generation_info* out_info, uasset_error* error);
 /**
  * Returns the number of custom version entries, or 0 for a NULL package.
  */
-LU_API uint32_t lu_package_custom_version_count(lu_package* package);
+UASSET_API uint32_t uasset_package_custom_version_count(uasset_package* package);
 /**
  * Copies a custom version entry including its GUID key, value and names.
  */
-LU_API lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
-                                               lu_custom_version_info* out_info, lu_string* out_key,
-                                               lu_string* out_friendly_name,
-                                               lu_string* out_registered_name, lu_error* error);
+UASSET_API uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_t index,
+                                               uasset_custom_version_info* out_info, uasset_string* out_key,
+                                               uasset_string* out_friendly_name,
+                                               uasset_string* out_registered_name, uasset_error* error);
 /**
  * Copies a summary chunk ID entry.
  */
-LU_API lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* out_chunk_id,
-                                         lu_error* error);
+UASSET_API uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index, int32_t* out_chunk_id,
+                                         uasset_error* error);
 /**
  * Copies an additional-package-to-cook string.
  */
-LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
-                                                   lu_string* out_name, lu_error* error);
+UASSET_API uasset_status uasset_package_get_additional_package(uasset_package* package, uint32_t index,
+                                                   uasset_string* out_name, uasset_error* error);
 
 /* Asset registry queries. */
 /** Extra-package dependency flag bits (EExtraDependencyFlags). */
-#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_NONE 0U
-#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_BUILD 1U
-#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_PROPAGATE_MANAGE 2U
+#define UASSET_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_NONE 0U
+#define UASSET_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_BUILD 1U
+#define UASSET_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_PROPAGATE_MANAGE 2U
 
 /** Trailer payload filter flag bits (EFilterFlags). */
-#define LU_TRAILER_FILTER_FLAG_NONE 0U
-#define LU_TRAILER_FILTER_FLAG_ASSET 1U
-#define LU_TRAILER_FILTER_FLAG_PATH 2U
-#define LU_TRAILER_FILTER_FLAG_MIN_SIZE 4U
-#define LU_TRAILER_FILTER_FLAG_EDITOR_BULK_DATA_CODE 8U
-#define LU_TRAILER_FILTER_FLAG_MAP_CONTENT 16U
+#define UASSET_TRAILER_FILTER_FLAG_NONE 0U
+#define UASSET_TRAILER_FILTER_FLAG_ASSET 1U
+#define UASSET_TRAILER_FILTER_FLAG_PATH 2U
+#define UASSET_TRAILER_FILTER_FLAG_MIN_SIZE 4U
+#define UASSET_TRAILER_FILTER_FLAG_EDITOR_BULK_DATA_CODE 8U
+#define UASSET_TRAILER_FILTER_FLAG_MAP_CONTENT 16U
 
 /** Trailer payload access modes. */
-#define LU_TRAILER_ACCESS_MODE_LOCAL 0U
-#define LU_TRAILER_ACCESS_MODE_REFERENCED 1U
-#define LU_TRAILER_ACCESS_MODE_VIRTUALIZED 2U
+#define UASSET_TRAILER_ACCESS_MODE_LOCAL 0U
+#define UASSET_TRAILER_ACCESS_MODE_REFERENCED 1U
+#define UASSET_TRAILER_ACCESS_MODE_VIRTUALIZED 2U
 
 /**
  * Decodes raw extra-package dependency flags into a comma-separated name list.
@@ -646,9 +647,9 @@ LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t
  * UNKNOWN_0x... so callers do not lose raw information. Flags zero returns
  * "None". out_flags is unchanged on error.
  */
-LU_API lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
-                                                                   lu_string* out_flags,
-                                                                   lu_error* error);
+UASSET_API uasset_status uasset_asset_registry_describe_extra_dependency_flags(uint32_t flags,
+                                                                   uasset_string* out_flags,
+                                                                   uasset_error* error);
 
 /**
  * Dependency classes reported by package-level aggregation.
@@ -656,25 +657,25 @@ LU_API lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flag
  * Classes remain distinct as required by Specifications/09-Dependencies.md
  * section 7; values are derived from parsed package sections only.
  */
-typedef enum lu_dependency_class {
+typedef enum uasset_dependency_class {
     /** Hard dependencies from imports, class packages, and DependsMap imports. */
-    LU_DEPENDENCY_HARD = 0,
+    UASSET_DEPENDENCY_HARD = 0,
     /** Soft package declarations from the soft package reference list. */
-    LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION = 1,
+    UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION = 1,
     /** Package parts of soft object path table entries. */
-    LU_DEPENDENCY_SOFT_OBJECT_PATH = 2,
+    UASSET_DEPENDENCY_SOFT_OBJECT_PATH = 2,
     /** Registry-derived used-in-game import packages. */
-    LU_DEPENDENCY_REGISTRY_USED_IMPORT = 3,
+    UASSET_DEPENDENCY_REGISTRY_USED_IMPORT = 3,
     /** Registry-derived used-in-game soft package declarations. */
-    LU_DEPENDENCY_REGISTRY_USED_SOFT_PACKAGE = 4,
+    UASSET_DEPENDENCY_REGISTRY_USED_SOFT_PACKAGE = 4,
     /** Registry-derived extra package dependency names. */
-    LU_DEPENDENCY_REGISTRY_EXTRA = 5
-} lu_dependency_class;
+    UASSET_DEPENDENCY_REGISTRY_EXTRA = 5
+} uasset_dependency_class;
 
 /**
  * Derived preload dependency edge metadata.
  */
-typedef struct lu_dependency_edge_info {
+typedef struct uasset_dependency_edge_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Export index owning the dependency range. */
@@ -685,61 +686,61 @@ typedef struct lu_dependency_edge_info {
     int32_t target_package_index;
     /** Reserved padding. */
     uint32_t reserved;
-} lu_dependency_edge_info;
+} uasset_dependency_edge_info;
 
 /**
  * Returns the number of aggregated dependency names for a class, or 0.
  */
-LU_API uint32_t lu_package_dependency_count(const lu_package* package, lu_dependency_class kind);
+UASSET_API uint32_t uasset_package_dependency_count(const uasset_package* package, uasset_dependency_class kind);
 /**
  * Copies one aggregated dependency package name for a class.
  *
  * Self-references are excluded from these reported sets; underlying sections
  * are unchanged. Names are sorted in deterministic discovery order.
  */
-LU_API lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_class kind,
-                                           uint32_t index, lu_string* out_package_name,
-                                           lu_error* error);
+UASSET_API uasset_status uasset_package_get_dependency(const uasset_package* package, uasset_dependency_class kind,
+                                           uint32_t index, uasset_string* out_package_name,
+                                           uasset_error* error);
 /**
  * Returns the number of derived preload dependency edges, or 0.
  */
-LU_API uint32_t lu_package_dependency_edge_count(const lu_package* package);
+UASSET_API uint32_t uasset_package_dependency_edge_count(const uasset_package* package);
 /**
  * Copies one preload dependency edge and its resolved target package name.
  *
  * The target package name is empty for local/unresolved targets; the raw
  * target package index is always recorded.
  */
-LU_API lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t index,
-                                                lu_dependency_edge_info* out_info,
-                                                lu_string* out_target_package_name,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_package_get_dependency_edge(const uasset_package* package, uint32_t index,
+                                                uasset_dependency_edge_info* out_info,
+                                                uasset_string* out_target_package_name,
+                                                uasset_error* error);
 
 /**
  * Region classification of an unknown/intervening byte range.
  */
-typedef enum lu_unknown_range_region {
+typedef enum uasset_unknown_range_region {
     /** Uninterpreted gap within the package header region. */
-    LU_UNKNOWN_RANGE_HEADER = 0,
+    UASSET_UNKNOWN_RANGE_HEADER = 0,
     /** Uninterpreted gap between header/export data and the end tag. */
-    LU_UNKNOWN_RANGE_DATA = 1,
+    UASSET_UNKNOWN_RANGE_DATA = 1,
     /** Gap at/after the package end tag, including around a trailer. */
-    LU_UNKNOWN_RANGE_TRAILER = 2
-} lu_unknown_range_region;
+    UASSET_UNKNOWN_RANGE_TRAILER = 2
+} uasset_unknown_range_region;
 
 /**
  * Unknown/intervening byte range in a loaded package's original buffer.
  */
-typedef struct lu_unknown_range_info {
+typedef struct uasset_unknown_range_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_unknown_range_region value. */
+    /** uasset_unknown_range_region value. */
     uint32_t region;
     /** Start offset in the original package buffer. */
     uint64_t offset;
     /** Byte length (always nonzero). */
     uint64_t size;
-} lu_unknown_range_info;
+} uasset_unknown_range_info;
 
 /**
  * Returns the number of unknown/intervening byte ranges, or 0.
@@ -748,44 +749,44 @@ typedef struct lu_unknown_range_info {
  * offset-table blocks, export payloads, trailer and end tag in the original
  * source buffer. Programmatic or non-source packages return 0.
  */
-LU_API uint32_t lu_package_unknown_range_count(const lu_package* package);
+UASSET_API uint32_t uasset_package_unknown_range_count(const uasset_package* package);
 /**
  * Copies one unknown/intervening byte range descriptor.
  *
- * The underlying bytes remain available via lu_package_get_original_bytes and
+ * The underlying bytes remain available via uasset_package_get_original_bytes and
  * are preserved on rewrite.
  */
-LU_API lu_status lu_package_get_unknown_range(const lu_package* package, uint32_t index,
-                                              lu_unknown_range_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_package_get_unknown_range(const uasset_package* package, uint32_t index,
+                                              uasset_unknown_range_info* out_info, uasset_error* error);
 
 /**
  * Returns the number of asset registry objects, or 0 for a NULL package.
  */
-LU_API uint32_t lu_package_asset_registry_object_count(lu_package* package);
+UASSET_API uint32_t uasset_package_asset_registry_object_count(uasset_package* package);
 /**
  * Copies an asset registry object path, class name and tag count.
  */
-LU_API lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t index,
-                                                      lu_string* out_object_path,
-                                                      lu_string* out_class_name,
-                                                      uint32_t* out_tag_count, lu_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_object(uasset_package* package, uint32_t index,
+                                                      uasset_string* out_object_path,
+                                                      uasset_string* out_class_name,
+                                                      uint32_t* out_tag_count, uasset_error* error);
 /**
  * Copies one key/value tag for an asset registry object.
  */
-LU_API lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object_index,
-                                                   uint32_t tag_index, lu_string* out_key,
-                                                   lu_string* out_value, lu_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_tag(uasset_package* package, uint32_t object_index,
+                                                   uint32_t tag_index, uasset_string* out_key,
+                                                   uasset_string* out_value, uasset_error* error);
 /**
  * Returns the number of extra package dependency records.
  */
-LU_API uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package);
+UASSET_API uint32_t uasset_package_asset_registry_extra_dependency_count(uasset_package* package);
 /**
  * Copies an extra package dependency name reference and flags mask.
  */
-LU_API lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package, uint32_t index,
-                                                                lu_name_ref* out_name,
+UASSET_API uasset_status uasset_package_get_asset_registry_extra_dependency(uasset_package* package, uint32_t index,
+                                                                uasset_name_ref* out_name,
                                                                 uint32_t* out_flags,
-                                                                lu_error* error);
+                                                                uasset_error* error);
 
 #ifdef __cplusplus
 }

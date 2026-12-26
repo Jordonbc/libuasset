@@ -58,7 +58,7 @@ static size_t build_fixture(uint8_t* bytes, size_t capacity, int swapped, int ha
     return pos;
 }
 
-static void check_decoded(const lu_static_mesh_native_info* info, size_t prefix_size, int has_nav,
+static void check_decoded(const uasset_static_mesh_native_info* info, size_t prefix_size, int has_nav,
                           int cooked) {
     CHECK(info->struct_size == sizeof(*info));
     CHECK(info->global_strip_flags == (uint8_t)GLOBAL_STRIP);
@@ -91,30 +91,30 @@ static void test_endian_and_gate_variants(void) {
                 const size_t prefix_size =
                     build_fixture(bytes, sizeof(bytes), swapped, has_nav, cooked);
                 memcpy(original, bytes, sizeof(bytes));
-                lu_static_mesh_native_info info;
+                uasset_static_mesh_native_info info;
                 memset(&info, 0, sizeof(info));
-                CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes),
-                                                   (uint8_t)has_nav, &info, NULL) == LU_OK);
+                CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes),
+                                                   (uint8_t)has_nav, &info, NULL) == UASSET_OK);
                 check_decoded(&info, prefix_size, has_nav, cooked);
                 CHECK(info.has_opaque_tail == 1U);
                 CHECK(info.opaque_tail_size == FIXTURE_SIZE - prefix_size);
                 CHECK(memcmp(bytes, original, sizeof(bytes)) == 0);
                 if (cooked != 0) {
-                    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) ==
-                          LU_ERROR_UNSUPPORTED_COOKED);
+                    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) ==
+                          UASSET_ERROR_UNSUPPORTED_COOKED);
                 } else {
-                    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_OK);
+                    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_OK);
                 }
 
                 memset(&info, 0, sizeof(info));
-                CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size,
-                                                   (uint8_t)has_nav, &info, NULL) == LU_OK);
+                CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size,
+                                                   (uint8_t)has_nav, &info, NULL) == UASSET_OK);
                 check_decoded(&info, prefix_size, has_nav, cooked);
                 CHECK(info.has_opaque_tail == 0U);
                 CHECK(info.opaque_tail_offset == prefix_size);
                 CHECK(info.opaque_tail_size == 0U);
-                CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) ==
-                      (cooked != 0 ? LU_ERROR_UNSUPPORTED_COOKED : LU_OK));
+                CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) ==
+                      (cooked != 0 ? UASSET_ERROR_UNSUPPORTED_COOKED : UASSET_OK));
             }
         }
     }
@@ -133,10 +133,10 @@ static void test_strip_flag_classification_endian(void) {
         bytes[0] = global_flags;
         bytes[1] = class_flags;
         memcpy(original, bytes, sizeof(bytes));
-        lu_static_mesh_native_info info;
+        uasset_static_mesh_native_info info;
         memset(&info, 0, sizeof(info));
-        CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
-                                           NULL) == LU_OK);
+        CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
+                                           NULL) == UASSET_OK);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
               info.unknown_global_bits == expected_unknown && info.has_unknown_global_bits == 1U &&
@@ -150,41 +150,41 @@ static void test_errors_and_output_invariants(void) {
     int swapped = 0;
     for (swapped = 0; swapped <= 1; ++swapped) {
         const size_t prefix_size = build_fixture(bytes, sizeof(bytes), swapped, 1, 0);
-        lu_static_mesh_native_info sentinel;
-        lu_static_mesh_native_info info;
+        uasset_static_mesh_native_info sentinel;
+        uasset_static_mesh_native_info info;
         memset(&sentinel, 0x5C, sizeof(sentinel));
         info = sentinel;
-        CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size - 1U, 1U, &info,
-                                           NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size - 1U, 1U, &info,
+                                           NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
 
         info = sentinel;
-        CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, NULL,
-                                           NULL) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_static_mesh_native_decode((uint8_t)swapped, NULL, sizeof(bytes), 1U, &info,
-                                           NULL) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, NULL,
+                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, NULL, sizeof(bytes), 1U, &info,
+                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
 
         bytes[2U + (swapped != 0 ? 3U : 0U)] = 2U; /* Invalid generic bool32 value. */
         info = sentinel;
-        CHECK(lu_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
-                                           NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
+                                           NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
     }
 
-    CHECK(lu_static_mesh_native_validate_uncooked(NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_static_mesh_native_validate_uncooked(NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
 
-    lu_static_mesh_native_info info;
+    uasset_static_mesh_native_info info;
     memset(&info, 0, sizeof(info));
     info.prefix_size = 30U;
     info.opaque_tail_offset = 30U;
     info.has_opaque_tail = 1U;
-    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     info.has_opaque_tail = 0U;
     info.opaque_tail_size = 0U;
-    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_OK);
+    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_OK);
     info.opaque_tail_offset = 31U;
-    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
 int main(void) {

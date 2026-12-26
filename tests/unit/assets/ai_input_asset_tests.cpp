@@ -1,4 +1,7 @@
 #include <libuasset/advanced/assets/ai_input_assets.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/libuasset.h>
 
 #include <cstddef>
@@ -87,10 +90,10 @@ const char* const GNames[N_COUNT] = {"None",
 constexpr std::uint8_t GSkippedFlag = 0x20U;
 constexpr std::uint8_t GBoolTrueFlag = 0x10U;
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 struct Fixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
 };
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
@@ -179,17 +182,17 @@ void put_none(std::vector<std::uint8_t>& out, bool swapped) {
 Fixture make_fixture(std::uint32_t primary_class, std::uint32_t package_name,
                      std::vector<std::uint8_t> stream, bool swapped) {
     Fixture fixture;
-    fixture.package.reset(lu_package_create(nullptr));
+    fixture.package.reset(uasset_package_create(nullptr));
     if (fixture.package == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_COUNT; ++name) {
-        if (lu_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != UASSET_OK) {
             return Fixture{};
         }
     }
-    lu_import_info imported;
+    uasset_import_info imported;
     std::memset(&imported, 0, sizeof(imported));
     imported.class_package.index = static_cast<std::int32_t>(N_CORE);
     imported.class_name.index = static_cast<std::int32_t>(N_CLASS);
@@ -197,7 +200,7 @@ Fixture make_fixture(std::uint32_t primary_class, std::uint32_t package_name,
     imported.package_name.index = static_cast<std::int32_t>(package_name);
     imported.has_package_name = 1U;
     imported.outer_index = 0;
-    if (lu_package_add_import(fixture.package.get(), &imported, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.package.get(), &imported, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
 
@@ -207,7 +210,7 @@ Fixture make_fixture(std::uint32_t primary_class, std::uint32_t package_name,
 
     const std::size_t stream_length = stream.size();
     stream.insert(stream.end(), 4U, 0U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(N_EXPORT);
@@ -215,8 +218,8 @@ Fixture make_fixture(std::uint32_t primary_class, std::uint32_t package_name,
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
-                              nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
+                              nullptr) != UASSET_OK) {
         return Fixture{};
     }
     std::vector<std::uint8_t> target_payload(1U, 0U);
@@ -224,8 +227,8 @@ Fixture make_fixture(std::uint32_t primary_class, std::uint32_t package_name,
     entry.class_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(N_TARGET);
     entry.first_export_dependency = -1;
-    if (lu_package_add_export(fixture.package.get(), &entry, target_payload.data(),
-                              target_payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.package.get(), &entry, target_payload.data(),
+                              target_payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     return fixture;
@@ -240,10 +243,10 @@ void test_behavior_tree_fields(bool swapped) {
     Fixture fixture = make_fixture(N_BEHAVIOR_TREE, N_AI, std::move(stream), swapped);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_behavior_tree_fields_info info;
+        uasset_behavior_tree_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_behavior_tree_fields(fixture.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_behavior_tree_fields(fixture.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_root_node == 1U &&
               info.root_node_ref == 1 && info.has_blackboard_asset == 1U &&
               info.blackboard_asset_ref == 0);
@@ -256,10 +259,10 @@ void test_behavior_tree_fields(bool swapped) {
     Fixture absent = make_fixture(N_BEHAVIOR_TREE, N_AI, std::move(missing), swapped);
     CHECK(absent.package != nullptr);
     if (absent.package != nullptr) {
-        lu_behavior_tree_fields_info info;
+        uasset_behavior_tree_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_behavior_tree_fields(absent.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_behavior_tree_fields(absent.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_root_node == 0U && info.has_blackboard_asset == 0U);
     }
 
@@ -268,15 +271,15 @@ void test_behavior_tree_fields(bool swapped) {
     put_none(bad_class, swapped);
     Fixture wrong_class = make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(bad_class), swapped);
     if (wrong_class.package != nullptr) {
-        lu_behavior_tree_fields_info info;
-        CHECK(lu_package_decode_behavior_tree_fields(wrong_class.package.get(), 0U, &info,
-                                                     nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(lu_package_decode_behavior_tree_fields(nullptr, 0U, &info, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_behavior_tree_fields(wrong_class.package.get(), 9U, &info,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_behavior_tree_fields(wrong_class.package.get(), 0U, nullptr,
-                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        uasset_behavior_tree_fields_info info;
+        CHECK(uasset_package_decode_behavior_tree_fields(wrong_class.package.get(), 0U, &info,
+                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_decode_behavior_tree_fields(nullptr, 0U, &info, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_behavior_tree_fields(wrong_class.package.get(), 9U, &info,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_behavior_tree_fields(wrong_class.package.get(), 0U, nullptr,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     std::vector<std::uint8_t> bad_ref;
@@ -285,9 +288,9 @@ void test_behavior_tree_fields(bool swapped) {
     put_none(bad_ref, swapped);
     Fixture ref_fixture = make_fixture(N_BEHAVIOR_TREE, N_AI, std::move(bad_ref), swapped);
     if (ref_fixture.package != nullptr) {
-        lu_behavior_tree_fields_info info;
-        CHECK(lu_package_decode_behavior_tree_fields(ref_fixture.package.get(), 0U, &info,
-                                                     nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        uasset_behavior_tree_fields_info info;
+        CHECK(uasset_package_decode_behavior_tree_fields(ref_fixture.package.get(), 0U, &info,
+                                                     nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     }
 }
 
@@ -303,18 +306,18 @@ void test_blackboard_data_fields(bool swapped) {
     Fixture fixture = make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(stream), swapped);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_blackboard_data_fields_info info;
+        uasset_blackboard_data_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_blackboard_data_fields(fixture.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_blackboard_data_fields(fixture.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_parent == 1U && info.parent_ref == 1 &&
               info.has_keys == 1U && info.keys_count == 2U && info.keys_offset == keys_offset &&
               info.keys_size == 4U + key_bytes.size() && info.has_synchronized_keys_field == 1U &&
               info.synchronized_keys == 1U);
         const std::uint8_t* payload = nullptr;
         size_t payload_size = 0U;
-        CHECK(lu_package_get_export_payload(fixture.package.get(), 0U, &payload, &payload_size,
-                                            nullptr) == LU_OK);
+        CHECK(uasset_package_get_export_payload(fixture.package.get(), 0U, &payload, &payload_size,
+                                            nullptr) == UASSET_OK);
         if (payload != nullptr && info.keys_offset + info.keys_size <= payload_size) {
             CHECK(payload[info.keys_offset + 4U] == 1U && payload[info.keys_offset + 11U] == 8U);
         }
@@ -326,10 +329,10 @@ void test_blackboard_data_fields(bool swapped) {
     put_none(missing, swapped);
     Fixture absent = make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(missing), swapped);
     if (absent.package != nullptr) {
-        lu_blackboard_data_fields_info info;
+        uasset_blackboard_data_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_blackboard_data_fields(absent.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_blackboard_data_fields(absent.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_parent == 0U && info.has_keys == 1U && info.keys_count == 0U &&
               info.has_synchronized_keys_field == 0U);
     }
@@ -341,9 +344,9 @@ void test_blackboard_data_fields(bool swapped) {
     Fixture bad_count_fixture =
         make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(bad_count), swapped);
     if (bad_count_fixture.package != nullptr) {
-        lu_blackboard_data_fields_info info;
-        CHECK(lu_package_decode_blackboard_data_fields(bad_count_fixture.package.get(), 0U, &info,
-                                                       nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        uasset_blackboard_data_fields_info info;
+        CHECK(uasset_package_decode_blackboard_data_fields(bad_count_fixture.package.get(), 0U, &info,
+                                                       nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     }
 
     std::vector<std::uint8_t> wrong_type;
@@ -353,9 +356,9 @@ void test_blackboard_data_fields(bool swapped) {
     Fixture wrong_type_fixture =
         make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(wrong_type), swapped);
     if (wrong_type_fixture.package != nullptr) {
-        lu_blackboard_data_fields_info info;
-        CHECK(lu_package_decode_blackboard_data_fields(wrong_type_fixture.package.get(), 0U, &info,
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_blackboard_data_fields_info info;
+        CHECK(uasset_package_decode_blackboard_data_fields(wrong_type_fixture.package.get(), 0U, &info,
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 
     std::vector<std::uint8_t> wrong_bool;
@@ -365,9 +368,9 @@ void test_blackboard_data_fields(bool swapped) {
     Fixture wrong_bool_fixture =
         make_fixture(N_BLACKBOARD_DATA, N_AI, std::move(wrong_bool), swapped);
     if (wrong_bool_fixture.package != nullptr) {
-        lu_blackboard_data_fields_info info;
-        CHECK(lu_package_decode_blackboard_data_fields(wrong_bool_fixture.package.get(), 0U, &info,
-                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_blackboard_data_fields_info info;
+        CHECK(uasset_package_decode_blackboard_data_fields(wrong_bool_fixture.package.get(), 0U, &info,
+                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 
@@ -382,28 +385,28 @@ void test_input_action_fields(bool swapped) {
     Fixture fixture = make_fixture(N_INPUT_ACTION, N_INPUT, std::move(stream), swapped);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_input_action* action = nullptr;
-        CHECK(lu_package_decode_input_action(fixture.package.get(), 0U, &action, nullptr) == LU_OK);
+        uasset_input_action* action = nullptr;
+        CHECK(uasset_package_decode_input_action(fixture.package.get(), 0U, &action, nullptr) == UASSET_OK);
         CHECK(action != nullptr);
         if (action != nullptr) {
-            lu_input_action_info info;
+            uasset_input_action_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            CHECK(lu_input_action_get_info(action, &info, nullptr) == LU_OK);
+            CHECK(uasset_input_action_get_info(action, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_triggers == 1U &&
                   info.trigger_count == 2U && info.has_modifiers == 1U &&
                   info.modifier_count == 1U);
             std::int32_t ref = -99;
-            CHECK(lu_input_action_get_trigger(action, 0U, &ref, nullptr) == LU_OK && ref == 1);
-            CHECK(lu_input_action_get_trigger(action, 1U, &ref, nullptr) == LU_OK && ref == 0);
-            CHECK(lu_input_action_get_trigger(action, 2U, &ref, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_input_action_get_modifier(action, 0U, &ref, nullptr) == LU_OK && ref == 0);
-            CHECK(lu_input_action_get_modifier(action, 1U, &ref, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_input_action_get_info(action, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-            lu_input_action_release(action);
+            CHECK(uasset_input_action_get_trigger(action, 0U, &ref, nullptr) == UASSET_OK && ref == 1);
+            CHECK(uasset_input_action_get_trigger(action, 1U, &ref, nullptr) == UASSET_OK && ref == 0);
+            CHECK(uasset_input_action_get_trigger(action, 2U, &ref, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_input_action_get_modifier(action, 0U, &ref, nullptr) == UASSET_OK && ref == 0);
+            CHECK(uasset_input_action_get_modifier(action, 1U, &ref, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_input_action_get_info(action, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            uasset_input_action_release(action);
         }
-        lu_input_action_release(nullptr);
+        uasset_input_action_release(nullptr);
     }
 
     std::vector<std::uint8_t> missing;
@@ -411,15 +414,15 @@ void test_input_action_fields(bool swapped) {
     put_none(missing, swapped);
     Fixture absent = make_fixture(N_INPUT_ACTION, N_INPUT, std::move(missing), swapped);
     if (absent.package != nullptr) {
-        lu_input_action* action = nullptr;
-        CHECK(lu_package_decode_input_action(absent.package.get(), 0U, &action, nullptr) == LU_OK);
+        uasset_input_action* action = nullptr;
+        CHECK(uasset_package_decode_input_action(absent.package.get(), 0U, &action, nullptr) == UASSET_OK);
         CHECK(action != nullptr);
         if (action != nullptr) {
-            lu_input_action_info info;
-            CHECK(lu_input_action_get_info(action, &info, nullptr) == LU_OK);
+            uasset_input_action_info info;
+            CHECK(uasset_input_action_get_info(action, &info, nullptr) == UASSET_OK);
             CHECK(info.has_triggers == 0U && info.has_modifiers == 0U && info.trigger_count == 0U &&
                   info.modifier_count == 0U);
-            lu_input_action_release(action);
+            uasset_input_action_release(action);
         }
     }
 
@@ -430,9 +433,9 @@ void test_input_action_fields(bool swapped) {
     put_none(bad_ref, swapped);
     Fixture bad_ref_fixture = make_fixture(N_INPUT_ACTION, N_INPUT, std::move(bad_ref), swapped);
     if (bad_ref_fixture.package != nullptr) {
-        lu_input_action* action = nullptr;
-        CHECK(lu_package_decode_input_action(bad_ref_fixture.package.get(), 0U, &action, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        uasset_input_action* action = nullptr;
+        CHECK(uasset_package_decode_input_action(bad_ref_fixture.package.get(), 0U, &action, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               action == nullptr);
     }
 
@@ -443,9 +446,9 @@ void test_input_action_fields(bool swapped) {
     Fixture wrong_type_fixture =
         make_fixture(N_INPUT_ACTION, N_INPUT, std::move(wrong_type), swapped);
     if (wrong_type_fixture.package != nullptr) {
-        lu_input_action* action = nullptr;
-        CHECK(lu_package_decode_input_action(wrong_type_fixture.package.get(), 0U, &action,
-                                             nullptr) == LU_ERROR_UNSUPPORTED_OPERATION &&
+        uasset_input_action* action = nullptr;
+        CHECK(uasset_package_decode_input_action(wrong_type_fixture.package.get(), 0U, &action,
+                                             nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
               action == nullptr);
     }
 }
@@ -466,10 +469,10 @@ void test_input_mapping_context_fields(bool swapped) {
     Fixture fixture = make_fixture(N_INPUT_MAPPING_CONTEXT, N_INPUT, std::move(stream), swapped);
     CHECK(fixture.package != nullptr);
     if (fixture.package != nullptr) {
-        lu_input_mapping_context_info info;
+        uasset_input_mapping_context_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_input_mapping_context(fixture.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_input_mapping_context(fixture.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_mappings == 1U &&
               info.mappings_count == 2U && info.mappings_offset == mappings_offset &&
               info.mappings_size == 4U + mapping_bytes.size() &&
@@ -478,8 +481,8 @@ void test_input_mapping_context_fields(bool swapped) {
               info.default_key_mappings_size == default_bytes.size());
         const std::uint8_t* payload = nullptr;
         size_t payload_size = 0U;
-        CHECK(lu_package_get_export_payload(fixture.package.get(), 0U, &payload, &payload_size,
-                                            nullptr) == LU_OK);
+        CHECK(uasset_package_get_export_payload(fixture.package.get(), 0U, &payload, &payload_size,
+                                            nullptr) == UASSET_OK);
         if (payload != nullptr && info.mappings_offset + info.mappings_size <= payload_size &&
             info.default_key_mappings_offset + info.default_key_mappings_size <= payload_size) {
             CHECK(payload[info.mappings_offset + 4U] == 0x10U &&
@@ -494,10 +497,10 @@ void test_input_mapping_context_fields(bool swapped) {
     put_none(missing, swapped);
     Fixture absent = make_fixture(N_INPUT_MAPPING_CONTEXT, N_INPUT, std::move(missing), swapped);
     if (absent.package != nullptr) {
-        lu_input_mapping_context_info info;
+        uasset_input_mapping_context_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_input_mapping_context(absent.package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_decode_input_mapping_context(absent.package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_mappings == 0U && info.has_default_key_mappings == 0U &&
               info.mappings_count == 0U);
     }
@@ -509,10 +512,10 @@ void test_input_mapping_context_fields(bool swapped) {
     Fixture wrong_mappings_fixture =
         make_fixture(N_INPUT_MAPPING_CONTEXT, N_INPUT, std::move(wrong_mappings), swapped);
     if (wrong_mappings_fixture.package != nullptr) {
-        lu_input_mapping_context_info info;
-        CHECK(lu_package_decode_input_mapping_context(wrong_mappings_fixture.package.get(), 0U,
+        uasset_input_mapping_context_info info;
+        CHECK(uasset_package_decode_input_mapping_context(wrong_mappings_fixture.package.get(), 0U,
                                                       &info,
-                                                      nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 
     std::vector<std::uint8_t> wrong_default;
@@ -522,10 +525,10 @@ void test_input_mapping_context_fields(bool swapped) {
     Fixture wrong_default_fixture =
         make_fixture(N_INPUT_MAPPING_CONTEXT, N_INPUT, std::move(wrong_default), swapped);
     if (wrong_default_fixture.package != nullptr) {
-        lu_input_mapping_context_info info;
-        CHECK(lu_package_decode_input_mapping_context(wrong_default_fixture.package.get(), 0U,
+        uasset_input_mapping_context_info info;
+        CHECK(uasset_package_decode_input_mapping_context(wrong_default_fixture.package.get(), 0U,
                                                       &info,
-                                                      nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 
     std::vector<std::uint8_t> bad_count;
@@ -535,9 +538,9 @@ void test_input_mapping_context_fields(bool swapped) {
     Fixture bad_count_fixture =
         make_fixture(N_INPUT_MAPPING_CONTEXT, N_INPUT, std::move(bad_count), swapped);
     if (bad_count_fixture.package != nullptr) {
-        lu_input_mapping_context_info info;
-        CHECK(lu_package_decode_input_mapping_context(bad_count_fixture.package.get(), 0U, &info,
-                                                      nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        uasset_input_mapping_context_info info;
+        CHECK(uasset_package_decode_input_mapping_context(bad_count_fixture.package.get(), 0U, &info,
+                                                      nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     }
 }
 

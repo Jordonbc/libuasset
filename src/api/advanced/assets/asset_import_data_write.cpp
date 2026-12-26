@@ -19,10 +19,10 @@ namespace {
 constexpr const char* GSection = "asset-import-data-write";
 
 /** Validates one complete serialized JSON FString wire span in package order. */
-lu_status validate_json_fstring_wire(const Package& package, const std::uint8_t* data,
-                                     std::size_t size, lu_error* error) {
+uasset_status validate_json_fstring_wire(const Package& package, const std::uint8_t* data,
+                                     std::size_t size, uasset_error* error) {
     if (data == nullptr || size == 0U) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "A present AssetImportData JSON FString wire is required", GSection);
     }
     BinaryReader reader(std::span<const std::uint8_t>(data, size), package.byte_swapped);
@@ -31,55 +31,55 @@ lu_status validate_json_fstring_wire(const Package& package, const std::uint8_t*
         return set_error(error, parsed.error());
     }
     if (!reader.at_end()) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "AssetImportData JSON FString wire has trailing bytes", GSection);
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_encode_asset_import_data_payload(const lu_package* package,
-                                                      const lu_asset_import_data_payload_desc* desc,
+uasset_status uasset_package_encode_asset_import_data_payload(const uasset_package* package,
+                                                      const uasset_asset_import_data_payload_desc* desc,
                                                       std::uint8_t** out_data,
-                                                      std::size_t* out_size, lu_error* error) {
+                                                      std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || desc == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, AssetImportData description and outputs are required",
                                     GSection);
             }
-            if (desc->struct_size != sizeof(lu_asset_import_data_payload_desc)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+            if (desc->struct_size != sizeof(uasset_asset_import_data_payload_desc)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid AssetImportData payload descriptor size", GSection);
             }
             if (desc->has_json_blob_gate > 1U || desc->is_class_default_object > 1U ||
                 desc->has_lazy_guid > 1U || desc->reserved != 0U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "AssetImportData flags must be 0 or 1 with zero padding",
                                     GSection);
             }
-            const lu_status marker = validate_lazy_marker_fields(
+            const uasset_status marker = validate_lazy_marker_fields(
                 desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
-            if (marker != LU_OK) {
+            if (marker != UASSET_OK) {
                 return marker;
             }
             const std::uint8_t* prefix = nullptr;
             std::size_t prefix_size = 0U;
             if (desc->has_json_blob_gate != 0U) {
-                const lu_status valid = validate_json_fstring_wire(
+                const uasset_status valid = validate_json_fstring_wire(
                     package->package, desc->json_string_wire, desc->json_string_wire_size, error);
-                if (valid != LU_OK) {
+                if (valid != UASSET_OK) {
                     return valid;
                 }
                 prefix = desc->json_string_wire;
                 prefix_size = desc->json_string_wire_size;
             } else if (desc->json_string_wire != nullptr || desc->json_string_wire_size != 0U) {
                 return tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT,
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
                     "AssetImportData JSON bytes cannot be supplied when the gate is clear",
                     GSection);
             }
@@ -91,9 +91,9 @@ lu_status lu_package_encode_asset_import_data_payload(const lu_package* package,
         GSection, "Unexpected AssetImportData payload encode error");
 }
 
-lu_status lu_package_encode_asset_user_data_payload(const lu_package* package,
-                                                    const lu_data_asset_payload_desc* desc,
+uasset_status uasset_package_encode_asset_user_data_payload(const uasset_package* package,
+                                                    const uasset_data_asset_payload_desc* desc,
                                                     std::uint8_t** out_data, std::size_t* out_size,
-                                                    lu_error* error) {
-    return lu_package_encode_data_asset_payload(package, desc, out_data, out_size, error);
+                                                    uasset_error* error) {
+    return uasset_package_encode_data_asset_payload(package, desc, out_data, out_size, error);
 }

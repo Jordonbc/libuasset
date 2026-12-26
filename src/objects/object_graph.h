@@ -15,7 +15,7 @@ namespace libuasset {
 /** One import or export node inside an ObjectGraphSnapshot. */
 struct ObjectGraphNodeRecord {
     /** Public node descriptor. */
-    lu_object_graph_node_info info{};
+    uasset_object_graph_node_info info{};
     /** Exact validated lazy-object GUID marker bytes in stored byte order. */
     std::vector<std::uint8_t> lazy_guid_annotation;
 };
@@ -23,7 +23,7 @@ struct ObjectGraphNodeRecord {
 /** One serialized reference edge inside an ObjectGraphSnapshot. */
 struct ObjectGraphEdgeRecord {
     /** Public edge descriptor. */
-    lu_object_graph_edge_info info{};
+    uasset_object_graph_edge_info info{};
     /** Decoded target reference text, including legacy soft path text. */
     std::string reference_path;
 };
@@ -45,7 +45,7 @@ struct ObjectGraphSnapshot {
     /** Best-effort precomputed object path per import node. */
     std::vector<std::string> import_paths;
     /** Object payload framing info per export when framing was decodable. */
-    std::vector<lu_object_payload_info> export_payload_infos;
+    std::vector<uasset_object_payload_info> export_payload_infos;
     /** Nonzero when export_payload_infos entry is valid. */
     std::vector<std::uint8_t> export_payload_info_present;
 };

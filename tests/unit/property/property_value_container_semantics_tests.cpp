@@ -44,12 +44,12 @@ void test_nested_and_empty_containers() {
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes.size() == 5U);
-                CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
                       decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_OPTIONAL &&
-                      (decoded->nodes[1].flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_OPTIONAL &&
+                      (decoded->nodes[1].flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
                       decoded->nodes[1].child_count == 1U);
-                CHECK(decoded->nodes[2].kind == LU_VALUE_ARRAY &&
+                CHECK(decoded->nodes[2].kind == UASSET_VALUE_ARRAY &&
                       decoded->nodes[2].element_count == 2U);
                 CHECK(decoded->nodes[3].numeric.value.i32 == 7);
                 CHECK(decoded->nodes[4].numeric.value.i32 == 8);
@@ -64,7 +64,7 @@ void test_nested_and_empty_containers() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
                       decoded->nodes[0].element_count == 0U &&
                       decoded->nodes[0].child_count == 0U && decoded->nodes[0].value_size == 4U);
             }
@@ -79,7 +79,7 @@ void test_nested_and_empty_containers() {
                 decode(package, set_tag, value);
             CHECK(set_decoded.has_value());
             if (set_decoded) {
-                CHECK(set_decoded->nodes[0].kind == LU_VALUE_SET &&
+                CHECK(set_decoded->nodes[0].kind == UASSET_VALUE_SET &&
                       set_decoded->nodes[0].element_count == 0U &&
                       set_decoded->nodes[0].child_count == 0U &&
                       set_decoded->nodes[0].value_size == 8U);
@@ -90,7 +90,7 @@ void test_nested_and_empty_containers() {
                 decode(package, map_tag, value);
             CHECK(map_decoded.has_value());
             if (map_decoded) {
-                CHECK(map_decoded->nodes[0].kind == LU_VALUE_MAP &&
+                CHECK(map_decoded->nodes[0].kind == UASSET_VALUE_MAP &&
                       map_decoded->nodes[0].element_count == 0U &&
                       map_decoded->nodes[0].child_count == 0U &&
                       map_decoded->nodes[0].flags == 0U && map_decoded->nodes[0].value_size == 8U);
@@ -106,8 +106,8 @@ void test_nested_and_empty_containers() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U &&
                       decoded->nodes[0].child_count == 0U);
             }
         }
@@ -120,7 +120,7 @@ void test_nested_and_empty_containers() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_OPTIONAL &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_OPTIONAL &&
                       decoded->nodes[0].flags == 0U && decoded->nodes[0].child_count == 0U &&
                       decoded->nodes[0].value_size == 4U);
             }
@@ -138,10 +138,10 @@ void test_nested_and_empty_containers() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_OPTIONAL &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_OPTIONAL &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
                       decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_ARRAY &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_ARRAY &&
                       decoded->nodes[1].element_count == 0U && decoded->nodes[0].value_size == 8U);
             }
         }
@@ -164,11 +164,11 @@ void test_removal_entries() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_SET &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_SET &&
                       decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 2U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_SET_REMOVAL &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_SET_REMOVAL &&
                       decoded->nodes[1].numeric.value.i32 == 5);
-                CHECK(decoded->nodes[2].role == LU_VALUE_ROLE_SET_ELEMENT &&
+                CHECK(decoded->nodes[2].role == UASSET_VALUE_ROLE_SET_ELEMENT &&
                       decoded->nodes[2].numeric.value.i32 == 7);
             }
         }
@@ -185,16 +185,16 @@ void test_removal_entries() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP &&
                       decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 2U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_MAP_REMOVAL &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_MAP_REMOVAL &&
                       decoded->nodes[1].numeric.value.i32 == 1);
-                CHECK(decoded->nodes[2].kind == LU_VALUE_MAP_PAIR &&
-                      decoded->nodes[2].role == LU_VALUE_ROLE_MAP_ENTRY &&
+                CHECK(decoded->nodes[2].kind == UASSET_VALUE_MAP_PAIR &&
+                      decoded->nodes[2].role == UASSET_VALUE_ROLE_MAP_ENTRY &&
                       decoded->nodes[2].child_count == 2U);
-                CHECK(decoded->nodes[3].role == LU_VALUE_ROLE_MAP_KEY &&
+                CHECK(decoded->nodes[3].role == UASSET_VALUE_ROLE_MAP_KEY &&
                       decoded->nodes[3].numeric.value.i32 == 2);
-                CHECK(decoded->nodes[4].role == LU_VALUE_ROLE_MAP_VALUE &&
+                CHECK(decoded->nodes[4].role == UASSET_VALUE_ROLE_MAP_VALUE &&
                       decoded->nodes[4].numeric.value.i32 == 3);
             }
         }
@@ -210,10 +210,10 @@ void test_removal_entries() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U &&
                       decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_MAP_PAIR &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_MAP_PAIR &&
                       decoded->nodes[2].numeric.value.i32 == 4 &&
                       decoded->nodes[3].numeric.value.i32 == 5);
             }
@@ -241,18 +241,18 @@ void test_override_records() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
                       decoded->nodes[0].child_count == 4U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REMOVED &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_OVERRIDE_REMOVED &&
                       decoded->nodes[1].element_count == 1U &&
                       decoded->nodes[2].numeric.value.i32 == 1);
-                CHECK(decoded->nodes[3].role == LU_VALUE_ROLE_OVERRIDE_MODIFIED &&
+                CHECK(decoded->nodes[3].role == UASSET_VALUE_ROLE_OVERRIDE_MODIFIED &&
                       decoded->nodes[3].element_count == 1U &&
                       decoded->nodes[4].numeric.value.i32 == 2);
-                CHECK(decoded->nodes[5].role == LU_VALUE_ROLE_OVERRIDE_SHADOWED &&
+                CHECK(decoded->nodes[5].role == UASSET_VALUE_ROLE_OVERRIDE_SHADOWED &&
                       decoded->nodes[5].element_count == 0U);
-                CHECK(decoded->nodes[6].role == LU_VALUE_ROLE_OVERRIDE_ADDED &&
+                CHECK(decoded->nodes[6].role == UASSET_VALUE_ROLE_OVERRIDE_ADDED &&
                       decoded->nodes[6].element_count == 1U &&
                       decoded->nodes[7].numeric.value.i32 == 3);
             }
@@ -268,10 +268,10 @@ void test_override_records() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
                       decoded->nodes[0].child_count == 1U && decoded->nodes[0].value_size == 12U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REPLACED &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_OVERRIDE_REPLACED &&
                       decoded->nodes[1].element_count == 2U);
                 CHECK(decoded->nodes[2].numeric.value.i32 == 5);
                 CHECK(decoded->nodes[3].numeric.value.i32 == 6);
@@ -295,19 +295,19 @@ void test_override_records() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
                       decoded->nodes[0].child_count == 4U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REMOVED &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_OVERRIDE_REMOVED &&
                       decoded->nodes[1].element_count == 1U);
                 CHECK(decoded->nodes[2].numeric.value.i32 == 1);
-                CHECK(decoded->nodes[3].role == LU_VALUE_ROLE_OVERRIDE_MODIFIED &&
+                CHECK(decoded->nodes[3].role == UASSET_VALUE_ROLE_OVERRIDE_MODIFIED &&
                       decoded->nodes[3].child_count == 1U &&
                       decoded->nodes[5].numeric.value.i32 == 2 &&
                       decoded->nodes[6].numeric.value.i32 == 20);
-                CHECK(decoded->nodes[7].role == LU_VALUE_ROLE_OVERRIDE_SHADOWED &&
+                CHECK(decoded->nodes[7].role == UASSET_VALUE_ROLE_OVERRIDE_SHADOWED &&
                       decoded->nodes[7].child_count == 0U);
-                CHECK(decoded->nodes[8].role == LU_VALUE_ROLE_OVERRIDE_ADDED &&
+                CHECK(decoded->nodes[8].role == UASSET_VALUE_ROLE_OVERRIDE_ADDED &&
                       decoded->nodes[10].numeric.value.i32 == 3 &&
                       decoded->nodes[11].numeric.value.i32 == 30);
             }
@@ -323,10 +323,10 @@ void test_override_records() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
                       decoded->nodes[0].child_count == 1U && decoded->nodes[0].value_size == 12U);
-                CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REPLACED &&
+                CHECK(decoded->nodes[1].role == UASSET_VALUE_ROLE_OVERRIDE_REPLACED &&
                       decoded->nodes[1].element_count == 1U);
                 CHECK(decoded->nodes[3].numeric.value.i32 == 7 &&
                       decoded->nodes[4].numeric.value.i32 == 8);
@@ -387,7 +387,7 @@ void test_duplicate_diagnostics() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_STRUCT &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_STRUCT &&
                       decoded->nodes[0].child_count == 2U);
                 CHECK(find_diagnostic(*decoded, "Duplicate struct field") != nullptr);
             }
@@ -514,10 +514,10 @@ void test_legacy_container_forms() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_OPTIONAL &&
-                      (decoded->nodes[0].flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_OPTIONAL &&
+                      (decoded->nodes[0].flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
                       decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_INT32 &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_INT32 &&
                       decoded->nodes[1].numeric.value.i32 == 42);
             }
         }
@@ -537,10 +537,10 @@ void test_legacy_container_forms() {
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
                       decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
-                CHECK(decoded->nodes[1].kind == LU_VALUE_STRUCT &&
-                      decoded->nodes[1].role == LU_VALUE_ROLE_ELEMENT &&
+                CHECK(decoded->nodes[1].kind == UASSET_VALUE_STRUCT &&
+                      decoded->nodes[1].role == UASSET_VALUE_ROLE_ELEMENT &&
                       decoded->nodes[1].child_count == 3U);
                 CHECK(decoded->nodes[2].numeric.value.f64 == 1.0);
                 CHECK(decoded->nodes[3].numeric.value.f64 == 2.0);

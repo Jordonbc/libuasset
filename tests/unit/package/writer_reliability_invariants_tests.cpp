@@ -1,4 +1,5 @@
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -18,8 +19,8 @@
 
 namespace {
 
-using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using CPackage = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using CBuffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 constexpr std::uint32_t GFortniteMainA = 0x601D1886U;
@@ -36,29 +37,29 @@ void check(bool passed, const char* expression, int line) {
 }
 #define CHECK(condition) check(static_cast<bool>(condition), #condition, __LINE__)
 
-Bytes write_ok(lu_package* package, lu_error& error) {
+Bytes write_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const lu_status status = lu_package_write_memory(package, nullptr, &data, &size, &error);
-    const CBuffer guard(data, lu_buffer_release);
-    CHECK(status == LU_OK && data != nullptr);
-    if (status != LU_OK || data == nullptr) {
+    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const CBuffer guard(data, uasset_buffer_release);
+    CHECK(status == UASSET_OK && data != nullptr);
+    if (status != UASSET_OK || data == nullptr) {
         std::cerr << "write failed: status=" << status << " msg=" << error.message << '\n';
         return {};
     }
     return Bytes(data, data + size);
 }
 
-CPackage open_verify(const Bytes& bytes, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_verify(const Bytes& bytes, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    return CPackage(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    return CPackage(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
 }
 
 CPackage build_package(bool swapped) {
-    CPackage package(lu_package_create(nullptr), lu_package_release);
+    CPackage package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -67,7 +68,7 @@ CPackage build_package(bool swapped) {
     package->package.summary.byte_swapped = swapped;
     const recon_bytes value = re_nested_value("writer validation payload", swapped ? 1 : 0);
     const recon_bytes first = re_export(&value, swapped ? 1 : 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
-    CHECK(re_add_exports(package.get(), &first, nullptr, 0U) == LU_OK);
+    CHECK(re_add_exports(package.get(), &first, nullptr, 0U) == UASSET_OK);
     return package;
 }
 
@@ -120,21 +121,21 @@ void test_late_custom_version_and_duplicate_warning(bool swapped) {
         fortnite.key = fortnite_main;
         fortnite.version = 273;
         package->package.summary.custom_versions.entries().push_back(fortnite);
-        lu_custom_version_key public_key{delayed_key.a, delayed_key.b, delayed_key.c,
+        uasset_custom_version_key public_key{delayed_key.a, delayed_key.b, delayed_key.c,
                                          delayed_key.d};
-        CHECK(lu_custom_version_register(public_key, "DelayedBoundTestKey", 17, 1U, nullptr) ==
-              LU_OK);
+        CHECK(uasset_custom_version_register(public_key, "DelayedBoundTestKey", 17, 1U, nullptr) ==
+              UASSET_OK);
         const libuasset::Status held =
             libuasset::validate_custom_version(delayed_key, 100, nullptr);
         CHECK(!held.has_value());
         package->package.summary.custom_versions.add(
             libuasset::CustomVersionEntry{delayed_key, 100, libuasset::FString::empty(), false});
-        lu_error error;
+        uasset_error error;
         std::uint8_t* data = nullptr;
         std::size_t size = 0U;
-        const lu_status status =
-            lu_package_write_memory(package.get(), nullptr, &data, &size, &error);
-        CHECK(status == LU_ERROR_UNSUPPORTED_VERSION);
+        const uasset_status status =
+            uasset_package_write_memory(package.get(), nullptr, &data, &size, &error);
+        CHECK(status == UASSET_ERROR_UNSUPPORTED_VERSION);
         CHECK(data == nullptr && size == 0U);
         CHECK(error.no_output == 1U && error.has_custom_version == 1U);
         CHECK(error.custom_version_stored == 100 && error.custom_version_bound == 17);
@@ -143,20 +144,20 @@ void test_late_custom_version_and_duplicate_warning(bool swapped) {
     }
 
     {
-        lu_error error;
+        uasset_error error;
         CPackage package = build_package(swapped);
         const recon_bytes value = re_nested_value("duplicate export payload", swapped ? 1 : 0);
         const recon_bytes duplicate =
             re_export(&value, swapped ? 1 : 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
-        lu_export_info info;
+        uasset_export_info info;
         std::memset(&info, 0, sizeof(info));
         info.class_index = -2;
         info.object_name.index = 5;
         info.first_export_dependency = -1;
         info.script_serialization_end_offset = static_cast<std::int64_t>(duplicate.script_end);
         std::uint32_t index = 0U;
-        CHECK(lu_package_add_export(package.get(), &info, duplicate.data, duplicate.size, &index,
-                                    nullptr) == LU_OK);
+        CHECK(uasset_package_add_export(package.get(), &info, duplicate.data, duplicate.size, &index,
+                                    nullptr) == UASSET_OK);
         const Bytes written = write_ok(package.get(), error);
         CHECK(!written.empty());
         if (!written.empty()) {
@@ -178,7 +179,7 @@ void test_late_custom_version_and_duplicate_warning(bool swapped) {
 
 void test_world_tile_write_reopen(bool swapped, const char* path) {
     (void)path;
-    lu_error error;
+    uasset_error error;
     CPackage package = build_package(swapped);
     libuasset::WorldTileInfoSection section;
     section.present = true;
@@ -243,8 +244,8 @@ void test_world_tile_write_reopen(bool swapped, const char* path) {
         static_cast<std::int32_t>(libuasset::ue4_version::kWorldLevelInfo) - 1;
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const lu_status status = lu_package_write_memory(gated.get(), nullptr, &data, &size, &error);
-    CHECK(status == LU_ERROR_UNSUPPORTED_OPERATION);
+    const uasset_status status = uasset_package_write_memory(gated.get(), nullptr, &data, &size, &error);
+    CHECK(status == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(data == nullptr && size == 0U);
     CHECK(error.no_output == 1U && error.has_offset == 1U);
     CHECK(std::string(error.section) == "world-tile-info");

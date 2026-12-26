@@ -11,53 +11,53 @@ extern "C" {
 #endif
 
 /** Owned read-side preservation report for one asset export. */
-typedef struct lu_asset_preservation_report lu_asset_preservation_report;
+typedef struct uasset_asset_preservation_report uasset_asset_preservation_report;
 
 /** Summary flags for cross-cutting asset preservation evidence. */
-typedef enum lu_asset_preservation_flag {
+typedef enum uasset_asset_preservation_flag {
     /** Stored custom-version entries were copied and remain available. */
-    LU_ASSET_PRESERVATION_FLAG_CUSTOM_VERSIONS_PRESERVED = 1U << 0,
+    UASSET_ASSET_PRESERVATION_FLAG_CUSTOM_VERSIONS_PRESERVED = 1U << 0,
     /** Exact export payload bytes were copied into the report. */
-    LU_ASSET_PRESERVATION_FLAG_EXPORT_PAYLOAD_PRESERVED = 1U << 1,
+    UASSET_ASSET_PRESERVATION_FLAG_EXPORT_PAYLOAD_PRESERVED = 1U << 1,
     /** Exact top-level tagged stream bytes are available. */
-    LU_ASSET_PRESERVATION_FLAG_TAGGED_STREAM_PRESERVED = 1U << 2,
+    UASSET_ASSET_PRESERVATION_FLAG_TAGGED_STREAM_PRESERVED = 1U << 2,
     /** At least one stored tag carries unknown flag bits. */
-    LU_ASSET_PRESERVATION_FLAG_UNKNOWN_TAG_FLAGS_PRESENT = 1U << 3,
+    UASSET_ASSET_PRESERVATION_FLAG_UNKNOWN_TAG_FLAGS_PRESENT = 1U << 3,
     /** At least one stored tag carries an extension block. */
-    LU_ASSET_PRESERVATION_FLAG_TAG_EXTENSIONS_PRESENT = 1U << 4,
+    UASSET_ASSET_PRESERVATION_FLAG_TAG_EXTENSIONS_PRESENT = 1U << 4,
     /** At least one stored tag records skipped serialization. */
-    LU_ASSET_PRESERVATION_FLAG_SKIPPED_TAGS_PRESENT = 1U << 5,
+    UASSET_ASSET_PRESERVATION_FLAG_SKIPPED_TAGS_PRESENT = 1U << 5,
     /** Asset inspection identified an opaque native block. */
-    LU_ASSET_PRESERVATION_FLAG_OPAQUE_NATIVE_BLOCK_PRESENT = 1U << 6,
+    UASSET_ASSET_PRESERVATION_FLAG_OPAQUE_NATIVE_BLOCK_PRESENT = 1U << 6,
     /** The opaque native block is cooked-only scope. */
-    LU_ASSET_PRESERVATION_FLAG_OPAQUE_COOKED_ONLY = 1U << 7,
+    UASSET_ASSET_PRESERVATION_FLAG_OPAQUE_COOKED_ONLY = 1U << 7,
     /** Uncooked-scope validation rejected the inspected export as cooked. */
-    LU_ASSET_PRESERVATION_FLAG_COOKED_REJECTED = 1U << 8,
+    UASSET_ASSET_PRESERVATION_FLAG_COOKED_REJECTED = 1U << 8,
     /** Export order, outer/class/super indices and references were copied exactly. */
-    LU_ASSET_PRESERVATION_FLAG_SUBOBJECT_ORDERING_PRESERVED = 1U << 9,
+    UASSET_ASSET_PRESERVATION_FLAG_SUBOBJECT_ORDERING_PRESERVED = 1U << 9,
     /** Raw summary metadata count/offset fields were copied without normalization. */
-    LU_ASSET_PRESERVATION_FLAG_METADATA_FIELDS_PRESERVED = 1U << 10,
+    UASSET_ASSET_PRESERVATION_FLAG_METADATA_FIELDS_PRESERVED = 1U << 10,
     /** At least one metadata/thumbnail/registry/tile section offset was present. */
-    LU_ASSET_PRESERVATION_FLAG_METADATA_SECTIONS_PRESENT = 1U << 11,
+    UASSET_ASSET_PRESERVATION_FLAG_METADATA_SECTIONS_PRESENT = 1U << 11,
     /** The stored export payload is byte-swapped. */
-    LU_ASSET_PRESERVATION_FLAG_BYTE_SWAPPED = 1U << 12,
+    UASSET_ASSET_PRESERVATION_FLAG_BYTE_SWAPPED = 1U << 12,
     /** Asset inspection decoded stored strip-data flags. */
-    LU_ASSET_PRESERVATION_FLAG_STRIP_FLAGS_PRESENT = 1U << 13,
+    UASSET_ASSET_PRESERVATION_FLAG_STRIP_FLAGS_PRESENT = 1U << 13,
     /** Material inspection decoded length-delimited shader-map blocks. */
-    LU_ASSET_PRESERVATION_FLAG_SHADER_MAP_BLOCKS_PRESENT = 1U << 14,
+    UASSET_ASSET_PRESERVATION_FLAG_SHADER_MAP_BLOCKS_PRESENT = 1U << 14,
     /** Asset inspection identified the DataTable custom Data section. */
-    LU_ASSET_PRESERVATION_FLAG_DATA_TABLE_SECTION_PRESENT = 1U << 15,
+    UASSET_ASSET_PRESERVATION_FLAG_DATA_TABLE_SECTION_PRESENT = 1U << 15,
     /** Animation inspection decoded bSerializeCompressedData. */
-    LU_ASSET_PRESERVATION_FLAG_ANIM_COMPRESSED_FLAG_PRESENT = 1U << 16,
+    UASSET_ASSET_PRESERVATION_FLAG_ANIM_COMPRESSED_FLAG_PRESENT = 1U << 16,
     /** Sound inspection decoded the stored USoundWave Flags word. */
-    LU_ASSET_PRESERVATION_FLAG_SOUND_WAVE_FLAGS_PRESENT = 1U << 17
-} lu_asset_preservation_flag;
+    UASSET_ASSET_PRESERVATION_FLAG_SOUND_WAVE_FLAGS_PRESENT = 1U << 17
+} uasset_asset_preservation_flag;
 
 /** Summary of one asset preservation inspection. */
-typedef struct lu_asset_preservation_info {
+typedef struct uasset_asset_preservation_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_preservation_flag bitmask. */
+    /** uasset_asset_preservation_flag bitmask. */
     uint32_t flags;
     /** Selected export table index. */
     uint32_t export_index;
@@ -73,7 +73,7 @@ typedef struct lu_asset_preservation_info {
     uint32_t extension_tag_count;
     /** Number of tags recording skipped serialization. */
     uint32_t skipped_tag_count;
-    /** lu_status from uncooked-scope validation of the asset inspection. */
+    /** uasset_status from uncooked-scope validation of the asset inspection. */
     uint32_t cooked_validation_status;
     /** Stored package flags. */
     uint32_t package_flags;
@@ -95,11 +95,11 @@ typedef struct lu_asset_preservation_info {
     int32_t super_index;
     /** Stored template package index. */
     int32_t template_index;
-    /** lu_reference_kind classification of outer_index. */
+    /** uasset_reference_kind classification of outer_index. */
     uint32_t outer_reference_kind;
-    /** lu_reference_kind classification of class_index. */
+    /** uasset_reference_kind classification of class_index. */
     uint32_t class_reference_kind;
-    /** lu_reference_kind classification of super_index. */
+    /** uasset_reference_kind classification of super_index. */
     uint32_t super_reference_kind;
     /** Export SerialOffset. */
     int64_t serial_offset;
@@ -129,7 +129,7 @@ typedef struct lu_asset_preservation_info {
     uint8_t has_metadata_sections;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_asset_preservation_info;
+} uasset_asset_preservation_info;
 
 /**
  * Inspects one asset export and produces a read-only preservation report.
@@ -141,42 +141,42 @@ typedef struct lu_asset_preservation_info {
  * spans are exposed as slices of the retained payload, so unknown flag bits,
  * extension blocks, skipped properties, opaque native data and editor bulk
  * record bytes remain byte-for-byte available for callers using the existing
- * low-level codecs (for example `lu_editor_bulk_data_decode`).
+ * low-level codecs (for example `uasset_editor_bulk_data_decode`).
  *
  * Export order and stored outer/class/super/template indices are reported with
  * package-reference classifications; the report never rewrites or reorders
  * subobjects. Summary metadata counts/offsets are copied raw, including any
  * stale or regenerated asset-metadata section positions, and are not
  * normalized. Uncooked-scope validation is probed with the existing asset
- * inspection rules and records LU_ERROR_UNSUPPORTED_COOKED without changing
+ * inspection rules and records UASSET_ERROR_UNSUPPORTED_COOKED without changing
  * the retained payload.
  *
  * On success *out_report owns the report and must be released with
- * lu_asset_preservation_report_release. On failure *out_report is unchanged.
+ * uasset_asset_preservation_report_release. On failure *out_report is unchanged.
  * error may be NULL.
  *
  * @param package Non-NULL package handle.
  * @param export_index Export table index.
  * @param out_report Non-NULL report output; unchanged on failure.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/structure/inspection error.
+ * @return UASSET_OK or an argument/structure/inspection error.
  */
-LU_API lu_status lu_package_inspect_asset_preservation(const lu_package* package,
+UASSET_API uasset_status uasset_package_inspect_asset_preservation(const uasset_package* package,
                                                        uint32_t export_index,
-                                                       lu_asset_preservation_report** out_report,
-                                                       lu_error* error);
+                                                       uasset_asset_preservation_report** out_report,
+                                                       uasset_error* error);
 
 /** Copies the preservation summary. out is unchanged on error. */
-LU_API lu_status lu_asset_preservation_get_info(const lu_asset_preservation_report* report,
-                                                lu_asset_preservation_info* out, lu_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_info(const uasset_asset_preservation_report* report,
+                                                uasset_asset_preservation_info* out, uasset_error* error);
 
 /** Copies the raw package summary metadata captured for the report. */
-LU_API lu_status lu_asset_preservation_get_summary_metadata(
-    const lu_asset_preservation_report* report, lu_package_summary_metadata* out, lu_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_summary_metadata(
+    const uasset_asset_preservation_report* report, uasset_package_summary_metadata* out, uasset_error* error);
 
 /** Copies the existing asset export inspection snapshot used by the report. */
-LU_API lu_status lu_asset_preservation_get_asset_inspection(
-    const lu_asset_preservation_report* report, lu_asset_export_inspection* out, lu_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_asset_inspection(
+    const uasset_asset_preservation_report* report, uasset_asset_export_inspection* out, uasset_error* error);
 
 /**
  * Borrows the exact retained export payload bytes.
@@ -184,9 +184,9 @@ LU_API lu_status lu_asset_preservation_get_asset_inspection(
  * The pointer is valid until report release. Outputs are unchanged on invalid
  * arguments.
  */
-LU_API lu_status lu_asset_preservation_get_export_payload(
-    const lu_asset_preservation_report* report, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_export_payload(
+    const uasset_asset_preservation_report* report, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /**
  * Borrows the exact retained top-level tagged stream bytes.
@@ -194,9 +194,9 @@ LU_API lu_status lu_asset_preservation_get_export_payload(
  * Returns UNSUPPORTED_OPERATION when the export was not framed. The pointer is
  * valid until report release; outputs are unchanged on error.
  */
-LU_API lu_status lu_asset_preservation_get_tagged_stream(const lu_asset_preservation_report* report,
+UASSET_API uasset_status uasset_asset_preservation_get_tagged_stream(const uasset_asset_preservation_report* report,
                                                          const uint8_t** out_data, size_t* out_size,
-                                                         lu_error* error);
+                                                         uasset_error* error);
 
 /**
  * Borrows the exact retained opaque native block bytes.
@@ -204,27 +204,27 @@ LU_API lu_status lu_asset_preservation_get_tagged_stream(const lu_asset_preserva
  * Returns UNSUPPORTED_OPERATION when inspection reported no opaque block. The
  * pointer is valid until report release; outputs are unchanged on error.
  */
-LU_API lu_status lu_asset_preservation_get_opaque_native(const lu_asset_preservation_report* report,
+UASSET_API uasset_status uasset_asset_preservation_get_opaque_native(const uasset_asset_preservation_report* report,
                                                          const uint8_t** out_data, size_t* out_size,
-                                                         lu_error* error);
+                                                         uasset_error* error);
 
 /** Returns the number of copied custom-version entries, or 0 for NULL. */
-LU_API uint32_t
-lu_asset_preservation_custom_version_count(const lu_asset_preservation_report* report);
+UASSET_API uint32_t
+uasset_asset_preservation_custom_version_count(const uasset_asset_preservation_report* report);
 
 /**
  * Copies one retained custom-version entry and its key/friendly/registered names.
  *
- * Strings are returned through optional lu_string outputs and released with
- * lu_string_release. Outputs remain unchanged on error.
+ * Strings are returned through optional uasset_string outputs and released with
+ * uasset_string_release. Outputs remain unchanged on error.
  */
-LU_API lu_status lu_asset_preservation_get_custom_version(
-    const lu_asset_preservation_report* report, uint32_t index, lu_custom_version_info* out_info,
-    lu_string* out_key, lu_string* out_friendly_name, lu_string* out_registered_name,
-    lu_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_custom_version(
+    const uasset_asset_preservation_report* report, uint32_t index, uasset_custom_version_info* out_info,
+    uasset_string* out_key, uasset_string* out_friendly_name, uasset_string* out_registered_name,
+    uasset_error* error);
 
 /** Releases a preservation report. NULL is accepted. */
-LU_API void lu_asset_preservation_report_release(lu_asset_preservation_report* report);
+UASSET_API void uasset_asset_preservation_report_release(uasset_asset_preservation_report* report);
 
 #ifdef __cplusplus
 }

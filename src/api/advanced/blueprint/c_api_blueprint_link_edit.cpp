@@ -1,4 +1,5 @@
-#include <libuasset/advanced/blueprint/blueprint_graph_write.h>
+#include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -31,7 +32,7 @@ constexpr const char* GSection = "blueprint-graph-write";
 constexpr std::size_t GGuidBytes = 16U;
 constexpr std::uint64_t GMaxPins = 65536U;
 
-lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
+uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
 }
 
@@ -215,64 +216,64 @@ ValueResult<std::vector<PinWork>> parse_pins(const libuasset::Package& package,
     }
     return entries;
 }
-lu_status remap_link_ref(const libuasset::Package& package, DecodedBlueprintPinRef& ref,
+uasset_status remap_link_ref(const libuasset::Package& package, DecodedBlueprintPinRef& ref,
                          const std::vector<MapEntry>& mapping,
                          const std::vector<Identity>& universe, const Identity& self) {
-    if (ref.kind == LU_BLUEPRINT_PIN_REF_NULL) {
-        return LU_OK;
+    if (ref.kind == UASSET_BLUEPRINT_PIN_REF_NULL) {
+        return UASSET_OK;
     }
-    if (ref.kind != LU_BLUEPRINT_PIN_REF_RECORD) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, "Unsupported pin reference kind");
+    if (ref.kind != UASSET_BLUEPRINT_PIN_REF_RECORD) {
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, "Unsupported pin reference kind");
     }
     const Identity old_identity{ref.owning_node, ref.pin_id};
     if (guid_zero(old_identity.id)) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, "Pin reference GUID must be nonzero");
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, "Pin reference GUID must be nonzero");
     }
     libuasset::Error error =
         libuasset::make_error(libuasset::ErrorCategory::invalid_argument, "", GSection);
     if (!validate_ref(package, ref.owning_node, "PinReference", error)) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, error.message.c_str());
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, error.message.c_str());
     }
     const ValueResult<Identity> mapped = map_identity(old_identity, mapping);
     if (!mapped) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, "Pin reference remap failed");
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, "Pin reference remap failed");
     }
     if (same_identity(*mapped, self)) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, "Pin reference cannot target itself");
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, "Pin reference cannot target itself");
     }
     if (!contains_identity(universe, *mapped)) {
-        return fail(nullptr, LU_ERROR_INVALID_ARGUMENT,
+        return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT,
                     "Pin reference points to an absent graph pin");
     }
     ref.owning_node = mapped->owner;
     ref.pin_id = mapped->id;
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status remap_ref_list(const libuasset::Package& package, DecodedBlueprintPinRefList& list,
+uasset_status remap_ref_list(const libuasset::Package& package, DecodedBlueprintPinRefList& list,
                          const std::vector<MapEntry>& mapping,
                          const std::vector<Identity>& universe, const Identity& self) {
     std::vector<Identity> seen;
     for (DecodedBlueprintPinRef& entry : list.entries) {
-        const lu_status status = remap_link_ref(package, entry, mapping, universe, self);
-        if (status != LU_OK) {
+        const uasset_status status = remap_link_ref(package, entry, mapping, universe, self);
+        if (status != UASSET_OK) {
             return status;
         }
-        if (entry.kind != LU_BLUEPRINT_PIN_REF_RECORD) {
+        if (entry.kind != UASSET_BLUEPRINT_PIN_REF_RECORD) {
             continue;
         }
         const Identity current{entry.owning_node, entry.pin_id};
         if (contains_identity(seen, current)) {
-            return fail(nullptr, LU_ERROR_INVALID_ARGUMENT, "Duplicate pin link reference");
+            return fail(nullptr, UASSET_ERROR_INVALID_ARGUMENT, "Duplicate pin link reference");
         }
         seen.push_back(current);
     }
-    return LU_OK;
+    return UASSET_OK;
 }
 
 bool contains_decoded_ref(const DecodedBlueprintPinRefList& list, const Identity& target) {
     for (const DecodedBlueprintPinRef& entry : list.entries) {
-        if (entry.kind == LU_BLUEPRINT_PIN_REF_RECORD &&
+        if (entry.kind == UASSET_BLUEPRINT_PIN_REF_RECORD &&
             same_identity(Identity{entry.owning_node, entry.pin_id}, target)) {
             return true;
         }
@@ -280,35 +281,35 @@ bool contains_decoded_ref(const DecodedBlueprintPinRefList& list, const Identity
     return false;
 }
 
-lu_blueprint_pin_ref public_ref(const DecodedBlueprintPinRef& ref) {
-    lu_blueprint_pin_ref result{};
+uasset_blueprint_pin_ref public_ref(const DecodedBlueprintPinRef& ref) {
+    uasset_blueprint_pin_ref result{};
     result.struct_size = static_cast<std::uint32_t>(sizeof(result));
     result.kind = ref.kind;
-    result.owning_node = ref.kind == LU_BLUEPRINT_PIN_REF_RECORD ? ref.owning_node : 0;
-    if (ref.kind == LU_BLUEPRINT_PIN_REF_RECORD) {
+    result.owning_node = ref.kind == UASSET_BLUEPRINT_PIN_REF_RECORD ? ref.owning_node : 0;
+    if (ref.kind == UASSET_BLUEPRINT_PIN_REF_RECORD) {
         const std::vector<std::uint8_t> bytes = guid_bytes(ref.pin_id);
         std::memcpy(result.pin_id, bytes.data(), GGuidBytes);
     }
     return result;
 }
 
-lu_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
-                         lu_blueprint_pin_desc& desc,
-                         std::vector<lu_blueprint_pin_ref>& linked_refs,
-                         std::vector<lu_blueprint_pin_ref>& sub_refs) {
+uasset_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
+                         uasset_blueprint_pin_desc& desc,
+                         std::vector<uasset_blueprint_pin_ref>& linked_refs,
+                         std::vector<uasset_blueprint_pin_ref>& sub_refs) {
     const DecodedBlueprintPin& source = work.pin;
-    desc = lu_blueprint_pin_desc{};
+    desc = uasset_blueprint_pin_desc{};
     desc.struct_size = static_cast<std::uint32_t>(sizeof(desc));
     desc.owning_node = work.final_identity.owner;
     const std::vector<std::uint8_t> id_bytes = guid_bytes(work.final_identity.id);
     std::memcpy(desc.pin_id, id_bytes.data(), GGuidBytes);
-    desc.pin_name = lu_name_ref{source.pin_name_ref.index, source.pin_name_ref.number};
+    desc.pin_name = uasset_name_ref{source.pin_name_ref.index, source.pin_name_ref.number};
     desc.pin_name_text = source.pin_name.c_str();
     desc.pin_name_text_size = source.pin_name.size();
     if (source.friendly_name.present) {
         if (source.friendly_name.offset > work.body.size() ||
             source.friendly_name.size > work.body.size() - source.friendly_name.offset) {
-            return fail(nullptr, LU_ERROR_MALFORMED_PROPERTY,
+            return fail(nullptr, UASSET_ERROR_MALFORMED_PROPERTY,
                         "FriendlyName FText span exceeds pin body");
         }
         desc.friendly_name = work.body.data() + source.friendly_name.offset;
@@ -319,9 +320,9 @@ lu_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
     desc.pin_tool_tip_size = source.pin_tool_tip.size();
     desc.direction = source.direction;
     desc.pin_type.struct_size = static_cast<std::uint32_t>(sizeof(desc.pin_type));
-    desc.pin_type.pin_category = lu_name_ref{source.pin_type.pin_category_ref.index,
+    desc.pin_type.pin_category = uasset_name_ref{source.pin_type.pin_category_ref.index,
                                              source.pin_type.pin_category_ref.number};
-    desc.pin_type.pin_sub_category = lu_name_ref{source.pin_type.pin_sub_category_ref.index,
+    desc.pin_type.pin_sub_category = uasset_name_ref{source.pin_type.pin_sub_category_ref.index,
                                                  source.pin_type.pin_sub_category_ref.number};
     desc.pin_type.pin_category_text = source.pin_type.pin_category.c_str();
     desc.pin_type.pin_category_text_size = source.pin_type.pin_category.size();
@@ -336,13 +337,13 @@ lu_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
     desc.pin_type.is_single_precision = source.pin_type.is_single_precision ? 1U : 0U;
     desc.pin_type.member_parent = source.pin_type.member_parent_ref;
     desc.pin_type.member_name =
-        lu_name_ref{source.pin_type.member_name.index, source.pin_type.member_name.number};
+        uasset_name_ref{source.pin_type.member_name.index, source.pin_type.member_name.number};
     const std::vector<std::uint8_t> member_bytes = guid_bytes(source.pin_type.member_guid);
     std::memcpy(desc.pin_type.member_guid, member_bytes.data(), GGuidBytes);
-    desc.pin_type.terminal.category = lu_name_ref{source.pin_type.terminal.category_ref.index,
+    desc.pin_type.terminal.category = uasset_name_ref{source.pin_type.terminal.category_ref.index,
                                                   source.pin_type.terminal.category_ref.number};
     desc.pin_type.terminal.sub_category =
-        lu_name_ref{source.pin_type.terminal.sub_category_ref.index,
+        uasset_name_ref{source.pin_type.terminal.sub_category_ref.index,
                     source.pin_type.terminal.sub_category_ref.number};
     desc.pin_type.terminal.sub_category_object = source.pin_type.terminal.sub_category_object;
     desc.pin_type.terminal.is_const = source.pin_type.terminal.is_const ? 1U : 0U;
@@ -355,11 +356,11 @@ lu_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
     desc.autogenerated_default_value_size = source.autogenerated_default_value.size();
     desc.default_object = source.default_object;
     if (!source.default_text_value.present) {
-        return fail(nullptr, LU_ERROR_MALFORMED_PROPERTY, "DefaultTextValue span is absent");
+        return fail(nullptr, UASSET_ERROR_MALFORMED_PROPERTY, "DefaultTextValue span is absent");
     }
     if (source.default_text_value.offset > work.body.size() ||
         source.default_text_value.size > work.body.size() - source.default_text_value.offset) {
-        return fail(nullptr, LU_ERROR_MALFORMED_PROPERTY,
+        return fail(nullptr, UASSET_ERROR_MALFORMED_PROPERTY,
                     "DefaultTextValue FText span exceeds pin body");
     }
     desc.default_text_value = work.body.data() + source.default_text_value.offset;
@@ -384,43 +385,43 @@ lu_status build_pin_desc(const PinWork& work, const BlueprintFormat& format,
     }
     desc.flags = source.flags;
     (void)format;
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
-                  std::size_t* out_size, lu_error* error) {
+uasset_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
+                  std::size_t* out_size, uasset_error* error) {
     std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(bytes.size()));
     if (buffer == nullptr) {
-        return fail(error, LU_ERROR_INTERNAL, "Blueprint link edit output allocation failed");
+        return fail(error, UASSET_ERROR_INTERNAL, "Blueprint link edit output allocation failed");
     }
     std::memcpy(buffer, bytes.data(), bytes.size());
     *out_data = buffer;
     *out_size = bytes.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_blueprint_pin_array_edit_links(
-    const lu_package* package, const lu_blueprint_format* format, const std::uint8_t* pins_bytes,
-    std::size_t pins_size, const lu_blueprint_pin_identity* graph_pins, std::size_t graph_pin_count,
-    const lu_blueprint_link_update* updates, std::size_t update_count,
-    const lu_blueprint_link_identity* identity_map, std::size_t identity_count,
-    std::uint8_t** out_data, std::size_t* out_size, lu_error* error) {
+uasset_status uasset_blueprint_pin_array_edit_links(
+    const uasset_package* package, const uasset_blueprint_format* format, const std::uint8_t* pins_bytes,
+    std::size_t pins_size, const uasset_blueprint_pin_identity* graph_pins, std::size_t graph_pin_count,
+    const uasset_blueprint_link_update* updates, std::size_t update_count,
+    const uasset_blueprint_link_identity* identity_map, std::size_t identity_count,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || format == nullptr || pins_bytes == nullptr ||
                 pins_size == 0U || out_data == nullptr || out_size == nullptr ||
                 (update_count > 0U && updates == nullptr) ||
                 (identity_count > 0U && identity_map == nullptr) ||
                 (graph_pin_count > 0U && graph_pins == nullptr)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, pins bytes, update inputs and outputs are required");
             }
             if (graph_pin_count > GMaxPins || update_count > GMaxPins ||
                 identity_count > GMaxPins) {
-                return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Pin link edit input exceeds the entry cap");
             }
             const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
@@ -446,7 +447,7 @@ lu_status lu_blueprint_pin_array_edit_links(
                     return set_error(error, identity.error());
                 }
                 if (contains_identity(local_old, *identity)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Duplicate owning-node pin identity");
                 }
                 local_old.push_back(*identity);
@@ -461,14 +462,14 @@ lu_status lu_blueprint_pin_array_edit_links(
                         return set_error(error, identity.error());
                     }
                     if (contains_identity(graph_old, *identity)) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Duplicate graph pin identity");
                     }
                     graph_old.push_back(*identity);
                 }
                 for (const Identity& local : local_old) {
                     if (!contains_identity(graph_old, local)) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Pins array contains a pin absent from graph_pins");
                     }
                 }
@@ -477,7 +478,7 @@ lu_status lu_blueprint_pin_array_edit_links(
             }
             std::vector<MapEntry> mapping;
             for (std::size_t index = 0U; index < identity_count; ++index) {
-                const lu_blueprint_link_identity& entry = identity_map[index];
+                const uasset_blueprint_link_identity& entry = identity_map[index];
                 const ValueResult<Identity> old_identity = read_identity(
                     package->package, entry.old_pin_id, entry.old_owning_node, "identity_map");
                 if (!old_identity) {
@@ -489,16 +490,16 @@ lu_status lu_blueprint_pin_array_edit_links(
                     return set_error(error, new_identity.error());
                 }
                 if (!contains_identity(graph_old, *old_identity)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Identity map source is not a graph pin");
                 }
                 for (const MapEntry& existing : mapping) {
                     if (same_identity(existing.old_identity, *old_identity)) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Duplicate identity map source");
                     }
                     if (same_identity(existing.new_identity, *new_identity)) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Duplicate identity map target");
                     }
                 }
@@ -512,7 +513,7 @@ lu_status lu_blueprint_pin_array_edit_links(
                         if (same_identity(current, next.old_identity)) {
                             if (same_identity(next.new_identity, start.old_identity) ||
                                 step == mapping.size()) {
-                                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                             "Cyclic pin identity map");
                             }
                             current = next.new_identity;
@@ -529,10 +530,10 @@ lu_status lu_blueprint_pin_array_edit_links(
             for (const Identity& old_identity : graph_old) {
                 const ValueResult<Identity> mapped = map_identity(old_identity, mapping);
                 if (!mapped) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT, "Pin identity map failed");
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Pin identity map failed");
                 }
                 if (contains_identity(final_universe, *mapped)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Pin identity remap produces duplicate identities");
                 }
                 final_universe.push_back(*mapped);
@@ -543,10 +544,10 @@ lu_status lu_blueprint_pin_array_edit_links(
                 }
                 const ValueResult<Identity> mapped = map_identity(pin.identity, mapping);
                 if (!mapped) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT, "Pin identity map failed");
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Pin identity map failed");
                 }
                 if (!contains_identity(final_universe, *mapped)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Remapped pin identity is outside graph_pins");
                 }
                 pin.final_identity = *mapped;
@@ -555,31 +556,31 @@ lu_status lu_blueprint_pin_array_edit_links(
                 if (pin.is_null) {
                     continue;
                 }
-                const lu_status linked_status =
+                const uasset_status linked_status =
                     remap_ref_list(package->package, pin.pin.linked_to, mapping, final_universe,
                                    pin.final_identity);
-                if (linked_status != LU_OK) {
+                if (linked_status != UASSET_OK) {
                     return linked_status;
                 }
-                const lu_status sub_status =
+                const uasset_status sub_status =
                     remap_ref_list(package->package, pin.pin.sub_pins, mapping, final_universe,
                                    pin.final_identity);
-                if (sub_status != LU_OK) {
+                if (sub_status != UASSET_OK) {
                     return sub_status;
                 }
-                if (pin.pin.parent_pin.kind != LU_BLUEPRINT_PIN_REF_NULL) {
-                    const lu_status parent_status =
+                if (pin.pin.parent_pin.kind != UASSET_BLUEPRINT_PIN_REF_NULL) {
+                    const uasset_status parent_status =
                         remap_link_ref(package->package, pin.pin.parent_pin, mapping,
                                        final_universe, pin.final_identity);
-                    if (parent_status != LU_OK) {
+                    if (parent_status != UASSET_OK) {
                         return parent_status;
                     }
                 }
-                if (pin.pin.reference_pass_through.kind != LU_BLUEPRINT_PIN_REF_NULL) {
-                    const lu_status pass_status =
+                if (pin.pin.reference_pass_through.kind != UASSET_BLUEPRINT_PIN_REF_NULL) {
+                    const uasset_status pass_status =
                         remap_link_ref(package->package, pin.pin.reference_pass_through, mapping,
                                        final_universe, pin.final_identity);
-                    if (pass_status != LU_OK) {
+                    if (pass_status != UASSET_OK) {
                         return pass_status;
                     }
                 }
@@ -587,7 +588,7 @@ lu_status lu_blueprint_pin_array_edit_links(
             std::vector<Identity> update_from;
             std::vector<Identity> update_to;
             for (std::size_t index = 0U; index < update_count; ++index) {
-                const lu_blueprint_link_update& update = updates[index];
+                const uasset_blueprint_link_update& update = updates[index];
                 const ValueResult<Identity> from = read_identity(
                     package->package, update.from_pin_id, update.from_owning_node, "updates");
                 if (!from) {
@@ -599,7 +600,7 @@ lu_status lu_blueprint_pin_array_edit_links(
                     return set_error(error, to.error());
                 }
                 if (same_identity(*from, *to)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Pin link update cannot target itself");
                 }
                 bool source_local = false;
@@ -610,17 +611,17 @@ lu_status lu_blueprint_pin_array_edit_links(
                     }
                 }
                 if (!source_local) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Pin link update source is absent from pins array");
                 }
                 if (!contains_identity(final_universe, *to)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Pin link update target is dangling");
                 }
                 for (std::size_t prior = 0U; prior < index; ++prior) {
                     if (same_identity(update_from[prior], *from) &&
                         same_identity(update_to[prior], *to)) {
-                        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Duplicate pin link update");
+                        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Duplicate pin link update");
                     }
                 }
                 update_from.push_back(*from);
@@ -639,39 +640,39 @@ lu_status lu_blueprint_pin_array_edit_links(
                     }
                 }
                 if (source == nullptr) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Pin link update source is absent");
                 }
                 if (contains_decoded_ref(source->pin.linked_to, *to)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT, "Duplicate pin link");
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Duplicate pin link");
                 }
                 DecodedBlueprintPinRef new_ref;
-                new_ref.kind = LU_BLUEPRINT_PIN_REF_RECORD;
+                new_ref.kind = UASSET_BLUEPRINT_PIN_REF_RECORD;
                 new_ref.owning_node = to->owner;
                 new_ref.pin_id = to->id;
                 source->pin.linked_to.entries.push_back(new_ref);
                 if (mirrored != nullptr && !same_identity(mirrored->final_identity, *from) &&
                     !contains_decoded_ref(mirrored->pin.linked_to, *from)) {
                     DecodedBlueprintPinRef mirror_ref;
-                    mirror_ref.kind = LU_BLUEPRINT_PIN_REF_RECORD;
+                    mirror_ref.kind = UASSET_BLUEPRINT_PIN_REF_RECORD;
                     mirror_ref.owning_node = from->owner;
                     mirror_ref.pin_id = from->id;
                     mirrored->pin.linked_to.entries.push_back(mirror_ref);
                 }
             }
-            std::vector<lu_blueprint_pin_desc> descs(work.size());
-            std::vector<std::vector<lu_blueprint_pin_ref>> linked(work.size());
-            std::vector<std::vector<lu_blueprint_pin_ref>> sub(work.size());
-            std::vector<lu_blueprint_pin_array_entry> entries(work.size());
+            std::vector<uasset_blueprint_pin_desc> descs(work.size());
+            std::vector<std::vector<uasset_blueprint_pin_ref>> linked(work.size());
+            std::vector<std::vector<uasset_blueprint_pin_ref>> sub(work.size());
+            std::vector<uasset_blueprint_pin_array_entry> entries(work.size());
             for (std::size_t index = 0U; index < work.size(); ++index) {
-                entries[index] = lu_blueprint_pin_array_entry{};
+                entries[index] = uasset_blueprint_pin_array_entry{};
                 if (work[index].is_null) {
                     entries[index].is_null = 1U;
                     continue;
                 }
-                const lu_status status =
+                const uasset_status status =
                     build_pin_desc(work[index], fmt, descs[index], linked[index], sub[index]);
-                if (status != LU_OK) {
+                if (status != UASSET_OK) {
                     return status;
                 }
                 entries[index].pin = &descs[index];

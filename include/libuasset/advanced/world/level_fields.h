@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_LEVEL_FIELDS_H
 #define LIBUASSET_ADVANCED_WORLD_LEVEL_FIELDS_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -14,7 +15,7 @@ extern "C" {
  * and resolved text are exposed (numeric state is provided when stored as a
  * byte/integer property). InitialRuntimeStateOverrideCVarName is an FName.
  */
-typedef struct lu_data_layer_instance_info {
+typedef struct uasset_data_layer_instance_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when InitialRuntimeState was present. */
@@ -24,14 +25,14 @@ typedef struct lu_data_layer_instance_info {
     /** Numeric state when has_state_numeric is nonzero. */
     int64_t state_numeric;
     /** Stored FName/enum name reference when present. */
-    lu_name_ref initial_runtime_state_name;
+    uasset_name_ref initial_runtime_state_name;
     /** Nonzero when InitialRuntimeStateOverrideCVarName was present. */
     uint8_t has_override_cvar_name;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
     /** Override CVar FName reference. */
-    lu_name_ref override_cvar_name;
-} lu_data_layer_instance_info;
+    uasset_name_ref override_cvar_name;
+} uasset_data_layer_instance_info;
 
 /**
  * Decodes UDataLayerInstance persistent fields from its tagged property stream.
@@ -40,15 +41,15 @@ typedef struct lu_data_layer_instance_info {
  * names (empty when absent). Requires the export property frame to be
  * discoverable.
  */
-LU_API lu_status lu_package_decode_data_layer_instance(
-    const lu_package* package, uint32_t export_index, lu_data_layer_instance_info* out_info,
-    lu_string* out_state_name_text, lu_string* out_override_cvar_text, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_data_layer_instance(
+    const uasset_package* package, uint32_t export_index, uasset_data_layer_instance_info* out_info,
+    uasset_string* out_state_name_text, uasset_string* out_override_cvar_text, uasset_error* error);
 
 /** Opaque decoded AWorldDataLayers reflected fields. */
-typedef struct lu_world_data_layers_fields lu_world_data_layers_fields;
+typedef struct uasset_world_data_layers_fields uasset_world_data_layers_fields;
 
 /** Fixed summary of AWorldDataLayers fields. */
-typedef struct lu_world_data_layers_info {
+typedef struct uasset_world_data_layers_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when bUseExternalPackageDataLayerInstances was present. */
@@ -69,31 +70,31 @@ typedef struct lu_world_data_layers_info {
     uint8_t reserved[2];
     /** RootExternalDataLayerInstance package index. */
     int32_t root_external_data_layer_ref;
-} lu_world_data_layers_info;
+} uasset_world_data_layers_info;
 
 /** Decodes AWorldDataLayers reflected fields. */
-LU_API lu_status lu_package_decode_world_data_layers(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_world_data_layers(const uasset_package* package,
                                                      uint32_t export_index,
-                                                     lu_world_data_layers_fields** out_fields,
-                                                     lu_error* error);
+                                                     uasset_world_data_layers_fields** out_fields,
+                                                     uasset_error* error);
 
 /** Copies fixed AWorldDataLayers summary. */
-LU_API lu_status lu_world_data_layers_get_info(const lu_world_data_layers_fields* fields,
-                                               lu_world_data_layers_info* out, lu_error* error);
+UASSET_API uasset_status uasset_world_data_layers_get_info(const uasset_world_data_layers_fields* fields,
+                                               uasset_world_data_layers_info* out, uasset_error* error);
 
 /** Copies one DataLayerInstances set object-reference package index. */
-LU_API lu_status lu_world_data_layers_get_data_layer_instance(
-    const lu_world_data_layers_fields* fields, uint32_t index, int32_t* out_package_index,
-    lu_error* error);
+UASSET_API uasset_status uasset_world_data_layers_get_data_layer_instance(
+    const uasset_world_data_layers_fields* fields, uint32_t index, int32_t* out_package_index,
+    uasset_error* error);
 
 /** Releases AWorldDataLayers handle. NULL is accepted. */
-LU_API void lu_world_data_layers_release(lu_world_data_layers_fields* fields);
+UASSET_API void uasset_world_data_layers_release(uasset_world_data_layers_fields* fields);
 
 /** Opaque decoded ULevelStreaming reflected fields. */
-typedef struct lu_level_streaming_fields lu_level_streaming_fields;
+typedef struct uasset_level_streaming_fields uasset_level_streaming_fields;
 
 /** Fixed summary of ULevelStreaming fields. */
-typedef struct lu_level_streaming_info {
+typedef struct uasset_level_streaming_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when PackageName_DEPRECATED was present. */
@@ -133,50 +134,50 @@ typedef struct lu_level_streaming_info {
     /** Reserved padding; zero. */
     uint8_t reserved[2];
     /** PackageName_DEPRECATED FName. */
-    lu_name_ref package_name_deprecated;
+    uasset_name_ref package_name_deprecated;
     /** PackageNameToLoad FName. */
-    lu_name_ref package_name_to_load;
+    uasset_name_ref package_name_to_load;
     /** WorldAsset soft path package name. */
-    lu_name_ref world_asset_package_name;
+    uasset_name_ref world_asset_package_name;
     /** WorldAsset soft path asset name. */
-    lu_name_ref world_asset_asset_name;
+    uasset_name_ref world_asset_asset_name;
     /** LevelTransform rotation quaternion X,Y,Z,W. */
     double level_rotation[4];
     /** LevelTransform translation X,Y,Z. */
     double level_translation[3];
     /** LevelTransform scale X,Y,Z. */
     double level_scale[3];
-} lu_level_streaming_info;
+} uasset_level_streaming_info;
 
 /** Decodes ULevelStreaming reflected fields from its tagged property stream. */
-LU_API lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t export_index,
-                                                   lu_level_streaming_fields** out_fields,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_package_decode_level_streaming(const uasset_package* package, uint32_t export_index,
+                                                   uasset_level_streaming_fields** out_fields,
+                                                   uasset_error* error);
 
 /** Copies fixed ULevelStreaming summary. */
-LU_API lu_status lu_level_streaming_get_info(const lu_level_streaming_fields* fields,
-                                             lu_level_streaming_info* out, lu_error* error);
+UASSET_API uasset_status uasset_level_streaming_get_info(const uasset_level_streaming_fields* fields,
+                                             uasset_level_streaming_info* out, uasset_error* error);
 
 /** Copies one LODPackageNames FName reference. */
-LU_API lu_status lu_level_streaming_get_lod_name(const lu_level_streaming_fields* fields,
-                                                 uint32_t index, lu_name_ref* out_name,
-                                                 lu_error* error);
+UASSET_API uasset_status uasset_level_streaming_get_lod_name(const uasset_level_streaming_fields* fields,
+                                                 uint32_t index, uasset_name_ref* out_name,
+                                                 uasset_error* error);
 
 /** Copies WorldAsset soft path sub-path text. */
-LU_API lu_status lu_level_streaming_get_world_asset_subpath(const lu_level_streaming_fields* fields,
-                                                            lu_string* out_subpath,
-                                                            lu_error* error);
+UASSET_API uasset_status uasset_level_streaming_get_world_asset_subpath(const uasset_level_streaming_fields* fields,
+                                                            uasset_string* out_subpath,
+                                                            uasset_error* error);
 
 /** Copies raw LevelTransform struct wire bytes when tagged decoding was unavailable. */
-LU_API lu_status lu_level_streaming_get_transform_raw(const lu_level_streaming_fields* fields,
+UASSET_API uasset_status uasset_level_streaming_get_transform_raw(const uasset_level_streaming_fields* fields,
                                                       const uint8_t** out_data, size_t* out_size,
-                                                      lu_error* error);
+                                                      uasset_error* error);
 
 /** Releases ULevelStreaming handle. NULL is accepted. */
-LU_API void lu_level_streaming_release(lu_level_streaming_fields* fields);
+UASSET_API void uasset_level_streaming_release(uasset_level_streaming_fields* fields);
 
 /** Decoded AWorldSettings reflected fields. */
-typedef struct lu_world_settings_info {
+typedef struct uasset_world_settings_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when WorldPartition was present. */
@@ -217,13 +218,13 @@ typedef struct lu_world_settings_info {
     int32_t kill_z_damage_type_ref;
     /** AISystemClass package index. */
     int32_t ai_system_class_ref;
-} lu_world_settings_info;
+} uasset_world_settings_info;
 
 /** Decodes AWorldSettings reflected fields and WorldSettingVer presence. */
-LU_API lu_status lu_package_decode_world_settings(const lu_package* package, uint32_t export_index,
-                                                  lu_world_settings_info* out_info,
+UASSET_API uasset_status uasset_package_decode_world_settings(const uasset_package* package, uint32_t export_index,
+                                                  uasset_world_settings_info* out_info,
                                                   uint8_t* out_world_setting_ver_found,
-                                                  int32_t* out_world_setting_ver, lu_error* error);
+                                                  int32_t* out_world_setting_ver, uasset_error* error);
 
 #ifdef __cplusplus
 }

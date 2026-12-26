@@ -16,7 +16,7 @@ extern "C" {
  * archive prefix (exactly one four-byte package index), not legacy EditorViews
  * or non-loading Levels/CurrentLevel/URL prefix fields.
  */
-typedef struct lu_world_prefix_info {
+typedef struct uasset_world_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** PersistentLevel raw package index. */
@@ -29,7 +29,7 @@ typedef struct lu_world_prefix_info {
     uint64_t script_start_offset;
     /** Export payload offset of the tagged property stream end. */
     uint64_t script_end_offset;
-} lu_world_prefix_info;
+} uasset_world_prefix_info;
 
 /**
  * Decodes the UWorld native prefix and returns the script bounds.
@@ -38,12 +38,12 @@ typedef struct lu_world_prefix_info {
  * UE5 package with authoritative script offsets and a four-byte loading/saving
  * archive prefix. PersistentLevel index is validated against the package
  * tables (0 is null). On failure out is unchanged; unknown prefix layouts
- * (legacy/non-loading archives) return LU_ERROR_UNSUPPORTED_OPERATION. Use the
+ * (legacy/non-loading archives) return UASSET_ERROR_UNSUPPORTED_OPERATION. Use the
  * normal tagged property APIs with the returned bounds or
- * lu_package_read_export_properties for reflected properties. error may be NULL.
+ * uasset_package_read_export_properties for reflected properties. error may be NULL.
  */
-LU_API lu_status lu_package_decode_world_prefix(lu_package* package, uint32_t export_index,
-                                                lu_world_prefix_info* out_info, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_world_prefix(uasset_package* package, uint32_t export_index,
+                                                uasset_world_prefix_info* out_info, uasset_error* error);
 
 #ifdef __cplusplus
 }

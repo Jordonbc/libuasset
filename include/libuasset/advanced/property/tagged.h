@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_TAGGED_H
 #define LIBUASSET_ADVANCED_PROPERTY_TAGGED_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -12,26 +13,26 @@ extern "C" {
  * payload; length includes exactly the tagged stream and its None terminator.
  * Set class_stream to 1 only for a root class stream, otherwise 0. Use the
  * export's script serialization offsets when they bound the tagged stream. */
-typedef struct lu_tagged_stream_range {
+typedef struct uasset_tagged_stream_range {
     uint64_t offset;
     uint64_t length;
     uint32_t export_index;
     uint8_t class_stream;
-} lu_tagged_stream_range;
+} uasset_tagged_stream_range;
 
 /** Immutable snapshot of top-level tag metadata, not property values. */
-typedef struct lu_tagged_property_list lu_tagged_property_list;
+typedef struct uasset_tagged_property_list uasset_tagged_property_list;
 
 /** Snapshot for one top-level tag. All offsets are relative to the export
  * payload, not the package or the start of the tagged stream. The name and
  * root type refer to the source package's name table. Match both components
  * of name, and distinguish array elements using array_index. Duplicate tags
  * are retained as separate ordinals; there is no implicit first-match rule. */
-typedef struct lu_tagged_property_info {
+typedef struct uasset_tagged_property_info {
     uint32_t struct_size;
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Root type name: modern type-tree root or legacy flat Type name. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     uint64_t tag_offset;
     uint64_t tag_size;
     /** When has_value_bytes is zero, both value_offset and value_size are zero. */
@@ -94,43 +95,43 @@ typedef struct lu_tagged_property_info {
     /** Reserved padding; zero. */
     uint8_t reserved_legacy;
     /** Legacy Array/Set/Optional/Map inner/key type name when has_legacy_inner_type. */
-    lu_name_ref legacy_inner_type;
+    uasset_name_ref legacy_inner_type;
     /** Legacy Map value type name when has_legacy_value_type. */
-    lu_name_ref legacy_value_type;
+    uasset_name_ref legacy_value_type;
     /** Legacy StructProperty struct type name when has_legacy_struct_name. */
-    lu_name_ref legacy_struct_name;
+    uasset_name_ref legacy_struct_name;
     /** Legacy EnumName when has_legacy_enum_name. */
-    lu_name_ref legacy_enum_name;
+    uasset_name_ref legacy_enum_name;
     /** Legacy StructGuid bytes in native A, B, C, D word order when present. */
     uint8_t legacy_struct_guid[16];
-} lu_tagged_property_info;
+} uasset_tagged_property_info;
 
 /** Parse the entire caller-supplied stream and enumerate non-terminating tags
  * in wire order. Known-framed unsupported types are listed as metadata, not
  * decoded. Invalid ranges, truncated tags, and layouts with indeterminate
  * framing fail without returning a partial list. On error, out_list is
  * unchanged. On success, release the returned list with
- * lu_tagged_property_list_release. The list owns its metadata and can outlive
+ * uasset_tagged_property_list_release. The list owns its metadata and can outlive
  * the package, but its name references require the original name table.
  * Rediscover after changing the export layout before using saved ordinals or
  * offsets. error may be NULL. */
-LU_API lu_status lu_package_read_tagged_properties(lu_package* package,
-                                                   const lu_tagged_stream_range* range,
-                                                   lu_tagged_property_list** out_list,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_package_read_tagged_properties(uasset_package* package,
+                                                   const uasset_tagged_stream_range* range,
+                                                   uasset_tagged_property_list** out_list,
+                                                   uasset_error* error);
 
 /** Number of recorded tags, excluding None. Returns zero for NULL. */
-LU_API uint32_t lu_tagged_property_list_count(const lu_tagged_property_list* list);
+UASSET_API uint32_t uasset_tagged_property_list_count(const uasset_tagged_property_list* list);
 
 /** Fetch metadata by zero-based ordinal; the ordinal is also accepted by
  * numeric property access on the original stream. Out remains unchanged on
- * error. error may be NULL. To resolve names use lu_package_resolve_name;
- * payload slices are available via lu_package_get_export_payload. */
-LU_API lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list, uint32_t ordinal,
-                                             lu_tagged_property_info* out, lu_error* error);
+ * error. error may be NULL. To resolve names use uasset_package_resolve_name;
+ * payload slices are available via uasset_package_get_export_payload. */
+UASSET_API uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list, uint32_t ordinal,
+                                             uasset_tagged_property_info* out, uasset_error* error);
 
 /** Decoded root class-control metadata for one tagged property stream. */
-typedef struct lu_tagged_root_control_info {
+typedef struct uasset_tagged_root_control_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the stream began with a root class-control byte. */
@@ -145,7 +146,7 @@ typedef struct lu_tagged_root_control_info {
     uint64_t offset;
     /** Byte length of the root class-control prefix (1 or 2), or zero when absent. */
     uint64_t size;
-} lu_tagged_root_control_info;
+} uasset_tagged_root_control_info;
 
 /**
  * Copies root class-control metadata for a decoded tagged property list.
@@ -153,39 +154,39 @@ typedef struct lu_tagged_root_control_info {
  * A stream without the root class-control byte reports
  * has_root_class_control == 0 and offset/size zero; a present zero mask reports
  * has_root_class_control == 1 with size 1. Offset is relative to the export
- * payload, matching tag and value offsets in lu_tagged_property_info. Outputs
+ * payload, matching tag and value offsets in uasset_tagged_property_info. Outputs
  * are unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_root_control(const lu_tagged_property_list* list,
-                                                          lu_tagged_root_control_info* out,
-                                                          lu_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get_root_control(const uasset_tagged_property_list* list,
+                                                          uasset_tagged_root_control_info* out,
+                                                          uasset_error* error);
 
 /** Index sentinel for an absent parent, first child or next sibling type node. */
-#define LU_TAGGED_TYPE_NO_INDEX UINT32_MAX
+#define UASSET_TAGGED_TYPE_NO_INDEX UINT32_MAX
 
 /** One preorder node of a decoded complete modern type-name tree. */
-typedef struct lu_tagged_type_node_info {
+typedef struct uasset_tagged_type_node_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Type-name or path FName reference in the source package name table. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Stored InnerCount (number of immediate child nodes). */
     int32_t inner_count;
-    /** Parent node index, or LU_TAGGED_TYPE_NO_INDEX for the root. */
+    /** Parent node index, or UASSET_TAGGED_TYPE_NO_INDEX for the root. */
     uint32_t parent_index;
-    /** First child node index in preorder, or LU_TAGGED_TYPE_NO_INDEX. */
+    /** First child node index in preorder, or UASSET_TAGGED_TYPE_NO_INDEX. */
     uint32_t first_child;
-    /** Next sibling node index in preorder, or LU_TAGGED_TYPE_NO_INDEX. */
+    /** Next sibling node index in preorder, or UASSET_TAGGED_TYPE_NO_INDEX. */
     uint32_t next_sibling;
     /** Zero-based nesting depth within this tag's type-name tree. */
     uint32_t depth;
-} lu_tagged_type_node_info;
+} uasset_tagged_type_node_info;
 
 /**
  * Returns the number of preorder nodes in one tag's decoded complete type-name
  * tree. Legacy tags and invalid/NULL list or ordinal inputs return zero.
  */
-LU_API uint32_t lu_tagged_property_list_type_node_count(const lu_tagged_property_list* list,
+UASSET_API uint32_t uasset_tagged_property_list_type_node_count(const uasset_tagged_property_list* list,
                                                         uint32_t ordinal);
 
 /**
@@ -195,15 +196,15 @@ LU_API uint32_t lu_tagged_property_list_type_node_count(const lu_tagged_property
  * the serialized Name reference and InnerCount plus parent/first-child/next-
  * sibling indices and nesting depth. Legacy tags carry no complete type-name
  * tree and have zero nodes. Invalid arguments or indices leave out unchanged
- * and return LU_ERROR_INVALID_ARGUMENT; error may be NULL.
+ * and return UASSET_ERROR_INVALID_ARGUMENT; error may be NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_type_node(const lu_tagged_property_list* list,
+UASSET_API uasset_status uasset_tagged_property_list_get_type_node(const uasset_tagged_property_list* list,
                                                        uint32_t ordinal, uint32_t node_index,
-                                                       lu_tagged_type_node_info* out,
-                                                       lu_error* error);
+                                                       uasset_tagged_type_node_info* out,
+                                                       uasset_error* error);
 
 /** Release a list created by the library. NULL is accepted. */
-LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
+UASSET_API void uasset_tagged_property_list_release(uasset_tagged_property_list* list);
 
 /**
  * Number of non-fatal semantic diagnostics recorded for a property list, such
@@ -211,18 +212,18 @@ LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
  * duplicate stored PropertyGuid values, unknown tag flag bits or negative
  * ArrayIndex validation errors. Zero for NULL.
  */
-LU_API uint32_t lu_tagged_property_list_diagnostic_count(const lu_tagged_property_list* list);
+UASSET_API uint32_t uasset_tagged_property_list_diagnostic_count(const uasset_tagged_property_list* list);
 
 /**
  * Copy one property-list diagnostic, mirroring the package diagnostic
- * accessor. The output message is released with lu_string_release on success.
+ * accessor. The output message is released with uasset_string_release on success.
  * out_severity and out_message are required; severity can be warning or error
  * (for example negative ArrayIndex); out is unchanged on error. error may be
  * NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_diagnostic(const lu_tagged_property_list* list,
-                                                        uint32_t index, lu_severity* out_severity,
-                                                        lu_string* out_message, lu_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get_diagnostic(const uasset_tagged_property_list* list,
+                                                        uint32_t index, uasset_severity* out_severity,
+                                                        uasset_string* out_message, uasset_error* error);
 
 #ifdef __cplusplus
 }

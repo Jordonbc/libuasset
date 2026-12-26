@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/compact_string.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -31,65 +34,65 @@ static size_t write_tag(uint8_t* destination, uint8_t type, uint8_t flags, const
     return TAG_SIZE + value_size;
 }
 
-static lu_package* fixture(const uint8_t* payload, size_t size,
-                           const lu_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* payload, size_t size,
+                           const uasset_tagged_stream_range* range) {
     const char* names[] = {
         "None",  "/Script/CoreUObject", "Package",         "Class",      "Object", "Asset",
         "Label", "Utf8StrProperty",     "AnsiStrProperty", "StrProperty"};
-    lu_package* pkg = lu_package_create(NULL);
+    uasset_package* pkg = uasset_package_create(NULL);
     CHECK(pkg != NULL);
     if (!pkg)
         return NULL;
     uint32_t index = 0;
     for (size_t i = 0; i < sizeof(names) / sizeof(*names); ++i)
-        CHECK(lu_package_add_name(pkg, names[i], &index, NULL) == LU_OK);
-    lu_import_info import = {0};
+        CHECK(uasset_package_add_name(pkg, names[i], &index, NULL) == UASSET_OK);
+    uasset_import_info import = {0};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
-    CHECK(lu_package_add_import(pkg, &import, &index, NULL) == LU_OK);
+    CHECK(uasset_package_add_import(pkg, &import, &index, NULL) == UASSET_OK);
     import.class_name.index = 3;
     import.outer_index = -1;
     import.object_name.index = 4;
-    CHECK(lu_package_add_import(pkg, &import, &index, NULL) == LU_OK);
-    lu_export_info item = {0};
+    CHECK(uasset_package_add_import(pkg, &import, &index, NULL) == UASSET_OK);
+    uasset_export_info item = {0};
     item.class_index = -2;
     item.object_name.index = 5;
     item.first_export_dependency = -1;
     item.script_serialization_start_offset = (int64_t)range->offset;
     item.script_serialization_end_offset = (int64_t)(range->offset + range->length);
-    CHECK(lu_package_add_export(pkg, &item, payload, size, &index, NULL) == LU_OK);
+    CHECK(uasset_package_add_export(pkg, &item, payload, size, &index, NULL) == UASSET_OK);
     return pkg;
 }
 
-static lu_package* roundtrip(lu_package* pkg) {
+static uasset_package* roundtrip(uasset_package* pkg) {
     uint8_t* file = NULL;
     size_t size = 0;
-    CHECK(lu_package_write_memory(pkg, NULL, &file, &size, NULL) == LU_OK);
-    lu_package* reopened = lu_package_open_memory(file, size, NULL, NULL);
+    CHECK(uasset_package_write_memory(pkg, NULL, &file, &size, NULL) == UASSET_OK);
+    uasset_package* reopened = uasset_package_open_memory(file, size, NULL, NULL);
     CHECK(reopened != NULL);
-    lu_buffer_release(file);
-    lu_package_release(pkg);
+    uasset_buffer_release(file);
+    uasset_package_release(pkg);
     return reopened;
 }
 
-static void verify_export(lu_package* pkg, const uint8_t* expect, size_t size) {
+static void verify_export(uasset_package* pkg, const uint8_t* expect, size_t size) {
     const uint8_t* bytes = NULL;
     size_t n = 0;
-    CHECK(lu_package_get_export_payload(pkg, 0, &bytes, &n, NULL) == LU_OK && bytes && n == size &&
+    CHECK(uasset_package_get_export_payload(pkg, 0, &bytes, &n, NULL) == UASSET_OK && bytes && n == size &&
           memcmp(bytes, expect, size) == 0);
 }
 
-static void expect_value(lu_package* pkg, const lu_tagged_stream_range* range, uint32_t index,
+static void expect_value(uasset_package* pkg, const uasset_tagged_stream_range* range, uint32_t index,
                          uint32_t want_encoding, const uint8_t* want, size_t want_size) {
     uint32_t encoding = 0;
     uint8_t* bytes = NULL;
     size_t size = 0;
-    CHECK(lu_package_get_compact_string_property(pkg, range, index, &encoding, &bytes, &size,
-                                                 NULL) == LU_OK &&
+    CHECK(uasset_package_get_compact_string_property(pkg, range, index, &encoding, &bytes, &size,
+                                                 NULL) == UASSET_OK &&
           encoding == want_encoding && size == want_size &&
           (want_size == 0 ? bytes == NULL : bytes && memcmp(bytes, want, size) == 0));
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 }
 
 static void verify_valid(void) {
@@ -113,47 +116,47 @@ static void verify_valid(void) {
     n += write_tag(stream + n, ANSI_TAG, 0, value, COUNT_SIZE);
     n += write_tag(stream + n, RAW_TAG, 0, other, sizeof(other));
     n += NONE_SIZE;
-    const lu_tagged_stream_range range = {2, n - 2, 0, 0};
+    const uasset_tagged_stream_range range = {2, n - 2, 0, 0};
     stream[n++] = 0xb7;
 
-    lu_package* pkg = fixture(stream, n, &range);
+    uasset_package* pkg = fixture(stream, n, &range);
     if (!pkg || !(pkg = roundtrip(pkg)))
         return;
-    expect_value(pkg, &range, 0, LU_COMPACT_STRING_UTF8, utf8, sizeof(utf8));
-    expect_value(pkg, &range, 1, LU_COMPACT_STRING_ANSI, ansi, sizeof(ansi));
-    expect_value(pkg, &range, 2, LU_COMPACT_STRING_ANSI, NULL, 0);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 0, LU_COMPACT_STRING_ANSI, edited,
+    expect_value(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, utf8, sizeof(utf8));
+    expect_value(pkg, &range, 1, UASSET_COMPACT_STRING_ANSI, ansi, sizeof(ansi));
+    expect_value(pkg, &range, 2, UASSET_COMPACT_STRING_ANSI, NULL, 0);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 0, UASSET_COMPACT_STRING_ANSI, edited,
                                                  sizeof(edited),
-                                                 NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 0, LU_COMPACT_STRING_UTF8, edited, 1,
-                                                 NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 0, LU_COMPACT_STRING_UTF8, bad_utf8,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, edited, 1,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, bad_utf8,
                                                  sizeof(bad_utf8),
-                                                 NULL) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 2, LU_COMPACT_STRING_ANSI, NULL, 0,
-                                                 NULL) == LU_OK);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 3, LU_COMPACT_STRING_ANSI, other,
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 2, UASSET_COMPACT_STRING_ANSI, NULL, 0,
+                                                 NULL) == UASSET_OK);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 3, UASSET_COMPACT_STRING_ANSI, other,
                                                  sizeof(other),
-                                                 NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     verify_export(pkg, stream, n);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 0, LU_COMPACT_STRING_UTF8, edited,
-                                                 sizeof(edited), NULL) == LU_OK);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 1, LU_COMPACT_STRING_ANSI, bad_utf8,
-                                                 sizeof(ansi), NULL) == LU_OK);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, edited,
+                                                 sizeof(edited), NULL) == UASSET_OK);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 1, UASSET_COMPACT_STRING_ANSI, bad_utf8,
+                                                 sizeof(ansi), NULL) == UASSET_OK);
     pkg = roundtrip(pkg);
     if (!pkg)
         return;
     memcpy(stream + utf8_start, edited, sizeof(edited));
     memcpy(stream + ansi_start, bad_utf8, sizeof(ansi));
     verify_export(pkg, stream, n);
-    expect_value(pkg, &range, 0, LU_COMPACT_STRING_UTF8, edited, sizeof(edited));
-    expect_value(pkg, &range, 1, LU_COMPACT_STRING_ANSI, bad_utf8, sizeof(ansi));
-    expect_value(pkg, &range, 2, LU_COMPACT_STRING_ANSI, NULL, 0);
-    lu_export_info item = {0};
-    CHECK(lu_package_get_export(pkg, 0, &item, NULL) == LU_OK &&
+    expect_value(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, edited, sizeof(edited));
+    expect_value(pkg, &range, 1, UASSET_COMPACT_STRING_ANSI, bad_utf8, sizeof(ansi));
+    expect_value(pkg, &range, 2, UASSET_COMPACT_STRING_ANSI, NULL, 0);
+    uasset_export_info item = {0};
+    CHECK(uasset_package_get_export(pkg, 0, &item, NULL) == UASSET_OK &&
           item.script_serialization_start_offset == (int64_t)range.offset &&
           item.script_serialization_end_offset == (int64_t)(range.offset + range.length));
-    lu_package_release(pkg);
+    uasset_package_release(pkg);
 }
 
 static void verify_rejected(uint8_t tag, uint8_t flag, uint32_t declared_count,
@@ -163,22 +166,22 @@ static void verify_rejected(uint8_t tag, uint8_t flag, uint32_t declared_count,
     if (wire_size)
         memcpy(value + COUNT_SIZE, bytes, wire_size);
     const size_t n = write_tag(stream, tag, flag, value, COUNT_SIZE + wire_size) + NONE_SIZE;
-    const lu_tagged_stream_range range = {0, n, 0, 0};
-    lu_package* pkg = fixture(stream, n, &range);
+    const uasset_tagged_stream_range range = {0, n, 0, 0};
+    uasset_package* pkg = fixture(stream, n, &range);
     if (!pkg)
         return;
     uint32_t encoding = 9876;
     uint8_t sentinel = 0, *output = &sentinel;
     size_t size = 6543;
-    CHECK(lu_package_get_compact_string_property(pkg, &range, 0, &encoding, &output, &size, NULL) !=
-              LU_OK &&
+    CHECK(uasset_package_get_compact_string_property(pkg, &range, 0, &encoding, &output, &size, NULL) !=
+              UASSET_OK &&
           encoding == 9876 && output == &sentinel && size == 6543);
     if (output != &sentinel)
-        lu_buffer_release(output);
-    CHECK(lu_package_set_compact_string_property(pkg, &range, 0, LU_COMPACT_STRING_UTF8, bytes,
-                                                 wire_size, NULL) != LU_OK);
+        uasset_buffer_release(output);
+    CHECK(uasset_package_set_compact_string_property(pkg, &range, 0, UASSET_COMPACT_STRING_UTF8, bytes,
+                                                 wire_size, NULL) != UASSET_OK);
     verify_export(pkg, stream, n);
-    lu_package_release(pkg);
+    uasset_package_release(pkg);
 }
 
 int main(void) {

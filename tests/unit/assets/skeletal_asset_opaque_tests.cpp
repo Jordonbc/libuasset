@@ -1,4 +1,5 @@
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -79,39 +80,39 @@ void test_skeletal_asset_opaque_preservation_both_endian() {
             }
             package->package.byte_swapped = swap;
             package->package.summary.byte_swapped = swap;
-            lu_asset_class_info classification;
+            uasset_asset_class_info classification;
             std::memset(&classification, 0, sizeof(classification));
             std::string class_path = std::string("/Script/Engine.") + class_name;
-            CHECK(lu_asset_classify_class_path(class_path.c_str(), &classification, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_asset_classify_class_path(class_path.c_str(), &classification, nullptr) ==
+                  UASSET_OK);
             const std::uint32_t expected_family = std::strcmp(class_name, "Skeleton") == 0
-                                                      ? LU_ASSET_FAMILY_SKELETON
-                                                      : LU_ASSET_FAMILY_SKELETAL_MESH;
+                                                      ? UASSET_ASSET_FAMILY_SKELETON
+                                                      : UASSET_ASSET_FAMILY_SKELETAL_MESH;
             CHECK(classification.family == expected_family &&
                   classification.has_native_prefix == 1U &&
                   classification.has_opaque_native_block == 1U);
 
-            lu_asset_export_inspection info;
+            uasset_asset_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
+            CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
             CHECK(info.family == expected_family && info.has_property_frame == 1U);
             CHECK(info.native_tail_offset == native_tail_offset);
             CHECK(info.has_opaque_native_block == 1U &&
                   info.opaque_native_offset == native_tail_offset &&
                   info.opaque_native_size == kOpaqueTailSize);
-            CHECK(lu_asset_export_validate_layout(&info, nullptr) == LU_OK);
-            if (expected_family == LU_ASSET_FAMILY_SKELETAL_MESH) {
+            CHECK(uasset_asset_export_validate_layout(&info, nullptr) == UASSET_OK);
+            if (expected_family == UASSET_ASSET_FAMILY_SKELETAL_MESH) {
                 CHECK(info.opaque_is_cooked_only == 1U);
-                CHECK(lu_asset_export_validate_uncooked(&info, nullptr) ==
-                      LU_ERROR_UNSUPPORTED_COOKED);
+                CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+                      UASSET_ERROR_UNSUPPORTED_COOKED);
             } else {
                 CHECK(info.opaque_is_cooked_only == 0U);
-                CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
+                CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_OK);
             }
             const std::uint8_t* raw = nullptr;
             std::size_t raw_size = 0U;
-            CHECK(lu_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
+                  UASSET_OK);
             CHECK(raw_size == payload.size() &&
                   (raw_size == 0U || std::memcmp(raw, payload.data(), raw_size) == 0));
         }

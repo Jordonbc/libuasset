@@ -58,13 +58,13 @@ static size_t build_header(uint8_t* out, uint8_t method, uint32_t block_count, u
 static void test_crc_primitive(void) {
     const uint8_t text[] = "123456789";
     uint32_t crc = 0;
-    CHECK(lu_crc32_mpeg(text, sizeof(text) - 1U, 0xFFFFFFFFU, &crc, NULL) == LU_OK);
+    CHECK(uasset_crc32_mpeg(text, sizeof(text) - 1U, 0xFFFFFFFFU, &crc, NULL) == UASSET_OK);
     CHECK(crc == 0x0376E6E7U);
-    CHECK(lu_crc32_mpeg(text, sizeof(text) - 1U, 0xFFFFFFFFU, &crc, NULL) == LU_OK);
+    CHECK(uasset_crc32_mpeg(text, sizeof(text) - 1U, 0xFFFFFFFFU, &crc, NULL) == UASSET_OK);
     uint32_t unchanged = 0x12345678U;
-    CHECK(lu_crc32_mpeg(NULL, 1U, 0xFFFFFFFFU, &unchanged, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_crc32_mpeg(NULL, 1U, 0xFFFFFFFFU, &unchanged, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 0x12345678U);
-    CHECK(lu_crc32_mpeg(text, 0U, 0xFFFFFFFFU, &unchanged, NULL) == LU_OK);
+    CHECK(uasset_crc32_mpeg(text, 0U, 0xFFFFFFFFU, &unchanged, NULL) == UASSET_OK);
     CHECK(unchanged == 0xFFFFFFFFU);
 }
 
@@ -78,27 +78,27 @@ static void test_none_method(void) {
     buffer[size++] = 'b';
     buffer[size++] = 'c';
     buffer[size++] = 0xEEU; /* trailing bytes are allowed */
-    lu_compressed_buffer_info info;
+    uasset_compressed_buffer_info info;
     memset(&info, 0x5A, sizeof(info));
     size_t consumed = 123U;
-    CHECK(lu_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == LU_OK);
+    CHECK(uasset_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == UASSET_OK);
     CHECK(consumed == 67U && info.struct_size == sizeof(info));
     CHECK(info.magic == 0xB7756362U && info.crc32 == test_crc(buffer + 8, 56U));
-    CHECK(info.method == LU_COMPRESSED_METHOD_NONE && info.method_known == 1U &&
+    CHECK(info.method == UASSET_COMPRESSED_METHOD_NONE && info.method_known == 1U &&
           info.crc_matches == 1U);
     CHECK(info.compressor == 2U && info.compression_level == 7U &&
           info.block_size_exponent == 16U && info.block_count == 0U);
     CHECK(info.total_raw_size == 3U && info.total_compressed_size == 67U);
     CHECK(info.raw_hash[0] == 0xAAU && info.raw_hash[31] == 0x55U);
 
-    lu_compressed_buffer_info unchanged = info;
+    uasset_compressed_buffer_info unchanged = info;
     consumed = 999U;
-    CHECK(lu_compressed_buffer_decode(buffer, 4U, &unchanged, &consumed, NULL) ==
-              LU_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(uasset_compressed_buffer_decode(buffer, 4U, &unchanged, &consumed, NULL) ==
+              UASSET_ERROR_MALFORMED_STRUCTURE &&
           consumed == 999U);
     CHECK(memcmp(&unchanged, &info, sizeof(info)) == 0);
-    CHECK(lu_compressed_buffer_decode(NULL, size, &unchanged, &consumed, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_compressed_buffer_decode(NULL, size, &unchanged, &consumed, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 static void test_compressed_block_table(void) {
@@ -112,11 +112,11 @@ static void test_compressed_block_table(void) {
     buffer[size++] = 1U;
     buffer[size++] = 2U;
     buffer[size++] = 3U;
-    lu_compressed_buffer_info info;
+    uasset_compressed_buffer_info info;
     memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
-    CHECK(lu_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 75U && info.method == LU_COMPRESSED_METHOD_LZ4 && info.block_count == 2U &&
+    CHECK(uasset_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == UASSET_OK);
+    CHECK(consumed == 75U && info.method == UASSET_COMPRESSED_METHOD_LZ4 && info.block_count == 2U &&
           info.total_raw_size == 5U);
 
     /* Block sum mismatch. */
@@ -129,40 +129,40 @@ static void test_compressed_block_table(void) {
     bad[bad_size++] = 2U;
     bad[bad_size++] = 3U;
     bad[bad_size++] = 0U;
-    info = (lu_compressed_buffer_info){0};
+    info = (uasset_compressed_buffer_info){0};
     consumed = 77U;
-    CHECK(lu_compressed_buffer_decode(bad, bad_size, &info, &consumed, NULL) ==
-              LU_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(uasset_compressed_buffer_decode(bad, bad_size, &info, &consumed, NULL) ==
+              UASSET_ERROR_MALFORMED_STRUCTURE &&
           consumed == 77U && info.struct_size == 0U);
 
     /* Unknown method is an unsupported compression boundary. */
     uint8_t unknown[96] = {0};
     const size_t unknown_size = build_header(unknown, 9U, 0U, 0U, 64U, hash);
-    info = (lu_compressed_buffer_info){0};
-    CHECK(lu_compressed_buffer_decode(unknown, unknown_size, &info, &consumed, NULL) ==
-              LU_ERROR_UNSUPPORTED_COMPRESSION &&
+    info = (uasset_compressed_buffer_info){0};
+    CHECK(uasset_compressed_buffer_decode(unknown, unknown_size, &info, &consumed, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_COMPRESSION &&
           info.struct_size == 0U && consumed == 77U);
 
     /* CRC mismatch. */
     uint8_t crc_bad[96] = {0};
     const size_t crc_size = build_header(crc_bad, 0U, 0U, 0U, 64U, hash);
     crc_bad[20] ^= 1U;
-    info = (lu_compressed_buffer_info){0};
+    info = (uasset_compressed_buffer_info){0};
     consumed = 77U;
-    CHECK(lu_compressed_buffer_decode(crc_bad, crc_size, &info, &consumed, NULL) ==
-              LU_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(uasset_compressed_buffer_decode(crc_bad, crc_size, &info, &consumed, NULL) ==
+              UASSET_ERROR_MALFORMED_STRUCTURE &&
           info.struct_size == 0U && consumed == 77U);
 
     /* Magic mismatch and inconsistent None sizes. */
     uint8_t magic_bad[96] = {0};
     const size_t magic_size = build_header(magic_bad, 0U, 0U, 0U, 64U, hash);
     magic_bad[0] ^= 0xFFU;
-    CHECK(lu_compressed_buffer_decode(magic_bad, magic_size, &info, &consumed, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_compressed_buffer_decode(magic_bad, magic_size, &info, &consumed, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     uint8_t size_bad[96] = {0};
     const size_t size_bad_len = build_header(size_bad, 0U, 0U, 2U, 64U, hash);
-    CHECK(lu_compressed_buffer_decode(size_bad, size_bad_len, &info, &consumed, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_compressed_buffer_decode(size_bad, size_bad_len, &info, &consumed, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
 int main(int argc, char** argv) {

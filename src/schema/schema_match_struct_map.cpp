@@ -173,7 +173,7 @@ StoredStructIdentity extract_stored_struct_identity(const Package& package,
 }
 
 ExpectedStructIdentity expected_struct_identity(const Package& package,
-                                                const std::vector<SchemaNodeRecord>& nodes,
+                                                std::span<const SchemaNodeRecord> nodes,
                                                 std::uint32_t node_index) {
     ExpectedStructIdentity result;
     if (node_index >= nodes.size()) {
@@ -203,14 +203,14 @@ ExpectedStructIdentity expected_struct_identity(const Package& package,
 bool StructMapIndex::add(std::uint32_t kind, std::string_view stored_text,
                          std::string_view expected_path, const std::uint8_t* legacy_guid) {
     std::string folded_expected = fold_ascii(expected_path);
-    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH)) {
+    if (kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH)) {
         return insert_target(path_targets_, fold_ascii(stored_text), std::move(folded_expected));
     }
-    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID)) {
+    if (kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID)) {
         return insert_target(modern_guid_targets_, fold_ascii(stored_text),
                              std::move(folded_expected));
     }
-    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID) &&
+    if (kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID) &&
         legacy_guid != nullptr) {
         std::string key(reinterpret_cast<const char*>(legacy_guid), GGuidBytes);
         return insert_target(legacy_guid_targets_, std::move(key), std::move(folded_expected));
@@ -292,29 +292,29 @@ std::uint32_t StructMapIndex::mapping_flags(const StoredStructIdentity& stored,
         return 0U;
     }
     std::uint32_t flags = 0U;
-    mark_expected_mapping(path_targets_, stored.folded_leaf, expected, LU_SCHEMA_MATCH_STRUCT_PATH,
+    mark_expected_mapping(path_targets_, stored.folded_leaf, expected, UASSET_SCHEMA_MATCH_STRUCT_PATH,
                           flags);
     if (stored.folded_rendered != stored.folded_leaf) {
         mark_expected_mapping(path_targets_, stored.folded_rendered, expected,
-                              LU_SCHEMA_MATCH_STRUCT_PATH, flags);
+                              UASSET_SCHEMA_MATCH_STRUCT_PATH, flags);
     }
     if (stored.has_modern_guid) {
         mark_expected_mapping(modern_guid_targets_, stored.folded_modern_guid, expected,
-                              LU_SCHEMA_MATCH_STRUCT_GUID, flags);
+                              UASSET_SCHEMA_MATCH_STRUCT_GUID, flags);
         mark_expected_mapping(expected_modern_guid_targets_, stored.folded_modern_guid, expected,
-                              LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID, flags);
+                              UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID, flags);
     }
     if (stored.has_legacy_guid && legacy_guid_is_nonzero(stored.legacy_guid)) {
         const std::string key(reinterpret_cast<const char*>(stored.legacy_guid), GGuidBytes);
-        mark_expected_mapping(legacy_guid_targets_, key, expected, LU_SCHEMA_MATCH_STRUCT_GUID,
+        mark_expected_mapping(legacy_guid_targets_, key, expected, UASSET_SCHEMA_MATCH_STRUCT_GUID,
                               flags);
         mark_expected_mapping(expected_legacy_guid_targets_, key, expected,
-                              LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID, flags);
+                              UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID, flags);
     }
     return flags;
 }
 
-Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
+Status build_struct_map_index(const uasset_schema_match_struct_map_entry* entries, std::uint32_t count,
                               const ParseLimits& limits, StructMapIndex& out) {
     if (count != 0U && entries == nullptr) {
         return invalid_entry("Struct map entries are required when count is nonzero");
@@ -331,20 +331,20 @@ Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, s
         return invalid_entry("Struct map entry count exceeds the supported limit");
     }
     for (std::uint32_t index = 0U; index < count; ++index) {
-        const lu_schema_match_struct_map_entry& entry = entries[index];
+        const uasset_schema_match_struct_map_entry& entry = entries[index];
         if (entry.struct_size != sizeof(entry)) {
             return invalid_entry("Struct map entry size mismatch");
         }
-        if (entry.kind != static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH) &&
-            entry.kind != static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID) &&
-            entry.kind != static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID) &&
-            entry.kind != static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
+        if (entry.kind != static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH) &&
+            entry.kind != static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID) &&
+            entry.kind != static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID) &&
+            entry.kind != static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
             return invalid_entry("Struct map entry kind is invalid");
         }
         if (entry.expected_path == nullptr || entry.expected_path[0] == '\0') {
             return invalid_entry("Struct map entry expected_path is required");
         }
-        if (entry.kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
+        if (entry.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
             const bool has_modern =
                 entry.expected_modern_guid != nullptr && entry.expected_modern_guid[0] != '\0';
             if (entry.expected_modern_guid != nullptr && !has_modern) {
@@ -363,8 +363,8 @@ Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, s
             continue;
         }
         const bool text_kind =
-            entry.kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH) ||
-            entry.kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID);
+            entry.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH) ||
+            entry.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID);
         if (text_kind && (entry.stored_text == nullptr || entry.stored_text[0] == '\0')) {
             return invalid_entry("Struct map entry stored_text is required");
         }

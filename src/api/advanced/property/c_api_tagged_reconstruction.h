@@ -18,14 +18,14 @@ enum class TaggedStreamEditOperation : std::uint8_t {
 };
 
 /** Applies one stream-level tag edit under the exact ordinary UObject proof. */
-lu_status edit_tagged_stream_entry(lu_package& package, std::uint32_t export_index,
-                                   std::uint32_t ordinal, TaggedStreamEditOperation operation,
-                                   const PropertyTagDescriptor* descriptor,
-                                   std::span<const std::uint8_t> value, lu_error* error);
+uasset_status edit_tagged_stream_entry(uasset_package& package, std::uint32_t export_index,
+                                       std::uint32_t ordinal, TaggedStreamEditOperation operation,
+                                       const PropertyTagDescriptor* descriptor,
+                                       std::span<const std::uint8_t> value, uasset_error* error);
 
 /** Typed FString entry point sharing the guarded tagged reconstruction implementation. */
-lu_status resize_fstring_wire(lu_package& package, std::uint32_t export_index,
-                              std::uint32_t ordinal, std::span<const std::uint8_t> wire,
-                              lu_error* error);
+uasset_status resize_fstring_wire(uasset_package& package, std::uint32_t export_index,
+                                  std::uint32_t ordinal, std::span<const std::uint8_t> wire,
+                                  uasset_error* error);
 
 } // namespace libuasset::c_api_detail

@@ -15,20 +15,20 @@ void test_preservation_sweeps() {
     if (package == nullptr) {
         return;
     }
-    lu_asset_preservation_report* report = nullptr;
-    CHECK(lu_package_inspect_asset_preservation(package.get(), 0U, &report, nullptr) == LU_OK);
+    uasset_asset_preservation_report* report = nullptr;
+    CHECK(uasset_package_inspect_asset_preservation(package.get(), 0U, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
     }
 
     struct InfoOutputs {
-        lu_asset_preservation_info info{};
+        uasset_asset_preservation_info info{};
     };
     sweep_assets_case<InfoOutputs>(
-        "lu_asset_preservation_get_info", InfoOutputs{},
-        [report](InfoOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_info(report, &out.info, error);
+        "uasset_asset_preservation_get_info", InfoOutputs{},
+        [report](InfoOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_info(report, &out.info, error);
         },
         [](const InfoOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -38,12 +38,12 @@ void test_preservation_sweeps() {
         [](InfoOutputs&) {}, false);
 
     struct SummaryOutputs {
-        lu_package_summary_metadata metadata{};
+        uasset_package_summary_metadata metadata{};
     };
     sweep_assets_case<SummaryOutputs>(
-        "lu_asset_preservation_get_summary_metadata", SummaryOutputs{},
-        [report](SummaryOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_summary_metadata(report, &out.metadata, error);
+        "uasset_asset_preservation_get_summary_metadata", SummaryOutputs{},
+        [report](SummaryOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_summary_metadata(report, &out.metadata, error);
         },
         [](const SummaryOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.metadata.struct_size == sizeof(out.metadata));
@@ -55,12 +55,12 @@ void test_preservation_sweeps() {
         [](SummaryOutputs&) {}, false);
 
     struct InspectionOutputs {
-        lu_asset_export_inspection inspection{};
+        uasset_asset_export_inspection inspection{};
     };
     sweep_assets_case<InspectionOutputs>(
-        "lu_asset_preservation_get_asset_inspection", InspectionOutputs{},
-        [report](InspectionOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_asset_inspection(report, &out.inspection, error);
+        "uasset_asset_preservation_get_asset_inspection", InspectionOutputs{},
+        [report](InspectionOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_asset_inspection(report, &out.inspection, error);
         },
         [](const InspectionOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.inspection.struct_size == sizeof(out.inspection));
@@ -74,44 +74,44 @@ void test_preservation_sweeps() {
         std::size_t size = 0U;
     };
     sweep_assets_case<PayloadOutputs>(
-        "lu_asset_preservation_get_export_payload", PayloadOutputs{},
-        [report](PayloadOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_export_payload(report, &out.data, &out.size, error);
+        "uasset_asset_preservation_get_export_payload", PayloadOutputs{},
+        [report](PayloadOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_export_payload(report, &out.data, &out.size, error);
         },
         [](const PayloadOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size > 0U);
         },
         [](PayloadOutputs&) {}, false);
     sweep_assets_case<PayloadOutputs>(
-        "lu_asset_preservation_get_tagged_stream", PayloadOutputs{},
-        [report](PayloadOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_tagged_stream(report, &out.data, &out.size, error);
+        "uasset_asset_preservation_get_tagged_stream", PayloadOutputs{},
+        [report](PayloadOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_tagged_stream(report, &out.data, &out.size, error);
         },
         [](const PayloadOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size > 0U);
         },
         [](PayloadOutputs&) {}, false);
     sweep_assets_case<PayloadOutputs>(
-        "lu_asset_preservation_get_opaque_native", PayloadOutputs{},
-        [report](PayloadOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_opaque_native(report, &out.data, &out.size, error);
+        "uasset_asset_preservation_get_opaque_native", PayloadOutputs{},
+        [report](PayloadOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_opaque_native(report, &out.data, &out.size, error);
         },
         [](const PayloadOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size > 0U);
         },
         [](PayloadOutputs&) {}, false);
 
-    CHECK(lu_asset_preservation_custom_version_count(report) >= 1U);
+    CHECK(uasset_asset_preservation_custom_version_count(report) >= 1U);
     struct CustomVersionOutputs {
-        lu_custom_version_info info{};
-        lu_string key{};
-        lu_string friendly{};
-        lu_string registered{};
+        uasset_custom_version_info info{};
+        uasset_string key{};
+        uasset_string friendly{};
+        uasset_string registered{};
     };
     sweep_assets_case<CustomVersionOutputs>(
-        "lu_asset_preservation_get_custom_version", CustomVersionOutputs{},
-        [report](CustomVersionOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_custom_version(report, 0U, &out.info, &out.key,
+        "uasset_asset_preservation_get_custom_version", CustomVersionOutputs{},
+        [report](CustomVersionOutputs& out, uasset_error* error) {
+            return uasset_asset_preservation_get_custom_version(report, 0U, &out.info, &out.key,
                                                             &out.friendly, &out.registered, error);
         },
         [](const CustomVersionOutputs& out, const allocation_test::SweepResult&) {
@@ -120,26 +120,26 @@ void test_preservation_sweeps() {
             CHECK(out.registered.data != nullptr && out.registered.length > 0U);
         },
         [](CustomVersionOutputs& out) {
-            lu_string_release(&out.key);
-            lu_string_release(&out.friendly);
-            lu_string_release(&out.registered);
+            uasset_string_release(&out.key);
+            uasset_string_release(&out.friendly);
+            uasset_string_release(&out.registered);
         },
         false);
-    lu_asset_preservation_report_release(report);
+    uasset_asset_preservation_report_release(report);
 }
 
 void test_audio_classification_sweep() {
     struct ClassifyOutputs {
-        lu_audio_asset_composition info{};
+        uasset_audio_asset_composition info{};
     };
     sweep_assets_case<ClassifyOutputs>(
-        "lu_audio_asset_classify", ClassifyOutputs{},
-        [](ClassifyOutputs& out, lu_error* error) {
-            return lu_audio_asset_classify("/Script/Engine.SoundWave", &out.info, error);
+        "uasset_audio_asset_classify", ClassifyOutputs{},
+        [](ClassifyOutputs& out, uasset_error* error) {
+            return uasset_audio_asset_classify("/Script/Engine.SoundWave", &out.info, error);
         },
         [](const ClassifyOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
-            CHECK(out.info.family == LU_ASSET_FAMILY_SOUND_WAVE);
+            CHECK(out.info.family == UASSET_ASSET_FAMILY_SOUND_WAVE);
         },
         [](ClassifyOutputs&) {}, false);
 }
@@ -147,13 +147,13 @@ void test_audio_classification_sweep() {
 void test_audio_decoder_sweeps() {
     const Bytes wave = build_sound_wave_tail();
     struct WaveOutputs {
-        lu_sound_wave_native_info info{};
+        uasset_sound_wave_native_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<WaveOutputs>(
-        "lu_sound_wave_native_decode", WaveOutputs{},
-        [&wave](WaveOutputs& out, lu_error* error) {
-            return lu_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &out.info,
+        "uasset_sound_wave_native_decode", WaveOutputs{},
+        [&wave](WaveOutputs& out, uasset_error* error) {
+            return uasset_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &out.info,
                                                &out.consumed, error);
         },
         [&wave](const WaveOutputs& out, const allocation_test::SweepResult&) {
@@ -166,13 +166,13 @@ void test_audio_decoder_sweeps() {
         [](WaveOutputs&) {}, false);
 
     struct WavePrefixOutputs {
-        lu_sound_wave_prefix_info info{};
+        uasset_sound_wave_prefix_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<WavePrefixOutputs>(
-        "lu_sound_wave_prefix_decode", WavePrefixOutputs{},
-        [&wave](WavePrefixOutputs& out, lu_error* error) {
-            return lu_sound_wave_prefix_decode(0U, wave.data(), wave.size(), 0U, &out.info,
+        "uasset_sound_wave_prefix_decode", WavePrefixOutputs{},
+        [&wave](WavePrefixOutputs& out, uasset_error* error) {
+            return uasset_sound_wave_prefix_decode(0U, wave.data(), wave.size(), 0U, &out.info,
                                                &out.consumed, error);
         },
         [&wave](const WavePrefixOutputs& out, const allocation_test::SweepResult&) {
@@ -181,26 +181,26 @@ void test_audio_decoder_sweeps() {
         },
         [](WavePrefixOutputs&) {}, false);
 
-    lu_sound_wave_native_info wave_info{};
+    uasset_sound_wave_native_info wave_info{};
     std::size_t wave_consumed = 0U;
-    CHECK(lu_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &wave_info, &wave_consumed,
-                                      nullptr) == LU_OK);
+    CHECK(uasset_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &wave_info, &wave_consumed,
+                                      nullptr) == UASSET_OK);
     sweep_no_outputs(
-        "lu_sound_wave_validate_uncooked",
-        [&wave_info](lu_error* error) {
-            return lu_sound_wave_validate_uncooked(&wave_info, error);
+        "uasset_sound_wave_validate_uncooked",
+        [&wave_info](uasset_error* error) {
+            return uasset_sound_wave_validate_uncooked(&wave_info, error);
         },
         false);
 
     const Bytes cue = build_sound_cue_prefix();
     struct CueOutputs {
-        lu_sound_cue_native_info info{};
+        uasset_sound_cue_native_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<CueOutputs>(
-        "lu_sound_cue_native_decode", CueOutputs{},
-        [&cue](CueOutputs& out, lu_error* error) {
-            return lu_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, &out.info,
+        "uasset_sound_cue_native_decode", CueOutputs{},
+        [&cue](CueOutputs& out, uasset_error* error) {
+            return uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, &out.info,
                                               &out.consumed, error);
         },
         [&cue](const CueOutputs& out, const allocation_test::SweepResult&) {
@@ -211,13 +211,13 @@ void test_audio_decoder_sweeps() {
         [](CueOutputs&) {}, false);
 
     struct CuePrefixOutputs {
-        lu_sound_cue_prefix_info info{};
+        uasset_sound_cue_prefix_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<CuePrefixOutputs>(
-        "lu_sound_cue_prefix_decode", CuePrefixOutputs{},
-        [&cue](CuePrefixOutputs& out, lu_error* error) {
-            return lu_sound_cue_prefix_decode(0U, cue.data(), cue.size(), 1U, &out.info,
+        "uasset_sound_cue_prefix_decode", CuePrefixOutputs{},
+        [&cue](CuePrefixOutputs& out, uasset_error* error) {
+            return uasset_sound_cue_prefix_decode(0U, cue.data(), cue.size(), 1U, &out.info,
                                               &out.consumed, error);
         },
         [&cue](const CuePrefixOutputs& out, const allocation_test::SweepResult&) {
@@ -231,13 +231,13 @@ void test_audio_decoder_sweeps() {
 void test_static_mesh_sweeps() {
     const Bytes prefix = build_static_mesh_prefix();
     struct PrefixOutputs {
-        lu_static_mesh_prefix_info info{};
+        uasset_static_mesh_prefix_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<PrefixOutputs>(
-        "lu_static_mesh_prefix_decode", PrefixOutputs{},
-        [&prefix](PrefixOutputs& out, lu_error* error) {
-            return lu_static_mesh_prefix_decode(0U, prefix.data(), prefix.size(), 1U, &out.info,
+        "uasset_static_mesh_prefix_decode", PrefixOutputs{},
+        [&prefix](PrefixOutputs& out, uasset_error* error) {
+            return uasset_static_mesh_prefix_decode(0U, prefix.data(), prefix.size(), 1U, &out.info,
                                                 &out.consumed, error);
         },
         [&prefix](const PrefixOutputs& out, const allocation_test::SweepResult&) {
@@ -249,12 +249,12 @@ void test_static_mesh_sweeps() {
         [](PrefixOutputs&) {}, false);
 
     struct NativeOutputs {
-        lu_static_mesh_native_info info{};
+        uasset_static_mesh_native_info info{};
     };
     sweep_assets_case<NativeOutputs>(
-        "lu_static_mesh_native_decode", NativeOutputs{},
-        [&prefix](NativeOutputs& out, lu_error* error) {
-            return lu_static_mesh_native_decode(0U, prefix.data(), prefix.size(), 1U, &out.info,
+        "uasset_static_mesh_native_decode", NativeOutputs{},
+        [&prefix](NativeOutputs& out, uasset_error* error) {
+            return uasset_static_mesh_native_decode(0U, prefix.data(), prefix.size(), 1U, &out.info,
                                                 error);
         },
         [&prefix](const NativeOutputs& out, const allocation_test::SweepResult&) {
@@ -265,13 +265,13 @@ void test_static_mesh_sweeps() {
         },
         [](NativeOutputs&) {}, false);
 
-    lu_static_mesh_native_info native{};
-    CHECK(lu_static_mesh_native_decode(0U, prefix.data(), prefix.size(), 1U, &native, nullptr) ==
-          LU_OK);
+    uasset_static_mesh_native_info native{};
+    CHECK(uasset_static_mesh_native_decode(0U, prefix.data(), prefix.size(), 1U, &native, nullptr) ==
+          UASSET_OK);
     sweep_no_outputs(
-        "lu_static_mesh_native_validate_uncooked",
-        [&native](lu_error* error) {
-            return lu_static_mesh_native_validate_uncooked(&native, error);
+        "uasset_static_mesh_native_validate_uncooked",
+        [&native](uasset_error* error) {
+            return uasset_static_mesh_native_validate_uncooked(&native, error);
         },
         false);
 }
@@ -279,13 +279,13 @@ void test_static_mesh_sweeps() {
 void test_texture_sweeps() {
     const Bytes texture_prefix = build_texture_native_prefix();
     struct TextureOutputs {
-        lu_texture_native_info info{};
+        uasset_texture_native_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<TextureOutputs>(
-        "lu_texture_native_decode", TextureOutputs{},
-        [&texture_prefix](TextureOutputs& out, lu_error* error) {
-            return lu_texture_native_decode(0U, texture_prefix.data(), texture_prefix.size(),
+        "uasset_texture_native_decode", TextureOutputs{},
+        [&texture_prefix](TextureOutputs& out, uasset_error* error) {
+            return uasset_texture_native_decode(0U, texture_prefix.data(), texture_prefix.size(),
                                             &out.info, &out.consumed, error);
         },
         [&texture_prefix](const TextureOutputs& out, const allocation_test::SweepResult&) {
@@ -297,13 +297,13 @@ void test_texture_sweeps() {
 
     const Bytes prefix2d = build_texture2d_native_prefix();
     struct Prefix2dOutputs {
-        lu_texture2d_prefix_info info{};
+        uasset_texture2d_prefix_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<Prefix2dOutputs>(
-        "lu_texture2d_prefix_decode", Prefix2dOutputs{},
-        [&prefix2d](Prefix2dOutputs& out, lu_error* error) {
-            return lu_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &out.info,
+        "uasset_texture2d_prefix_decode", Prefix2dOutputs{},
+        [&prefix2d](Prefix2dOutputs& out, uasset_error* error) {
+            return uasset_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &out.info,
                                               &out.consumed, error);
         },
         [&prefix2d](const Prefix2dOutputs& out, const allocation_test::SweepResult&) {
@@ -314,13 +314,13 @@ void test_texture_sweeps() {
         [](Prefix2dOutputs&) {}, false);
 
     struct Native2dOutputs {
-        lu_texture2d_native_info info{};
+        uasset_texture2d_native_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<Native2dOutputs>(
-        "lu_texture2d_native_decode", Native2dOutputs{},
-        [&prefix2d](Native2dOutputs& out, lu_error* error) {
-            return lu_texture2d_native_decode(0U, prefix2d.data(), prefix2d.size(), 0U, &out.info,
+        "uasset_texture2d_native_decode", Native2dOutputs{},
+        [&prefix2d](Native2dOutputs& out, uasset_error* error) {
+            return uasset_texture2d_native_decode(0U, prefix2d.data(), prefix2d.size(), 0U, &out.info,
                                               &out.consumed, error);
         },
         [&prefix2d](const Native2dOutputs& out, const allocation_test::SweepResult&) {
@@ -331,54 +331,54 @@ void test_texture_sweeps() {
         },
         [](Native2dOutputs&) {}, false);
 
-    lu_texture2d_prefix_info prefix_info{};
+    uasset_texture2d_prefix_info prefix_info{};
     std::size_t consumed = 0U;
-    CHECK(lu_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &prefix_info, &consumed,
-                                     nullptr) == LU_OK);
+    CHECK(uasset_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &prefix_info, &consumed,
+                                     nullptr) == UASSET_OK);
     sweep_no_outputs(
-        "lu_texture2d_validate_uncooked",
-        [&prefix_info](lu_error* error) {
-            return lu_texture2d_validate_uncooked(&prefix_info, error);
+        "uasset_texture2d_validate_uncooked",
+        [&prefix_info](uasset_error* error) {
+            return uasset_texture2d_validate_uncooked(&prefix_info, error);
         },
         false);
 
-    lu_texture2d_native_info native_info{};
-    CHECK(lu_texture2d_native_decode(0U, prefix2d.data(), prefix2d.size(), 0U, &native_info,
-                                     &consumed, nullptr) == LU_OK);
+    uasset_texture2d_native_info native_info{};
+    CHECK(uasset_texture2d_native_decode(0U, prefix2d.data(), prefix2d.size(), 0U, &native_info,
+                                     &consumed, nullptr) == UASSET_OK);
     sweep_no_outputs(
-        "lu_texture2d_native_validate_uncooked",
-        [&native_info](lu_error* error) {
-            return lu_texture2d_native_validate_uncooked(&native_info, error);
+        "uasset_texture2d_native_validate_uncooked",
+        [&native_info](uasset_error* error) {
+            return uasset_texture2d_native_validate_uncooked(&native_info, error);
         },
         false);
 }
 
 void test_editor_bulk_validation_sweep() {
     Bytes bytes = test_fixtures::build_f1_package();
-    PackageOwner package(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr),
-                         lu_package_release);
+    PackageOwner package(uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr),
+                         uasset_package_release);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
     const std::array<std::uint8_t, 20> id = test_fixtures::trailer::make_identifier(0x50U);
     const Bytes record = test_fixtures::editor_bulk::build_editor_prefix(
-        LU_EDITOR_BULK_FLAG_IS_COOKED, false, id, 0, 0);
+        UASSET_EDITOR_BULK_FLAG_IS_COOKED, false, id, 0, 0);
     CHECK(record.size() == test_fixtures::editor_bulk::kEditorPrefixBytes);
     struct ValidationOutputs {
-        lu_editor_bulk_validation_info info{};
+        uasset_editor_bulk_validation_info info{};
         std::size_t consumed = 0U;
     };
     sweep_assets_case<ValidationOutputs>(
-        "lu_package_validate_editor_bulk_data", ValidationOutputs{},
-        [&package, &record](ValidationOutputs& out, lu_error* error) {
-            return lu_package_validate_editor_bulk_data(
+        "uasset_package_validate_editor_bulk_data", ValidationOutputs{},
+        [&package, &record](ValidationOutputs& out, uasset_error* error) {
+            return uasset_package_validate_editor_bulk_data(
                 package.get(), 0U, record.data(), record.size(),
                 test_fixtures::editor_bulk::kEditorPrefixBytes, &out.info, &out.consumed, error);
         },
         [&record](const ValidationOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
-            CHECK(out.info.resolution == LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_EXTERNAL);
+            CHECK(out.info.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_EXTERNAL);
             CHECK(out.consumed == record.size());
         },
         [](ValidationOutputs&) {}, false);

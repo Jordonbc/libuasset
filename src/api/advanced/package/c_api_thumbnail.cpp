@@ -10,18 +10,18 @@ constexpr const char* GSection = "thumbnails";
 
 } // namespace
 
-extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package, uint32_t index,
+extern "C" uasset_status uasset_package_get_thumbnail_payload(const uasset_package* package, uint32_t index,
                                                       const uint8_t** out_data, size_t* out_size,
-                                                      lu_error* error) {
+                                                      uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected thumbnail payload read failure", [&]() -> lu_status {
+        error, GSection, "Unexpected thumbnail payload read failure", [&]() -> uasset_status {
             if (out_data != nullptr) {
                 *out_data = nullptr;
             }
             if (out_size != nullptr) {
                 *out_size = 0;
             }
-            lu_error_clear(error);
+            uasset_error_clear(error);
             const char* problem = nullptr;
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
                 problem = "Package and thumbnail payload outputs must be non-NULL";
@@ -34,10 +34,10 @@ extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package,
                     *out_data = thumbnail.compressed_data.data();
                     *out_size = thumbnail.compressed_data.size();
                 }
-                return LU_OK;
+                return UASSET_OK;
             }
             // Populate the fixed C diagnostic without allocating on an argument error.
-            return libuasset::c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+            return libuasset::c_api_detail::set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                               problem, GSection);
         });
 }

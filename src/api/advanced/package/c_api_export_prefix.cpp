@@ -87,7 +87,7 @@ ValueResult<TaggedPropertyStream> parse_script(const Package& package,
 /** Fills fields shared by modern and legacy frame records. */
 void fill_common(const Package& package, const ExportEntry& entry, std::uint32_t export_index,
                  std::span<const std::uint8_t> payload, const TaggedPropertyStream& parsed,
-                 lu_export_prefix_info& info) {
+                 uasset_export_prefix_info& info) {
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.export_index = export_index;
     info.class_index = entry.class_index;
@@ -108,31 +108,31 @@ void fill_common(const Package& package, const ExportEntry& entry, std::uint32_t
 }
 
 /** Builds a modern UE5 >= 1010 frame located by stored script offsets. */
-lu_status detect_modern(const Package& source, const ExportEntry& entry, std::uint32_t export_index,
-                        std::span<const std::uint8_t> payload, lu_export_prefix_info& result,
-                        lu_error* error) {
+uasset_status detect_modern(const Package& source, const ExportEntry& entry, std::uint32_t export_index,
+                        std::span<const std::uint8_t> payload, uasset_export_prefix_info& result,
+                        uasset_error* error) {
     if (entry.class_index == 0 ||
         (entry.class_index < 0 &&
          libuasset::is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_UNSUPPORTED_OPERATION,
+            error, UASSET_ERROR_UNSUPPORTED_OPERATION,
             "Exact UClass exports have no tagged script-property prefix", GSection);
     }
     if (!entry.has_script_offsets) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_UNSUPPORTED_OPERATION,
+            error, UASSET_ERROR_UNSUPPORTED_OPERATION,
             "Modern export has no authoritative script serialization offsets", GSection);
     }
     const std::int64_t start = entry.script_serialization_start_offset;
     const std::int64_t end = entry.script_serialization_end_offset;
     if (start == 0 && end == 0) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_UNSUPPORTED_OPERATION,
+            error, UASSET_ERROR_UNSUPPORTED_OPERATION,
             "Export has no authoritative tagged script range", GSection);
     }
     if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_MALFORMED_PROPERTY,
+            error, UASSET_ERROR_MALFORMED_PROPERTY,
             "Export script offsets do not define a valid nonempty payload range", GSection);
     }
     const std::span<const std::uint8_t> script_bytes =
@@ -143,10 +143,10 @@ lu_status detect_modern(const Package& source, const ExportEntry& entry, std::ui
     }
     if (parsed->consumed_size != script_bytes.size()) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_MALFORMED_PROPERTY,
+            error, UASSET_ERROR_MALFORMED_PROPERTY,
             "Tagged script stream does not end at its exact stored range", GSection);
     }
-    result.framing = LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS;
+    result.framing = UASSET_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS;
     result.script_offset = static_cast<std::uint64_t>(start);
     result.script_size = parsed->consumed_size;
     result.prefix_size = static_cast<std::uint64_t>(start);
@@ -160,7 +160,7 @@ lu_status detect_modern(const Package& source, const ExportEntry& entry, std::ui
         result.has_lazy_guid = 0U;
         result.native_tail_offset = static_cast<std::uint64_t>(end);
         result.native_tail_size = payload.size() - static_cast<std::uint64_t>(end);
-        return LU_OK;
+        return UASSET_OK;
     }
     std::uint64_t marker_end = 0U;
     bool has_guid = false;
@@ -179,20 +179,20 @@ lu_status detect_modern(const Package& source, const ExportEntry& entry, std::ui
     }
     result.native_tail_offset = marker_end;
     result.native_tail_size = payload.size() - marker_end;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Builds a UE5 1000..1009 exact legacy CoreUObject.Object frame. */
-lu_status detect_legacy_exact_object(const Package& source, const ExportEntry& entry,
+uasset_status detect_legacy_exact_object(const Package& source, const ExportEntry& entry,
                                      std::uint32_t export_index,
                                      std::span<const std::uint8_t> payload,
-                                     lu_export_prefix_info& result, lu_error* error) {
+                                     uasset_export_prefix_info& result, uasset_error* error) {
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
     if (is_cdo || entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset != 0 ||
         !libuasset::is_exact_core_uobject_class(source, entry.class_index, "Object")) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_UNSUPPORTED_OPERATION,
+            error, UASSET_ERROR_UNSUPPORTED_OPERATION,
             "Legacy tagged prefix requires a proven exact CoreUObject.Object frame; unknown or "
             "derived legacy wrappers are not scanned",
             GSection);
@@ -201,7 +201,7 @@ lu_status detect_legacy_exact_object(const Package& source, const ExportEntry& e
     if (!parsed) {
         return libuasset::c_api_detail::set_error(error, parsed.error());
     }
-    result.framing = LU_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT;
+    result.framing = UASSET_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT;
     result.script_offset = 0U;
     result.script_size = parsed->consumed_size;
     result.prefix_size = 0U;
@@ -217,7 +217,7 @@ lu_status detect_legacy_exact_object(const Package& source, const ExportEntry& e
     }
     if (marker_end != payload.size()) {
         return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_MALFORMED_PROPERTY,
+            error, UASSET_ERROR_MALFORMED_PROPERTY,
             "Unexpected bytes after the exact legacy UObject annotation", GSection);
     }
     result.marker_offset = parsed->consumed_size;
@@ -229,28 +229,28 @@ lu_status detect_legacy_exact_object(const Package& source, const ExportEntry& e
     }
     result.native_tail_offset = marker_end;
     result.native_tail_size = 0U;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_detect_export_property_prefix(const lu_package* package,
+uasset_status uasset_package_detect_export_property_prefix(const uasset_package* package,
                                                    std::uint32_t export_index,
-                                                   lu_export_prefix_info* out_info,
-                                                   lu_error* error) {
+                                                   uasset_export_prefix_info* out_info,
+                                                   uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT, "Package and prefix info output are required",
+                    error, UASSET_ERROR_INVALID_ARGUMENT, "Package and prefix info output are required",
                     GSection);
             }
             const Package& source = package->package;
             const std::vector<ExportEntry>& exports = source.exports.entries();
             if (export_index >= exports.size()) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range", GSection);
+                    error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range", GSection);
             }
             const ExportEntry& entry = exports[export_index];
             const libuasset::PackageIndexClassification class_ref =
@@ -259,32 +259,32 @@ lu_status lu_package_detect_export_property_prefix(const lu_package* package,
                     static_cast<std::int32_t>(source.imports.entries().size()));
             if (!class_ref.valid) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_MALFORMED_STRUCTURE,
+                    error, UASSET_ERROR_MALFORMED_STRUCTURE,
                     "Export ClassIndex is outside the package tables", GSection);
             }
             if (!source.summary.versions.ue5_at_least(libuasset::ue5_version::kInitial)) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Export prefix detection requires a supported UE5 package", GSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable", GSection);
+                    error, UASSET_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable", GSection);
             }
-            lu_export_prefix_info result{};
+            uasset_export_prefix_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            const lu_status status =
+            const uasset_status status =
                 source.summary.versions.ue5_at_least(
                     libuasset::ue5_version::kScriptSerializationOffset)
                     ? detect_modern(source, entry, export_index, payload, result, error)
                     : detect_legacy_exact_object(source, entry, export_index, payload, result,
                                                  error);
-            if (status != LU_OK) {
+            if (status != UASSET_OK) {
                 return status;
             }
             *out_info = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected export property prefix detection failure");
 }

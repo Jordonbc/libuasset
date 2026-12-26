@@ -12,7 +12,7 @@
 #include "schema/struct_schema_resolution.h"
 #include "schema/struct_schema_resolution_internal.h"
 
-struct lu_external_schema_context;
+struct uasset_external_schema_context;
 
 namespace libuasset::class_resolution_detail {
 
@@ -40,7 +40,7 @@ struct ClassResolutionResult {
     const Package* source_package = nullptr;
     /** Opaque borrowed public package handle when known. */
     const void* source_handle = nullptr;
-    /** Native object kind of the root export (lu_native_object_kind). */
+    /** Native object kind of the root export (uasset_native_object_kind). */
     std::uint32_t object_kind = 0U;
     /** Resolved canonical object path of the root export when available. */
     std::string object_path;
@@ -65,7 +65,7 @@ struct ClassResolutionResult {
  * @return Owned internal resolution result.
  */
 ClassResolutionResult resolve_class_schema(const Package& package, std::int32_t object_reference,
-                                           const lu_external_schema_context* context,
+                                           const uasset_external_schema_context* context,
                                            const void* local_handle);
 
 } // namespace libuasset::class_resolution_detail

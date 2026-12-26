@@ -38,22 +38,22 @@ inline Guid load_guid_bytes(const std::uint8_t in[16]) {
     return guid;
 }
 
-/** Allocates a public lu_string copy of a std::string. */
-inline lu_status copy_string(const std::string& source, lu_string* target, lu_error* error) {
-    return c_api_detail::make_lu_string(source, target, error);
+/** Allocates a public uasset_string copy of a std::string. */
+inline uasset_status copy_string(const std::string& source, uasset_string* target, uasset_error* error) {
+    return c_api_detail::make_uasset_string(source, target, error);
 }
 
 /** Releases an owned public string unless ownership was transferred. */
-class LuStringReleaseGuard {
+class UassetStringReleaseGuard {
   public:
-    explicit LuStringReleaseGuard(lu_string& value) noexcept : value_(value) {}
-    LuStringReleaseGuard(const LuStringReleaseGuard&) = delete;
-    LuStringReleaseGuard& operator=(const LuStringReleaseGuard&) = delete;
+    explicit UassetStringReleaseGuard(uasset_string& value) noexcept : value_(value) {}
+    UassetStringReleaseGuard(const UassetStringReleaseGuard&) = delete;
+    UassetStringReleaseGuard& operator=(const UassetStringReleaseGuard&) = delete;
 
     /** Releases the guarded string when still armed. */
-    ~LuStringReleaseGuard() {
+    ~UassetStringReleaseGuard() {
         if (armed_) {
-            lu_string_release(&value_);
+            uasset_string_release(&value_);
         }
     }
 
@@ -63,21 +63,21 @@ class LuStringReleaseGuard {
     }
 
   private:
-    lu_string& value_;
+    uasset_string& value_;
     bool armed_ = true;
 };
 
 /** Releases a partially populated public pin type unless dismissed. */
 class PinTypeReleaseGuard {
   public:
-    explicit PinTypeReleaseGuard(lu_blueprint_pin_type& value) noexcept : value_(value) {}
+    explicit PinTypeReleaseGuard(uasset_blueprint_pin_type& value) noexcept : value_(value) {}
     PinTypeReleaseGuard(const PinTypeReleaseGuard&) = delete;
     PinTypeReleaseGuard& operator=(const PinTypeReleaseGuard&) = delete;
 
     /** Releases the guarded pin type when still armed. */
     ~PinTypeReleaseGuard() {
         if (armed_) {
-            lu_blueprint_pin_type_release(&value_);
+            uasset_blueprint_pin_type_release(&value_);
         }
     }
 
@@ -87,21 +87,21 @@ class PinTypeReleaseGuard {
     }
 
   private:
-    lu_blueprint_pin_type& value_;
+    uasset_blueprint_pin_type& value_;
     bool armed_ = true;
 };
 
 /** Releases a partially populated public pin unless dismissed. */
 class PinReleaseGuard {
   public:
-    explicit PinReleaseGuard(lu_blueprint_pin& value) noexcept : value_(value) {}
+    explicit PinReleaseGuard(uasset_blueprint_pin& value) noexcept : value_(value) {}
     PinReleaseGuard(const PinReleaseGuard&) = delete;
     PinReleaseGuard& operator=(const PinReleaseGuard&) = delete;
 
     /** Releases the guarded pin when still armed. */
     ~PinReleaseGuard() {
         if (armed_) {
-            lu_blueprint_pin_release(&value_);
+            uasset_blueprint_pin_release(&value_);
         }
     }
 
@@ -111,73 +111,73 @@ class PinReleaseGuard {
     }
 
   private:
-    lu_blueprint_pin& value_;
+    uasset_blueprint_pin& value_;
     bool armed_ = true;
 };
 
 /** Releases a decoded Blueprint graph handle. */
 struct GraphDeleter {
-    void operator()(lu_blueprint_graph* value) const noexcept {
-        lu_blueprint_graph_release(value);
+    void operator()(uasset_blueprint_graph* value) const noexcept {
+        uasset_blueprint_graph_release(value);
     }
 };
 
 /** Releases an owned Blueprint pin list. */
 struct PinListDeleter {
-    void operator()(lu_blueprint_pin_list* value) const noexcept {
-        lu_blueprint_pin_list_release(value);
+    void operator()(uasset_blueprint_pin_list* value) const noexcept {
+        uasset_blueprint_pin_list_release(value);
     }
 };
 
 /** Releases a decoded Blueprint object handle. */
 struct ObjectDeleter {
-    void operator()(lu_blueprint_object* value) const noexcept {
-        lu_blueprint_object_release(value);
+    void operator()(uasset_blueprint_object* value) const noexcept {
+        uasset_blueprint_object_release(value);
     }
 };
 
 /** Releases a decoded Blueprint variable handle. */
 struct VariableDeleter {
-    void operator()(lu_blueprint_variable* value) const noexcept {
-        lu_blueprint_variable_release(value);
+    void operator()(uasset_blueprint_variable* value) const noexcept {
+        uasset_blueprint_variable_release(value);
     }
 };
 
 /** Releases a partially populated GUID map entry. */
 class GuidEntryGuard {
   public:
-    explicit GuidEntryGuard(lu_blueprint_guid_entry& value) noexcept : value_(value) {}
+    explicit GuidEntryGuard(uasset_blueprint_guid_entry& value) noexcept : value_(value) {}
     GuidEntryGuard(const GuidEntryGuard&) = delete;
     GuidEntryGuard& operator=(const GuidEntryGuard&) = delete;
 
     /** Releases the wrapped entry. */
     ~GuidEntryGuard() {
-        lu_blueprint_guid_entry_release(&value_);
+        uasset_blueprint_guid_entry_release(&value_);
     }
 
   private:
-    lu_blueprint_guid_entry& value_;
+    uasset_blueprint_guid_entry& value_;
 };
 
 /** Releases a partially populated reflected tag record. */
 class TagInfoGuard {
   public:
-    explicit TagInfoGuard(lu_blueprint_tag_info& value) noexcept : value_(value) {}
+    explicit TagInfoGuard(uasset_blueprint_tag_info& value) noexcept : value_(value) {}
     TagInfoGuard(const TagInfoGuard&) = delete;
     TagInfoGuard& operator=(const TagInfoGuard&) = delete;
 
     /** Releases the wrapped tag record. */
     ~TagInfoGuard() {
-        lu_blueprint_tag_info_release(&value_);
+        uasset_blueprint_tag_info_release(&value_);
     }
 
   private:
-    lu_blueprint_tag_info& value_;
+    uasset_blueprint_tag_info& value_;
 };
 
 /** Allocates strings in a public pin type and copies scalars. */
-inline lu_status fill_pin_type(const DecodedBlueprintPinType& source, lu_blueprint_pin_type& target,
-                               lu_error* error) {
+inline uasset_status fill_pin_type(const DecodedBlueprintPinType& source, uasset_blueprint_pin_type& target,
+                               uasset_error* error) {
     target = {};
     PinTypeReleaseGuard guard(target);
     const std::string* const strings[6] = {&source.pin_category,
@@ -186,15 +186,15 @@ inline lu_status fill_pin_type(const DecodedBlueprintPinType& source, lu_bluepri
                                            &source.terminal.category,
                                            &source.terminal.category_normalized,
                                            &source.terminal.sub_category};
-    lu_string* const outputs[6] = {&target.pin_category,
+    uasset_string* const outputs[6] = {&target.pin_category,
                                    &target.pin_category_normalized,
                                    &target.pin_sub_category,
                                    &target.terminal_category,
                                    &target.terminal_category_normalized,
                                    &target.terminal_sub_category};
     for (std::size_t index = 0; index < 6U; ++index) {
-        const lu_status status = copy_string(*strings[index], outputs[index], error);
-        if (status != LU_OK) {
+        const uasset_status status = copy_string(*strings[index], outputs[index], error);
+        if (status != UASSET_OK) {
             return status;
         }
     }
@@ -220,11 +220,11 @@ inline lu_status fill_pin_type(const DecodedBlueprintPinType& source, lu_bluepri
     store_guid_bytes(source.member_guid, target.member_guid);
     target.struct_size = static_cast<std::uint32_t>(sizeof(target));
     guard.dismiss();
-    return LU_OK;
+    return UASSET_OK;
 }
 
 /** Reports an error with the blueprint section. */
-inline lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
+inline uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return c_api_detail::tagged_error(error, code, message, "blueprint");
 }
 

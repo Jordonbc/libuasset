@@ -13,9 +13,11 @@
 #include "core/versioning.h"
 #include "format/saved_hash.h"
 #include "package/package.h"
+#include "package/package_script_span.h"
 #include "package/package_summary.h"
 #include "package/package_util.h"
 #include "package/package_validation.h"
+#include "package/package_writer.h"
 #include "validation/semantic_consistency_validation.h"
 #include "validation/soft_dependency_validation.h"
 
@@ -84,6 +86,166 @@ void add_error(BucketArray& buckets, std::uint32_t layer, const Error& error) {
     buckets[layer].push_back(diagnostic_from_error(error));
 }
 
+/**
+ * Records a validator failure through the same layer and policy rules as
+ * recorded package diagnostics.
+ */
+void append_reported_error(BucketArray& buckets, const Error& error, ValidationMode mode) {
+    append_diagnostic(buckets, diagnostic_from_error(error), mode);
+}
+
+void append_structural_error(BucketArray& buckets, const char* message, const char* section,
+                             ValidationMode mode) {
+    append_reported_error(buckets, make_error(ErrorCategory::malformed_structure, message, section),
+                          mode);
+}
+
+/**
+ * Validates source header/offset-table geometry and export ranges together
+ * while original source export extents are installed in the working copy.
+ *
+ * Replacement and appended exports have pending writer-computed offsets, so
+ * their in-memory SerialOffset/SerialSize fields are not source extents.
+ * Original extents are reconstructed from original_export_offsets and
+ * original_export_sizes and checked against the immutable original_bytes
+ * buffer. Header section and offset-row validation observes the same original
+ * export extents. Effective export entries are restored afterwards so
+ * subsequent semantic checks still inspect in-memory payload metadata.
+ *
+ * @param working Working copy of the loaded package.
+ * @return First source header/offset-table/export-range failure, or empty.
+ */
+Status validate_original_source_layout(Package& working) {
+    const std::vector<std::int64_t>& offsets = working.original_export_offsets;
+    const std::vector<std::int64_t>& sizes = working.original_export_sizes;
+    const std::size_t original_count = offsets.size();
+    if (original_count != sizes.size() || original_count > working.exports.entries().size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Original export extent metadata does not match the "
+                                          "loaded export table",
+                                          "export-table"));
+    }
+    std::vector<ExportEntry> effective_exports = std::move(working.exports.entries());
+    const auto restore_effective_exports = [&working, &effective_exports]() {
+        working.exports.entries() = std::move(effective_exports);
+    };
+    working.exports.entries().resize(original_count);
+    for (std::size_t index = 0U; index < original_count; ++index) {
+        ExportEntry& entry = working.exports.entries()[index];
+        entry.serial_offset = offsets[index];
+        entry.serial_size = sizes[index];
+        entry.script_serialization_start_offset = 0;
+        entry.script_serialization_end_offset = 0;
+    }
+    const Status header_status = validate_header_section_ranges(working);
+    if (!header_status) {
+        restore_effective_exports();
+        return header_status;
+    }
+    const Status export_status =
+        validate_export_ranges(working, static_cast<std::uint64_t>(working.original_bytes.size()));
+    restore_effective_exports();
+    return export_status;
+}
+
+/** Checks effective in-memory payload availability and script spans. */
+Status validate_effective_payloads(const Package& package) {
+    const bool stores_offsets =
+        package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+    const std::size_t original_count = package.original_export_offsets.size();
+    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
+        const ExportEntry& entry = package.exports.entries()[index];
+        const std::string path = "export[" + std::to_string(index) + "]";
+        std::span<const std::uint8_t> payload;
+        if (!package.get_export_payload(static_cast<std::uint32_t>(index), payload)) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              path + " has no effective payload bytes",
+                                              "export-table"));
+        }
+        if (entry.serial_size < 0 ||
+            static_cast<std::uint64_t>(entry.serial_size) != payload.size()) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                path + " SerialSize does not match the effective payload size", "export-table"));
+        }
+        if (const char* problem =
+                export_script_span_error(stores_offsets, entry.script_serialization_start_offset,
+                                         entry.script_serialization_end_offset, payload.size())) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              path + ": " + std::string(problem), "export-table"));
+        }
+        if (index < original_count && index < package.export_payload_overrides.size() &&
+            package.export_payload_overrides[index].has_value() &&
+            entry.serial_offset != package.original_export_offsets[index]) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                path + " replacement payload changed SerialOffset in memory", "export-table"));
+        }
+    }
+    return {};
+}
+
+/**
+ * Validates effective in-memory state for programmatic and modified loaded
+ * packages without serializing or mutating the caller's package.
+ *
+ * Loaded packages validate original source extents against original_bytes and
+ * separately validate effective payload availability, script spans and
+ * object/dependency semantics. Pending extent relocation is left to the
+ * writer and is never treated as a read-side defect.
+ */
+void append_effective_checks(const Package& package, BucketArray& buckets, ValidationMode mode) {
+    const bool loaded_modified = package.loaded_from_source && package.modified;
+    if (!package.programmatic && !loaded_modified) {
+        return;
+    }
+    Package working = package;
+    working.diagnostics.clear();
+    working.suppressed_diagnostics.clear();
+
+    const Status graph_status = validate_object_graph(working);
+    if (!graph_status) {
+        append_reported_error(buckets, graph_status.error(), mode);
+    }
+    if (package.programmatic) {
+        if (graph_status) {
+            const Status programmatic_status = validate_programmatic_package(working);
+            if (!programmatic_status) {
+                append_reported_error(buckets, programmatic_status.error(), mode);
+            }
+        }
+    } else {
+        const Status source_status = validate_original_source_layout(working);
+        if (!source_status) {
+            append_reported_error(buckets, source_status.error(), mode);
+        }
+        const Status preload_status = validate_preload_dependencies(working);
+        if (!preload_status) {
+            append_reported_error(buckets, preload_status.error(), mode);
+        }
+        if (package.depends_map.present &&
+            package.depends_map.export_dependencies.size() != package.exports.entries().size()) {
+            append_structural_error(buckets,
+                                    "DependsMap entry count does not match the effective "
+                                    "ExportCount",
+                                    "depends-map", mode);
+        }
+    }
+    const Status payload_status = validate_effective_payloads(package);
+    if (!payload_status) {
+        append_reported_error(buckets, payload_status.error(), mode);
+    }
+
+    const Status semantic_status =
+        validate_semantic_property_constraints(working, package.limits, ValidationMode::lenient);
+    if (!semantic_status) {
+        append_reported_error(buckets, semantic_status.error(), mode);
+    }
+    for (const Diagnostic& diagnostic : working.diagnostics.items()) {
+        append_diagnostic(buckets, diagnostic, mode);
+    }
+}
+
 ValidationReportSavedHash append_saved_hash_check(const Package& package, bool verify,
                                                   BucketArray& buckets) {
     ValidationReportSavedHash info;
@@ -141,14 +303,22 @@ ValidationReportSavedHash append_saved_hash_check(const Package& package, bool v
     return info;
 }
 
-void append_structural_checks(const Package& package, BucketArray& buckets) {
-    if (!package.loaded_from_source) {
+void append_structural_checks(const Package& package, BucketArray& buckets, ValidationMode mode) {
+    if (!package.loaded_from_source || package.modified) {
         return;
     }
     const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
+    PackageSummary source_summary = package.summary;
+    BinaryReader summary_reader(std::span<const std::uint8_t>(package.original_bytes.data(),
+                                                              package.original_bytes.size()));
+    const ValueResult<PackageSummary> parsed_summary =
+        read_package_summary(summary_reader, ParseLimits{}, SummaryReadOptions{false, {}});
+    if (parsed_summary) {
+        source_summary = *parsed_summary;
+    }
     Diagnostics summary_diagnostics;
     const Status summary_status =
-        validate_package_summary(package.summary, file_size, ParseLimits{}, summary_diagnostics);
+        validate_package_summary(source_summary, file_size, ParseLimits{}, summary_diagnostics);
     if (!summary_status) {
         const std::uint32_t layer = is_compatibility_category(summary_status.error().category)
                                         ? GCompatibilityLayer
@@ -171,13 +341,24 @@ void append_structural_checks(const Package& package, BucketArray& buckets) {
     if (!export_status) {
         add_error(buckets, GStructuralLayer, export_status.error());
     }
+    Package graph_package = package;
+    graph_package.diagnostics.clear();
+    graph_package.suppressed_diagnostics.clear();
+    const Status graph_status = validate_object_graph(graph_package);
+    if (!graph_status) {
+        append_reported_error(buckets, graph_status.error(), mode);
+    }
+    for (const Diagnostic& diagnostic : graph_package.diagnostics.items()) {
+        append_diagnostic(buckets, diagnostic, mode);
+    }
 }
 
-void append_semantic_checks(const Package& package, BucketArray& buckets, ValidationMode mode) {
+void append_semantic_checks(const Package& package, BucketArray& buckets,
+                            const ValidationReportOptions& options) {
     Diagnostics consistency;
     validate_editor_metadata_consistency(package, consistency);
     for (const Diagnostic& diagnostic : consistency.items()) {
-        append_diagnostic(buckets, diagnostic, mode);
+        append_diagnostic(buckets, diagnostic, options.validation_mode);
     }
 
     const ValueResult<std::vector<SoftDependencyFinding>> findings =
@@ -186,6 +367,9 @@ void append_semantic_checks(const Package& package, BucketArray& buckets, Valida
         add_error(buckets, GSemanticLayer, findings.error());
         return;
     }
+    const bool suppress_unresolved_external_targets =
+        options.validation_mode == ValidationMode::strict &&
+        options.suppress_unresolved_external_soft_dependencies;
     for (const SoftDependencyFinding& finding : *findings) {
         Diagnostic diagnostic;
         diagnostic.severity = Severity::warning;
@@ -196,7 +380,12 @@ void append_semantic_checks(const Package& package, BucketArray& buckets, Valida
             diagnostic.message += " (" + finding.package_name + ")";
         }
         diagnostic.no_output = false;
-        append_diagnostic(buckets, diagnostic, mode);
+        if (finding.kind == UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET &&
+            suppress_unresolved_external_targets) {
+            buckets[GSemanticLayer].push_back(diagnostic);
+            continue;
+        }
+        append_diagnostic(buckets, diagnostic, options.validation_mode);
     }
 }
 
@@ -310,10 +499,11 @@ ValidationReport build_validation_report(const Package& package,
     for (const Diagnostic& diagnostic : package.suppressed_diagnostics.items()) {
         append_diagnostic(buckets, diagnostic, options.validation_mode);
     }
-    append_structural_checks(package, buckets);
+    append_structural_checks(package, buckets, options.validation_mode);
+    append_effective_checks(package, buckets, options.validation_mode);
     ValidationReport report;
     report.saved_hash = append_saved_hash_check(package, options.verify_saved_hash, buckets);
-    append_semantic_checks(package, buckets, options.validation_mode);
+    append_semantic_checks(package, buckets, options);
     for (const Diagnostic& diagnostic : value_diagnostics) {
         append_diagnostic(buckets, diagnostic, options.validation_mode);
     }

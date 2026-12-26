@@ -13,7 +13,7 @@ namespace libuasset {
 /** One semantic finding for soft package/path dependency validation. */
 struct SoftDependencyFinding {
     /** Public finding kind. */
-    lu_soft_dependency_finding_kind kind = LU_SOFT_DEPENDENCY_EMPTY_DECLARATION;
+    uasset_soft_dependency_finding_kind kind = UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION;
     /** Public source bitmask. */
     std::uint32_t source_flags = 0U;
     /** Original reference/path index or unresolved-target ordinal. */

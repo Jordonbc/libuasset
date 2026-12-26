@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <string>
 
 #include "metadata_snapshot.h"
@@ -32,7 +33,7 @@ std::string format_size_compact(std::uint64_t bytes);
 std::string format_engine_version(const EngineVersionMetadata& version);
 
 /**
- * Returns a stable display label for a lu_metadata_state value.
+ * Returns a stable display label for a uasset_metadata_state value.
  *
  * @param state Metadata state value.
  * @return Display label.
@@ -86,7 +87,7 @@ std::string yes_no(bool value);
  * @param severity Severity value.
  * @return "info", "warning", or "error".
  */
-std::string severity_name(lu_severity severity);
+std::string severity_name(uasset_severity severity);
 
 /**
  * Concatenates a label and value with aligned spacing for plain text output.
@@ -105,6 +106,6 @@ std::string aligned_field(const std::string& label, const std::string& value,
  * @param info Package info snapshot.
  * @return Hexadecimal hash string.
  */
-std::string saved_hash_hex(const lu_package_info& info);
+std::string saved_hash_hex(const uasset_package_info& info);
 
 } // namespace cli

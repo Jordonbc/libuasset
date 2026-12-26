@@ -1,4 +1,5 @@
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/assets/static_mesh_reader.h>
 
 #include <cstdint>
@@ -106,18 +107,18 @@ void test_package_static_mesh_inspection_both_endian() {
                 std::vector<std::uint8_t> before;
                 const std::uint8_t* raw = nullptr;
                 std::size_t raw_size = 0U;
-                CHECK(lu_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
-                      LU_OK);
+                CHECK(uasset_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
+                      UASSET_OK);
                 if (raw != nullptr && raw_size != 0U) {
                     before.assign(raw, raw + raw_size);
                 }
-                lu_static_mesh_export_inspection info;
+                uasset_static_mesh_export_inspection info;
                 std::memset(&info, 0, sizeof(info));
-                CHECK(lu_package_inspect_static_mesh_export(package.get(), 0U,
+                CHECK(uasset_package_inspect_static_mesh_export(package.get(), 0U,
                                                             static_cast<uint8_t>(has_nav), &info,
-                                                            nullptr) == LU_OK);
+                                                            nullptr) == UASSET_OK);
                 CHECK(info.struct_size == sizeof(info) &&
-                      info.family == LU_ASSET_FAMILY_STATIC_MESH);
+                      info.family == UASSET_ASSET_FAMILY_STATIC_MESH);
                 CHECK(info.has_property_frame == 1U && info.has_static_mesh_prefix == 1U);
                 CHECK(info.global_strip_flags == kGlobalStrip &&
                       info.class_strip_flags == kClassStrip);
@@ -142,16 +143,16 @@ void test_package_static_mesh_inspection_both_endian() {
                 CHECK(info.has_opaque_native_tail == 1U);
                 const std::uint8_t* after = nullptr;
                 std::size_t after_size = 0U;
-                CHECK(lu_package_get_export_payload(package.get(), 0U, &after, &after_size,
-                                                    nullptr) == LU_OK);
+                CHECK(uasset_package_get_export_payload(package.get(), 0U, &after, &after_size,
+                                                    nullptr) == UASSET_OK);
                 CHECK(after_size == before.size() &&
                       (after_size == 0U || std::memcmp(after, before.data(), after_size) == 0));
-                lu_static_mesh_native_info native;
+                uasset_static_mesh_native_info native;
                 std::memset(&native, 0, sizeof(native));
-                CHECK(lu_static_mesh_native_decode(
+                CHECK(uasset_static_mesh_native_decode(
                           static_cast<uint8_t>(swapped), payload.data() + native_tail_offset,
                           payload.size() - native_tail_offset, static_cast<uint8_t>(has_nav),
-                          &native, nullptr) == LU_OK);
+                          &native, nullptr) == UASSET_OK);
                 CHECK(native.editor_only_strip_flag == 1U &&
                       native.unknown_global_bits == kUnknownBits &&
                       native.has_unknown_global_bits == 1U);
@@ -170,17 +171,17 @@ void test_export_inspection_errors() {
         {"Count", "IntProperty"});
     CHECK(material != nullptr);
     if (material != nullptr) {
-        lu_static_mesh_export_inspection info;
+        uasset_static_mesh_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_static_mesh_export(material.get(), 0U, 1U, &info, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_inspect_static_mesh_export(material.get(), 0U, 1U, &info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
-    lu_static_mesh_export_inspection info;
+    uasset_static_mesh_export_inspection info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_inspect_static_mesh_export(nullptr, 0U, 0U, &info, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_inspect_static_mesh_export(nullptr, 0U, 0U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspect_static_mesh_export(nullptr, 0U, 0U, &info, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspect_static_mesh_export(nullptr, 0U, 0U, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

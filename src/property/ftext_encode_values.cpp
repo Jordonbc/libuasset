@@ -1,4 +1,5 @@
 #include "property/ftext_encode_internal.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <span>
@@ -36,20 +37,20 @@ void prepare_state(DecodeState& state, const Package& package) {
 
 } // namespace
 
-Status parse_gates(const lu_ftext_decode_gates* source, Gate& gates) {
+Status parse_gates(const uasset_ftext_decode_gates* source, Gate& gates) {
     gates = Gate{};
     if (source == nullptr) {
         return {};
     }
-    if (source->struct_size != 0U && source->struct_size < sizeof(lu_ftext_decode_gates)) {
+    if (source->struct_size != 0U && source->struct_size < sizeof(uasset_ftext_decode_gates)) {
         return std::unexpected(encode_error(ErrorCategory::invalid_argument,
-                                            "lu_ftext_decode_gates.struct_size is too small"));
+                                            "uasset_ftext_decode_gates.struct_size is too small"));
     }
     for (std::uint8_t index = 0U; index < GReservedCount; ++index) {
         if (source->reserved[index] != 0U) {
             return std::unexpected(
                 encode_error(ErrorCategory::invalid_argument,
-                             "lu_ftext_decode_gates.reserved bytes must be zero"));
+                             "uasset_ftext_decode_gates.reserved bytes must be zero"));
         }
     }
     const std::uint8_t values[] = {source->legacy_namespace_key,
@@ -62,19 +63,19 @@ Status parse_gates(const lu_ftext_decode_gates* source, Gate& gates) {
     for (const std::uint8_t value : values) {
         if (!valid_gate(value)) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
-                                                "lu_ftext_decode_gates values must be 0, 1 or 2"));
+                                                "uasset_ftext_decode_gates values must be 0, 1 or 2"));
         }
     }
     if (source->named_format_hook != nullptr) {
-        const lu_ftext_named_format_hook* hook = source->named_format_hook;
-        if (hook->struct_size != 0U && hook->struct_size < sizeof(lu_ftext_named_format_hook)) {
+        const uasset_ftext_named_format_hook* hook = source->named_format_hook;
+        if (hook->struct_size != 0U && hook->struct_size < sizeof(uasset_ftext_named_format_hook)) {
             return std::unexpected(
                 encode_error(ErrorCategory::invalid_argument,
-                             "lu_ftext_named_format_hook.struct_size is too small"));
+                             "uasset_ftext_named_format_hook.struct_size is too small"));
         }
         if (hook->decode == nullptr) {
             return std::unexpected(encode_error(ErrorCategory::invalid_argument,
-                                                "lu_ftext_named_format_hook.decode is required"));
+                                                "uasset_ftext_named_format_hook.decode is required"));
         }
     }
     gates.legacy_namespace_key = source->legacy_namespace_key;
@@ -104,7 +105,7 @@ Status resolve_encode_gate(std::uint8_t gate, const char* message, bool& out) {
     return std::unexpected(encode_error(ErrorCategory::schema_unresolved, message));
 }
 
-lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, lu_error* error) {
+uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, uasset_error* error) {
     if (value == nullptr) {
         return set_error(
             error, encode_error(ErrorCategory::invalid_argument, "FString value is required"));
@@ -132,7 +133,7 @@ Status write_fstring_field(BinaryWriter& writer, const FString& value, const Par
     return {};
 }
 
-Status write_name_ref_field(BinaryWriter& writer, const Package& package, lu_name_ref reference) {
+Status write_name_ref_field(BinaryWriter& writer, const Package& package, uasset_name_ref reference) {
     const NameRef ref{reference.index, reference.number};
     if (!package.names.validate_reference(ref, package.limits)) {
         return std::unexpected(encode_error(ErrorCategory::invalid_argument,
@@ -156,8 +157,8 @@ Status validate_nested_text(const Package& package, std::span<const std::uint8_t
     prepare_state(state, package);
     BinaryReader reader(wire, package.byte_swapped);
     const ValueResult<std::uint32_t> root = ftext_detail::decode_text_value_with_gates(
-        state, reader, 0U, ftext_detail::leaf_type("TextProperty"), LU_VALUE_NO_INDEX,
-        LU_VALUE_ROLE_ROOT, depth, gates);
+        state, reader, 0U, ftext_detail::leaf_type("TextProperty"), UASSET_VALUE_NO_INDEX,
+        UASSET_VALUE_ROLE_ROOT, depth, gates);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -182,7 +183,7 @@ Status validate_argument_value(const Package& package, std::span<const std::uint
     prepare_state(state, package);
     BinaryReader reader(wire, package.byte_swapped);
     const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_value(
-        state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, depth, gates);
+        state, reader, 0U, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, depth, gates);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -207,7 +208,7 @@ Status validate_argument_data(const Package& package, std::span<const std::uint8
     prepare_state(state, package);
     BinaryReader reader(wire, package.byte_swapped);
     const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_data(
-        state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, depth, gates);
+        state, reader, 0U, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, depth, gates);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -218,11 +219,11 @@ Status validate_argument_data(const Package& package, std::span<const std::uint8
     return {};
 }
 
-Status validate_number_options(const lu_number_formatting_options& options) {
-    if (options.struct_size != 0U && options.struct_size < sizeof(lu_number_formatting_options)) {
+Status validate_number_options(const uasset_number_formatting_options& options) {
+    if (options.struct_size != 0U && options.struct_size < sizeof(uasset_number_formatting_options)) {
         return std::unexpected(
             encode_error(ErrorCategory::invalid_argument,
-                         "lu_number_formatting_options.struct_size is too small"));
+                         "uasset_number_formatting_options.struct_size is too small"));
     }
     if (options.always_sign > 1U || options.use_grouping > 1U ||
         options.rounding_mode > GRoundingModeMaximum || options.always_sign_serialized > 1U) {
@@ -237,7 +238,7 @@ Status validate_number_options(const lu_number_formatting_options& options) {
     return {};
 }
 
-Status write_number_options(BinaryWriter& writer, const lu_number_formatting_options& options,
+Status write_number_options(BinaryWriter& writer, const uasset_number_formatting_options& options,
                             bool always_sign_serialized) {
     const Status valid = validate_number_options(options);
     if (!valid) {
@@ -260,7 +261,7 @@ Status write_number_options(BinaryWriter& writer, const lu_number_formatting_opt
     return {};
 }
 
-const EncodeDesc& desc_value(const lu_ftext_encode_desc* desc) {
+const EncodeDesc& desc_value(const uasset_ftext_encode_desc* desc) {
     return desc->value;
 }
 

@@ -242,13 +242,13 @@ void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localizat
                                               diagnostics)
               .has_value());
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package.summary = *parsed;
     handle.package.byte_swapped = parsed->byte_swapped;
 
-    lu_package_summary_metadata metadata;
+    uasset_package_summary_metadata metadata;
     std::memset(&metadata, GCanary, sizeof(metadata));
-    CHECK(lu_package_get_summary_metadata(&handle, &metadata, nullptr) == LU_OK);
+    CHECK(uasset_package_get_summary_metadata(&handle, &metadata, nullptr) == UASSET_OK);
     CHECK(metadata.struct_size == static_cast<std::uint32_t>(sizeof(metadata)));
     CHECK(metadata.reserved0 == 0U);
     for (std::size_t index = 0U; index < sizeof(metadata.reserved1); ++index) {
@@ -283,15 +283,15 @@ void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localizat
     CHECK(metadata.payload_toc_offset == payload_toc_offset);
     CHECK(metadata.data_resource_offset == data_resource_offset);
 
-    lu_package_info info{};
-    CHECK(lu_package_get_info(&handle, &info, nullptr) == LU_OK);
+    uasset_package_info info{};
+    CHECK(uasset_package_get_info(&handle, &info, nullptr) == UASSET_OK);
     CHECK(info.package_flags == GStoredPackageFlags);
     CHECK(info.effective_package_flags ==
           (GStoredPackageFlags & ~libuasset::package_flags::kTransientMask));
     CHECK(info.name_count == 0U && info.export_count == 0U && info.import_count == 0U);
 
-    lu_package_details details{};
-    CHECK(lu_package_get_details(&handle, &details, nullptr) == LU_OK);
+    uasset_package_details details{};
+    CHECK(uasset_package_get_details(&handle, &details, nullptr) == UASSET_OK);
     CHECK(details.package_source == GStoredPackageSource);
     CHECK(details.gatherable_text_count == 0U);
     CHECK(details.import_type_hierarchy_count == 0U);
@@ -301,14 +301,14 @@ void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localizat
 
 /** Verifies failure leaves the output structure byte-unchanged. */
 void check_getter_errors() {
-    lu_package_summary_metadata sentinel;
+    uasset_package_summary_metadata sentinel;
     std::memset(&sentinel, GCanary, sizeof(sentinel));
-    const lu_package_summary_metadata before = sentinel;
-    CHECK(lu_package_get_summary_metadata(nullptr, &sentinel, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    const uasset_package_summary_metadata before = sentinel;
+    CHECK(uasset_package_get_summary_metadata(nullptr, &sentinel, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    lu_package handle{};
-    CHECK(lu_package_get_summary_metadata(&handle, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_package handle{};
+    CHECK(uasset_package_get_summary_metadata(&handle, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

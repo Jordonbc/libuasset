@@ -14,17 +14,17 @@ extern "C" {
  * presence regardless of nullness. is_partitioned follows the specification's
  * object-presence rule and is nonzero only when the property holds a valid
  * non-null object reference (local export or import). Reference kinds use
- * lu_reference_kind; local target export indices are zero when not local.
+ * uasset_reference_kind; local target export indices are zero when not local.
  * Class paths of the ULevel and any local WorldSettings target are validated.
  */
-typedef struct lu_world_partition_status {
+typedef struct uasset_world_partition_status {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Local WorldSettings export index when world_settings_is_local. */
     uint32_t world_settings_export_index;
     /** Local WorldPartition target export index when world_partition_is_local. */
     uint32_t world_partition_export_index;
-    /** lu_reference_kind of WorldPartition when has_world_partition_property. */
+    /** uasset_reference_kind of WorldPartition when has_world_partition_property. */
     uint32_t world_partition_reference_kind;
     /** Stored ULevel::WorldSettings package index when has_world_settings. */
     int32_t world_settings_ref;
@@ -42,7 +42,7 @@ typedef struct lu_world_partition_status {
     uint8_t is_partitioned;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_world_partition_status;
+} uasset_world_partition_status;
 
 /**
  * Discovers and validates World Partition presence for a ULevel export.
@@ -56,10 +56,10 @@ typedef struct lu_world_partition_status {
  * on failure; error may be NULL. No object-graph traversal or unknown field
  * decoding is performed.
  */
-LU_API lu_status lu_package_classify_world_partition(const lu_package* package,
+UASSET_API uasset_status uasset_package_classify_world_partition(const uasset_package* package,
                                                      uint32_t level_export_index,
-                                                     lu_world_partition_status* out,
-                                                     lu_error* error);
+                                                     uasset_world_partition_status* out,
+                                                     uasset_error* error);
 
 #ifdef __cplusplus
 }

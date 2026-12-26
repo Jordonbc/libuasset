@@ -38,9 +38,9 @@ struct ReflectedTag {
     /** Resolved GUID-mapped property name when present. */
     std::string guid_mapped_name;
     /** Matched Blueprint field identity. */
-    std::uint32_t field_id = LU_BLUEPRINT_FIELD_UNKNOWN;
+    std::uint32_t field_id = UASSET_BLUEPRINT_FIELD_UNKNOWN;
     /** Public decode state value. */
-    std::uint32_t decode_state = LU_BLUEPRINT_TAG_DECODED;
+    std::uint32_t decode_state = UASSET_BLUEPRINT_TAG_DECODED;
     /** Nonzero when a GUID map entry matched this tag's PropertyGuid. */
     bool has_guid_mapped_name = false;
     /** Nonzero when the GUID-mapped name differs from the stored name. */
@@ -58,7 +58,7 @@ struct ReflectedTag {
 /** Parsed reflected frame shared by Blueprint objects and graph objects. */
 struct ReflectedObject {
     /** Frame metadata from the generic object frame reader. */
-    lu_object_property_frame frame{};
+    uasset_object_property_frame frame{};
     /** Export table index. */
     std::uint32_t export_index = 0U;
     /** Caller-assigned classification. */
@@ -81,12 +81,12 @@ struct ReflectedObject {
  * Parses one export's reflected frame into tags and decoded values.
  *
  * The caller supplies the export class path, kind and the frame returned by
- * lu_package_read_export_properties. Unknown tags and unsupported values are
+ * uasset_package_read_export_properties. Unknown tags and unsupported values are
  * retained with exact bytes; malformed known values fail.
  */
 ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
                                                     std::uint32_t export_index,
-                                                    const lu_object_property_frame& frame,
+                                                    const uasset_object_property_frame& frame,
                                                     std::uint32_t kind, std::string class_path);
 
 /** Finds the first tag matching a Blueprint field identity. */
@@ -99,7 +99,7 @@ ReflectedTag* find_tag_mutable(ReflectedObject& object, std::uint32_t field_id);
 Status extract_guid_map(const DecodedPropertyValue& document,
                         std::vector<GuidMapEntry>& out_entries);
 
-/** Classifies one export class path into lu_blueprint_object_kind. */
+/** Classifies one export class path into uasset_blueprint_object_kind. */
 std::uint32_t classify_object_path(const Package& package, std::int32_t class_index);
 
 } // namespace libuasset::blueprint_reflected

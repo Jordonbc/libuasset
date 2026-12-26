@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/enum_property.h>
 
 #include <algorithm>
@@ -7,7 +10,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 unsigned Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -17,7 +20,7 @@ unsigned Failures = 0;
         }                                                                                          \
     } while (false)
 
-const lu_enum_member GEnumMembers[] = {{"EStatus::First", 3}, {"EStatus::Second", 5}};
+const uasset_enum_member GEnumMembers[] = {{"EStatus::First", 3}, {"EStatus::Second", 5}};
 
 void put32(std::vector<uint8_t>& payload, uint32_t n, bool swapped) {
     for (size_t i = 0; i < 4; ++i)
@@ -25,7 +28,7 @@ void put32(std::vector<uint8_t>& payload, uint32_t n, bool swapped) {
 }
 
 Owner fixture(int32_t version, bool swapped, const std::vector<uint8_t>& payload) {
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return p;
@@ -41,22 +44,22 @@ Owner fixture(int32_t version, bool swapped, const std::vector<uint8_t>& payload
                                   "EStatus::Second"};
     uint32_t index = 0;
     for (const auto* name : names)
-        CHECK(lu_package_add_name(p.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = 1;
     imp.class_name.index = 2;
     imp.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
     imp.class_name.index = 3;
     imp.outer_index = -1;
     imp.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &imp, &index, nullptr) == LU_OK);
-    lu_export_info e{};
+    CHECK(uasset_package_add_import(p.get(), &imp, &index, nullptr) == UASSET_OK);
+    uasset_export_info e{};
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(lu_package_add_export(p.get(), &e, payload.data(), payload.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &index, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -103,46 +106,46 @@ void verify(int32_t version, bool swapped, Form form) {
     }
     word(0);
     word(0); // None.
-    const lu_tagged_stream_range range{1, payload.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, payload.size() - 1, 0, 0};
     payload.push_back(0xcc);
     auto p = fixture(version, swapped, payload);
     if (!p)
         return;
-    const uint32_t kind = strong ? LU_ENUM_STRONG : LU_ENUM_BYTE_BACKED;
+    const uint32_t kind = strong ? UASSET_ENUM_STRONG : UASSET_ENUM_BYTE_BACKED;
     const bool expect_underlying = strong && modern;
     if (plain) {
         uint8_t byte = 0;
-        CHECK(lu_package_get_byte_property(p.get(), &range, 0, &byte, nullptr) == LU_OK &&
+        CHECK(uasset_package_get_byte_property(p.get(), &range, 0, &byte, nullptr) == UASSET_OK &&
               byte == 0xff);
-        CHECK(lu_package_set_byte_property(p.get(), &range, 0, 0xa0, nullptr) == LU_OK);
+        CHECK(uasset_package_set_byte_property(p.get(), &range, 0, 0xa0, nullptr) == UASSET_OK);
         payload[offset] = 0xa0;
     } else {
-        lu_stored_enum_value stored{};
-        CHECK(lu_package_get_enum_property(p.get(), &range, 0, &stored, nullptr) == LU_OK &&
+        uasset_stored_enum_value stored{};
+        CHECK(uasset_package_get_enum_property(p.get(), &range, 0, &stored, nullptr) == UASSET_OK &&
               stored.kind == kind && stored.entry.index == 11 && stored.entry.number == 0 &&
               stored.has_enum_path == 1U && stored.enum_path.index == 9 &&
               stored.enum_path.number == 0 &&
               stored.has_underlying_type == (expect_underlying ? 1U : 0U) &&
               (!expect_underlying ||
                (stored.underlying_type.index == 10 && stored.underlying_type.number == 0)));
-        lu_enum_schema schema{};
+        uasset_enum_schema schema{};
         schema.struct_size = sizeof(schema);
         schema.members = GEnumMembers;
         schema.member_count = 2U;
-        lu_stored_enum_value resolved_raw{};
-        lu_enum_resolved_value resolved{};
-        CHECK(lu_package_get_enum_property_resolved(p.get(), &range, 0, &schema, &resolved_raw,
-                                                    &resolved, nullptr) == LU_OK &&
+        uasset_stored_enum_value resolved_raw{};
+        uasset_enum_resolved_value resolved{};
+        CHECK(uasset_package_get_enum_property_resolved(p.get(), &range, 0, &schema, &resolved_raw,
+                                                    &resolved, nullptr) == UASSET_OK &&
               resolved_raw.kind == kind && resolved_raw.entry.index == 11 &&
               resolved_raw.entry.number == 0 && resolved_raw.has_enum_path == 1U &&
               resolved_raw.enum_path.index == 9 &&
               resolved_raw.has_underlying_type == (expect_underlying ? 1U : 0U) &&
               resolved.struct_size == sizeof(resolved) &&
-              resolved.resolution == LU_ENUM_RESOLUTION_MEMBER && resolved.value == 3);
-        lu_stored_enum_value replacement{};
+              resolved.resolution == UASSET_ENUM_RESOLUTION_MEMBER && resolved.value == 3);
+        uasset_stored_enum_value replacement{};
         replacement.kind = kind;
         replacement.entry = {12, 0x12345678};
-        CHECK(lu_package_set_enum_property(p.get(), &range, 0, replacement, nullptr) == LU_OK);
+        CHECK(uasset_package_set_enum_property(p.get(), &range, 0, replacement, nullptr) == UASSET_OK);
         const std::vector<uint8_t> bytes =
             swapped ? std::vector<uint8_t>{0, 0, 0, 12, 0x12, 0x34, 0x56, 0x78}
                     : std::vector<uint8_t>{12, 0, 0, 0, 0x78, 0x56, 0x34, 0x12};
@@ -150,23 +153,23 @@ void verify(int32_t version, bool swapped, Form form) {
     }
     uint8_t* package = nullptr;
     size_t n = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &package, &n, nullptr) == LU_OK);
-    Owner loaded(lu_package_open_memory(package, n, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(package);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &package, &n, nullptr) == UASSET_OK);
+    Owner loaded(uasset_package_open_memory(package, n, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(package);
     CHECK(loaded);
     if (!loaded)
         return;
     const uint8_t* actual = nullptr;
     size_t size = 0;
-    CHECK(lu_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) == UASSET_OK &&
           actual && size == payload.size() && std::equal(payload.begin(), payload.end(), actual));
     if (plain) {
         uint8_t byte = 0;
-        CHECK(lu_package_get_byte_property(loaded.get(), &range, 0, &byte, nullptr) == LU_OK &&
+        CHECK(uasset_package_get_byte_property(loaded.get(), &range, 0, &byte, nullptr) == UASSET_OK &&
               byte == 0xa0);
     } else {
-        lu_stored_enum_value stored{};
-        CHECK(lu_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) == LU_OK &&
+        uasset_stored_enum_value stored{};
+        CHECK(uasset_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) == UASSET_OK &&
               stored.kind == kind && stored.entry.index == 12 &&
               stored.entry.number == 0x12345678 && stored.has_enum_path == 1U &&
               stored.enum_path.index == 9 &&

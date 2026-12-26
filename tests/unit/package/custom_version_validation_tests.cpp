@@ -180,18 +180,18 @@ void test_public_diagnostic_context_conversion() {
     libuasset::Diagnostics diagnostics;
     CHECK(libuasset::validate_custom_version(unknown, -7, &diagnostics).has_value());
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package.diagnostics = diagnostics;
-    lu_diagnostic_info info;
+    uasset_diagnostic_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    lu_string category{};
-    lu_string section{};
-    lu_string message{};
-    lu_error error{};
-    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
-                                           &error) == LU_OK);
-    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(lu_diagnostic_info)));
-    CHECK(info.severity == LU_SEVERITY_WARNING);
+    uasset_string category{};
+    uasset_string section{};
+    uasset_string message{};
+    uasset_error error{};
+    CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
+                                           &error) == UASSET_OK);
+    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(uasset_diagnostic_info)));
+    CHECK(info.severity == UASSET_SEVERITY_WARNING);
     CHECK(info.has_custom_version == 1U);
     CHECK(info.has_custom_version_bound == 0U);
     CHECK(info.custom_version_key_words[0] == unknown.a &&
@@ -201,9 +201,9 @@ void test_public_diagnostic_context_conversion() {
     CHECK(info.custom_version_stored == -7);
     CHECK(info.custom_version_bound == 0);
     CHECK(info.custom_version_reserved[0] == 0U && info.custom_version_reserved[1] == 0U);
-    lu_string_release(&category);
-    lu_string_release(&section);
-    lu_string_release(&message);
+    uasset_string_release(&category);
+    uasset_string_release(&section);
+    uasset_string_release(&message);
 
     libuasset::Diagnostics unrelated;
     unrelated.warning(libuasset::ErrorCategory::malformed_structure, "unrelated warning",
@@ -213,9 +213,9 @@ void test_public_diagnostic_context_conversion() {
     category = {};
     section = {};
     message = {};
-    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
-                                           &error) == LU_OK);
-    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(lu_diagnostic_info)));
+    CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
+                                           &error) == UASSET_OK);
+    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(uasset_diagnostic_info)));
     CHECK(info.has_custom_version == 0U);
     CHECK(info.has_custom_version_bound == 0U);
     CHECK(info.custom_version_key_words[0] == 0U);
@@ -225,9 +225,9 @@ void test_public_diagnostic_context_conversion() {
     CHECK(info.custom_version_stored == 0);
     CHECK(info.custom_version_bound == 0);
     CHECK(info.custom_version_reserved[0] == 0U && info.custom_version_reserved[1] == 0U);
-    lu_string_release(&category);
-    lu_string_release(&section);
-    lu_string_release(&message);
+    uasset_string_release(&category);
+    uasset_string_release(&section);
+    uasset_string_release(&message);
 }
 
 void test_diagnostic_detail_failure_atomicity() {
@@ -235,41 +235,41 @@ void test_diagnostic_detail_failure_atomicity() {
     libuasset::Diagnostics diagnostics;
     CHECK(libuasset::validate_custom_version(unknown, -7, &diagnostics).has_value());
 
-    lu_package handle{};
+    uasset_package handle{};
     handle.package.diagnostics = diagnostics;
-    lu_diagnostic_info info;
+    uasset_diagnostic_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    const lu_diagnostic_info before_info = info;
+    const uasset_diagnostic_info before_info = info;
     char category_text[] = "category-sentinel";
     char section_text[] = "section-sentinel";
     char message_text[] = "message-sentinel";
-    lu_string category{category_text, sizeof(category_text) - 1U};
-    lu_string section{section_text, sizeof(section_text) - 1U};
-    lu_string message{message_text, sizeof(message_text) - 1U};
-    const lu_string before_category = category;
-    const lu_string before_section = section;
-    const lu_string before_message = message;
-    lu_error error{};
+    uasset_string category{category_text, sizeof(category_text) - 1U};
+    uasset_string section{section_text, sizeof(section_text) - 1U};
+    uasset_string message{message_text, sizeof(message_text) - 1U};
+    const uasset_string before_category = category;
+    const uasset_string before_section = section;
+    const uasset_string before_message = message;
+    uasset_error error{};
 
-    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, nullptr,
-                                           &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, nullptr,
+                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
     CHECK(section.data == before_section.data && section.length == before_section.length);
     CHECK(message.data == before_message.data && message.length == before_message.length);
 
-    CHECK(lu_package_get_diagnostic_detail(&handle, 1U, &info, &category, &section, &message,
-                                           &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_diagnostic_detail(&handle, 1U, &info, &category, &section, &message,
+                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
     CHECK(section.data == before_section.data && section.length == before_section.length);
     CHECK(message.data == before_message.data && message.length == before_message.length);
 
-    CHECK(lu_package_get_diagnostic_detail(nullptr, 0U, &info, &category, &section, &message,
-                                           &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_diagnostic_detail(nullptr, 0U, &info, &category, &section, &message,
+                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
     CHECK(section.data == before_section.data && section.length == before_section.length);

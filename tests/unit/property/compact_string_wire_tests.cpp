@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/compact_string.h>
 
 #include <algorithm>
@@ -7,7 +10,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 constexpr int32_t GModern = 1012;
 constexpr int32_t GLegacy = 1011;
 constexpr int32_t GCompatibility = 522;
@@ -32,7 +35,7 @@ void word(std::vector<uint8_t>& wire, uint32_t n, bool swapped) {
 /** Build a minimal uncooked package with a single opaque export and exact wire
  * bytes. */
 Owner fixture(const std::vector<uint8_t>& wire, bool swapped, bool modern) {
-    Owner pkg(lu_package_create(nullptr), lu_package_release);
+    Owner pkg(uasset_package_create(nullptr), uasset_package_release);
     CHECK(pkg);
     if (!pkg)
         return pkg;
@@ -45,28 +48,28 @@ Owner fixture(const std::vector<uint8_t>& wire, bool swapped, bool modern) {
         "Label", "Utf8StrProperty",     "AnsiStrProperty"};
     uint32_t index = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(pkg.get(), name, &index, nullptr) == LU_OK);
-    lu_import_info importer{};
+        CHECK(uasset_package_add_name(pkg.get(), name, &index, nullptr) == UASSET_OK);
+    uasset_import_info importer{};
     importer.class_package.index = Script;
     importer.class_name.index = PackageClass;
     importer.object_name.index = Script;
-    CHECK(lu_package_add_import(pkg.get(), &importer, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(pkg.get(), &importer, &index, nullptr) == UASSET_OK);
     importer.class_name.index = Class;
     importer.outer_index = -1;
     importer.object_name.index = Object;
-    CHECK(lu_package_add_import(pkg.get(), &importer, &index, nullptr) == LU_OK);
-    lu_export_info item{};
+    CHECK(uasset_package_add_import(pkg.get(), &importer, &index, nullptr) == UASSET_OK);
+    uasset_export_info item{};
     item.class_index = -2;
     item.object_name.index = Asset;
     item.first_export_dependency = -1;
-    CHECK(lu_package_add_export(pkg.get(), &item, wire.data(), wire.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(pkg.get(), &item, wire.data(), wire.size(), &index, nullptr) ==
+          UASSET_OK);
     return pkg;
 }
 
 /** Check the exact encoded export after save and reload. */
 void verify(uint32_t encoding, bool swapped, bool modern) {
-    const bool utf8 = encoding == LU_COMPACT_STRING_UTF8;
+    const bool utf8 = encoding == UASSET_COMPACT_STRING_UTF8;
     constexpr uint8_t GUtf8From[]{0xc3, 0x89}, GUtf8To[]{0xc3, 0xa9};
     constexpr uint8_t GAnsiFrom[]{0x81, 0x00}, GAnsiTo[]{0xff, 0x00};
     constexpr size_t GLength = sizeof(GUtf8From);
@@ -90,7 +93,7 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     wire.insert(wire.end(), from, from + GLength);
     word(wire, None, swapped);
     word(wire, 0, swapped);
-    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, wire.size() - 1, 0, 0};
     wire.push_back(0xa5);
     Owner pkg = fixture(wire, swapped, modern);
     if (!pkg)
@@ -98,34 +101,34 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     uint32_t found = 0;
     size_t count = 0;
     uint8_t* bytes = nullptr;
-    const lu_status read = lu_package_get_compact_string_property(pkg.get(), &range, 0, &found,
+    const uasset_status read = uasset_package_get_compact_string_property(pkg.get(), &range, 0, &found,
                                                                   &bytes, &count, nullptr);
-    CHECK(read == LU_OK && found == encoding && bytes && count == GLength &&
+    CHECK(read == UASSET_OK && found == encoding && bytes && count == GLength &&
           std::equal(from, from + GLength, bytes));
-    CHECK(lu_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
-                                                 nullptr) == LU_OK);
+    CHECK(uasset_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
+                                                 nullptr) == UASSET_OK);
     std::copy(to, to + GLength, wire.begin() + static_cast<ptrdiff_t>(edit));
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
     bytes = nullptr;
-    CHECK(lu_package_write_memory(pkg.get(), nullptr, &bytes, &count, nullptr) == LU_OK);
-    Owner loaded(lu_package_open_memory(bytes, count, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(bytes);
+    CHECK(uasset_package_write_memory(pkg.get(), nullptr, &bytes, &count, nullptr) == UASSET_OK);
+    Owner loaded(uasset_package_open_memory(bytes, count, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(bytes);
     CHECK(loaded);
     if (!loaded)
         return;
     const uint8_t* actual = nullptr;
-    CHECK(lu_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) == UASSET_OK &&
           actual && count == wire.size() && std::equal(wire.begin(), wire.end(), actual));
     bytes = nullptr;
-    CHECK(lu_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes, &count,
-                                                 nullptr) == LU_OK &&
+    CHECK(uasset_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes, &count,
+                                                 nullptr) == UASSET_OK &&
           found == encoding && bytes && count == GLength && std::equal(to, to + GLength, bytes));
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 }
 } // namespace
 
 int main() {
-    for (const uint32_t encoding : {LU_COMPACT_STRING_UTF8, LU_COMPACT_STRING_ANSI}) {
+    for (const uint32_t encoding : {UASSET_COMPACT_STRING_UTF8, UASSET_COMPACT_STRING_ANSI}) {
         for (const bool swapped : {false, true}) {
             verify(encoding, swapped, true);
             verify(encoding, swapped, false);

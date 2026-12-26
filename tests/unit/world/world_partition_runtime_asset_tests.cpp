@@ -1,4 +1,6 @@
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/world/level_fields.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
@@ -26,38 +28,38 @@ int GFailures = 0;
 void test_runtime_decoders() {
     std::vector<uint8_t> cell;
     put_fstring(cell, "CellA");
-    lu_wp_cell_data_info cell_info;
+    uasset_wp_cell_data_info cell_info;
     std::memset(&cell_info, 0, sizeof(cell_info));
-    lu_string debug_name = {nullptr, 0U};
+    uasset_string debug_name = {nullptr, 0U};
     size_t consumed = 0U;
-    CHECK(lu_wp_runtime_cell_data_decode(0U, cell.data(), cell.size(), &cell_info, &debug_name,
-                                         &consumed, nullptr) == LU_OK);
+    CHECK(uasset_wp_runtime_cell_data_decode(0U, cell.data(), cell.size(), &cell_info, &debug_name,
+                                         &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == cell.size() && cell_info.opaque_tail_offset == cell.size() &&
           cell_info.debug_name_length == 5U && debug_name.data != nullptr &&
           std::string(debug_name.data, debug_name.length) == "CellA");
-    lu_string_release(&debug_name);
+    uasset_string_release(&debug_name);
 
     std::vector<uint8_t> layers;
     put_bool32(layers, true);
     put32(layers, 2U);
     put_name(layers, 3);
     put_name(layers, 4);
-    lu_wp_data_layer_names* names = nullptr;
-    CHECK(lu_wp_data_layer_names_decode(0U, layers.data(), layers.size(), &names, &consumed,
-                                        nullptr) == LU_OK);
+    uasset_wp_data_layer_names* names = nullptr;
+    CHECK(uasset_wp_data_layer_names_decode(0U, layers.data(), layers.size(), &names, &consumed,
+                                        nullptr) == UASSET_OK);
     CHECK(names != nullptr && consumed == layers.size() &&
-          lu_wp_data_layer_names_count(names) == 2U);
+          uasset_wp_data_layer_names_count(names) == 2U);
     if (names != nullptr) {
         uint8_t flag = 0U;
-        lu_name_ref name;
-        CHECK(lu_wp_data_layer_names_flag(names, &flag, nullptr) == LU_OK && flag == 1U);
-        CHECK(lu_wp_data_layer_names_get(names, 0U, &name, nullptr) == LU_OK && name.index == 3);
-        CHECK(lu_wp_data_layer_names_get(names, 1U, &name, nullptr) == LU_OK && name.index == 4);
-        CHECK(lu_wp_data_layer_names_get(names, 2U, &name, nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        lu_wp_data_layer_names_release(names);
+        uasset_name_ref name;
+        CHECK(uasset_wp_data_layer_names_flag(names, &flag, nullptr) == UASSET_OK && flag == 1U);
+        CHECK(uasset_wp_data_layer_names_get(names, 0U, &name, nullptr) == UASSET_OK && name.index == 3);
+        CHECK(uasset_wp_data_layer_names_get(names, 1U, &name, nullptr) == UASSET_OK && name.index == 4);
+        CHECK(uasset_wp_data_layer_names_get(names, 2U, &name, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        uasset_wp_data_layer_names_release(names);
     }
-    CHECK(lu_wp_data_layer_names_decode(0U, layers.data(), 3U, &names, &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_wp_data_layer_names_decode(0U, layers.data(), 3U, &names, &consumed, nullptr) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
 
     // Runtime cell object mapping.
     std::vector<std::string> extra = {"PkgName",      "PathName",  "BasePkg",
@@ -88,13 +90,13 @@ void test_runtime_decoders() {
     put_bool32(mapping, true);
     put32(mapping, 1U);
     mapping.insert(mapping.end(), {'P', 'R', 'O', 'P'});
-    lu_wp_cell_mapping_info info;
+    uasset_wp_cell_mapping_info info;
     std::memset(&info, 0, sizeof(info));
     const uint8_t* opaque = nullptr;
     size_t opaque_size = 0U;
-    CHECK(lu_package_decode_wp_runtime_cell_object_mapping(
+    CHECK(uasset_package_decode_wp_runtime_cell_object_mapping(
               package.get(), mapping.data(), mapping.size(), &info, &consumed, &opaque,
-              &opaque_size, nullptr) == LU_OK);
+              &opaque_size, nullptr) == UASSET_OK);
     CHECK(consumed == mapping.size() && info.struct_size == sizeof(info));
     CHECK(info.package.index == 5 && info.path.index == 6 &&
           info.base_class_package_name.index == 7 && info.base_class_name.index == 8 &&
@@ -127,32 +129,32 @@ void test_data_table_rows_and_inspection() {
     CHECK(package != nullptr);
     if (!package)
         return;
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
-    CHECK(rows != nullptr && lu_data_table_rows_count(rows) == 1U);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
+    CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
     if (rows != nullptr) {
-        lu_name_ref name;
+        uasset_name_ref name;
         std::uint64_t offset = 0U, length = 0U;
-        CHECK(lu_data_table_rows_get(rows, 0U, &name, &offset, &length, nullptr) == LU_OK);
+        CHECK(uasset_data_table_rows_get(rows, 0U, &name, &offset, &length, nullptr) == UASSET_OK);
         CHECK(name.index == static_cast<int32_t>(kRow1) && length == row_stream.size());
-        const lu_tagged_stream_range range{offset, length, 0U, 0U};
-        lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_property_value(package.get(), &range, 0U, &value, nullptr) ==
-              LU_OK);
+        const uasset_tagged_stream_range range{offset, length, 0U, 0U};
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_package_decode_property_value(package.get(), &range, 0U, &value, nullptr) ==
+              UASSET_OK);
         CHECK(value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info node;
+            uasset_value_node_info node;
             std::memset(&node, 0, sizeof(node));
-            CHECK(lu_property_value_get_node(value, 0U, &node, nullptr) == LU_OK);
-            CHECK(node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == 5);
-            lu_property_value_release(value);
+            CHECK(uasset_property_value_get_node(value, 0U, &node, nullptr) == UASSET_OK);
+            CHECK(node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 5);
+            uasset_property_value_release(value);
         }
-        lu_data_table_rows_release(rows);
+        uasset_data_table_rows_release(rows);
     }
-    lu_asset_export_inspection inspection;
+    uasset_asset_export_inspection inspection;
     std::memset(&inspection, 0, sizeof(inspection));
-    CHECK(lu_package_inspect_asset_export(package.get(), 0U, &inspection, nullptr) == LU_OK);
-    CHECK(inspection.family == LU_ASSET_FAMILY_DATA_TABLE && inspection.has_property_frame == 1U &&
+    CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &inspection, nullptr) == UASSET_OK);
+    CHECK(inspection.family == UASSET_ASSET_FAMILY_DATA_TABLE && inspection.has_property_frame == 1U &&
           inspection.has_data_table_section == 1U && inspection.data_table_row_count == 1 &&
           inspection.data_table_size == tail.size() && inspection.has_opaque_native_block == 1U &&
           inspection.opaque_native_size == tail.size());
@@ -172,10 +174,10 @@ void test_asset_inspections() {
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "Material", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_MATERIAL && info.has_shader_map_blocks == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_MATERIAL && info.has_shader_map_blocks == 1U &&
               info.shader_map_block_count == 1U && info.has_opaque_native_block == 1U &&
               info.opaque_native_size == 1U);
     }
@@ -185,10 +187,10 @@ void test_asset_inspections() {
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "Texture2D", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_TEXTURE2D && info.has_strip_flags == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_TEXTURE2D && info.has_strip_flags == 1U &&
               info.global_strip_flags == 0x01U && info.class_strip_flags == 0x82U &&
               info.has_cooked_flag == 1U && info.is_cooked == 1U &&
               info.opaque_is_cooked_only == 1U && info.opaque_native_size == tail.size());
@@ -199,10 +201,10 @@ void test_asset_inspections() {
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "StaticMesh", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_STATIC_MESH && info.has_strip_flags == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_STATIC_MESH && info.has_strip_flags == 1U &&
               info.is_cooked == 1U && info.opaque_is_cooked_only == 1U);
     }
     {
@@ -211,10 +213,10 @@ void test_asset_inspections() {
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "SoundWave", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_SOUND_WAVE && info.has_sound_wave_flags == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_SOUND_WAVE && info.has_sound_wave_flags == 1U &&
               info.sound_wave_flags == 0x1U && info.is_cooked == 1U);
     }
     {
@@ -223,20 +225,20 @@ void test_asset_inspections() {
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "AnimSequence", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_ANIM_SEQUENCE && info.has_anim_compressed_flag == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_ANIM_SEQUENCE && info.has_anim_compressed_flag == 1U &&
               info.anim_compressed == 1U && info.has_opaque_native_block == 0U);
     }
     {
         const std::vector<uint8_t> payload = build_payload(empty_tags, empty_tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "DataAsset", payload, script_end);
-        lu_asset_export_inspection info;
+        uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_DATA_ASSET && info.has_property_frame == 1U &&
+        CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(info.family == UASSET_ASSET_FAMILY_DATA_ASSET && info.has_property_frame == 1U &&
               info.has_opaque_native_block == 0U);
     }
 }
@@ -255,17 +257,17 @@ void test_level_fields() {
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "DataLayerInstance", payload, script_end, extra);
-        lu_data_layer_instance_info info;
+        uasset_data_layer_instance_info info;
         std::memset(&info, 0, sizeof(info));
-        lu_string state = {nullptr, 0U}, cvar = {nullptr, 0U};
-        CHECK(lu_package_decode_data_layer_instance(package.get(), 0U, &info, &state, &cvar,
-                                                    nullptr) == LU_OK);
+        uasset_string state = {nullptr, 0U}, cvar = {nullptr, 0U};
+        CHECK(uasset_package_decode_data_layer_instance(package.get(), 0U, &info, &state, &cvar,
+                                                    nullptr) == UASSET_OK);
         CHECK(info.has_initial_runtime_state == 1U && info.initial_runtime_state_name.index == 8 &&
               info.has_override_cvar_name == 1U && info.override_cvar_name.index == 9);
         CHECK(state.data != nullptr && std::string(state.data, state.length) == "ELoaded");
         CHECK(cvar.data != nullptr && std::string(cvar.data, cvar.length) == "MyCVar");
-        lu_string_release(&state);
-        lu_string_release(&cvar);
+        uasset_string_release(&state);
+        uasset_string_release(&cvar);
     }
     tags.clear();
     // AWorldDataLayers
@@ -290,32 +292,32 @@ void test_level_fields() {
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "WorldDataLayers", payload, script_end, extra);
-        lu_world_data_layers_fields* fields = nullptr;
-        lu_error err;
+        uasset_world_data_layers_fields* fields = nullptr;
+        uasset_error err;
         std::memset(&err, 0, sizeof(err));
-        const lu_status layers_status =
-            lu_package_decode_world_data_layers(package.get(), 0U, &fields, &err);
-        if (layers_status != LU_OK)
+        const uasset_status layers_status =
+            uasset_package_decode_world_data_layers(package.get(), 0U, &fields, &err);
+        if (layers_status != UASSET_OK)
             std::fprintf(stderr, "layers err: %s\n", err.message);
-        CHECK(layers_status == LU_OK);
+        CHECK(layers_status == UASSET_OK);
         CHECK(fields != nullptr);
         if (fields != nullptr) {
-            lu_world_data_layers_info info;
+            uasset_world_data_layers_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_world_data_layers_get_info(fields, &info, nullptr) == LU_OK);
+            CHECK(uasset_world_data_layers_get_info(fields, &info, nullptr) == UASSET_OK);
             CHECK(info.has_use_external_package == 1U && info.use_external_package == 1U &&
                   info.has_allow_runtime_editing == 1U && info.allow_runtime_editing == 0U &&
                   info.has_data_layer_instances == 1U && info.data_layer_instance_count == 2U &&
                   info.has_root_external_data_layer == 1U &&
                   info.root_external_data_layer_ref == 0);
             int32_t ref = 0;
-            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) ==
+                      UASSET_OK &&
                   ref == -1);
-            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) ==
-                      LU_OK &&
+            CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) ==
+                      UASSET_OK &&
                   ref == 0);
-            lu_world_data_layers_release(fields);
+            uasset_world_data_layers_release(fields);
         }
     }
     tags.clear();
@@ -360,13 +362,13 @@ void test_level_fields() {
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         PackageOwner package = make_class_package("/Script/Engine", "LevelStreaming", payload,
                                                   script_end, extra, true, 192U);
-        lu_level_streaming_fields* fields = nullptr;
-        CHECK(lu_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) == LU_OK);
+        uasset_level_streaming_fields* fields = nullptr;
+        CHECK(uasset_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) == UASSET_OK);
         CHECK(fields != nullptr);
         if (fields != nullptr) {
-            lu_level_streaming_info info;
+            uasset_level_streaming_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_level_streaming_get_info(fields, &info, nullptr) == LU_OK);
+            CHECK(uasset_level_streaming_get_info(fields, &info, nullptr) == UASSET_OK);
             CHECK(info.has_package_name_deprecated == 1U &&
                   info.package_name_deprecated.index == 21 && info.has_package_name_to_load == 1U &&
                   info.package_name_to_load.index == 22);
@@ -379,14 +381,14 @@ void test_level_fields() {
                   info.should_be_visible_in_editor == 1U && info.has_should_be_visible == 1U &&
                   info.should_be_visible == 0U && info.has_should_be_loaded == 1U &&
                   info.should_be_loaded == 1U && info.has_level_transform == 0U);
-            lu_name_ref lod;
-            CHECK(lu_level_streaming_get_lod_name(fields, 1U, &lod, nullptr) == LU_OK &&
+            uasset_name_ref lod;
+            CHECK(uasset_level_streaming_get_lod_name(fields, 1U, &lod, nullptr) == UASSET_OK &&
                   lod.index == 20);
-            lu_string sub = {nullptr, 0U};
-            CHECK(lu_level_streaming_get_world_asset_subpath(fields, &sub, nullptr) == LU_OK &&
+            uasset_string sub = {nullptr, 0U};
+            CHECK(uasset_level_streaming_get_world_asset_subpath(fields, &sub, nullptr) == UASSET_OK &&
                   sub.data != nullptr && std::string(sub.data, sub.length) == "sub");
-            lu_string_release(&sub);
-            lu_level_streaming_release(fields);
+            uasset_string_release(&sub);
+            uasset_level_streaming_release(fields);
         }
     }
     tags.clear();
@@ -413,17 +415,17 @@ void test_level_fields() {
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
         PackageOwner package =
             make_class_package("/Script/Engine", "WorldSettings", payload, script_end, extra);
-        lu_world_settings_info info;
+        uasset_world_settings_info info;
         std::memset(&info, 0, sizeof(info));
         uint8_t found = 1U;
         int32_t version = 99;
-        lu_error err;
+        uasset_error err;
         std::memset(&err, 0, sizeof(err));
-        const lu_status settings_status =
-            lu_package_decode_world_settings(package.get(), 0U, &info, &found, &version, &err);
-        if (settings_status != LU_OK)
+        const uasset_status settings_status =
+            uasset_package_decode_world_settings(package.get(), 0U, &info, &found, &version, &err);
+        if (settings_status != UASSET_OK)
             std::fprintf(stderr, "settings err: %s\n", err.message);
-        CHECK(settings_status == LU_OK);
+        CHECK(settings_status == UASSET_OK);
         CHECK(info.has_world_partition == 1U && info.world_partition_ref == -1);
         CHECK(info.has_navigation_system_config == 1U && info.navigation_system_config_ref == 0 &&
               info.has_kill_z_damage_type == 1U && info.kill_z_damage_type_ref == -1 &&
@@ -479,25 +481,25 @@ void test_world_members_and_level_reflected() {
             make_class_package("/Script/Engine", "World", payload, script_end, extra);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_members* members = nullptr;
-            CHECK(lu_package_decode_world_members(package.get(), 0U, &members, nullptr) == LU_OK);
+            uasset_world_members* members = nullptr;
+            CHECK(uasset_package_decode_world_members(package.get(), 0U, &members, nullptr) == UASSET_OK);
             CHECK(members != nullptr);
             if (members != nullptr) {
-                lu_world_members_info info;
+                uasset_world_members_info info;
                 std::memset(&info, 0, sizeof(info));
-                CHECK(lu_world_members_get_info(members, &info, nullptr) == LU_OK);
+                CHECK(uasset_world_members_get_info(members, &info, nullptr) == UASSET_OK);
                 CHECK(info.struct_size == sizeof(info) && info.has_streaming_levels == 1U &&
                       info.streaming_level_count == 2U && info.has_extra_referenced_objects == 1U &&
                       info.extra_referenced_object_count == 1U);
                 int32_t ref = 0;
-                CHECK(lu_world_members_get_streaming_level(members, 1U, &ref, nullptr) == LU_OK &&
+                CHECK(uasset_world_members_get_streaming_level(members, 1U, &ref, nullptr) == UASSET_OK &&
                       ref == 0);
-                CHECK(lu_world_members_get_extra_referenced_object(members, 0U, &ref, nullptr) ==
-                          LU_OK &&
+                CHECK(uasset_world_members_get_extra_referenced_object(members, 0U, &ref, nullptr) ==
+                          UASSET_OK &&
                       ref == -1);
-                CHECK(lu_world_members_get_streaming_level(members, 2U, &ref, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT);
-                lu_world_members_release(members);
+                CHECK(uasset_world_members_get_streaming_level(members, 2U, &ref, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT);
+                uasset_world_members_release(members);
             }
         }
     }
@@ -535,9 +537,9 @@ void test_world_members_and_level_reflected() {
             make_class_package("/Script/Engine", "Level", payload, script_end, extra);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_level_reflected_info info;
+            uasset_level_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_level_reflected(package.get(), 0U, &info, nullptr) == LU_OK);
+            CHECK(uasset_package_decode_level_reflected(package.get(), 0U, &info, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_level_script_actor == 1U &&
                   info.level_script_actor_ref == -1 && info.has_world_settings == 1U &&
                   info.world_settings_ref == 0 && info.has_world_data_layers == 1U &&
@@ -553,7 +555,7 @@ void test_world_members_and_level_reflected() {
     tags.clear();
     // Partition discovery across local Level -> WorldSettings exports.
     {
-        PackageOwner package(lu_package_create(nullptr), lu_package_release);
+        PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
         CHECK(package != nullptr);
         if (package != nullptr) {
             const char* names[] = {
@@ -563,7 +565,7 @@ void test_world_members_and_level_reflected() {
             for (const char* name : names) {
                 CHECK(add_name(package.get(), name) != 0xFFFFFFFFU);
             }
-            lu_import_info import;
+            uasset_import_info import;
             std::memset(&import, 0, sizeof(import));
             import.class_package.index = 1;
             import.class_name.index = 2;
@@ -571,13 +573,13 @@ void test_world_members_and_level_reflected() {
             import.package_name.index = 3;
             import.has_package_name = 1U;
             uint32_t import_index = 0U;
-            CHECK(lu_package_add_import(package.get(), &import, &import_index, nullptr) == LU_OK);
+            CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
             std::vector<uint8_t> level_tags;
             tag_object(level_tags, 5U, 7U, 2);
             std::size_t level_end = 0U;
             const std::vector<uint8_t> level_payload =
                 build_payload(level_tags, empty_tail, &level_end);
-            lu_export_info level_export;
+            uasset_export_info level_export;
             std::memset(&level_export, 0, sizeof(level_export));
             level_export.class_index = -static_cast<int32_t>(import_index) - 1;
             level_export.object_name.index = 8;
@@ -586,14 +588,14 @@ void test_world_members_and_level_reflected() {
             level_export.script_serialization_start_offset = 0;
             level_export.script_serialization_end_offset = static_cast<int64_t>(level_end);
             uint32_t level_index = 0U;
-            CHECK(lu_package_add_export(package.get(), &level_export, level_payload.data(),
-                                        level_payload.size(), &level_index, nullptr) == LU_OK);
+            CHECK(uasset_package_add_export(package.get(), &level_export, level_payload.data(),
+                                        level_payload.size(), &level_index, nullptr) == UASSET_OK);
             std::vector<uint8_t> settings_tags;
             tag_object(settings_tags, 6U, 7U, -1);
             std::size_t settings_end = 0U;
             const std::vector<uint8_t> settings_payload =
                 build_payload(settings_tags, empty_tail, &settings_end);
-            lu_export_info settings_export;
+            uasset_export_info settings_export;
             std::memset(&settings_export, 0, sizeof(settings_export));
             settings_export.class_index = -static_cast<int32_t>(import_index) - 1;
             settings_export.object_name.index = 9;
@@ -602,15 +604,15 @@ void test_world_members_and_level_reflected() {
             settings_export.script_serialization_start_offset = 0;
             settings_export.script_serialization_end_offset = static_cast<int64_t>(settings_end);
             uint32_t settings_index = 0U;
-            CHECK(lu_package_add_export(package.get(), &settings_export, settings_payload.data(),
+            CHECK(uasset_package_add_export(package.get(), &settings_export, settings_payload.data(),
                                         settings_payload.size(), &settings_index,
-                                        nullptr) == LU_OK);
+                                        nullptr) == UASSET_OK);
             uint8_t has_settings = 0U, is_local = 0U, has_partition = 0U;
             int32_t settings_ref = 0, partition_ref = 0;
             uint32_t settings_export_index = 0U;
-            CHECK(lu_package_discover_world_partition(
+            CHECK(uasset_package_discover_world_partition(
                       package.get(), level_index, &has_settings, &settings_ref, &is_local,
-                      &settings_export_index, &has_partition, &partition_ref, nullptr) == LU_OK);
+                      &settings_export_index, &has_partition, &partition_ref, nullptr) == UASSET_OK);
             CHECK(has_settings == 1U && settings_ref == 2 && is_local == 1U &&
                   settings_export_index == settings_index && has_partition == 1U &&
                   partition_ref == -1);
@@ -646,13 +648,13 @@ void test_actor_and_component_fields() {
             make_class_package("/Script/Engine", "Actor", payload, script_end, extra);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_actor_fields* actor = nullptr;
-            CHECK(lu_package_decode_actor_fields(package.get(), 0U, &actor, nullptr) == LU_OK);
+            uasset_actor_fields* actor = nullptr;
+            CHECK(uasset_package_decode_actor_fields(package.get(), 0U, &actor, nullptr) == UASSET_OK);
             CHECK(actor != nullptr);
             if (actor != nullptr) {
-                lu_actor_fields_info info;
+                uasset_actor_fields_info info;
                 std::memset(&info, 0, sizeof(info));
-                CHECK(lu_actor_fields_get_info(actor, &info, nullptr) == LU_OK);
+                CHECK(uasset_actor_fields_get_info(actor, &info, nullptr) == UASSET_OK);
                 CHECK(info.has_root_component == 1U && info.root_component_ref == -1 &&
                       info.has_parent_component == 1U && info.parent_component_ref == 0 &&
                       info.has_folder_path == 1U && info.folder_path.index == 3 &&
@@ -660,12 +662,12 @@ void test_actor_and_component_fields() {
                       info.has_content_bundle_guid == 1U &&
                       info.content_bundle_guid_words[3] == 0x34U && info.has_tags == 1U &&
                       info.tag_count == 2U);
-                lu_name_ref tag;
-                CHECK(lu_actor_fields_get_tag(actor, 1U, &tag, nullptr) == LU_OK &&
+                uasset_name_ref tag;
+                CHECK(uasset_actor_fields_get_tag(actor, 1U, &tag, nullptr) == UASSET_OK &&
                       tag.index == 4 && tag.number == 1);
-                CHECK(lu_actor_fields_get_tag(actor, 2U, &tag, nullptr) ==
-                      LU_ERROR_INVALID_ARGUMENT);
-                lu_actor_fields_release(actor);
+                CHECK(uasset_actor_fields_get_tag(actor, 2U, &tag, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT);
+                uasset_actor_fields_release(actor);
             }
         }
     }
@@ -680,10 +682,10 @@ void test_actor_and_component_fields() {
             make_class_package("/Script/Engine", "ActorComponent", payload, script_end, extra);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_actor_component_fields_info info;
+            uasset_actor_component_fields_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_creation_method == 1U &&
                   info.has_creation_method_name == 1U && info.creation_method_name.index == 3 &&
                   info.has_creation_method_numeric == 0U && info.has_is_editor_only == 1U &&
@@ -699,10 +701,10 @@ void test_actor_and_component_fields() {
             make_class_package("/Script/Engine", "ActorComponent", payload, script_end, extra);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_actor_component_fields_info info;
+            uasset_actor_component_fields_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_creation_method == 1U && info.has_creation_method_numeric == 1U &&
                   info.creation_method_numeric == 2 && info.has_is_editor_only == 0U);
         }

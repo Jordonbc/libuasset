@@ -14,7 +14,7 @@
 
 namespace {
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 
@@ -45,7 +45,7 @@ struct NameSpec {
 /** Builds a package whose name table is parsed from synthetic wire bytes. */
 PackageOwner make_package(std::uint32_t ue4_version, bool swapped,
                           const std::vector<NameSpec>& names) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -81,11 +81,11 @@ PackageOwner make_package(std::uint32_t ue4_version, bool swapped,
 }
 
 /** Verifies stored name text remains exactly accessible. */
-void check_name_text(const lu_package* package, std::uint32_t index, const char* expected) {
-    lu_string text{};
-    CHECK(lu_package_get_name(const_cast<lu_package*>(package), index, &text, nullptr) == LU_OK);
+void check_name_text(const uasset_package* package, std::uint32_t index, const char* expected) {
+    uasset_string text{};
+    CHECK(uasset_package_get_name(const_cast<uasset_package*>(package), index, &text, nullptr) == UASSET_OK);
     CHECK(text.data != nullptr && std::strcmp(text.data, expected) == 0);
-    lu_string_release(&text);
+    uasset_string_release(&text);
 }
 
 /** Verifies case-insensitive comparison behavior before FileVersionUE4 400. */
@@ -97,33 +97,33 @@ void test_case_insensitive_names(std::uint32_t ue4_version, bool swapped) {
     if (!package) {
         return;
     }
-    lu_name_table_diagnostics_info info{};
-    CHECK(lu_package_get_name_table_diagnostics(package.get(), &info, nullptr) == LU_OK);
+    uasset_name_table_diagnostics_info info{};
+    CHECK(uasset_package_get_name_table_diagnostics(package.get(), &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.file_version_ue4 == static_cast<std::int32_t>(ue4_version));
-    CHECK(info.comparison_mode == LU_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
+    CHECK(info.comparison_mode == UASSET_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
     CHECK(info.entry_count == 6U && info.empty_entry_count == 1U && info.has_empty_entries == 1U);
     CHECK(info.duplicate_entry_count == 2U && info.duplicate_group_count == 1U &&
           info.has_duplicates == 1U);
     CHECK(info.hashes_serialized == 0U && info.hash_entry_count == 0U &&
           info.nonzero_hash_entry_count == 0U);
 
-    lu_name_table_entry_diagnostics_info entry{};
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == LU_OK);
+    uasset_name_table_entry_diagnostics_info entry{};
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.struct_size == sizeof(entry) && entry.index == 0U && entry.is_none == 1U &&
           entry.is_empty == 0U && entry.is_duplicate == 0U &&
           entry.duplicate_of_index == kNoDuplicate && entry.duplicate_group_size == 1U &&
           entry.has_hashes == 0U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 5U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 5U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.is_empty == 1U && entry.is_none == 0U && entry.is_duplicate == 0U &&
           entry.duplicate_group_size == 1U);
     check_name_text(package.get(), 1U, "Foo");
@@ -140,16 +140,16 @@ void test_case_sensitive_names(std::uint32_t ue4_version, bool swapped) {
     if (!package) {
         return;
     }
-    lu_name_table_diagnostics_info info{};
-    CHECK(lu_package_get_name_table_diagnostics(package.get(), &info, nullptr) == LU_OK);
-    CHECK(info.comparison_mode == LU_NAME_TABLE_COMPARISON_CASE_SENSITIVE);
+    uasset_name_table_diagnostics_info info{};
+    CHECK(uasset_package_get_name_table_diagnostics(package.get(), &info, nullptr) == UASSET_OK);
+    CHECK(info.comparison_mode == UASSET_NAME_TABLE_COMPARISON_CASE_SENSITIVE);
     CHECK(info.hashes_serialized == 0U && info.hash_entry_count == 0U);
     CHECK(info.entry_count == 4U && info.duplicate_entry_count == 0U &&
           info.duplicate_group_count == 0U && info.has_duplicates == 0U);
-    lu_name_table_entry_diagnostics_info entry{};
+    uasset_name_table_entry_diagnostics_info entry{};
     for (std::uint32_t index = 0U; index < info.entry_count; ++index) {
-        CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), index, &entry, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), index, &entry, nullptr) ==
+              UASSET_OK);
         CHECK(entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
               entry.duplicate_group_size == 1U);
     }
@@ -170,50 +170,50 @@ void test_hash_entries(std::uint32_t ue4_version, bool swapped) {
     if (!package) {
         return;
     }
-    lu_name_table_diagnostics_info info{};
-    CHECK(lu_package_get_name_table_diagnostics(package.get(), &info, nullptr) == LU_OK);
-    CHECK(info.comparison_mode == LU_NAME_TABLE_COMPARISON_CASE_SENSITIVE);
+    uasset_name_table_diagnostics_info info{};
+    CHECK(uasset_package_get_name_table_diagnostics(package.get(), &info, nullptr) == UASSET_OK);
+    CHECK(info.comparison_mode == UASSET_NAME_TABLE_COMPARISON_CASE_SENSITIVE);
     CHECK(info.hashes_serialized == 1U && info.entry_count == 5U);
     CHECK(info.empty_entry_count == 1U && info.has_empty_entries == 1U);
     CHECK(info.duplicate_entry_count == 2U && info.duplicate_group_count == 2U &&
           info.has_duplicates == 1U);
     CHECK(info.hash_entry_count == 5U && info.nonzero_hash_entry_count == 4U);
 
-    lu_name_table_entry_diagnostics_info entry{};
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == LU_OK);
+    uasset_name_table_entry_diagnostics_info entry{};
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.has_hashes == 1U && entry.non_case_preserving_hash == 0U &&
           entry.case_preserving_hash == 0U && entry.is_none == 1U && entry.is_duplicate == 0U &&
           entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.non_case_preserving_hash == kHashA && entry.case_preserving_hash == kHashB &&
           entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
           entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.non_case_preserving_hash == kHashA && entry.case_preserving_hash == kHashB &&
           entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.is_empty == 1U && entry.is_none == 0U && entry.non_case_preserving_hash == kHashC &&
           entry.case_preserving_hash == 0U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 4U, &entry, nullptr) == LU_OK);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 4U, &entry, nullptr) == UASSET_OK);
     CHECK(entry.non_case_preserving_hash == kHashD && entry.case_preserving_hash == kHashE &&
           entry.is_none == 1U && entry.is_duplicate == 1U && entry.duplicate_of_index == 0U &&
           entry.duplicate_group_size == 2U);
     check_name_text(package.get(), 1U, "Foo");
     check_name_text(package.get(), 2U, "Foo");
 
-    lu_name_table_entry_diagnostics_info untouched{};
+    uasset_name_table_entry_diagnostics_info untouched{};
     untouched.struct_size = sizeof(untouched);
     untouched.index = 99U;
-    lu_name_table_entry_diagnostics_info unchanged = untouched;
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 99U, &untouched, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_name_table_entry_diagnostics_info unchanged = untouched;
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), 99U, &untouched, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&untouched, &unchanged, sizeof(untouched)) == 0);
-    lu_name_table_diagnostics_info output{};
-    CHECK(lu_package_get_name_table_diagnostics(nullptr, &output, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_name_table_diagnostics(package.get(), nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_name_table_diagnostics_info output{};
+    CHECK(uasset_package_get_name_table_diagnostics(nullptr, &output, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_name_table_diagnostics(package.get(), nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

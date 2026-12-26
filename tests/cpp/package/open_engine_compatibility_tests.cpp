@@ -59,7 +59,7 @@ int stream_read(void* user, std::uint8_t* destination, std::size_t capacity,
     return 0;
 }
 
-void set_target(lu_open_options& options, std::uint16_t major, std::uint16_t minor,
+void set_target(uasset_open_options& options, std::uint16_t major, std::uint16_t minor,
                 std::uint16_t patch, std::uint32_t changelist, const char* branch) {
     options.require_compatible_engine = 1U;
     options.target_engine_major = major;
@@ -69,28 +69,28 @@ void set_target(lu_open_options& options, std::uint16_t major, std::uint16_t min
     options.target_engine_branch = branch;
 }
 
-lu_package* open_memory(const std::vector<std::uint8_t>& bytes, const lu_open_options* options,
-                        lu_error& error) {
-    lu_error_clear(&error);
-    return lu_package_open_memory(bytes.data(), bytes.size(), options, &error);
+uasset_package* open_memory(const std::vector<std::uint8_t>& bytes, const uasset_open_options* options,
+                        uasset_error& error) {
+    uasset_error_clear(&error);
+    return uasset_package_open_memory(bytes.data(), bytes.size(), options, &error);
 }
 
-lu_package* open_stream(const std::vector<std::uint8_t>& bytes, const lu_open_options* options,
-                        lu_error& error) {
+uasset_package* open_stream(const std::vector<std::uint8_t>& bytes, const uasset_open_options* options,
+                        uasset_error& error) {
     StreamState state{bytes.data(), bytes.size(), 0U, 4096U};
-    lu_read_callbacks callbacks{};
+    uasset_read_callbacks callbacks{};
     callbacks.struct_size = static_cast<std::uint32_t>(sizeof(callbacks));
     callbacks.user = &state;
     callbacks.read = stream_read;
-    lu_error_clear(&error);
-    return lu_package_open_stream(&callbacks, options, &error);
+    uasset_error_clear(&error);
+    return uasset_package_open_stream(&callbacks, options, &error);
 }
 
 void test_layout_and_option_validation(const std::vector<std::uint8_t>& fixture) {
-    lu_open_options options;
+    uasset_open_options options;
     std::memset(&options, 0xA5, sizeof(options));
-    lu_open_options_init(&options);
-    CHECK(options.struct_size == static_cast<std::uint32_t>(sizeof(lu_open_options)));
+    uasset_open_options_init(&options);
+    CHECK(options.struct_size == static_cast<std::uint32_t>(sizeof(uasset_open_options)));
     CHECK(options.verify_saved_hash == 0U);
     CHECK(options.require_compatible_engine == 0U);
     CHECK(options.reserved[0] == 0U && options.reserved[1] == 0U);
@@ -101,14 +101,14 @@ void test_layout_and_option_validation(const std::vector<std::uint8_t>& fixture)
     CHECK(options.target_engine_changelist == 0U);
     CHECK(options.target_engine_branch == nullptr);
 
-    lu_error error;
-    lu_package* package = open_memory(fixture, nullptr, error);
+    uasset_error error;
+    uasset_package* package = open_memory(fixture, nullptr, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     /* Target fields and reserved padding are ignored while the gate is off. */
-    lu_open_options disabled;
-    lu_open_options_init(&disabled);
+    uasset_open_options disabled;
+    uasset_open_options_init(&disabled);
     disabled.require_compatible_engine = 0U;
     disabled.reserved[0] = 1U;
     disabled.reserved2 = 1U;
@@ -116,151 +116,151 @@ void test_layout_and_option_validation(const std::vector<std::uint8_t>& fixture)
     disabled.target_engine_branch = "\xFF";
     package = open_memory(fixture, &disabled, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    lu_open_options enabled;
-    lu_open_options_init(&enabled);
+    uasset_open_options enabled;
+    uasset_open_options_init(&enabled);
     set_target(enabled, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
     package = open_memory(fixture, &enabled, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     /* A zero struct_size accepts the fields as laid out. */
     enabled.struct_size = 0U;
     package = open_memory(fixture, &enabled, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    enabled.struct_size = static_cast<std::uint32_t>(sizeof(lu_open_options));
+    enabled.struct_size = static_cast<std::uint32_t>(sizeof(uasset_open_options));
     enabled.reserved[0] = 1U;
     package = open_memory(fixture, &enabled, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     enabled.reserved[0] = 0U;
 
     enabled.reserved2 = 1U;
     package = open_memory(fixture, &enabled, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     enabled.reserved2 = 0U;
 
     enabled.target_engine_branch = "\xFF";
     package = open_memory(fixture, &enabled, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::strstr(error.message, "UTF-8") != nullptr);
     enabled.target_engine_branch = kFixtureBranch;
 
     enabled.struct_size = 1U;
     package = open_memory(fixture, &enabled, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_memory_compatibility_predicate(const std::vector<std::uint8_t>& fixture) {
-    lu_error error;
+    uasset_error error;
 
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
-    lu_package* package = open_memory(fixture, &options, error);
+    uasset_package* package = open_memory(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist + 1U,
                kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     /* Branch metadata is not part of the compatibility predicate. */
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                "+++UE5+Release-5.9");
     package = open_memory(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist - 1U,
                kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(std::strstr(error.message, "CompatibleWithEngineVersion") != nullptr);
 
     set_target(options, kFixtureMajor, kFixtureMinor,
                static_cast<std::uint16_t>(kFixturePatch + 1U), kFixtureChangelist, kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     set_target(options, kFixtureMajor, static_cast<std::uint16_t>(kFixtureMinor + 1U),
                kFixturePatch, kFixtureChangelist, kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     set_target(options, 0U, 0U, 0U, 0U, nullptr);
     package = open_memory(fixture, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     /* Licensee high bit is preserved and not truncated from the changelist. */
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch,
                kLicenseeFlag | (kFixtureChangelist - 1U), kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch,
                kLicenseeFlag | kFixtureChangelist, kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     /* Same numbers through the limits-aware entry point. */
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
-    lu_error_clear(&error);
-    package = lu_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
+    uasset_error_clear(&error);
+    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
                                                  &error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist - 1U,
                kFixtureBranch);
-    lu_error_clear(&error);
-    package = lu_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
+    uasset_error_clear(&error);
+    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
                                                  &error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 }
 
 void test_empty_versions_and_licensee_changelist(const std::vector<std::uint8_t>& fixture) {
-    lu_error error;
-    lu_package* created = lu_package_create(&error);
+    uasset_error error;
+    uasset_package* created = uasset_package_create(&error);
     CHECK(created != nullptr);
     std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    CHECK(lu_package_write_memory(created, nullptr, &bytes, &size, &error) == LU_OK);
-    lu_package_release(created);
+    CHECK(uasset_package_write_memory(created, nullptr, &bytes, &size, &error) == UASSET_OK);
+    uasset_package_release(created);
     CHECK(bytes != nullptr && size > 0U);
     std::vector<std::uint8_t> empty_compatible(bytes, bytes + size);
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     set_target(options, 0U, 0U, 0U, 0U, nullptr);
-    lu_package* package = open_memory(empty_compatible, &options, error);
+    uasset_package* package = open_memory(empty_compatible, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
     package = open_memory(empty_compatible, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     /* Mutating the compatible version changelist to a licensee build. */
     const std::uint8_t pattern[10] = {0x05U, 0x00U, 0x08U, 0x00U, 0x01U,
@@ -283,13 +283,13 @@ void test_empty_versions_and_licensee_changelist(const std::vector<std::uint8_t>
                kLicenseeFlag | kFixtureChangelist, kFixtureBranch);
     package = open_memory(licensee, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
     package = open_memory(licensee, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 }
 
 void test_file_and_stream_paths(const std::vector<std::uint8_t>& fixture, const char* output_path) {
@@ -302,51 +302,51 @@ void test_file_and_stream_paths(const std::vector<std::uint8_t>& fixture, const 
         CHECK(stream.good());
     }
 
-    lu_error error;
-    lu_open_options options;
-    lu_open_options_init(&options);
+    uasset_error error;
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
 
-    lu_error_clear(&error);
-    lu_package* package = lu_package_open_file(path.c_str(), &options, &error);
+    uasset_error_clear(&error);
+    uasset_package* package = uasset_package_open_file(path.c_str(), &options, &error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    lu_error_clear(&error);
-    package = lu_package_open_file_mapped(path.c_str(), &options, &error);
+    uasset_error_clear(&error);
+    package = uasset_package_open_file_mapped(path.c_str(), &options, &error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
-    lu_error_clear(&error);
-    package = lu_package_open_file_with_limits(path.c_str(), &options, nullptr, &error);
+    uasset_error_clear(&error);
+    package = uasset_package_open_file_with_limits(path.c_str(), &options, nullptr, &error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     package = open_stream(fixture, &options, error);
     CHECK(package != nullptr);
-    lu_package_release(package);
+    uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist - 1U,
                kFixtureBranch);
-    lu_error_clear(&error);
-    package = lu_package_open_file(path.c_str(), &options, &error);
+    uasset_error_clear(&error);
+    package = uasset_package_open_file(path.c_str(), &options, &error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
-    lu_error_clear(&error);
-    package = lu_package_open_file_mapped(path.c_str(), &options, &error);
+    uasset_error_clear(&error);
+    package = uasset_package_open_file_mapped(path.c_str(), &options, &error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
-    lu_error_clear(&error);
-    package = lu_package_open_file_with_limits(path.c_str(), &options, nullptr, &error);
+    uasset_error_clear(&error);
+    package = uasset_package_open_file_with_limits(path.c_str(), &options, nullptr, &error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     package = open_stream(fixture, &options, error);
     CHECK(package == nullptr);
-    CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     std::error_code remove_error;
     std::filesystem::remove(path, remove_error);

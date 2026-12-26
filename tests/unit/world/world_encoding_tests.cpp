@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 
@@ -27,7 +29,7 @@ constexpr std::size_t kTightStringCharacterLimit = 1U;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -43,19 +45,19 @@ void append_ascii(std::vector<std::uint8_t>& out, const char* text, bool swapped
 }
 
 PackageOwner make_package(bool swapped) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package)
         return package;
     uint32_t index = 0U;
-    CHECK(lu_package_add_name(package.get(), "None", &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_name(package.get(), "None", &index, nullptr) == UASSET_OK);
     for (uint32_t i = 0U; i < 2U; ++i) {
-        lu_import_info import{};
+        uasset_import_info import{};
         import.class_package.index = 0;
         import.class_name.index = 0;
         import.object_name.index = 0;
         import.outer_index = 0;
-        CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
     }
     package->package.summary.versions.ue4 = 522;
     package->package.summary.versions.ue5 = 1018;
@@ -64,19 +66,19 @@ PackageOwner make_package(bool swapped) {
 }
 
 struct FStringOwner {
-    lu_fstring_value* value = nullptr;
+    uasset_fstring_value* value = nullptr;
     ~FStringOwner() {
-        lu_fstring_release(value);
+        uasset_fstring_release(value);
     }
 };
 
 FStringOwner make_ascii_string(const char* text) {
     FStringOwner owner;
-    lu_fstring_view view{};
-    view.form = LU_FSTRING_ANSI;
+    uasset_fstring_view view{};
+    view.form = UASSET_FSTRING_ANSI;
     view.units = std::strlen(text);
     view.ansi = reinterpret_cast<const std::uint8_t*>(text);
-    CHECK(lu_fstring_create(&view, &owner.value, nullptr) == LU_OK);
+    CHECK(uasset_fstring_create(&view, &owner.value, nullptr) == UASSET_OK);
     return owner;
 }
 
@@ -84,23 +86,23 @@ void test_world_native(bool swapped) {
     PackageOwner package = make_package(swapped);
     uint8_t* out = nullptr;
     std::size_t size = 0U;
-    lu_error error{};
+    uasset_error error{};
     /* Loading/saving: PersistentLevel only. */
-    CHECK(lu_package_encode_world_native(package.get(), 0U, -2, nullptr, 0U, 0, nullptr, &out,
-                                         &size, &error) == LU_OK);
+    CHECK(uasset_package_encode_world_native(package.get(), 0U, -2, nullptr, 0U, 0, nullptr, &out,
+                                         &size, &error) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     append_u32(expected, static_cast<std::uint32_t>(-2), swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
-    lu_buffer_release(out);
+    uasset_buffer_release(out);
     out = nullptr;
     size = 0U;
 
     /* Non-loading: PersistentLevel, Levels, CurrentLevel, URL. */
     const int32_t levels[2] = {-1, -2};
     const FStringOwner url = make_ascii_string("Map");
-    CHECK(lu_package_encode_world_native(package.get(), 1U, -1, levels, 2U, -2, url.value, &out,
-                                         &size, &error) == LU_OK);
+    CHECK(uasset_package_encode_world_native(package.get(), 1U, -1, levels, 2U, -2, url.value, &out,
+                                         &size, &error) == UASSET_OK);
     expected.clear();
     append_u32(expected, static_cast<std::uint32_t>(-1), swapped);
     append_u32(expected, 2U, swapped);
@@ -110,22 +112,22 @@ void test_world_native(bool swapped) {
     append_ascii(expected, "Map", swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
-    lu_buffer_release(out);
+    uasset_buffer_release(out);
 
     /* Atomic failures and gates. */
     uint8_t sentinel = 0xAAU;
     uint8_t* unchanged = &sentinel;
     std::size_t unchanged_size = 77U;
-    CHECK(lu_package_encode_world_native(package.get(), 2U, 0, nullptr, 0U, 0, nullptr, &unchanged,
+    CHECK(uasset_package_encode_world_native(package.get(), 2U, 0, nullptr, 0U, 0, nullptr, &unchanged,
                                          &unchanged_size,
-                                         &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                         &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
-    CHECK(lu_package_encode_world_native(package.get(), 0U, 0, levels, 1U, 0, nullptr, &unchanged,
-                                         &unchanged_size, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_world_native(package.get(), 0U, 0, levels, 1U, 0, nullptr, &unchanged,
+                                         &unchanged_size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
     const int32_t bad_ref = 99;
-    CHECK(lu_package_encode_world_native(package.get(), 1U, 0, &bad_ref, 1U, 0, nullptr, &unchanged,
-                                         &unchanged_size, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_encode_world_native(package.get(), 1U, 0, &bad_ref, 1U, 0, nullptr, &unchanged,
+                                         &unchanged_size, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
 }
 
@@ -133,46 +135,46 @@ void test_wp_native(bool swapped) {
     PackageOwner package = make_package(swapped);
     uint8_t* out = nullptr;
     std::size_t size = 0U;
-    lu_error error{};
+    uasset_error error{};
 
     /* Normal cooked with gated streaming policy. */
-    lu_wp_native_info info{};
+    uasset_wp_native_info info{};
     info.struct_size = sizeof(info);
-    info.archive_mode = LU_WP_NATIVE_ARCHIVE_NORMAL;
+    info.archive_mode = UASSET_WP_NATIVE_ARCHIVE_NORMAL;
     info.has_cooked = 1U;
     info.is_cooked = 1U;
     info.has_cooked_streaming_policy = 1U;
     info.streaming_policy_ref = -1;
-    CHECK(lu_package_encode_world_partition_native(package.get(), &info, 1U, nullptr, 0U, &out,
-                                                   &size, &error) == LU_OK);
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &info, 1U, nullptr, 0U, &out,
+                                                   &size, &error) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     append_u32(expected, 1U, swapped);
     append_u32(expected, static_cast<std::uint32_t>(-1), swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
-    lu_buffer_release(out);
+    uasset_buffer_release(out);
     out = nullptr;
 
     /* Un-cooked emits only bCooked. */
     info.is_cooked = 0U;
     info.has_cooked_streaming_policy = 0U;
     info.streaming_policy_ref = 0;
-    CHECK(lu_package_encode_world_partition_native(package.get(), &info, 1U, nullptr, 0U, &out,
-                                                   &size, &error) == LU_OK);
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &info, 1U, nullptr, 0U, &out,
+                                                   &size, &error) == UASSET_OK);
     expected.clear();
     append_u32(expected, 0U, swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
-    lu_buffer_release(out);
+    uasset_buffer_release(out);
     out = nullptr;
 
     /* PIE duplicate branch. */
     const FStringOwner cell_a = make_ascii_string("CellA");
     const FStringOwner cell_b = make_ascii_string("CellB");
-    const lu_fstring_value* names[2] = {cell_a.value, cell_b.value};
-    lu_wp_native_info pie{};
+    const uasset_fstring_value* names[2] = {cell_a.value, cell_b.value};
+    uasset_wp_native_info pie{};
     pie.struct_size = sizeof(pie);
-    pie.archive_mode = LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE;
+    pie.archive_mode = UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE;
     pie.has_external_data_layer_manager = 1U;
     pie.external_data_layer_manager_ref = -1;
     pie.has_streaming_policy = 1U;
@@ -181,8 +183,8 @@ void test_wp_native(bool swapped) {
     pie.generated_package_name_count = 2U;
     pie.has_is_pie = 1U;
     pie.is_pie = 1U;
-    CHECK(lu_package_encode_world_partition_native(package.get(), &pie, 0U, names, 2U, &out, &size,
-                                                   &error) == LU_OK);
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &pie, 0U, names, 2U, &out, &size,
+                                                   &error) == UASSET_OK);
     expected.clear();
     append_u32(expected, static_cast<std::uint32_t>(-1), swapped);
     append_u32(expected, static_cast<std::uint32_t>(-2), swapped);
@@ -192,73 +194,73 @@ void test_wp_native(bool swapped) {
     append_u32(expected, 1U, swapped);
     CHECK(out != nullptr && size == expected.size() &&
           std::memcmp(out, expected.data(), size) == 0);
-    lu_buffer_release(out);
+    uasset_buffer_release(out);
 
     uint8_t sentinel = 0xAAU;
     uint8_t* unchanged = &sentinel;
     std::size_t unchanged_size = 77U;
-    lu_wp_native_info bad = pie;
+    uasset_wp_native_info bad = pie;
     /** Low limits make the second entry invalid only if array validation runs. */
     package->package.limits.max_container_elements = kTightContainerElementLimit;
     package->package.limits.max_section_entries = kTightSectionEntryLimit;
     package->package.limits.max_string_characters = kTightStringCharacterLimit;
-    lu_wp_native_info limited = pie;
+    uasset_wp_native_info limited = pie;
     limited.generated_package_name_count = static_cast<std::uint32_t>(kOversizedNameCount);
     unchanged = &sentinel;
     unchanged_size = 77U;
-    lu_error limited_error{};
-    CHECK(lu_package_encode_world_partition_native(package.get(), &limited, 0U, names,
+    uasset_error limited_error{};
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &limited, 0U, names,
                                                    kOversizedNameCount, &unchanged, &unchanged_size,
-                                                   &limited_error) == LU_ERROR_INVALID_ARGUMENT);
+                                                   &limited_error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
-    CHECK(limited_error.code == LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(limited_error.code == UASSET_ERROR_INVALID_ARGUMENT &&
           std::string(limited_error.path) == "WorldPartition.GeneratedNames");
     package->package.limits = libuasset::ParseLimits{};
 
     bad.generated_package_name_count = 1U;
-    CHECK(lu_package_encode_world_partition_native(package.get(), &bad, 0U, names, 2U, &unchanged,
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &bad, 0U, names, 2U, &unchanged,
                                                    &unchanged_size,
-                                                   &error) == LU_ERROR_INVALID_ARGUMENT);
+                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
     bad = pie;
     bad.external_data_layer_manager_ref = 99;
-    CHECK(lu_package_encode_world_partition_native(package.get(), &bad, 0U, names, 2U, &unchanged,
+    CHECK(uasset_package_encode_world_partition_native(package.get(), &bad, 0U, names, 2U, &unchanged,
                                                    &unchanged_size,
-                                                   &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(unchanged == &sentinel && unchanged_size == 77U);
 }
 
 void test_actor_metadata_encode() {
     const uint8_t descriptor[1] = {0xAAU};
-    lu_actor_metadata_version version{};
+    uasset_actor_metadata_version version{};
     version.struct_size = sizeof(version);
     version.key_words[0] = 1U;
     version.key_words[1] = 2U;
     version.key_words[2] = 3U;
     version.key_words[3] = 4U;
     version.version = 5;
-    lu_string encoded{};
-    lu_error error{};
-    CHECK(lu_actor_metadata_encode(descriptor, 1U, &version, 1U, &encoded, &error) == LU_OK);
+    uasset_string encoded{};
+    uasset_error error{};
+    CHECK(uasset_actor_metadata_encode(descriptor, 1U, &version, 1U, &encoded, &error) == UASSET_OK);
     const std::string expected = "AQAAAAEAAAACAAAAAwAAAAQAAAAFAAAAqg==";
     CHECK(encoded.data != nullptr && encoded.length == expected.size() &&
           std::memcmp(encoded.data, expected.data(), expected.size()) == 0);
-    lu_string_release(&encoded);
+    uasset_string_release(&encoded);
 
-    lu_string untouched{};
+    uasset_string untouched{};
     untouched.data = const_cast<char*>("keep");
     untouched.length = 4U;
     version.version = -1;
-    CHECK(lu_actor_metadata_encode(descriptor, 1U, &version, 1U, &untouched, &error) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_actor_metadata_encode(descriptor, 1U, &version, 1U, &untouched, &error) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
     CHECK(untouched.length == 4U && std::strcmp(untouched.data, "keep") == 0);
     version.version = 5;
-    lu_actor_metadata_version duplicate[2] = {version, version};
-    CHECK(lu_actor_metadata_encode(descriptor, 1U, duplicate, 2U, &untouched, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    uasset_actor_metadata_version duplicate[2] = {version, version};
+    CHECK(uasset_actor_metadata_encode(descriptor, 1U, duplicate, 2U, &untouched, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     version.struct_size = 1U;
-    CHECK(lu_actor_metadata_encode(descriptor, 1U, &version, 1U, &untouched, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_actor_metadata_encode(descriptor, 1U, &version, 1U, &untouched, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/object_properties.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <algorithm>
 #include <array>
@@ -14,7 +17,7 @@
 
 namespace {
 using Bytes = std::vector<std::uint8_t>;
-using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 enum Names { none, core, package, cls, object, wrong_package, asset };
 enum class Identity { sentinel, native_import, misleading_outer, wrong_metaclass, ordinary };
@@ -43,23 +46,23 @@ Bytes make_prefix(bool swapped, bool has_guid) {
     return bytes;
 }
 
-bool save(lu_package* p, Bytes& out) {
-    lu_error error{};
+bool save(uasset_package* p, Bytes& out) {
+    uasset_error error{};
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    if (lu_package_write_memory(p, nullptr, &data, &size, &error) != LU_OK) {
+    if (uasset_package_write_memory(p, nullptr, &data, &size, &error) != UASSET_OK) {
         std::fprintf(stderr, "could not save synthetic class package: %s\n", error.message);
         return false;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> holder(data,
-                                                                             lu_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(data,
+                                                                             uasset_buffer_release);
     out.assign(data, data + size);
     return true;
 }
 
 bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity identity, Bytes& out,
              bool cdo = false, bool script = false) {
-    Package source(lu_package_create(nullptr), lu_package_release);
+    Package source(uasset_package_create(nullptr), uasset_package_release);
     if (!source) {
         return false;
     }
@@ -70,18 +73,18 @@ bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity iden
                         "Object", "/Game/Wrong",         "FixtureClass"};
     std::uint32_t index = 0;
     for (const char* name : names) {
-        if (lu_package_add_name(source.get(), name, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(source.get(), name, &index, nullptr) != UASSET_OK) {
             return false;
         }
     }
-    lu_import_info outer{};
+    uasset_import_info outer{};
     outer.object_name.index = identity == Identity::misleading_outer ? wrong_package : core;
     outer.class_name.index = package;
     outer.class_package.index = core;
-    if (lu_package_add_import(source.get(), &outer, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(source.get(), &outer, &index, nullptr) != UASSET_OK) {
         return false;
     }
-    lu_import_info type{};
+    uasset_import_info type{};
     type.object_name.index = identity == Identity::ordinary ? object : cls;
     type.class_name.index = identity == Identity::wrong_metaclass ? package : cls;
     type.class_package.index = core;
@@ -90,10 +93,10 @@ bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity iden
         type.has_package_name = 1;
         type.package_name.index = core;
     }
-    if (lu_package_add_import(source.get(), &type, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(source.get(), &type, &index, nullptr) != UASSET_OK) {
         return false;
     }
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = identity == Identity::sentinel ? 0 : -2;
     entry.object_name.index = identity == Identity::sentinel ? cls : asset;
     entry.first_export_dependency = -1;
@@ -102,34 +105,34 @@ bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity iden
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = 1;
     }
-    return lu_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,
-                                 nullptr) == LU_OK &&
+    return uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,
+                                 nullptr) == UASSET_OK &&
            save(source.get(), out);
 }
 
 bool inspect(std::string_view label, const Bytes& serialized, const Bytes& original_payload,
-             lu_status expected, bool encoded_guid = false) {
-    lu_open_options options{};
-    lu_open_options_init(&options);
+             uasset_status expected, bool encoded_guid = false) {
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    lu_error error{};
-    Package source(lu_package_open_memory(serialized.data(), serialized.size(), &options, &error),
-                   lu_package_release);
+    uasset_error error{};
+    Package source(uasset_package_open_memory(serialized.data(), serialized.size(), &options, &error),
+                   uasset_package_release);
     if (!source) {
         std::fprintf(stderr, "could not open synthetic class package: %s\n", error.message);
         return false;
     }
-    lu_uclass_native_prefix prefix{};
+    uasset_uclass_native_prefix prefix{};
     std::memset(&prefix, 0x5e, sizeof(prefix));
     std::array<std::uint8_t, sizeof(prefix)> before{};
     std::memcpy(before.data(), &prefix, before.size());
-    const auto status = lu_package_get_uclass_native_prefix(source.get(), 0, &prefix, &error);
+    const auto status = uasset_package_get_uclass_native_prefix(source.get(), 0, &prefix, &error);
     if (status != expected) {
         std::fprintf(stderr, "%.*s expected %d, got %d (%s)\n", static_cast<int>(label.size()),
                      label.data(), expected, status, error.message);
         return false;
     }
-    if (expected != LU_OK) {
+    if (expected != UASSET_OK) {
         return error.code == expected && std::memcmp(before.data(), &prefix, before.size()) == 0;
     }
     const std::size_t expected_tail = encoded_guid ? 20U : 4U;
@@ -139,25 +142,25 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& origi
         prefix.lazy_guid_words[3] != (encoded_guid ? 0x55667788U : 0U)) {
         return false;
     }
-    lu_object_property_frame frame{};
-    lu_tagged_property_list* list = nullptr;
-    const auto script = lu_package_read_export_properties(source.get(), 0, &frame, &list, &error);
-    if (script != LU_ERROR_UNSUPPORTED_OPERATION || list != nullptr) {
-        lu_tagged_property_list_release(list);
+    uasset_object_property_frame frame{};
+    uasset_tagged_property_list* list = nullptr;
+    const auto script = uasset_package_read_export_properties(source.get(), 0, &frame, &list, &error);
+    if (script != UASSET_ERROR_UNSUPPORTED_OPERATION || list != nullptr) {
+        uasset_tagged_property_list_release(list);
         return false;
     }
     Bytes saved;
     if (!save(source.get(), saved)) {
         return false;
     }
-    Package reopened(lu_package_open_memory(saved.data(), saved.size(), &options, &error),
-                     lu_package_release);
+    Package reopened(uasset_package_open_memory(saved.data(), saved.size(), &options, &error),
+                     uasset_package_release);
     const std::uint8_t* payload = nullptr;
     std::size_t size = 0;
     return reopened &&
-           lu_package_get_uclass_native_prefix(reopened.get(), 0, &prefix, nullptr) == LU_OK &&
+           uasset_package_get_uclass_native_prefix(reopened.get(), 0, &prefix, nullptr) == UASSET_OK &&
            prefix.native_tail_offset == expected_tail &&
-           lu_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == LU_OK &&
+           uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
            payload && size == original_payload.size() &&
            std::equal(original_payload.begin(), original_payload.end(), payload);
 }
@@ -170,7 +173,7 @@ bool positives(const std::filesystem::path& directory) {
                     const auto bytes = make_prefix(swapped, guid);
                     Bytes serialized;
                     if (!fixture(bytes, swapped, ue5, identity, serialized) ||
-                        !inspect("known UClass", serialized, bytes, LU_OK, guid)) {
+                        !inspect("known UClass", serialized, bytes, UASSET_OK, guid)) {
                         return false;
                     }
                     if (!directory.empty() && ue5 == 1018 && identity == Identity::native_import &&
@@ -193,7 +196,7 @@ bool positives(const std::filesystem::path& directory) {
 
 bool negatives() {
     const Bytes valid = make_prefix(false, false);
-    const auto expect = [&](std::string_view label, const Bytes& bytes, lu_status status,
+    const auto expect = [&](std::string_view label, const Bytes& bytes, uasset_status status,
                             Identity id = Identity::sentinel, bool cdo = false, bool script = false,
                             std::int32_t ue5 = 1018) {
         Bytes encoded;
@@ -205,21 +208,21 @@ bool negatives() {
     Bytes truncated_guid{1, 0, 0, 0, 1, 0, 0};
     Bytes zero_guid(20, 0);
     zero_guid[0] = 1;
-    return expect("misleading explicit import name", valid, LU_ERROR_UNSUPPORTED_OPERATION,
+    return expect("misleading explicit import name", valid, UASSET_ERROR_UNSUPPORTED_OPERATION,
                   Identity::misleading_outer) &&
-           expect("non-Class metaclass", valid, LU_ERROR_UNSUPPORTED_OPERATION,
+           expect("non-Class metaclass", valid, UASSET_ERROR_UNSUPPORTED_OPERATION,
                   Identity::wrong_metaclass) &&
-           expect("ordinary UObject", valid, LU_ERROR_UNSUPPORTED_OPERATION, Identity::ordinary) &&
-           expect("class default object", valid, LU_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel,
+           expect("ordinary UObject", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::ordinary) &&
+           expect("class default object", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel,
                   true) &&
-           expect("class with reflected bounds", valid, LU_ERROR_MALFORMED_PROPERTY,
+           expect("class with reflected bounds", valid, UASSET_ERROR_MALFORMED_PROPERTY,
                   Identity::sentinel, false, true) &&
-           expect("UE4 class", valid, LU_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel, false,
+           expect("UE4 class", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel, false,
                   false, 0) &&
-           expect("invalid marker", invalid_bool, LU_ERROR_MALFORMED_PROPERTY) &&
-           expect("truncated marker", Bytes{0, 0}, LU_ERROR_MALFORMED_PROPERTY) &&
-           expect("truncated GUID", truncated_guid, LU_ERROR_MALFORMED_PROPERTY) &&
-           expect("zero GUID", zero_guid, LU_ERROR_MALFORMED_PROPERTY);
+           expect("invalid marker", invalid_bool, UASSET_ERROR_MALFORMED_PROPERTY) &&
+           expect("truncated marker", Bytes{0, 0}, UASSET_ERROR_MALFORMED_PROPERTY) &&
+           expect("truncated GUID", truncated_guid, UASSET_ERROR_MALFORMED_PROPERTY) &&
+           expect("zero GUID", zero_guid, UASSET_ERROR_MALFORMED_PROPERTY);
 }
 } // namespace
 

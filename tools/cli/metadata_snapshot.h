@@ -1,6 +1,7 @@
 #pragma once
 
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/libuasset.h>
 
@@ -80,12 +81,12 @@ struct ExportMetadata {
     std::string object_path;
     std::string class_name;
     std::string class_path;
-    std::uint8_t class_path_state = LU_METADATA_ABSENT;
+    std::uint8_t class_path_state = UASSET_METADATA_ABSENT;
     std::string super_class_path;
-    std::uint8_t super_class_state = LU_METADATA_ABSENT;
-    std::uint8_t parent_class_state = LU_METADATA_ABSENT;
+    std::uint8_t super_class_state = UASSET_METADATA_ABSENT;
+    std::uint8_t parent_class_state = UASSET_METADATA_ABSENT;
     std::string parent_class;
-    std::uint8_t generated_class_state = LU_METADATA_ABSENT;
+    std::uint8_t generated_class_state = UASSET_METADATA_ABSENT;
     std::string generated_class;
     std::uint32_t object_flags = 0;
     std::uint32_t package_flags = 0;
@@ -149,7 +150,7 @@ struct LocMetadataEntryMetadata {
 };
 
 struct GatherableTextContextMetadata {
-    lu_gatherable_text_context_info info{};
+    uasset_gatherable_text_context_info info{};
     std::string key_name;
     std::string site_description;
     std::string dev_notes;
@@ -158,7 +159,7 @@ struct GatherableTextContextMetadata {
 };
 
 struct GatherableTextMetadata {
-    lu_gatherable_text_info info{};
+    uasset_gatherable_text_info info{};
     std::string namespace_name;
     std::string source_string;
     LocMetadataValueMetadata source_metadata;
@@ -179,40 +180,40 @@ struct ImportTypeHierarchyMetadata {
 };
 
 struct OffsetTableRowMetadata {
-    lu_offset_table_row_info info{};
+    uasset_offset_table_row_info info{};
     std::string fourcc;
 };
 
 struct ThumbnailMetadata {
-    lu_thumbnail_info info{};
+    uasset_thumbnail_info info{};
     std::string object_class_name;
     std::string object_path;
 };
 
 struct WorldTileLodMetadata {
-    lu_world_tile_lod_info info{};
+    uasset_world_tile_lod_info info{};
 };
 
 struct WorldTileMetadata {
-    lu_world_tile_info info{};
+    uasset_world_tile_info info{};
     std::string layer_name;
     std::string parent_tile_package_name;
     std::vector<WorldTileLodMetadata> lods;
 };
 
 struct TrailerEntryMetadata {
-    lu_trailer_entry_info info{};
+    uasset_trailer_entry_info info{};
     std::string identifier_hex;
     std::string access_mode_name;
 };
 
 struct TrailerMetadata {
-    lu_trailer_info info{};
+    uasset_trailer_info info{};
     std::vector<TrailerEntryMetadata> entries;
 };
 
 struct DiagnosticMetadata {
-    lu_severity severity = LU_SEVERITY_INFO;
+    uasset_severity severity = UASSET_SEVERITY_INFO;
     std::string category;
     std::string section;
     bool has_offset = false;
@@ -238,8 +239,8 @@ struct ImportMetadata {
 
 struct PackageSnapshot {
     FileMetadata file;
-    lu_package_info info{};
-    lu_package_details details{};
+    uasset_package_info info{};
+    uasset_package_details details{};
     std::string package_name;
     std::string localization_id;
     std::string flags_decoded;
@@ -318,8 +319,8 @@ std::string extension_from_path(const std::string& path);
  * @param error Receives diagnostic detail if a required C ABI query fails.
  * @return True on success, false on error.
  */
-bool collect_package_metadata(lu_package* package, const std::string& path, bool full,
-                              PackageSnapshot& out, lu_error& error);
+bool collect_package_metadata(uasset_package* package, const std::string& path, bool full,
+                              PackageSnapshot& out, uasset_error& error);
 
 /**
  * Collects exhaustive auxiliary section metadata (gatherable text, import type
@@ -330,7 +331,7 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
  * @param error Receives diagnostic detail on failure.
  * @return True on success, false on error.
  */
-bool collect_section_snapshots(lu_package* package, PackageSnapshot& out, lu_error& error);
+bool collect_section_snapshots(uasset_package* package, PackageSnapshot& out, uasset_error& error);
 
 /**
  * Collects raw asset registry dependency bitset words.
@@ -340,7 +341,7 @@ bool collect_section_snapshots(lu_package* package, PackageSnapshot& out, lu_err
  * @param error Receives diagnostic detail on failure.
  * @return True on success, false on error.
  */
-bool collect_registry_bitsets(lu_package* package, PackageSnapshot& out, lu_error& error);
+bool collect_registry_bitsets(uasset_package* package, PackageSnapshot& out, uasset_error& error);
 
 /**
  * Executes the info/default metadata inspection command.

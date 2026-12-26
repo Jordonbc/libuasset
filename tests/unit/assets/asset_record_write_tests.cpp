@@ -1,4 +1,6 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/assets/data_asset.h>
 #include <libuasset/advanced/assets/data_table.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
@@ -13,8 +15,8 @@
 #include "core/versioning.h"
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using Buffer = std::unique_ptr<uint8_t, decltype(&lu_buffer_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using Buffer = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>;
 
 unsigned GFailures = 0;
 #define CHECK(e)                                                                                   \
@@ -44,7 +46,7 @@ const char* const GNames[] = {"None",        "IntProperty", "StrProperty", "Stru
                               "MyRowStruct", "NestedValue", "MyAsset"};
 
 Owner make_package(bool swapped, uint32_t ue5) {
-    Owner package(lu_package_create(nullptr), lu_package_release);
+    Owner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (package == nullptr)
         return package;
@@ -54,7 +56,7 @@ Owner make_package(bool swapped, uint32_t ue5) {
     package->package.byte_swapped = swapped;
     uint32_t index = 0U;
     for (const char* text : GNames)
-        CHECK(lu_package_add_name(package.get(), text, &index, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), text, &index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -114,7 +116,7 @@ bool equal_bytes(const std::vector<uint8_t>& actual, const std::vector<uint8_t>&
 }
 
 std::vector<uint8_t> take_bytes(uint8_t*& data, size_t& size) {
-    Buffer owner(data, lu_buffer_release);
+    Buffer owner(data, uasset_buffer_release);
     std::vector<uint8_t> result;
     if (data != nullptr)
         result.assign(data, data + size);
@@ -124,10 +126,10 @@ std::vector<uint8_t> take_bytes(uint8_t*& data, size_t& size) {
 }
 
 struct StreamFixture {
-    lu_property_type_node nodes[1]{};
-    lu_property_tag_desc tag{};
-    lu_property_stream_entry entry{};
-    lu_property_stream_desc stream{};
+    uasset_property_type_node nodes[1]{};
+    uasset_property_tag_desc tag{};
+    uasset_property_stream_entry entry{};
+    uasset_property_stream_desc stream{};
     std::vector<uint8_t> value;
 
     StreamFixture(int32_t field_name, int32_t number, bool swapped) {
@@ -157,11 +159,11 @@ void test_data_asset_payload() {
         if (!p)
             continue;
         // Empty reflected property stream, non-CDO, absent lazy GUID.
-        lu_data_asset_payload_desc desc{};
+        uasset_data_asset_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_root_control(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -174,7 +176,7 @@ void test_data_asset_payload() {
         desc.has_lazy_guid = 1U;
         for (size_t i = 0; i < 4U; ++i)
             desc.lazy_guid_words[i] = guid_words[i];
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         expected.clear();
         append_root_control(expected, swapped, 1018U);
         append_modern_int_field(expected, N_TOP_FIELD, N_INT_PROPERTY, 42, swapped);
@@ -188,7 +190,7 @@ void test_data_asset_payload() {
         desc.has_lazy_guid = 0U;
         for (uint32_t& word_value : desc.lazy_guid_words)
             word_value = 0U;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         expected.clear();
         append_root_control(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -200,11 +202,11 @@ void test_data_asset_payload() {
         CHECK(p != nullptr);
         if (!p)
             continue;
-        lu_data_asset_payload_desc desc{};
+        uasset_data_asset_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
@@ -214,29 +216,29 @@ void test_data_asset_payload() {
     if (p) {
         uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
         size_t size = 77U;
-        lu_error error{};
-        lu_data_asset_payload_desc desc{};
+        uasset_error error{};
+        uasset_data_asset_payload_desc desc{};
         desc.struct_size = 1U;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
         desc.struct_size = sizeof(desc);
         const uint32_t words[4]{1U, 0U, 0U, 0U};
         desc.is_class_default_object = 1U;
         desc.has_lazy_guid = 1U;
         desc.lazy_guid_words[0] = 1U;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         desc.is_class_default_object = 0U;
         desc.has_lazy_guid = 0U;
         std::memcpy(desc.lazy_guid_words, words, sizeof(words));
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         p->package.summary.package_flags |= libuasset::package_flags::kCooked;
         for (uint32_t& word_value : desc.lazy_guid_words)
             word_value = 0U;
-        CHECK(lu_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_encode_data_asset_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 
@@ -247,11 +249,11 @@ void test_data_table_payload() {
         if (!p)
             continue;
         // Empty stream, no rows, non-CDO.
-        lu_data_table_payload_desc desc{};
+        uasset_data_table_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_root_control(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -261,13 +263,13 @@ void test_data_table_payload() {
 
         // One generated scalar row, with a top-level reflected property.
         StreamFixture stream(N_TOP_FIELD, 9, swapped);
-        lu_tagged_struct_field field{};
+        uasset_tagged_struct_field field{};
         field.name = {N_ROW_FIELD, 0};
         field.type_name = {N_INT_PROPERTY, 0};
-        field.kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-        field.value.numeric.kind = LU_NUMERIC_INT32;
+        field.kind = UASSET_TAGGED_STRUCT_FIELD_NUMERIC;
+        field.value.numeric.kind = UASSET_NUMERIC_INT32;
         field.value.numeric.value.i32 = -12345;
-        lu_data_table_row_write_desc row{};
+        uasset_data_table_row_write_desc row{};
         row.struct_size = sizeof(row);
         row.row_name = {N_ROW_NAME, 0};
         row.fields = &field;
@@ -275,7 +277,7 @@ void test_data_table_payload() {
         desc.stream = &stream.stream;
         desc.rows = &row;
         desc.row_count = 1U;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         expected.clear();
         append_root_control(expected, swapped, 1018U);
         append_modern_int_field(expected, N_TOP_FIELD, N_INT_PROPERTY, 9, swapped);
@@ -291,7 +293,7 @@ void test_data_table_payload() {
         std::vector<uint8_t> row_wire;
         append_modern_int_field(row_wire, N_ROW_FIELD, N_INT_PROPERTY, -12345, swapped);
         append_none(row_wire, swapped);
-        lu_data_table_row_write_desc raw_row{};
+        uasset_data_table_row_write_desc raw_row{};
         raw_row.struct_size = sizeof(raw_row);
         raw_row.row_name = {N_ROW_NAME, 0};
         raw_row.encoded_value = row_wire.data();
@@ -299,7 +301,7 @@ void test_data_table_payload() {
         raw_row.has_encoded_value = 1U;
         desc.rows = &raw_row;
         desc.stream = nullptr;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> raw_expected;
         append_root_control(raw_expected, swapped, 1018U);
         append_none(raw_expected, swapped);
@@ -309,11 +311,11 @@ void test_data_table_payload() {
         raw_expected.insert(raw_expected.end(), row_wire.begin(), row_wire.end());
         CHECK(equal_bytes(take_bytes(raw, size), raw_expected));
 
-        lu_data_table_row_write_desc empty_row{};
+        uasset_data_table_row_write_desc empty_row{};
         empty_row.struct_size = sizeof(empty_row);
         empty_row.row_name = {N_ROW_NAME, 0};
         desc.rows = &empty_row;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         raw_expected.clear();
         append_root_control(raw_expected, swapped, 1018U);
         append_none(raw_expected, swapped);
@@ -346,34 +348,34 @@ void test_data_table_nested_row() {
         CHECK(p != nullptr);
         if (!p)
             continue;
-        lu_tagged_struct_field child{};
+        uasset_tagged_struct_field child{};
         child.name = {N_NESTED_FIELD, 0};
         child.type_name = {N_INT_PROPERTY, 0};
-        child.kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-        child.value.numeric.kind = LU_NUMERIC_INT32;
+        child.kind = UASSET_TAGGED_STRUCT_FIELD_NUMERIC;
+        child.value.numeric.kind = UASSET_NUMERIC_INT32;
         child.value.numeric.value.i32 = 77;
-        const lu_name_ref outers[]{{N_PACKAGE_NAME, 0}};
-        lu_tagged_struct_field nesting{};
+        const uasset_name_ref outers[]{{N_PACKAGE_NAME, 0}};
+        uasset_tagged_struct_field nesting{};
         nesting.name = {N_NESTING, 0};
         nesting.type_name = {N_STRUCT_PROPERTY, 0};
-        nesting.kind = LU_TAGGED_STRUCT_FIELD_STRUCT;
+        nesting.kind = UASSET_TAGGED_STRUCT_FIELD_STRUCT;
         nesting.value.children.struct_name = {N_ROW_STRUCT, 0};
         nesting.value.children.outers = outers;
         nesting.value.children.outer_count = 1U;
         nesting.value.children.fields = &child;
         nesting.value.children.field_count = 1U;
-        lu_data_table_row_write_desc row{};
+        uasset_data_table_row_write_desc row{};
         row.struct_size = sizeof(row);
         row.row_name = {N_ROW_NAME, 0};
         row.fields = &nesting;
         row.field_count = 1U;
-        lu_data_table_payload_desc desc{};
+        uasset_data_table_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.rows = &row;
         desc.row_count = 1U;
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_root_control(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -392,26 +394,26 @@ void test_data_table_versions_and_errors() {
         CHECK(p != nullptr);
         if (!p)
             continue;
-        lu_tagged_struct_field field{};
+        uasset_tagged_struct_field field{};
         field.name = {N_ROW_FIELD, 0};
         field.type_name = {N_INT_PROPERTY, 0};
-        field.kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-        field.value.numeric.kind = LU_NUMERIC_INT32;
+        field.kind = UASSET_TAGGED_STRUCT_FIELD_NUMERIC;
+        field.value.numeric.kind = UASSET_NUMERIC_INT32;
         field.value.numeric.value.i32 = 1;
-        lu_data_table_row_write_desc row{};
+        uasset_data_table_row_write_desc row{};
         row.struct_size = sizeof(row);
         row.row_name = {N_ROW_NAME, 0};
         row.fields = &field;
         row.field_count = 1U;
-        lu_data_table_payload_desc desc{};
+        uasset_data_table_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.rows = &row;
         desc.row_count = 1U;
         uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
         size_t size = 77U;
-        lu_error error{};
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-                  LU_ERROR_UNSUPPORTED_VERSION &&
+        uasset_error error{};
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+                  UASSET_ERROR_UNSUPPORTED_VERSION &&
               raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     }
     // Pre-encoded historical row stream (UE4 522) uses legacy framing.
@@ -422,19 +424,19 @@ void test_data_table_versions_and_errors() {
             continue;
         std::vector<uint8_t> none_row;
         append_none(none_row, swapped);
-        lu_data_table_row_write_desc row{};
+        uasset_data_table_row_write_desc row{};
         row.struct_size = sizeof(row);
         row.row_name = {N_ROW_NAME, 0};
         row.encoded_value = none_row.data();
         row.encoded_size = none_row.size();
         row.has_encoded_value = 1U;
-        lu_data_table_payload_desc desc{};
+        uasset_data_table_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.rows = &row;
         desc.row_count = 1U;
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == LU_OK);
+        CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
@@ -448,63 +450,63 @@ void test_data_table_versions_and_errors() {
         return;
     std::vector<uint8_t> row_none;
     append_none(row_none, false);
-    lu_data_table_row_write_desc row{};
+    uasset_data_table_row_write_desc row{};
     row.struct_size = sizeof(row);
     row.row_name = {N_ROW_NAME, 0};
     row.encoded_value = row_none.data();
     row.encoded_size = row_none.size();
     row.has_encoded_value = 1U;
-    lu_data_table_payload_desc desc{};
+    uasset_data_table_payload_desc desc{};
     desc.struct_size = sizeof(desc);
     desc.rows = &row;
     desc.row_count = 1U;
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
-    lu_error error{};
+    uasset_error error{};
     desc.struct_size = 1U;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     desc.struct_size = sizeof(desc);
     desc.rows = nullptr;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     desc.rows = &row;
     desc.is_class_default_object = 2U;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     desc.is_class_default_object = 0U;
     desc.has_lazy_guid = 1U;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT); /* zero lazy words */
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT); /* zero lazy words */
     desc.has_lazy_guid = 0U;
-    lu_data_table_row_write_desc bad_row = row;
+    uasset_data_table_row_write_desc bad_row = row;
     bad_row.struct_size = 1U;
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad_row = row;
     bad_row.row_name = {999, 0};
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad_row = row;
     bad_row.has_encoded_value = 2U;
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad_row = row;
-    bad_row.fields = reinterpret_cast<const lu_tagged_struct_field*>(0x1);
+    bad_row.fields = reinterpret_cast<const uasset_tagged_struct_field*>(0x1);
     bad_row.field_count = 1U;
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad_row = row;
     bad_row.encoded_value = nullptr;
     bad_row.encoded_size = 0U;
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     // Raw row stream with trailing bytes is rejected.
     std::vector<uint8_t> trailing = row_none;
     trailing.push_back(0U);
@@ -512,18 +514,18 @@ void test_data_table_versions_and_errors() {
     bad_row.encoded_value = trailing.data();
     bad_row.encoded_size = trailing.size();
     desc.rows = &bad_row;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     // Cooked package state is refused before emission.
     desc.rows = &row;
     p->package.summary.package_flags |= libuasset::package_flags::kCooked;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     p->package.summary.package_flags = 0U;
     // Row count limit.
     p->package.limits.max_container_elements = 0U;
-    CHECK(lu_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_data_table_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
 }
 
@@ -536,13 +538,13 @@ void test_asset_import_data_payload() {
         std::vector<uint8_t> json_ansi;
         append_ansi(json_ansi, "{}", swapped);
         const uint32_t guid_words[4]{0x01020304U, 0x05060708U, 0x090a0b0cU, 0x0d0e0f10U};
-        lu_asset_import_data_payload_desc desc{};
+        uasset_asset_import_data_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         uint8_t* raw = nullptr;
         size_t size = 0U;
         // Gate clear: no JSON prefix.
-        CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         append_root_control(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -557,8 +559,8 @@ void test_asset_import_data_payload() {
         desc.has_lazy_guid = 1U;
         for (size_t i = 0; i < 4U; ++i)
             desc.lazy_guid_words[i] = guid_words[i];
-        CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         expected.insert(expected.end(), json_ansi.begin(), json_ansi.end());
         append_root_control(expected, swapped, 1018U);
@@ -583,8 +585,8 @@ void test_asset_import_data_payload() {
         desc.has_lazy_guid = 0U;
         for (uint32_t& value : desc.lazy_guid_words)
             value = 0U;
-        CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         expected.clear();
         expected.insert(expected.end(), json_wide.begin(), json_wide.end());
         append_root_control(expected, swapped, 1018U);
@@ -598,15 +600,15 @@ void test_asset_import_data_payload() {
             continue;
         std::vector<uint8_t> json;
         append_ansi(json, "{}", swapped);
-        lu_asset_import_data_payload_desc desc{};
+        uasset_asset_import_data_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         desc.has_json_blob_gate = 1U;
         desc.json_string_wire = json.data();
         desc.json_string_wire_size = json.size();
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected = json;
         append_none(expected, swapped);
         append_marker(expected, false, nullptr, swapped);
@@ -617,56 +619,56 @@ void test_asset_import_data_payload() {
         return;
     std::vector<uint8_t> valid_json;
     append_ansi(valid_json, "{}", false);
-    lu_asset_import_data_payload_desc desc{};
+    uasset_asset_import_data_payload_desc desc{};
     desc.struct_size = sizeof(desc);
     desc.has_json_blob_gate = 1U;
     desc.json_string_wire = valid_json.data();
     desc.json_string_wire_size = valid_json.size();
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
-    lu_error error{};
+    uasset_error error{};
     desc.struct_size = 1U;
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     desc.struct_size = sizeof(desc);
     desc.has_json_blob_gate = 1U;
     desc.json_string_wire = nullptr;
     desc.json_string_wire_size = 0U;
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     desc.has_json_blob_gate = 0U;
     desc.json_string_wire = valid_json.data();
     desc.json_string_wire_size = valid_json.size();
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     // Malformed FString length/terminator and trailing bytes.
     const std::vector<uint8_t> bad_wire{3U, 0U, 0U, 0U, '{', '}'};
     desc.has_json_blob_gate = 1U;
     desc.json_string_wire = bad_wire.data();
     desc.json_string_wire_size = bad_wire.size();
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     std::vector<uint8_t> trailing = valid_json;
     trailing.push_back(0U);
     desc.json_string_wire = trailing.data();
     desc.json_string_wire_size = trailing.size();
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     // CDO plus lazy GUID rejected; cooked package state rejected.
     desc.json_string_wire = valid_json.data();
     desc.json_string_wire_size = valid_json.size();
     desc.is_class_default_object = 1U;
     desc.has_lazy_guid = 1U;
     desc.lazy_guid_words[0] = 1U;
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     desc.is_class_default_object = 0U;
     desc.has_lazy_guid = 0U;
     desc.lazy_guid_words[0] = 0U;
     p->package.summary.package_flags |= libuasset::package_flags::kCooked;
-    CHECK(lu_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_encode_asset_import_data_payload(p.get(), &desc, &raw, &size, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
 }
 
@@ -674,12 +676,12 @@ void test_asset_user_data_and_strip_flags() {
     Owner p = make_package(false, 1018U);
     CHECK(p != nullptr);
     if (p) {
-        lu_data_asset_payload_desc desc{};
+        uasset_data_asset_payload_desc desc{};
         desc.struct_size = sizeof(desc);
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(lu_package_encode_asset_user_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_encode_asset_user_data_payload(p.get(), &desc, &raw, &size, nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         append_root_control(expected, false, 1018U);
         append_none(expected, false);
@@ -688,20 +690,20 @@ void test_asset_user_data_and_strip_flags() {
     }
     for (uint32_t flags : {0x07U, 0x85U, 0xAAU}) {
         uint8_t out[2]{0xee, 0xee};
-        CHECK(lu_strip_data_flags_encode(static_cast<uint8_t>(flags), 0x3cU, out, sizeof(out),
-                                         nullptr) == LU_OK);
+        CHECK(uasset_strip_data_flags_encode(static_cast<uint8_t>(flags), 0x3cU, out, sizeof(out),
+                                         nullptr) == UASSET_OK);
         CHECK(out[0] == static_cast<uint8_t>(flags) && out[1] == 0x3cU);
-        lu_strip_data_flags decoded{};
+        uasset_strip_data_flags decoded{};
         size_t consumed = 0U;
-        CHECK(lu_strip_data_flags_decode(out, sizeof(out), &decoded, &consumed, nullptr) == LU_OK &&
+        CHECK(uasset_strip_data_flags_decode(out, sizeof(out), &decoded, &consumed, nullptr) == UASSET_OK &&
               consumed == 2U && decoded.global_strip_flags == out[0] &&
               decoded.class_strip_flags == out[1]);
     }
     uint8_t untouched[2]{0xaa, 0xbb};
-    lu_error error{};
-    CHECK(lu_strip_data_flags_encode(1U, 2U, untouched, 1U, &error) == LU_ERROR_INVALID_ARGUMENT &&
+    uasset_error error{};
+    CHECK(uasset_strip_data_flags_encode(1U, 2U, untouched, 1U, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
           untouched[0] == 0xaa && untouched[1] == 0xbb);
-    CHECK(lu_strip_data_flags_encode(1U, 2U, nullptr, 2U, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_strip_data_flags_encode(1U, 2U, nullptr, 2U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 } // namespace
 

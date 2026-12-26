@@ -14,7 +14,7 @@ using namespace libuasset::c_api_detail;
 namespace {
 
 constexpr const char* GSection = "tagged-native-struct";
-constexpr size_t GMaxWireSize = sizeof(lu_native_geometry_value::value.matrix_row_major);
+constexpr size_t GMaxWireSize = sizeof(uasset_native_geometry_value::value.matrix_row_major);
 
 /** Whitelisted exact stored FName roots; no inference by declared byte count.
  */
@@ -23,65 +23,65 @@ struct NativeType {
     uint32_t kind;
 };
 
-constexpr NativeType GFloatTypes[] = {{"Vector", LU_FLOAT_STRUCT_VECTOR},
-                                      {"Vector3f", LU_FLOAT_STRUCT_VECTOR3F},
-                                      {"Vector2D", LU_FLOAT_STRUCT_VECTOR2D},
-                                      {"FVector2D", LU_FLOAT_STRUCT_VECTOR2D},
-                                      {"Vector2d", LU_FLOAT_STRUCT_VECTOR2D},
-                                      {"FVector2d", LU_FLOAT_STRUCT_VECTOR2D},
-                                      {"Vector2f", LU_FLOAT_STRUCT_VECTOR2F},
-                                      {"FVector2f", LU_FLOAT_STRUCT_VECTOR2F},
-                                      {"Vector4", LU_FLOAT_STRUCT_VECTOR4},
-                                      {"FVector4", LU_FLOAT_STRUCT_VECTOR4},
-                                      {"Vector4d", LU_FLOAT_STRUCT_VECTOR4},
-                                      {"FVector4d", LU_FLOAT_STRUCT_VECTOR4},
-                                      {"Vector4f", LU_FLOAT_STRUCT_VECTOR4F},
-                                      {"FVector4f", LU_FLOAT_STRUCT_VECTOR4F},
-                                      {"Quat", LU_FLOAT_STRUCT_QUAT},
-                                      {"Quat4f", LU_FLOAT_STRUCT_QUAT4F},
-                                      {"LinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR},
-                                      {"FLinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR},
-                                      {"Rotator", LU_FLOAT_STRUCT_ROTATOR},
-                                      {"Rotator3d", LU_FLOAT_STRUCT_ROTATOR},
-                                      {"FRotator", LU_FLOAT_STRUCT_ROTATOR},
-                                      {"FRotator3d", LU_FLOAT_STRUCT_ROTATOR},
-                                      {"Rotator3f", LU_FLOAT_STRUCT_ROTATOR3F},
-                                      {"FRotator3f", LU_FLOAT_STRUCT_ROTATOR3F}};
-constexpr NativeType GGeometryTypes[] = {{"Matrix", LU_NATIVE_MATRIX},
-                                         {"Matrix44f", LU_NATIVE_MATRIX44F},
-                                         {"Box", LU_NATIVE_BOX},
-                                         {"Box3f", LU_NATIVE_BOX3F}};
-constexpr NativeType GShapeTypes[] = {{"Plane", LU_NATIVE_SHAPE_PLANE},
-                                      {"Plane4d", LU_NATIVE_SHAPE_PLANE},
-                                      {"Plane4f", LU_NATIVE_SHAPE_PLANE4F},
-                                      {"FPlane", LU_NATIVE_SHAPE_PLANE},
-                                      {"FPlane4d", LU_NATIVE_SHAPE_PLANE},
-                                      {"FPlane4f", LU_NATIVE_SHAPE_PLANE4F},
-                                      {"TwoVectors", LU_NATIVE_SHAPE_TWO_VECTORS},
-                                      {"FTwoVectors", LU_NATIVE_SHAPE_TWO_VECTORS},
-                                      {"Sphere", LU_NATIVE_SHAPE_SPHERE},
-                                      {"Sphere3d", LU_NATIVE_SHAPE_SPHERE},
-                                      {"Sphere3f", LU_NATIVE_SHAPE_SPHERE3F},
-                                      {"FSphere", LU_NATIVE_SHAPE_SPHERE},
-                                      {"FSphere3d", LU_NATIVE_SHAPE_SPHERE},
-                                      {"FSphere3f", LU_NATIVE_SHAPE_SPHERE3F},
-                                      {"Ray", LU_NATIVE_SHAPE_RAY},
-                                      {"Ray3d", LU_NATIVE_SHAPE_RAY},
-                                      {"Ray3f", LU_NATIVE_SHAPE_RAY3F},
-                                      {"FRay", LU_NATIVE_SHAPE_RAY},
-                                      {"FRay3d", LU_NATIVE_SHAPE_RAY},
-                                      {"FRay3f", LU_NATIVE_SHAPE_RAY3F}};
-constexpr NativeType GCoreTypes[] = {{"Guid", LU_CORE_GUID},
-                                     {"Color", LU_CORE_COLOR},
-                                     {"DateTime", LU_CORE_DATETIME},
-                                     {"Timespan", LU_CORE_TIMESPAN},
-                                     {"FrameNumber", LU_CORE_FRAME_NUMBER},
-                                     {"IntPoint", LU_CORE_INT_POINT},
-                                     {"FIntPoint", LU_CORE_INT_POINT},
-                                     {"IntVector", LU_CORE_INT_VECTOR},
-                                     {"FIntVector", LU_CORE_INT_VECTOR},
-                                     {"IntVector4", LU_CORE_INT_VECTOR4},
-                                     {"FIntVector4", LU_CORE_INT_VECTOR4}};
+constexpr NativeType GFloatTypes[] = {{"Vector", UASSET_FLOAT_STRUCT_VECTOR},
+                                      {"Vector3f", UASSET_FLOAT_STRUCT_VECTOR3F},
+                                      {"Vector2D", UASSET_FLOAT_STRUCT_VECTOR2D},
+                                      {"FVector2D", UASSET_FLOAT_STRUCT_VECTOR2D},
+                                      {"Vector2d", UASSET_FLOAT_STRUCT_VECTOR2D},
+                                      {"FVector2d", UASSET_FLOAT_STRUCT_VECTOR2D},
+                                      {"Vector2f", UASSET_FLOAT_STRUCT_VECTOR2F},
+                                      {"FVector2f", UASSET_FLOAT_STRUCT_VECTOR2F},
+                                      {"Vector4", UASSET_FLOAT_STRUCT_VECTOR4},
+                                      {"FVector4", UASSET_FLOAT_STRUCT_VECTOR4},
+                                      {"Vector4d", UASSET_FLOAT_STRUCT_VECTOR4},
+                                      {"FVector4d", UASSET_FLOAT_STRUCT_VECTOR4},
+                                      {"Vector4f", UASSET_FLOAT_STRUCT_VECTOR4F},
+                                      {"FVector4f", UASSET_FLOAT_STRUCT_VECTOR4F},
+                                      {"Quat", UASSET_FLOAT_STRUCT_QUAT},
+                                      {"Quat4f", UASSET_FLOAT_STRUCT_QUAT4F},
+                                      {"LinearColor", UASSET_FLOAT_STRUCT_LINEAR_COLOR},
+                                      {"FLinearColor", UASSET_FLOAT_STRUCT_LINEAR_COLOR},
+                                      {"Rotator", UASSET_FLOAT_STRUCT_ROTATOR},
+                                      {"Rotator3d", UASSET_FLOAT_STRUCT_ROTATOR},
+                                      {"FRotator", UASSET_FLOAT_STRUCT_ROTATOR},
+                                      {"FRotator3d", UASSET_FLOAT_STRUCT_ROTATOR},
+                                      {"Rotator3f", UASSET_FLOAT_STRUCT_ROTATOR3F},
+                                      {"FRotator3f", UASSET_FLOAT_STRUCT_ROTATOR3F}};
+constexpr NativeType GGeometryTypes[] = {{"Matrix", UASSET_NATIVE_MATRIX},
+                                         {"Matrix44f", UASSET_NATIVE_MATRIX44F},
+                                         {"Box", UASSET_NATIVE_BOX},
+                                         {"Box3f", UASSET_NATIVE_BOX3F}};
+constexpr NativeType GShapeTypes[] = {{"Plane", UASSET_NATIVE_SHAPE_PLANE},
+                                      {"Plane4d", UASSET_NATIVE_SHAPE_PLANE},
+                                      {"Plane4f", UASSET_NATIVE_SHAPE_PLANE4F},
+                                      {"FPlane", UASSET_NATIVE_SHAPE_PLANE},
+                                      {"FPlane4d", UASSET_NATIVE_SHAPE_PLANE},
+                                      {"FPlane4f", UASSET_NATIVE_SHAPE_PLANE4F},
+                                      {"TwoVectors", UASSET_NATIVE_SHAPE_TWO_VECTORS},
+                                      {"FTwoVectors", UASSET_NATIVE_SHAPE_TWO_VECTORS},
+                                      {"Sphere", UASSET_NATIVE_SHAPE_SPHERE},
+                                      {"Sphere3d", UASSET_NATIVE_SHAPE_SPHERE},
+                                      {"Sphere3f", UASSET_NATIVE_SHAPE_SPHERE3F},
+                                      {"FSphere", UASSET_NATIVE_SHAPE_SPHERE},
+                                      {"FSphere3d", UASSET_NATIVE_SHAPE_SPHERE},
+                                      {"FSphere3f", UASSET_NATIVE_SHAPE_SPHERE3F},
+                                      {"Ray", UASSET_NATIVE_SHAPE_RAY},
+                                      {"Ray3d", UASSET_NATIVE_SHAPE_RAY},
+                                      {"Ray3f", UASSET_NATIVE_SHAPE_RAY3F},
+                                      {"FRay", UASSET_NATIVE_SHAPE_RAY},
+                                      {"FRay3d", UASSET_NATIVE_SHAPE_RAY},
+                                      {"FRay3f", UASSET_NATIVE_SHAPE_RAY3F}};
+constexpr NativeType GCoreTypes[] = {{"Guid", UASSET_CORE_GUID},
+                                     {"Color", UASSET_CORE_COLOR},
+                                     {"DateTime", UASSET_CORE_DATETIME},
+                                     {"Timespan", UASSET_CORE_TIMESPAN},
+                                     {"FrameNumber", UASSET_CORE_FRAME_NUMBER},
+                                     {"IntPoint", UASSET_CORE_INT_POINT},
+                                     {"FIntPoint", UASSET_CORE_INT_POINT},
+                                     {"IntVector", UASSET_CORE_INT_VECTOR},
+                                     {"FIntVector", UASSET_CORE_INT_VECTOR},
+                                     {"IntVector4", UASSET_CORE_INT_VECTOR4},
+                                     {"FIntVector4", UASSET_CORE_INT_VECTOR4}};
 
 /** Fixed native kinds have no precision or file-version parameter. */
 struct CoreFormat {
@@ -99,7 +99,7 @@ struct Field {
 
 /** Reject ambiguous identity or unsupported flags while preserving raw bytes.
  */
-ValueResult<Field> locate_field(const Package& package, const lu_tagged_stream_range& outer,
+ValueResult<Field> locate_field(const Package& package, const uasset_tagged_stream_range& outer,
                                 uint32_t ordinal, std::span<const NativeType> types,
                                 bool allow_legacy) {
     if (!allow_legacy &&
@@ -157,39 +157,39 @@ template <> CoreFormat format_for<CoreFormat>(const Package& package, uint32_t k
     return {kind, static_cast<uint8_t>(package.byte_swapped)};
 }
 
-lu_status core_decode(const CoreFormat* format, const uint8_t* data, size_t size,
-                      lu_core_struct_value* out, lu_error* error) {
-    return lu_core_struct_decode(format->kind, format->swapped, data, size, out, error);
+uasset_status core_decode(const CoreFormat* format, const uint8_t* data, size_t size,
+                      uasset_core_struct_value* out, uasset_error* error) {
+    return uasset_core_struct_decode(format->kind, format->swapped, data, size, out, error);
 }
 
-lu_status core_wire_size(const CoreFormat* format, size_t* out, lu_error* error) {
-    const size_t size = lu_core_struct_wire_size(format->kind);
+uasset_status core_wire_size(const CoreFormat* format, size_t* out, uasset_error* error) {
+    const size_t size = uasset_core_struct_wire_size(format->kind);
     if (size == 0)
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION, "Unknown native core layout",
+        return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION, "Unknown native core layout",
                             GSection);
     *out = size;
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status core_encode(const CoreFormat* format, const lu_core_struct_value* value, uint8_t* bytes,
-                      size_t size, lu_error* error) {
+uasset_status core_encode(const CoreFormat* format, const uasset_core_struct_value* value, uint8_t* bytes,
+                      size_t size, uasset_error* error) {
     if (format->kind != value->kind)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Core value kind does not match tag",
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Core value kind does not match tag",
                             GSection);
-    return lu_core_struct_encode(value, format->swapped, bytes, size, error);
+    return uasset_core_struct_encode(value, format->swapped, bytes, size, error);
 }
 
 /** The raw native decoder enforces the selected codec's exact width. */
 template <typename Format, typename Value>
-lu_status
-read_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-              Value* out, lu_error* error, std::span<const NativeType> types, bool allow_legacy,
-              lu_status (*decode)(const Format*, const uint8_t*, size_t, Value*, lu_error*)) {
+uasset_status
+read_property(uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+              Value* out, uasset_error* error, std::span<const NativeType> types, bool allow_legacy,
+              uasset_status (*decode)(const Format*, const uint8_t*, size_t, Value*, uasset_error*)) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !out)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or output", GSection);
             const ValueResult<Field> field =
                 locate_field(package->package, *range, ordinal, types, allow_legacy);
@@ -204,16 +204,16 @@ read_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t
 /** Check exact source width and stage the replacement before any package
  * mutation. */
 template <typename Format, typename Value>
-lu_status
-write_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-               const Value* value, lu_error* error, std::span<const NativeType> types,
-               bool allow_legacy, lu_status (*wire_size)(const Format*, size_t*, lu_error*),
-               lu_status (*encode)(const Format*, const Value*, uint8_t*, size_t, lu_error*)) {
+uasset_status
+write_property(uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+               const Value* value, uasset_error* error, std::span<const NativeType> types,
+               bool allow_legacy, uasset_status (*wire_size)(const Format*, size_t*, uasset_error*),
+               uasset_status (*encode)(const Format*, const Value*, uint8_t*, size_t, uasset_error*)) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (!package || !range || !value)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or value", GSection);
             const ValueResult<Field> field =
                 locate_field(package->package, *range, ordinal, types, allow_legacy);
@@ -221,95 +221,95 @@ write_property(lu_package* package, const lu_tagged_stream_range* range, uint32_
                 return set_error(error, field.error());
             const Format format = format_for<Format>(package->package, field->kind);
             size_t expected = 0;
-            const lu_status known_size = wire_size(&format, &expected, error);
-            if (known_size != LU_OK)
+            const uasset_status known_size = wire_size(&format, &expected, error);
+            if (known_size != UASSET_OK)
                 return known_size;
             if (field->size != expected || expected > GMaxWireSize)
-                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                     "Native struct property has incorrect wire length", GSection);
             std::array<uint8_t, GMaxWireSize> bytes{};
-            const lu_status encoded = encode(&format, value, bytes.data(), expected, error);
-            if (encoded != LU_OK)
+            const uasset_status encoded = encode(&format, value, bytes.data(), expected, error);
+            if (encoded != UASSET_OK)
                 return encoded;
 
             const std::span<const uint8_t> old = field->payload.subspan(field->offset, expected);
             if (std::equal(old.begin(), old.end(), bytes.begin()))
-                return LU_OK;
+                return UASSET_OK;
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             std::copy_n(bytes.data(), expected, replacement.data() + field->offset);
             const ExportEntry& entry = package->package.exports.entries()[range->export_index];
             const Status applied = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
-            return applied ? LU_OK : set_error(error, applied.error());
+            return applied ? UASSET_OK : set_error(error, applied.error());
         },
         GSection);
 }
 
 } // namespace
 
-lu_status lu_package_get_native_float_struct_property(lu_package* package,
-                                                      const lu_tagged_stream_range* range,
-                                                      uint32_t ordinal, lu_float_struct_value* out,
-                                                      lu_error* error) {
+uasset_status uasset_package_get_native_float_struct_property(uasset_package* package,
+                                                      const uasset_tagged_stream_range* range,
+                                                      uint32_t ordinal, uasset_float_struct_value* out,
+                                                      uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GFloatTypes, true,
-                         lu_float_struct_decode);
+                         uasset_float_struct_decode);
 }
 
-lu_status lu_package_set_native_float_struct_property(lu_package* package,
-                                                      const lu_tagged_stream_range* range,
+uasset_status uasset_package_set_native_float_struct_property(uasset_package* package,
+                                                      const uasset_tagged_stream_range* range,
                                                       uint32_t ordinal,
-                                                      const lu_float_struct_value* value,
-                                                      lu_error* error) {
+                                                      const uasset_float_struct_value* value,
+                                                      uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GFloatTypes, true,
-                          lu_float_struct_wire_size, lu_float_struct_encode);
+                          uasset_float_struct_wire_size, uasset_float_struct_encode);
 }
 
-lu_status lu_package_get_native_geometry_property(lu_package* package,
-                                                  const lu_tagged_stream_range* range,
-                                                  uint32_t ordinal, lu_native_geometry_value* out,
-                                                  lu_error* error) {
+uasset_status uasset_package_get_native_geometry_property(uasset_package* package,
+                                                  const uasset_tagged_stream_range* range,
+                                                  uint32_t ordinal, uasset_native_geometry_value* out,
+                                                  uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GGeometryTypes, false,
-                         lu_native_geometry_decode);
+                         uasset_native_geometry_decode);
 }
 
-lu_status lu_package_set_native_geometry_property(lu_package* package,
-                                                  const lu_tagged_stream_range* range,
+uasset_status uasset_package_set_native_geometry_property(uasset_package* package,
+                                                  const uasset_tagged_stream_range* range,
                                                   uint32_t ordinal,
-                                                  const lu_native_geometry_value* value,
-                                                  lu_error* error) {
+                                                  const uasset_native_geometry_value* value,
+                                                  uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GGeometryTypes, false,
-                          lu_native_geometry_wire_size, lu_native_geometry_encode);
+                          uasset_native_geometry_wire_size, uasset_native_geometry_encode);
 }
 
-lu_status lu_package_get_native_shape_property(lu_package* package,
-                                               const lu_tagged_stream_range* range,
-                                               uint32_t ordinal, lu_native_shape_value* out,
-                                               lu_error* error) {
+uasset_status uasset_package_get_native_shape_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_native_shape_value* out,
+                                               uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GShapeTypes, true,
-                         lu_native_shape_decode);
+                         uasset_native_shape_decode);
 }
 
-lu_status lu_package_set_native_shape_property(lu_package* package,
-                                               const lu_tagged_stream_range* range,
-                                               uint32_t ordinal, const lu_native_shape_value* value,
-                                               lu_error* error) {
+uasset_status uasset_package_set_native_shape_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, const uasset_native_shape_value* value,
+                                               uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GShapeTypes, true,
-                          lu_native_shape_wire_size, lu_native_shape_encode);
+                          uasset_native_shape_wire_size, uasset_native_shape_encode);
 }
 
-lu_status lu_package_get_native_core_struct_property(lu_package* package,
-                                                     const lu_tagged_stream_range* range,
-                                                     uint32_t ordinal, lu_core_struct_value* out,
-                                                     lu_error* error) {
+uasset_status uasset_package_get_native_core_struct_property(uasset_package* package,
+                                                     const uasset_tagged_stream_range* range,
+                                                     uint32_t ordinal, uasset_core_struct_value* out,
+                                                     uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GCoreTypes, true, core_decode);
 }
 
-lu_status lu_package_set_native_core_struct_property(lu_package* package,
-                                                     const lu_tagged_stream_range* range,
+uasset_status uasset_package_set_native_core_struct_property(uasset_package* package,
+                                                     const uasset_tagged_stream_range* range,
                                                      uint32_t ordinal,
-                                                     const lu_core_struct_value* value,
-                                                     lu_error* error) {
+                                                     const uasset_core_struct_value* value,
+                                                     uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GCoreTypes, true, core_wire_size,
                           core_encode);
 }

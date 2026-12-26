@@ -1,4 +1,5 @@
 #include "metadata_values.h"
+#include <libuasset/advanced/package/summary_metadata.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -75,15 +76,15 @@ std::string format_engine_version(const EngineVersionMetadata& version) {
 
 std::string metadata_state_name(std::uint8_t state) {
     switch (state) {
-    case static_cast<std::uint8_t>(LU_METADATA_ABSENT):
+    case static_cast<std::uint8_t>(UASSET_METADATA_ABSENT):
         return "absent";
-    case static_cast<std::uint8_t>(LU_METADATA_PRESENT):
+    case static_cast<std::uint8_t>(UASSET_METADATA_PRESENT):
         return "present";
-    case static_cast<std::uint8_t>(LU_METADATA_UNKNOWN):
+    case static_cast<std::uint8_t>(UASSET_METADATA_UNKNOWN):
         return "unknown";
-    case static_cast<std::uint8_t>(LU_METADATA_UNSUPPORTED):
+    case static_cast<std::uint8_t>(UASSET_METADATA_UNSUPPORTED):
         return "unsupported";
-    case static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE):
+    case static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE):
         return "unavailable";
     default:
         return "unknown";
@@ -91,7 +92,7 @@ std::string metadata_state_name(std::uint8_t state) {
 }
 
 std::string format_state_value(std::uint8_t state, const std::string& value) {
-    if (state == static_cast<std::uint8_t>(LU_METADATA_PRESENT)) {
+    if (state == static_cast<std::uint8_t>(UASSET_METADATA_PRESENT)) {
         return value.empty() ? std::string("(null)") : value;
     }
     const std::string label = metadata_state_name(state);
@@ -142,7 +143,7 @@ std::string asset_summary_text(const PackageSnapshot& snapshot) {
         if (!asset.class_name.empty()) {
             out += " (" + asset.class_name + ")";
         }
-        if (asset.parent_class_state == static_cast<std::uint8_t>(LU_METADATA_PRESENT) &&
+        if (asset.parent_class_state == static_cast<std::uint8_t>(UASSET_METADATA_PRESENT) &&
             !asset.parent_class.empty()) {
             out += " parent " + asset.parent_class;
         }
@@ -169,13 +170,13 @@ std::string yes_no(bool value) {
     return value ? "yes" : "no";
 }
 
-std::string severity_name(lu_severity severity) {
+std::string severity_name(uasset_severity severity) {
     switch (severity) {
-    case LU_SEVERITY_WARNING:
+    case UASSET_SEVERITY_WARNING:
         return "warning";
-    case LU_SEVERITY_ERROR:
+    case UASSET_SEVERITY_ERROR:
         return "error";
-    case LU_SEVERITY_INFO:
+    case UASSET_SEVERITY_INFO:
     default:
         return "info";
     }
@@ -192,7 +193,7 @@ std::string aligned_field(const std::string& label, const std::string& value,
     return out;
 }
 
-std::string saved_hash_hex(const lu_package_info& info) {
+std::string saved_hash_hex(const uasset_package_info& info) {
     if (info.has_saved_hash == 0U) {
         return {};
     }

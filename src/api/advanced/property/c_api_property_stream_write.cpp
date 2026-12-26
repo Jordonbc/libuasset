@@ -1,4 +1,5 @@
 #include <libuasset/advanced/property/property_stream_write.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -24,11 +25,11 @@ constexpr std::size_t GMaxDescriptorNodes = 1U << 16;
 constexpr std::size_t GMaxDescriptorDepth = 64U;
 constexpr std::uint8_t kFlagUnknown = 0xC0U;
 
-lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
+uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
 }
 
-NameRef to_name_ref(const lu_name_ref& ref) noexcept {
+NameRef to_name_ref(const uasset_name_ref& ref) noexcept {
     return {ref.index, ref.number};
 }
 
@@ -46,19 +47,19 @@ Guid to_guid(const std::uint8_t bytes[16]) noexcept {
     return Guid{words[0], words[1], words[2], words[3]};
 }
 
-bool name_ref_zero(const lu_name_ref& ref) noexcept {
+bool name_ref_zero(const uasset_name_ref& ref) noexcept {
     return ref.index == 0 && ref.number == 0;
 }
 
 /** Builds a recursive type-name tree from a preorder node array. */
-Status build_type_node(const lu_property_type_node* nodes, std::size_t count, std::size_t& cursor,
+Status build_type_node(const uasset_property_type_node* nodes, std::size_t count, std::size_t& cursor,
                        std::size_t depth, std::size_t& total, TypeNameNode& out) {
     if (depth > GMaxDescriptorDepth || cursor >= count || total >= count ||
         total >= GMaxDescriptorNodes) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Invalid preorder property type-name nodes", GSection));
     }
-    const lu_property_type_node& input = nodes[cursor];
+    const uasset_property_type_node& input = nodes[cursor];
     if (input.inner_count < 0) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Negative type-name InnerCount", GSection));
@@ -84,7 +85,7 @@ Status build_type_node(const lu_property_type_node* nodes, std::size_t count, st
     return {};
 }
 
-Status build_type_tree(const lu_property_type_node* nodes, std::size_t count, TypeNameNode& out) {
+Status build_type_tree(const uasset_property_type_node* nodes, std::size_t count, TypeNameNode& out) {
     if (nodes == nullptr || count == 0U || count > GMaxDescriptorNodes) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Property type-name nodes are required", GSection));
@@ -102,8 +103,8 @@ Status build_type_tree(const lu_property_type_node* nodes, std::size_t count, Ty
     return {};
 }
 
-Status convert_tag_descriptor(const lu_property_tag_desc* input, PropertyTagDescriptor& out) {
-    if (input == nullptr || input->struct_size != sizeof(lu_property_tag_desc)) {
+Status convert_tag_descriptor(const uasset_property_tag_desc* input, PropertyTagDescriptor& out) {
+    if (input == nullptr || input->struct_size != sizeof(uasset_property_tag_desc)) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Invalid property tag descriptor", GSection));
     }
@@ -188,31 +189,31 @@ Status convert_tag_descriptor(const lu_property_tag_desc* input, PropertyTagDesc
     return {};
 }
 
-lu_status copy_buffer(const std::vector<std::uint8_t>& encoded, std::uint8_t** out_data,
-                      std::size_t* out_size, lu_error* error) {
+uasset_status copy_buffer(const std::vector<std::uint8_t>& encoded, std::uint8_t** out_data,
+                      std::size_t* out_size, uasset_error* error) {
     std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(encoded.size()));
     if (buffer == nullptr && !encoded.empty()) {
-        return fail(error, LU_ERROR_INTERNAL, "Property stream output allocation failed");
+        return fail(error, UASSET_ERROR_INTERNAL, "Property stream output allocation failed");
     }
     if (!encoded.empty()) {
         std::memcpy(buffer, encoded.data(), encoded.size());
     }
     *out_data = buffer;
     *out_size = encoded.size();
-    return LU_OK;
+    return UASSET_OK;
 }
 
 } // namespace
 
-lu_status lu_package_encode_property_type_tree(const lu_package* package,
-                                               const lu_property_type_node* nodes,
+uasset_status uasset_package_encode_property_type_tree(const uasset_package* package,
+                                               const uasset_property_type_node* nodes,
                                                std::size_t node_count, std::uint8_t** out_data,
-                                               std::size_t* out_size, lu_error* error) {
+                                               std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing package or property type-tree outputs");
             }
             TypeNameNode root;
@@ -230,16 +231,16 @@ lu_status lu_package_encode_property_type_tree(const lu_package* package,
         GSection);
 }
 
-lu_status lu_package_encode_property_tag(const lu_package* package,
-                                         const lu_property_tag_desc* descriptor,
+uasset_status uasset_package_encode_property_tag(const uasset_package* package,
+                                         const uasset_property_tag_desc* descriptor,
                                          std::size_t value_size, std::uint8_t** out_data,
-                                         std::size_t* out_size, lu_error* error) {
+                                         std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || descriptor == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing package, tag descriptor or outputs");
             }
             PropertyTagDescriptor tag;
@@ -259,26 +260,26 @@ lu_status lu_package_encode_property_tag(const lu_package* package,
         GSection);
 }
 
-lu_status lu_package_encode_property_stream(const lu_package* package,
-                                            const lu_property_stream_desc* descriptor,
+uasset_status uasset_package_encode_property_stream(const uasset_package* package,
+                                            const uasset_property_stream_desc* descriptor,
                                             std::uint8_t** out_data, std::size_t* out_size,
-                                            lu_error* error) {
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || descriptor == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing package, stream descriptor or outputs");
             }
-            if (descriptor->struct_size != sizeof(lu_property_stream_desc)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid property stream descriptor");
+            if (descriptor->struct_size != sizeof(uasset_property_stream_desc)) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid property stream descriptor");
             }
             if (descriptor->entry_count > 0U && descriptor->entries == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing stream entries");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing stream entries");
             }
             if (descriptor->root_control_mask != 0U && descriptor->root_control_mask != 0x02U) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Root class-control mask has unknown bits");
             }
             TaggedStreamInput input;
@@ -292,14 +293,14 @@ lu_status lu_package_encode_property_stream(const lu_package* package,
                     input.root_control.has_overridden_operation ||
                 (descriptor->root_control_mask == 0U &&
                  descriptor->overridden_property_operation != 0U)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Root control mask and operation disagree");
             }
             input.entries.reserve(descriptor->entry_count);
             for (std::size_t index = 0U; index < descriptor->entry_count; ++index) {
-                const lu_property_stream_entry& entry = descriptor->entries[index];
+                const uasset_property_stream_entry& entry = descriptor->entries[index];
                 if (entry.tag == nullptr || (entry.value == nullptr && entry.value_size != 0U)) {
-                    return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                                 "Missing stream entry tag or value bytes");
                 }
                 PropertyEntryInput converted;
@@ -325,16 +326,16 @@ lu_status lu_package_encode_property_stream(const lu_package* package,
 
 namespace {
 
-lu_status apply_edit(lu_package* package, std::uint32_t export_index, std::uint32_t ordinal,
-                     TaggedStreamEditOperation operation, const lu_property_tag_desc* descriptor,
-                     const std::uint8_t* value, std::size_t value_size, lu_error* error) {
+uasset_status apply_edit(uasset_package* package, std::uint32_t export_index, std::uint32_t ordinal,
+                     TaggedStreamEditOperation operation, const uasset_property_tag_desc* descriptor,
+                     const std::uint8_t* value, std::size_t value_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr ||
                 (operation != TaggedStreamEditOperation::remove && descriptor == nullptr) ||
                 (value == nullptr && value_size != 0U)) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing package, tag descriptor or value bytes");
             }
             PropertyTagDescriptor tag;
@@ -355,26 +356,26 @@ lu_status apply_edit(lu_package* package, std::uint32_t export_index, std::uint3
 
 } // namespace
 
-lu_status lu_package_replace_tagged_property(lu_package* package, std::uint32_t export_index,
+uasset_status uasset_package_replace_tagged_property(uasset_package* package, std::uint32_t export_index,
                                              std::uint32_t ordinal,
-                                             const lu_property_tag_desc* descriptor,
+                                             const uasset_property_tag_desc* descriptor,
                                              const std::uint8_t* value, std::size_t value_size,
-                                             lu_error* error) {
+                                             uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::replace,
                       descriptor, value, value_size, error);
 }
 
-lu_status lu_package_insert_tagged_property(lu_package* package, std::uint32_t export_index,
+uasset_status uasset_package_insert_tagged_property(uasset_package* package, std::uint32_t export_index,
                                             std::uint32_t ordinal,
-                                            const lu_property_tag_desc* descriptor,
+                                            const uasset_property_tag_desc* descriptor,
                                             const std::uint8_t* value, std::size_t value_size,
-                                            lu_error* error) {
+                                            uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::insert, descriptor,
                       value, value_size, error);
 }
 
-lu_status lu_package_remove_tagged_property(lu_package* package, std::uint32_t export_index,
-                                            std::uint32_t ordinal, lu_error* error) {
+uasset_status uasset_package_remove_tagged_property(uasset_package* package, std::uint32_t export_index,
+                                            std::uint32_t ordinal, uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::remove, nullptr,
                       nullptr, 0U, error);
 }

@@ -4,6 +4,7 @@
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/data_asset.h>
 #include <libuasset/advanced/property/property_stream_write.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -17,7 +18,7 @@ extern "C" {
  * NaniteForceMaterialUsage. When the caller gate is clear no bytes are read.
  * Other surrounding version-gated fields are not interpreted.
  */
-typedef struct lu_material_force_nanite_usage_info {
+typedef struct uasset_material_force_nanite_usage_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the gate applied and the bool field was present. */
@@ -28,7 +29,7 @@ typedef struct lu_material_force_nanite_usage_info {
     uint8_t reserved[2];
     /** Offset after the decoded field relative to the input start. */
     uint64_t opaque_tail_offset;
-} lu_material_force_nanite_usage_info;
+} uasset_material_force_nanite_usage_info;
 
 /**
  * Decodes the gated UMaterial bForceNaniteUsage generic bool.
@@ -40,13 +41,13 @@ typedef struct lu_material_force_nanite_usage_info {
  * @param out Output information.
  * @param out_consumed Receives 0 (gate clear) or 4 (field read).
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data,
+UASSET_API uasset_status uasset_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data,
                                                        size_t size,
                                                        uint8_t has_nanite_force_usage_gate,
-                                                       lu_material_force_nanite_usage_info* out,
-                                                       size_t* out_consumed, lu_error* error);
+                                                       uasset_material_force_nanite_usage_info* out,
+                                                       size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the 4-byte generic bool bForceNaniteUsage field into caller storage.
@@ -55,8 +56,8 @@ LU_API lu_status lu_material_force_nanite_usage_decode(uint8_t swapped, const ui
  * the supplied byte order; outputs are unchanged on error. Only this field is
  * emitted; surrounding version-gated material fields remain opaque/caller-owned.
  */
-LU_API lu_status lu_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
-                                                       uint8_t* out, size_t size, lu_error* error);
+UASSET_API uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
+                                                       uint8_t* out, size_t size, uasset_error* error);
 
 /**
  * Decoded legacy FColor material-input constant value.
@@ -65,7 +66,7 @@ LU_API lu_status lu_material_force_nanite_usage_encode(uint8_t swapped, uint8_t 
  * before the linear-color gate. The raw packed word is exposed without
  * interpreting component conventions; other input types remain opaque.
  */
-typedef struct lu_material_expression_legacy_color_info {
+typedef struct uasset_material_expression_legacy_color_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the legacy color input gate applied and a word was read. */
@@ -76,7 +77,7 @@ typedef struct lu_material_expression_legacy_color_info {
     uint32_t color_word;
     /** Offset after the decoded word relative to the input start. */
     uint64_t opaque_tail_offset;
-} lu_material_expression_legacy_color_info;
+} uasset_material_expression_legacy_color_info;
 
 /**
  * Decodes a legacy color material-input constant FColor raw word.
@@ -88,11 +89,11 @@ typedef struct lu_material_expression_legacy_color_info {
  * @param out Output information.
  * @param out_consumed Receives 0 (gate clear) or 4 (word read).
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_material_expression_legacy_color_decode(
+UASSET_API uasset_status uasset_material_expression_legacy_color_decode(
     uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_legacy_color_input,
-    lu_material_expression_legacy_color_info* out, size_t* out_consumed, lu_error* error);
+    uasset_material_expression_legacy_color_info* out, size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the legacy material-expression color constant raw FColor word.
@@ -101,12 +102,12 @@ LU_API lu_status lu_material_expression_legacy_color_decode(
  * raw packed component conventions are preserved. Outputs are unchanged on
  * error. Only this legacy word is emitted; other constant tails remain opaque.
  */
-LU_API lu_status lu_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
+UASSET_API uasset_status uasset_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
                                                             uint8_t* out, size_t size,
-                                                            lu_error* error);
+                                                            uasset_error* error);
 
 /** Package-bound UMaterial inline shader-map framing result. */
-typedef struct lu_material_shader_maps_inspection {
+typedef struct uasset_material_shader_maps_inspection {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when shader-map resource framing was decoded. */
@@ -125,7 +126,7 @@ typedef struct lu_material_shader_maps_inspection {
     uint64_t opaque_tail_offset;
     /** Native-tail bytes remaining after the shader-map block framing. */
     uint64_t opaque_tail_size;
-} lu_material_shader_maps_inspection;
+} uasset_material_shader_maps_inspection;
 
 /**
  * Decodes inline shader-map block ranges from a UMaterial package export.
@@ -144,11 +145,11 @@ typedef struct lu_material_shader_maps_inspection {
  * @param capacity Number of available out_blocks entries.
  * @param out Output inspection information.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed/unsupported error.
+ * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_decode_material_shader_maps(
-    const lu_package* package, uint32_t export_index, lu_byte_range* out_blocks, uint32_t capacity,
-    lu_material_shader_maps_inspection* out, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_material_shader_maps(
+    const uasset_package* package, uint32_t export_index, uasset_byte_range* out_blocks, uint32_t capacity,
+    uasset_material_shader_maps_inspection* out, uasset_error* error);
 
 /**
  * Decoded UAssetImportData structured record layout.
@@ -158,7 +159,7 @@ LU_API lu_status lu_package_decode_material_shader_maps(
  * without normalization, and the remaining bytes are reported as the tagged
  * property suffix. Deprecated source-path fields are not interpreted.
  */
-typedef struct lu_asset_import_data_record_info {
+typedef struct uasset_asset_import_data_record_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the JSON FString form is present. */
@@ -175,7 +176,7 @@ typedef struct lu_asset_import_data_record_info {
     uint64_t tagged_properties_offset;
     /** Byte count of the tagged-property suffix left opaque. */
     uint64_t tagged_properties_size;
-} lu_asset_import_data_record_info;
+} uasset_asset_import_data_record_info;
 
 /**
  * Decodes UAssetImportData's optional JSON FString form and suffix bounds.
@@ -187,18 +188,18 @@ typedef struct lu_asset_import_data_record_info {
  * @param out Output record layout.
  * @param out_json Optional output receiving UTF-8 JSON text; may be NULL to skip conversion.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed error.
+ * @return UASSET_OK or an argument/malformed error.
  */
-LU_API lu_status lu_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
+UASSET_API uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
                                                     size_t size, uint8_t has_json_blob_gate,
-                                                    lu_asset_import_data_record_info* out,
-                                                    lu_string* out_json, lu_error* error);
+                                                    uasset_asset_import_data_record_info* out,
+                                                    uasset_string* out_json, uasset_error* error);
 
 /** Package-bound UAssetImportData record inspection result. */
-typedef struct lu_package_asset_import_data_info {
+typedef struct uasset_package_asset_import_data_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (ASSET_IMPORT_DATA). */
+    /** uasset_asset_family value (ASSET_IMPORT_DATA). */
     uint32_t family;
     /** Nonzero when the JSON FString form is present. */
     uint8_t has_json_blob;
@@ -216,7 +217,7 @@ typedef struct lu_package_asset_import_data_info {
     uint64_t tagged_properties_offset;
     /** Tagged-property suffix byte count left opaque. */
     uint64_t tagged_properties_size;
-} lu_package_asset_import_data_info;
+} uasset_package_asset_import_data_info;
 
 /**
  * Decodes the structured UAssetImportData record of a package export.
@@ -231,13 +232,13 @@ typedef struct lu_package_asset_import_data_info {
  * @param out Output inspection information.
  * @param out_json Optional output receiving UTF-8 JSON text; may be NULL.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/malformed/unsupported error.
+ * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_decode_asset_import_data_export(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_asset_import_data_export(const uasset_package* package,
                                                             uint32_t export_index,
                                                             uint8_t has_json_blob_gate,
-                                                            lu_package_asset_import_data_info* out,
-                                                            lu_string* out_json, lu_error* error);
+                                                            uasset_package_asset_import_data_info* out,
+                                                            uasset_string* out_json, uasset_error* error);
 
 /**
  * Description of one UAssetImportData export payload to encode.
@@ -251,8 +252,8 @@ LU_API lu_status lu_package_decode_asset_import_data_export(const lu_package* pa
  * empty). A non-CDO export appends the ordinary lazy-object GUID marker; no
  * deprecated source-path/timestamp fields are emitted.
  */
-typedef struct lu_asset_import_data_payload_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_asset_import_data_payload_desc). */
+typedef struct uasset_asset_import_data_payload_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_asset_import_data_payload_desc). */
     uint32_t struct_size;
     /** Caller-supplied combined version/editor-filter JSON prefix gate. */
     uint8_t has_json_blob_gate;
@@ -269,8 +270,8 @@ typedef struct lu_asset_import_data_payload_desc {
     /** Byte count of json_string_wire. */
     size_t json_string_wire_size;
     /** Super reflected tagged property stream; NULL means an empty stream. */
-    const lu_property_stream_desc* stream;
-} lu_asset_import_data_payload_desc;
+    const uasset_property_stream_desc* stream;
+} uasset_asset_import_data_payload_desc;
 
 /**
  * Encodes one UAssetImportData export payload.
@@ -280,11 +281,11 @@ typedef struct lu_asset_import_data_payload_desc {
  * payload's semantic schema and deprecated-field migration are unresolved and
  * deliberately not interpreted. Cooked, filtered, unversioned or invalid
  * framing fails without modifying outputs. On success release out_data with
- * lu_buffer_release. error may be NULL.
+ * uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_package_encode_asset_import_data_payload(
-    const lu_package* package, const lu_asset_import_data_payload_desc* desc, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+UASSET_API uasset_status uasset_package_encode_asset_import_data_payload(
+    const uasset_package* package, const uasset_asset_import_data_payload_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Encodes one UAssetUserData-family export payload with documented base layout.
@@ -297,16 +298,16 @@ LU_API lu_status lu_package_encode_asset_import_data_payload(
  * assert the composition has no undocumented native payload. Cooked/filtered
  * package states and invalid marker flags fail without modifying outputs.
  */
-LU_API lu_status lu_package_encode_asset_user_data_payload(const lu_package* package,
-                                                           const lu_data_asset_payload_desc* desc,
+UASSET_API uasset_status uasset_package_encode_asset_user_data_payload(const uasset_package* package,
+                                                           const uasset_data_asset_payload_desc* desc,
                                                            uint8_t** out_data, size_t* out_size,
-                                                           lu_error* error);
+                                                           uasset_error* error);
 
 /** Documented UAssetUserData base-class composition. */
-typedef struct lu_asset_user_data_info {
+typedef struct uasset_asset_user_data_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_asset_family value (ASSET_USER_DATA for the documented base class). */
+    /** uasset_asset_family value (ASSET_USER_DATA for the documented base class). */
     uint32_t family;
     /** Nonzero when the exact documented base class path was supplied. */
     uint8_t is_documented_base_class;
@@ -320,7 +321,7 @@ typedef struct lu_asset_user_data_info {
     uint8_t has_serialize_override;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_asset_user_data_info;
+} uasset_asset_user_data_info;
 
 /**
  * Classifies the documented /Script/Engine.AssetUserData base class.
@@ -329,18 +330,18 @@ typedef struct lu_asset_user_data_info {
  * subclasses add tagged properties and are stored by owners in tagged
  * Instanced arrays/references as separate exports. Subclass identity requires
  * class-hierarchy resolution and is not guessed here: non-base paths return
- * LU_ERROR_UNSUPPORTED_OPERATION.
+ * UASSET_ERROR_UNSUPPORTED_OPERATION.
  *
  * @param class_path NUL-terminated class path.
  * @param out Output composition.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_UNSUPPORTED_OPERATION.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_UNSUPPORTED_OPERATION.
  */
-LU_API lu_status lu_asset_user_data_classify(const char* class_path, lu_asset_user_data_info* out,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_asset_user_data_classify(const char* class_path, uasset_asset_user_data_info* out,
+                                             uasset_error* error);
 
 /** Decoded export-relative UMaterialInterface/UMaterialFunction cached stream bounds. */
-typedef struct lu_material_cached_stream_export_info {
+typedef struct uasset_material_cached_stream_export_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Source export index. */
@@ -367,7 +368,7 @@ typedef struct lu_material_cached_stream_export_info {
     uint64_t opaque_tail_offset;
     /** Remaining opaque native-tail byte count after the cached stream. */
     uint64_t opaque_tail_size;
-} lu_material_cached_stream_export_info;
+} uasset_material_cached_stream_export_info;
 
 /**
  * Decodes export-relative cached-expression stream bounds for a material export.
@@ -379,12 +380,12 @@ typedef struct lu_material_cached_stream_export_info {
  * struct range. Trailing version-gated material bytes remain opaque and are
  * reported as opaque_tail_offset/size. Out is unchanged on failure.
  */
-LU_API lu_status lu_package_decode_material_interface_cached_stream_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_saved_cached_data_gate,
-    lu_material_cached_stream_export_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_material_interface_cached_stream_export(
+    const uasset_package* package, uint32_t export_index, uint8_t has_saved_cached_data_gate,
+    uasset_material_cached_stream_export_info* out, uasset_error* error);
 
 /** Decoded export-relative UMaterialInstance serialized cached-data bounds. */
-typedef struct lu_material_instance_cached_stream_export_info {
+typedef struct uasset_material_instance_cached_stream_export_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Source export index. */
@@ -423,7 +424,7 @@ typedef struct lu_material_instance_cached_stream_export_info {
     uint64_t opaque_tail_offset;
     /** Remaining opaque native-tail byte count after the cached streams. */
     uint64_t opaque_tail_size;
-} lu_material_instance_cached_stream_export_info;
+} uasset_material_instance_cached_stream_export_info;
 
 /**
  * Decodes export-relative cached-data streams for a UMaterialInstance export.
@@ -435,13 +436,13 @@ typedef struct lu_material_instance_cached_stream_export_info {
  * static-permutation and BasePropertyOverrides native bytes remain opaque and
  * are reported as opaque_tail_offset/size. Out is unchanged on failure.
  */
-LU_API lu_status lu_package_decode_material_instance_cached_stream_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
-    uint8_t has_saved_cached_data_gate, lu_material_instance_cached_stream_export_info* out,
-    lu_error* error);
+UASSET_API uasset_status uasset_package_decode_material_instance_cached_stream_export(
+    const uasset_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
+    uint8_t has_saved_cached_data_gate, uasset_material_instance_cached_stream_export_info* out,
+    uasset_error* error);
 
 /** Summary of direct material subobject exports owned by one material export. */
-typedef struct lu_material_interface_subobjects_info {
+typedef struct uasset_material_interface_subobjects_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Owner material/material-function export index. */
@@ -450,25 +451,25 @@ typedef struct lu_material_interface_subobjects_info {
     uint32_t subobject_count;
     /** Number of direct children named `<OwnerName>EditorOnlyData`. */
     uint32_t editor_only_data_count;
-} lu_material_interface_subobjects_info;
+} uasset_material_interface_subobjects_info;
 
 /** Boundary metadata for one direct material subobject export. */
-typedef struct lu_material_interface_subobject_info {
+typedef struct uasset_material_interface_subobject_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Child export index. */
     uint32_t export_index;
     /** Stored child object-name FName reference. */
-    lu_name_ref object_name;
+    uasset_name_ref object_name;
     /** Owned resolved child object-name text. */
-    lu_string name_text;
+    uasset_string name_text;
     /** Owned resolved child class-path text, preserved without subclass interpretation. */
-    lu_string class_path;
+    uasset_string class_path;
     /** Nonzero when the child name is `<OwnerName>EditorOnlyData`. */
     uint8_t is_editor_only_data;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_material_interface_subobject_info;
+} uasset_material_interface_subobject_info;
 
 /**
  * Counts direct subobject exports of a material/material-function export.
@@ -478,21 +479,21 @@ typedef struct lu_material_interface_subobject_info {
  * the owner export. This exposes expression-graph and editor-only-data export
  * boundaries without decoding undocumented expression subclass schemas.
  */
-LU_API lu_status lu_package_get_material_interface_subobjects_info(
-    const lu_package* package, uint32_t material_export_index,
-    lu_material_interface_subobjects_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_get_material_interface_subobjects_info(
+    const uasset_package* package, uint32_t material_export_index,
+    uasset_material_interface_subobjects_info* out, uasset_error* error);
 
 /**
  * Copies one direct material subobject boundary record by ordinal.
  *
  * Records follow export-table order. name_text and class_path are owned and
- * must be released with lu_string_release. Expression subclass identity and
+ * must be released with uasset_string_release. Expression subclass identity and
  * tagged schemas are not guessed; class_path is returned verbatim. Out is
  * unchanged on failure.
  */
-LU_API lu_status lu_package_get_material_interface_subobject(
-    const lu_package* package, uint32_t material_export_index, uint32_t index,
-    lu_material_interface_subobject_info* out, lu_error* error);
+UASSET_API uasset_status uasset_package_get_material_interface_subobject(
+    const uasset_package* package, uint32_t material_export_index, uint32_t index,
+    uasset_material_interface_subobject_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

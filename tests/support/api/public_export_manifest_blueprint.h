@@ -9,122 +9,122 @@ namespace public_export_manifest::blueprint_family {
 
 /** Blueprint-family exports physically invoked under injected allocation failure. */
 inline constexpr std::array<ExportClassification, 41> GSweptExports{{
-    ExportClassification{"lu_animation_blueprint_get_target_skeleton",
+    ExportClassification{"uasset_animation_blueprint_get_target_skeleton",
                          "copies target-skeleton path text and decodes optional fields under "
                          "allocation failure"},
-    ExportClassification{"lu_animation_blueprint_read",
+    ExportClassification{"uasset_animation_blueprint_read",
                          "decodes an animation Blueprint export and fills summary fields under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_decode_graph",
+    ExportClassification{"uasset_blueprint_decode_graph",
                          "allocates graph snapshot storage and decodes reflected tags under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_decode_node_pins_auto",
+    ExportClassification{"uasset_blueprint_decode_node_pins_auto",
                          "locates and decodes a node Pins array into an owned pin list under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_decode_node_pins_explicit",
+    ExportClassification{"uasset_blueprint_decode_node_pins_explicit",
                          "decodes an explicit node Pins array into an owned pin list under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_decode_object",
+    ExportClassification{"uasset_blueprint_decode_object",
                          "allocates Blueprint object storage and decodes variables, maps and "
                          "collections under allocation failure"},
-    ExportClassification{"lu_blueprint_decode_pin",
+    ExportClassification{"uasset_blueprint_decode_pin",
                          "allocates decoded pin text and nested pin fields under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_decode_pin_array",
+    ExportClassification{"uasset_blueprint_decode_pin_array",
                          "allocates a pin list and per-pin decoded fields under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_decode_pin_ref_array",
+    ExportClassification{"uasset_blueprint_decode_pin_ref_array",
                          "allocates a pin reference list under allocation failure"},
-    ExportClassification{"lu_blueprint_decode_pin_type",
+    ExportClassification{"uasset_blueprint_decode_pin_type",
                          "allocates decoded pin type text under allocation failure"},
-    ExportClassification{"lu_blueprint_decode_variable",
+    ExportClassification{"uasset_blueprint_decode_variable",
                          "allocates variable snapshot storage and nested variable fields under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_graph_get_info",
+    ExportClassification{"uasset_blueprint_graph_get_info",
                          "materializes reflected reference array children while counting nodes "
                          "and subgraphs under allocation failure"},
-    ExportClassification{"lu_blueprint_graph_get_string",
+    ExportClassification{"uasset_blueprint_graph_get_string",
                          "copies graph or node string field into an owned string under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_graph_ref_array_count",
+    ExportClassification{"uasset_blueprint_graph_ref_array_count",
                          "materializes reflected reference array entries before counting them "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_graph_ref_array_get",
+    ExportClassification{"uasset_blueprint_graph_ref_array_get",
                          "materializes reflected reference array entries before indexing them "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_object_field_array_count",
+    ExportClassification{"uasset_blueprint_object_field_array_count",
                          "materializes reflected array entries before counting them under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_object_get_name_int_map_entry",
+    ExportClassification{"uasset_blueprint_object_get_name_int_map_entry",
                          "resolves a name-key map entry key into an owned string under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_object_get_string",
+    ExportClassification{"uasset_blueprint_object_get_string",
                          "copies a scalar string, name or enum-text field into an owned string "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_object_get_text_collection_entry",
+    ExportClassification{"uasset_blueprint_object_get_text_collection_entry",
                          "resolves a text collection entry into an owned string under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_object_get_variable",
+    ExportClassification{"uasset_blueprint_object_get_variable",
                          "copies a stored variable into an owned variable snapshot under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_object_name_int_map_count",
+    ExportClassification{"uasset_blueprint_object_name_int_map_count",
                          "materializes reflected map entries before counting them under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_object_ref_array_count",
+    ExportClassification{"uasset_blueprint_object_ref_array_count",
                          "materializes reflected reference array entries before counting them "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_object_ref_array_get",
+    ExportClassification{"uasset_blueprint_object_ref_array_get",
                          "materializes reflected reference array entries before indexing them "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_object_text_collection_count",
+    ExportClassification{"uasset_blueprint_object_text_collection_count",
                          "collects active text entries into storage before counting them under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_pin_text_materialize",
+    ExportClassification{"uasset_blueprint_pin_text_materialize",
                          "materializes pin FText fields into owned strings under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_validate_package_graphs",
+    ExportClassification{"uasset_blueprint_validate_package_graphs",
                          "decodes supported exports, checks identities and allocates a validation "
                          "report under allocation failure"},
-    ExportClassification{"lu_blueprint_encode_pin",
+    ExportClassification{"uasset_blueprint_encode_pin",
                          "encodes a UEdGraphPin body into allocated bytes under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_encode_pin_array",
+    ExportClassification{"uasset_blueprint_encode_pin_array",
                          "encodes an optimized pin array into allocated bytes under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_encode_pin_ref",
+    ExportClassification{"uasset_blueprint_encode_pin_ref",
                          "encodes a pin reference into allocated bytes under allocation failure"},
-    ExportClassification{"lu_blueprint_encode_pin_ref_array",
+    ExportClassification{"uasset_blueprint_encode_pin_ref_array",
                          "encodes a pin reference array into allocated bytes under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_encode_pin_type",
+    ExportClassification{"uasset_blueprint_encode_pin_type",
                          "encodes a pin type into allocated bytes under allocation failure"},
-    ExportClassification{"lu_blueprint_encode_terminal_type",
+    ExportClassification{"uasset_blueprint_encode_terminal_type",
                          "encodes a terminal type into allocated bytes under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_encode_graph_payload",
+    ExportClassification{"uasset_blueprint_encode_graph_payload",
                          "composes a reflected Blueprint graph payload under allocation failure"},
-    ExportClassification{"lu_blueprint_rebuild_graph_payload",
+    ExportClassification{"uasset_blueprint_rebuild_graph_payload",
                          "rebuilds a Blueprint graph payload through allocated buffers under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_pin_array_edit_links",
+    ExportClassification{"uasset_blueprint_pin_array_edit_links",
                          "decodes, edits and re-encodes Blueprint pin arrays under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_encode_native_object_payload",
+    ExportClassification{"uasset_blueprint_encode_native_object_payload",
                          "encodes native object payloads through allocated buffers under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_encode_variable_description",
+    ExportClassification{"uasset_blueprint_encode_variable_description",
                          "encodes a Blueprint variable description payload under allocation "
                          "failure"},
-    ExportClassification{"lu_blueprint_decode_kismet_opcodes",
+    ExportClassification{"uasset_blueprint_decode_kismet_opcodes",
                          "validates arguments and reports unsupported bytecode decoding under "
                          "allocation failure"},
-    ExportClassification{"lu_blueprint_regenerate_kismet_bytecode",
+    ExportClassification{"uasset_blueprint_regenerate_kismet_bytecode",
                          "validates export index and reports unsupported bytecode generation "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_decode_bgc_sparse_class_data",
+    ExportClassification{"uasset_blueprint_decode_bgc_sparse_class_data",
                          "validates export index and reports unsupported sparse-data decoding "
                          "under allocation failure"},
-    ExportClassification{"lu_blueprint_encode_bgc_sparse_class_data",
+    ExportClassification{"uasset_blueprint_encode_bgc_sparse_class_data",
                          "validates export index and reports unsupported sparse-data encoding "
                          "under allocation failure"},
 }};
@@ -134,93 +134,93 @@ inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** Blueprint-family exact-name allocation-free exemptions. */
 inline constexpr std::array<ExportClassification, 36> GExactAllocationFreeExports{{
-    ExportClassification{"lu_animation_blueprint_get_info",
+    ExportClassification{"uasset_animation_blueprint_get_info",
                          "copies cached object and animation summary fields into caller storage"},
-    ExportClassification{"lu_blueprint_decode_pin_ref",
+    ExportClassification{"uasset_blueprint_decode_pin_ref",
                          "reads a fixed pin reference header into caller storage without "
                          "allocating"},
-    ExportClassification{"lu_blueprint_graph_get_class_path",
+    ExportClassification{"uasset_blueprint_graph_get_class_path",
                          "copies stored graph class path through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_graph_get_raw_stream",
+    ExportClassification{"uasset_blueprint_graph_get_raw_stream",
                          "returns a borrowed raw stream span without allocating"},
-    ExportClassification{"lu_blueprint_graph_get_tag",
+    ExportClassification{"uasset_blueprint_graph_get_tag",
                          "copies tag metadata and strings through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_graph_get_tag_raw",
+    ExportClassification{"uasset_blueprint_graph_get_tag_raw",
                          "returns a borrowed raw tag span without allocating"},
-    ExportClassification{"lu_blueprint_graph_get_trailing_bytes",
+    ExportClassification{"uasset_blueprint_graph_get_trailing_bytes",
                          "returns a borrowed trailing byte span without allocating"},
-    ExportClassification{"lu_blueprint_graph_validation_get_diagnostic",
+    ExportClassification{"uasset_blueprint_graph_validation_get_diagnostic",
                          "copies a cached diagnostic record without allocating"},
-    ExportClassification{"lu_blueprint_graph_validation_get_summary",
+    ExportClassification{"uasset_blueprint_graph_validation_get_summary",
                          "copies cached scalar validation counters into caller storage"},
-    ExportClassification{"lu_blueprint_object_find_guid_by_name",
+    ExportClassification{"uasset_blueprint_object_find_guid_by_name",
                          "compares stored map name text and copies scalar GUID bytes without "
                          "allocating"},
-    ExportClassification{"lu_blueprint_object_find_name_by_guid",
+    ExportClassification{"uasset_blueprint_object_find_name_by_guid",
                          "copies a matched property name through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_anim_group",
+    ExportClassification{"uasset_blueprint_object_get_anim_group",
                          "copies stored animation group name through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_bool",
+    ExportClassification{"uasset_blueprint_object_get_bool",
                          "reads a decoded boolean value into caller storage without allocating"},
-    ExportClassification{"lu_blueprint_object_get_class_path",
+    ExportClassification{"uasset_blueprint_object_get_class_path",
                          "copies stored object class path through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_display_name",
+    ExportClassification{"uasset_blueprint_object_get_display_name",
                          "copies stored display-name strings through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_guid",
+    ExportClassification{"uasset_blueprint_object_get_guid",
                          "reads a decoded GUID into caller storage without allocating"},
-    ExportClassification{"lu_blueprint_object_get_guid_map_entry",
+    ExportClassification{"uasset_blueprint_object_get_guid_map_entry",
                          "copies a stored GUID map entry name through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_i64",
+    ExportClassification{"uasset_blueprint_object_get_i64",
                          "reads a decoded signed integer into caller storage without allocating"},
-    ExportClassification{"lu_blueprint_object_get_info",
+    ExportClassification{"uasset_blueprint_object_get_info",
                          "copies cached object summary fields into caller storage"},
-    ExportClassification{"lu_blueprint_object_get_property_id",
+    ExportClassification{"uasset_blueprint_object_get_property_id",
                          "copies a stored property-id entry name through the C string helper; no "
                          "C++ allocation point"},
-    ExportClassification{"lu_blueprint_object_get_ref",
+    ExportClassification{"uasset_blueprint_object_get_ref",
                          "reads a decoded package reference into caller storage without "
                          "allocating"},
-    ExportClassification{"lu_blueprint_object_get_sparse_class_data_bytes",
+    ExportClassification{"uasset_blueprint_object_get_sparse_class_data_bytes",
                          "returns a borrowed sparse class data span without allocating"},
-    ExportClassification{"lu_blueprint_object_get_tag",
+    ExportClassification{"uasset_blueprint_object_get_tag",
                          "copies tag metadata and strings through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_object_get_tag_raw",
+    ExportClassification{"uasset_blueprint_object_get_tag_raw",
                          "returns a borrowed raw tag span without allocating"},
-    ExportClassification{"lu_blueprint_object_get_trailing_bytes",
+    ExportClassification{"uasset_blueprint_object_get_trailing_bytes",
                          "returns a borrowed trailing byte span without allocating"},
-    ExportClassification{"lu_blueprint_object_get_u64",
+    ExportClassification{"uasset_blueprint_object_get_u64",
                          "reads a decoded unsigned integer into caller storage without allocating"},
-    ExportClassification{"lu_blueprint_object_get_u8",
+    ExportClassification{"uasset_blueprint_object_get_u8",
                          "reads a decoded byte value into caller storage without allocating"},
-    ExportClassification{"lu_blueprint_object_get_user_struct_data_value",
+    ExportClassification{"uasset_blueprint_object_get_user_struct_data_value",
                          "returns a borrowed user-struct data span without allocating"},
-    ExportClassification{"lu_blueprint_object_validate_property_guids",
+    ExportClassification{"uasset_blueprint_object_validate_property_guids",
                          "compares stored name and GUID fields and fills counters without "
                          "allocating"},
-    ExportClassification{"lu_blueprint_pin_list_get",
+    ExportClassification{"uasset_blueprint_pin_list_get",
                          "returns a borrowed pin pointer without allocating"},
-    ExportClassification{"lu_blueprint_pin_ref_list_get",
+    ExportClassification{"uasset_blueprint_pin_ref_list_get",
                          "reads a fixed pin reference record into caller storage without "
                          "allocating"},
-    ExportClassification{"lu_blueprint_variable_get_info",
+    ExportClassification{"uasset_blueprint_variable_get_info",
                          "copies cached variable summary fields into caller storage"},
-    ExportClassification{"lu_blueprint_variable_get_metadata",
+    ExportClassification{"uasset_blueprint_variable_get_metadata",
                          "copies stored metadata key and value through the C string helper; no "
                          "C++ allocation point"},
-    ExportClassification{"lu_blueprint_variable_get_pin_type",
+    ExportClassification{"uasset_blueprint_variable_get_pin_type",
                          "copies stored pin type strings through the C string helper; no C++ "
                          "allocation point"},
-    ExportClassification{"lu_blueprint_variable_get_raw",
+    ExportClassification{"uasset_blueprint_variable_get_raw",
                          "returns a borrowed raw nested stream span without allocating"},
-    ExportClassification{"lu_blueprint_variable_get_string",
+    ExportClassification{"uasset_blueprint_variable_get_string",
                          "copies a stored variable string through the C string helper; no C++ "
                          "allocation point"},
 }};

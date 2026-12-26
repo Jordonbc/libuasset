@@ -37,22 +37,22 @@ int GFailures = 0;
     } while (false)
 
 struct SchemaOwner {
-    lu_resolved_class_schema* schema = nullptr;
+    uasset_resolved_class_schema* schema = nullptr;
 
     ~SchemaOwner() {
-        lu_resolved_class_schema_release(schema);
+        uasset_resolved_class_schema_release(schema);
     }
 };
 
 struct DeltaOwner {
-    lu_property_delta_result* result = nullptr;
+    uasset_property_delta_result* result = nullptr;
 
     ~DeltaOwner() {
-        lu_property_delta_result_release(result);
+        uasset_property_delta_result_release(result);
     }
 };
 
-bool add_tagged_export(lu_package* package, NameMap& names, bool swapped,
+bool add_tagged_export(uasset_package* package, NameMap& names, bool swapped,
                        std::int32_t class_reference, const std::string& object_name,
                        const Bytes& tags, bool cdo, std::uint32_t& out_index) {
     const TaggedStream stream = make_tagged_stream(swapped, package, names, tags, cdo);
@@ -60,36 +60,36 @@ bool add_tagged_export(lu_package* package, NameMap& names, bool swapped,
                                  stream.script_end, cdo ? GClassDefaultObjectFlag : 0U, &out_index);
 }
 
-void append_tag(Bytes& tags, bool swapped, lu_package* package, NameMap& names,
+void append_tag(Bytes& tags, bool swapped, uasset_package* package, NameMap& names,
                 const std::string& field_name, std::int32_t value) {
     append_tag_flags(tags, swapped, ensure_name(package, names, field_name),
                      ensure_name(package, names, "IntProperty"), value, 0U);
 }
 
-lu_status resolve_default_source(lu_package* target, std::uint32_t target_export,
-                                 lu_package* source, std::uint32_t source_export,
-                                 lu_property_delta_result** out_result, lu_error* error) {
-    lu_class_property_default_source default_source{};
+uasset_status resolve_default_source(uasset_package* target, std::uint32_t target_export,
+                                 uasset_package* source, std::uint32_t source_export,
+                                 uasset_property_delta_result** out_result, uasset_error* error) {
+    uasset_class_property_default_source default_source{};
     default_source.struct_size = sizeof(default_source);
     default_source.package = source;
     default_source.export_index = source_export;
-    lu_class_property_resolution_request request{};
+    uasset_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = target_export;
-    request.flags = LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+    request.flags = UASSET_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
     request.default_source = &default_source;
-    return lu_package_resolve_class_properties(target, &request, out_result, error);
+    return uasset_package_resolve_class_properties(target, &request, out_result, error);
 }
 
-std::int32_t first_property_int(const lu_property_delta_result* result, lu_error* error) {
-    const lu_property_value* value = nullptr;
-    if (lu_property_delta_result_get_value(result, 0U, &value, error) != LU_OK ||
+std::int32_t first_property_int(const uasset_property_delta_result* result, uasset_error* error) {
+    const uasset_property_value* value = nullptr;
+    if (uasset_property_delta_result_get_value(result, 0U, &value, error) != UASSET_OK ||
         value == nullptr) {
         return 0;
     }
-    lu_value_node_info node{};
-    if (lu_property_value_get_node(value, 0U, &node, error) != LU_OK ||
-        node.kind != LU_VALUE_INT32) {
+    uasset_value_node_info node{};
+    if (uasset_property_value_get_node(value, 0U, &node, error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32) {
         return 0;
     }
     return node.numeric.value.i32;
@@ -121,12 +121,12 @@ void test_default_source_schema_mismatch(bool swapped) {
                             static_cast<std::int32_t>(source_class + 1U), "DefaultCDO", source_tags,
                             true, source_cdo));
 
-    lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
-    lu_error error{};
+    uasset_property_delta_result* sentinel = reinterpret_cast<uasset_property_delta_result*>(1);
+    uasset_error error{};
     CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo, &sentinel,
-                                 &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
+                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
     CHECK(std::strstr(error.message, "does not match") != nullptr);
 }
 
@@ -165,12 +165,12 @@ void test_default_source_hierarchy_mismatch(bool swapped) {
                             static_cast<std::int32_t>(source_class + 1U), "DefaultCDO", source_tags,
                             true, source_cdo));
 
-    lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
-    lu_error error{};
+    uasset_property_delta_result* sentinel = reinterpret_cast<uasset_property_delta_result*>(1);
+    uasset_error error{};
     CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo, &sentinel,
-                                 &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
-    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
+                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(sentinel == reinterpret_cast<uasset_property_delta_result*>(1));
+    CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
 }
 
 void test_default_source_case_variant_identity(bool swapped) {
@@ -200,13 +200,13 @@ void test_default_source_case_variant_identity(bool swapped) {
                             true, source_cdo));
 
     DeltaOwner result;
-    lu_error error{};
+    uasset_error error{};
     CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo,
-                                 &result.result, &error) == LU_OK);
+                                 &result.result, &error) == UASSET_OK);
     CHECK(result.result != nullptr);
     if (result.result != nullptr) {
-        lu_property_delta_summary summary{};
-        CHECK(lu_property_delta_result_get_summary(result.result, &summary, &error) == LU_OK);
+        uasset_property_delta_summary summary{};
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
         CHECK(summary.present_count == 0U && summary.reconstructed_default_count == 1U &&
               summary.unresolved_count == 0U);
         CHECK(first_property_int(result.result, &error) == 123);
@@ -228,12 +228,12 @@ void test_empty_root_object_path_rejected(bool swapped) {
                                 payload, 0, 0U, &class_index));
     CHECK(class_index == 0U);
     SchemaOwner schema;
-    lu_error error{};
-    CHECK(lu_package_resolve_class_schema(package.get(),
+    uasset_error error{};
+    CHECK(uasset_package_resolve_class_schema(package.get(),
                                           static_cast<std::int32_t>(class_index + 1U), nullptr,
-                                          &schema.schema, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                          &schema.schema, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(schema.schema == nullptr);
-    CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE && error.no_output == 1U);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE && error.no_output == 1U);
     CHECK(std::strstr(error.message, "object path") != nullptr);
 }
 

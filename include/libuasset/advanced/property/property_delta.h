@@ -3,6 +3,7 @@
 
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/schema/schema.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -15,70 +16,70 @@ extern "C" {
  * guessed: omitted fields become defaults only when the caller supplies exact
  * default value bytes, and PropertyGuid matches are reported as redirects.
  */
-typedef struct lu_property_delta_result lu_property_delta_result;
+typedef struct uasset_property_delta_result uasset_property_delta_result;
 
 /** Context field flags. */
-typedef enum lu_property_delta_field_flag {
+typedef enum uasset_property_delta_field_flag {
     /** Use field.name as the property name identity. */
-    LU_PROPERTY_DELTA_HAS_NAME = 1U << 0,
+    UASSET_PROPERTY_DELTA_HAS_NAME = 1U << 0,
     /** Use field.root_type as the root type identity. */
-    LU_PROPERTY_DELTA_HAS_ROOT_TYPE = 1U << 1,
+    UASSET_PROPERTY_DELTA_HAS_ROOT_TYPE = 1U << 1,
     /** Use field.property_guid for GUID matching/redirect (and omitted default). */
-    LU_PROPERTY_DELTA_HAS_PROPERTY_GUID = 1U << 2,
+    UASSET_PROPERTY_DELTA_HAS_PROPERTY_GUID = 1U << 2,
     /** Match effective static ArrayIndex. */
-    LU_PROPERTY_DELTA_HAS_ARRAY_INDEX = 1U << 3,
+    UASSET_PROPERTY_DELTA_HAS_ARRAY_INDEX = 1U << 3,
     /** Exact default encoded value bytes are supplied in default_value. */
-    LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE = 1U << 4,
+    UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE = 1U << 4,
     /** Field identity/type tree is resolved from schema + schema_node_index. */
-    LU_PROPERTY_DELTA_HAS_SCHEMA_NODE = 1U << 5
-} lu_property_delta_field_flag;
+    UASSET_PROPERTY_DELTA_HAS_SCHEMA_NODE = 1U << 5
+} uasset_property_delta_field_flag;
 
 /** Result field flags. */
-typedef enum lu_property_delta_result_flag {
+typedef enum uasset_property_delta_result_flag {
     /** A matching serialized tag provides the field value. */
-    LU_PROPERTY_DELTA_PRESENT = 1U << 0,
+    UASSET_PROPERTY_DELTA_PRESENT = 1U << 0,
     /** Field was absent or skipped and its value comes from supplied default bytes. */
-    LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED = 1U << 1,
+    UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED = 1U << 1,
     /** Tag identity matched by PropertyGuid rather than stored property name. */
-    LU_PROPERTY_DELTA_GUID_REDIRECTED = 1U << 2,
+    UASSET_PROPERTY_DELTA_GUID_REDIRECTED = 1U << 2,
     /** More than one serialized tag matched this field; the first is used. */
-    LU_PROPERTY_DELTA_DUPLICATE_TAGS = 1U << 3,
+    UASSET_PROPERTY_DELTA_DUPLICATE_TAGS = 1U << 3,
     /** A tag matched multiple context fields; assignment is withheld. */
-    LU_PROPERTY_DELTA_AMBIGUOUS = 1U << 4,
+    UASSET_PROPERTY_DELTA_AMBIGUOUS = 1U << 4,
     /** The matched tag was a SkippedSerialize marker. */
-    LU_PROPERTY_DELTA_SKIPPED_SERIALIZE = 1U << 5,
+    UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE = 1U << 5,
     /** No tag matched and no default was supplied; value is unresolved. */
-    LU_PROPERTY_DELTA_UNRESOLVED = 1U << 6,
+    UASSET_PROPERTY_DELTA_UNRESOLVED = 1U << 6,
     /** Field is omitted from tag matching/value resolution by active save-context eligibility
        rules. */
-    LU_PROPERTY_DELTA_FILTERED = 1U << 7,
+    UASSET_PROPERTY_DELTA_FILTERED = 1U << 7,
     /** A tag matching a filtered field was present and was not bound to it. */
-    LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT = 1U << 16,
+    UASSET_PROPERTY_DELTA_FILTERED_TAG_PRESENT = 1U << 16,
     /** Caller classification marks the property transient. */
-    LU_PROPERTY_DELTA_CLASSIFIED_TRANSIENT = 1U << 8,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_TRANSIENT = 1U << 8,
     /** Caller classification marks the property duplicate-transient. */
-    LU_PROPERTY_DELTA_CLASSIFIED_DUPLICATE_TRANSIENT = 1U << 9,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_DUPLICATE_TRANSIENT = 1U << 9,
     /** Caller classification marks the property non-PIE duplicate-transient. */
-    LU_PROPERTY_DELTA_CLASSIFIED_NON_PIE_DUPLICATE_TRANSIENT = 1U << 10,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_NON_PIE_DUPLICATE_TRANSIENT = 1U << 10,
     /** Caller classification marks the property deprecated. */
-    LU_PROPERTY_DELTA_CLASSIFIED_DEPRECATED = 1U << 11,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_DEPRECATED = 1U << 11,
     /** Caller classification marks the property non-transactional. */
-    LU_PROPERTY_DELTA_CLASSIFIED_NON_TRANSACTIONAL = 1U << 12,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_NON_TRANSACTIONAL = 1U << 12,
     /** Caller classification marks the property development-asset. */
-    LU_PROPERTY_DELTA_CLASSIFIED_DEVELOPMENT_ASSET = 1U << 13,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_DEVELOPMENT_ASSET = 1U << 13,
     /** Caller classification marks the property skip-serialization. */
-    LU_PROPERTY_DELTA_CLASSIFIED_SKIP_SERIALIZATION = 1U << 14,
+    UASSET_PROPERTY_DELTA_CLASSIFIED_SKIP_SERIALIZATION = 1U << 14,
     /** Caller classification marks the property editor-only. */
-    LU_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY = 1U << 15
-} lu_property_delta_result_flag;
+    UASSET_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY = 1U << 15
+} uasset_property_delta_result_flag;
 
 /**
  * Caller-supplied save-context flags controlling eligibility filtering.
  *
- * Filtering is opt-in through LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER so callers
+ * Filtering is opt-in through UASSET_PROPERTY_DELTA_SAVE_CONTEXT_FILTER so callers
  * that leave appended fields zero retain value-only resolution. Filtered
  * fields are excluded from serialized tag matching; a matching tag that names
- * a filtered field is reported by LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT and
+ * a filtered field is reported by UASSET_PROPERTY_DELTA_FILTERED_TAG_PRESENT and
  * is never bound as PRESENT.
  * Transient properties are omitted from persistent delta saves unless
  * SERIALIZING_DEFAULTS is set. Duplicate-transient properties are omitted only
@@ -89,45 +90,45 @@ typedef enum lu_property_delta_result_flag {
  * skip-serialization properties are not enumerated by the specifications, so
  * those categories are classified and counted but never filtered here.
  */
-typedef enum lu_property_delta_save_context_flag {
+typedef enum uasset_property_delta_save_context_flag {
     /** Apply the spec-supported eligibility filtering rules. */
-    LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER = 1U << 0,
+    UASSET_PROPERTY_DELTA_SAVE_CONTEXT_FILTER = 1U << 0,
     /** The stream was produced in a duplication archive context. */
-    LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE = 1U << 1,
+    UASSET_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE = 1U << 1,
     /** The duplication context is for PIE (requires DUPLICATE_ARCHIVE). */
-    LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE = 1U << 2,
+    UASSET_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE = 1U << 2,
     /** Editor-only property filtering is active. */
-    LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING = 1U << 3,
+    UASSET_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING = 1U << 3,
     /** Defaults or archetypes are being serialized (keeps transient fields). */
-    LU_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS = 1U << 4
-} lu_property_delta_save_context_flag;
+    UASSET_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS = 1U << 4
+} uasset_property_delta_save_context_flag;
 
 /**
  * Caller-supplied property eligibility classification bits.
  *
  * The specifications name these property categories but do not enumerate the
  * numeric CPF_* PropertyFlags bits, so callers provide classification either
- * directly per field or through lu_property_delta_flag_policy masks resolved
+ * directly per field or through uasset_property_delta_flag_policy masks resolved
  * against decoded schema PropertyFlags.
  */
-typedef enum lu_property_delta_save_property_flag {
+typedef enum uasset_property_delta_save_property_flag {
     /** Property is marked transient. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT = 1U << 0,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT = 1U << 0,
     /** Property is marked duplicate-transient. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT = 1U << 1,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT = 1U << 1,
     /** Property is marked non-PIE duplicate-transient. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT = 1U << 2,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT = 1U << 2,
     /** Property is marked deprecated. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED = 1U << 3,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED = 1U << 3,
     /** Property is marked non-transactional. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL = 1U << 4,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL = 1U << 4,
     /** Property is marked development-asset. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET = 1U << 5,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET = 1U << 5,
     /** Property is marked skip-serialization. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION = 1U << 6,
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION = 1U << 6,
     /** Property is marked editor-only. */
-    LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY = 1U << 7
-} lu_property_delta_save_property_flag;
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY = 1U << 7
+} uasset_property_delta_save_property_flag;
 
 /**
  * Caller-supplied raw PropertyFlags classification masks.
@@ -138,8 +139,8 @@ typedef enum lu_property_delta_save_property_flag {
  * resolve their flags from a schema node; overlapping masks set multiple
  * classification bits. No mask is guessed by the library.
  */
-typedef struct lu_property_delta_flag_policy {
-    /** Must be sizeof(lu_property_delta_flag_policy). */
+typedef struct uasset_property_delta_flag_policy {
+    /** Must be sizeof(uasset_property_delta_flag_policy). */
     uint32_t struct_size;
     /** Reserved; must be zero. */
     uint32_t reserved0;
@@ -159,18 +160,18 @@ typedef struct lu_property_delta_flag_policy {
     uint64_t skip_serialization_mask;
     /** Raw PropertyFlags bits classifying editor-only properties. */
     uint64_t editor_only_mask;
-} lu_property_delta_flag_policy;
+} uasset_property_delta_flag_policy;
 
 /**
  * Structured save-context classification and filtering counters.
  *
- * Supplementary to lu_property_delta_summary so existing summary layout and
+ * Supplementary to uasset_property_delta_summary so existing summary layout and
  * values stay unchanged. Each category count includes every field carrying
  * that classification bit; classified_count counts fields with any
  * classification bit, and filtered_count counts fields actually omitted by
  * the active save-context rules.
  */
-typedef struct lu_property_delta_filter_summary {
+typedef struct uasset_property_delta_filter_summary {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Save-context flags observed in the request. */
@@ -197,18 +198,18 @@ typedef struct lu_property_delta_filter_summary {
     uint32_t skip_serialization_count;
     /** Fields classified editor-only. */
     uint32_t editor_only_count;
-} lu_property_delta_filter_summary;
+} uasset_property_delta_filter_summary;
 
 /** One caller-supplied field identity and optional encoded default value. */
-typedef struct lu_property_delta_field {
-    /** Must be sizeof(lu_property_delta_field). */
+typedef struct uasset_property_delta_field {
+    /** Must be sizeof(uasset_property_delta_field). */
     uint32_t struct_size;
-    /** Bitmask of lu_property_delta_field_flag. */
+    /** Bitmask of uasset_property_delta_field_flag. */
     uint32_t flags;
     /** Field name identity when HAS_NAME (or schema node absent). */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Root type identity when HAS_ROOT_TYPE. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     /** Effective static array index when HAS_ARRAY_INDEX. */
     int32_t array_index;
     /** Top-level schema field node when HAS_SCHEMA_NODE. */
@@ -219,30 +220,30 @@ typedef struct lu_property_delta_field {
     const uint8_t* default_value;
     /** Byte length of default_value. */
     size_t default_value_size;
-    /** Optional property classification bits (lu_property_delta_save_property_flag). */
+    /** Optional property classification bits (uasset_property_delta_save_property_flag). */
     uint32_t save_property_flags;
     /** Reserved; must be zero. */
     uint32_t reserved0;
-} lu_property_delta_field;
+} uasset_property_delta_field;
 
 /** Caller-supplied logical field set context (schema is passed separately). */
-typedef struct lu_property_delta_context {
-    /** Must be sizeof(lu_property_delta_context). */
+typedef struct uasset_property_delta_context {
+    /** Must be sizeof(uasset_property_delta_context). */
     uint32_t struct_size;
     /** Number of field records. */
     uint32_t field_count;
     /** Contiguous field records; NULL only when field_count is zero. */
-    const lu_property_delta_field* fields;
-    /** Optional save-context flags (lu_property_delta_save_context_flag). */
+    const uasset_property_delta_field* fields;
+    /** Optional save-context flags (uasset_property_delta_save_context_flag). */
     uint32_t save_context_flags;
     /** Reserved; must be zero. */
     uint32_t reserved0;
     /** Optional raw PropertyFlags classification policy; may be NULL. */
-    const lu_property_delta_flag_policy* flag_policy;
-} lu_property_delta_context;
+    const uasset_property_delta_flag_policy* flag_policy;
+} uasset_property_delta_context;
 
 /** Summary counters for a delta resolution result. */
-typedef struct lu_property_delta_summary {
+typedef struct uasset_property_delta_summary {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Number of logical fields in the context. */
@@ -269,28 +270,28 @@ typedef struct lu_property_delta_summary {
     uint8_t has_script_block;
     /** Reserved, zero. */
     uint8_t reserved[3];
-} lu_property_delta_summary;
+} uasset_property_delta_summary;
 
 /** Per-field result descriptor. */
-typedef struct lu_property_delta_field_result {
+typedef struct uasset_property_delta_field_result {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** lu_property_delta_result_flag bitmask. */
+    /** uasset_property_delta_result_flag bitmask. */
     uint32_t flags;
     /** Input field ordinal. */
     uint32_t field_index;
     /** First matched non-terminating tag ordinal, or UINT32_MAX. */
     uint32_t tag_ordinal;
-    /** Schema node index supplied or derived, or LU_SCHEMA_NO_INDEX. */
+    /** Schema node index supplied or derived, or UASSET_SCHEMA_NO_INDEX. */
     uint32_t schema_node_index;
     /** Effective array index matched or context value. */
     int32_t array_index;
     /** Number of matching serialized tags observed. */
     uint32_t matched_tag_count;
     /** Effective field name identity. */
-    lu_name_ref name;
+    uasset_name_ref name;
     /** Effective root type identity. */
-    lu_name_ref root_type;
+    uasset_name_ref root_type;
     /** Field PropertyGuid identity when supplied. */
     uint8_t property_guid[16];
     /** Nonzero when property_guid is meaningful. */
@@ -300,9 +301,9 @@ typedef struct lu_property_delta_field_result {
     /** Nonzero when field identity was resolved from schema node. */
     uint8_t has_schema_identity;
     /** Stored serialized tag name reference when has_tag_identity is nonzero. */
-    lu_name_ref tag_name;
+    uasset_name_ref tag_name;
     /** Stored serialized root type reference when has_tag_identity is nonzero. */
-    lu_name_ref tag_root_type;
+    uasset_name_ref tag_root_type;
     /** Stored effective ArrayIndex when has_tag_identity is nonzero. */
     int32_t tag_array_index;
     /** Stored PropertyGuid bytes when tag_has_property_guid is nonzero. */
@@ -315,7 +316,7 @@ typedef struct lu_property_delta_field_result {
     uint8_t tag_has_property_guid;
     /** Reserved, zero. */
     uint8_t reserved;
-} lu_property_delta_field_result;
+} uasset_property_delta_field_result;
 
 /**
  * Resolves a logical property set for one export.
@@ -327,27 +328,27 @@ typedef struct lu_property_delta_field_result {
  * fields with exact default bytes are decoded via the existing value decoder
  * into semantic snapshots; absent fields without defaults remain unresolved.
  * A SkippedSerialize tag without a usable caller-supplied default is rejected
- * with LU_ERROR_SCHEMA_UNRESOLVED because its logical value cannot be
+ * with UASSET_ERROR_SCHEMA_UNRESOLVED because its logical value cannot be
  * reconstructed from the stream alone. Optional save-context flags and
  * property classifications report filtered/classified fields through result
- * flags and lu_property_delta_result_get_filter_summary; filtered fields are
+ * flags and uasset_property_delta_result_get_filter_summary; filtered fields are
  * excluded from tag matching, matching tags are reported as filtered-tag
  * conflicts, and filtered fields without values do not count as unresolved.
  * A tag bound to a schema field must also carry 0 <= ArrayIndex < ArrayDim.
  * The export frame and tagged stream are validated as in property lookup. On
  * failure *out_result is unchanged. Release with
- * lu_property_delta_result_release. error may be NULL.
+ * uasset_property_delta_result_release. error may be NULL.
  */
-LU_API lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t export_index,
-                                                   const lu_schema_list* schema,
-                                                   const lu_property_delta_context* context,
-                                                   lu_property_delta_result** out_result,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_package_resolve_property_delta(const uasset_package* package, uint32_t export_index,
+                                                   const uasset_schema_list* schema,
+                                                   const uasset_property_delta_context* context,
+                                                   uasset_property_delta_result** out_result,
+                                                   uasset_error* error);
 
 /** Copies the result summary. */
-LU_API lu_status lu_property_delta_result_get_summary(const lu_property_delta_result* result,
-                                                      lu_property_delta_summary* out_summary,
-                                                      lu_error* error);
+UASSET_API uasset_status uasset_property_delta_result_get_summary(const uasset_property_delta_result* result,
+                                                      uasset_property_delta_summary* out_summary,
+                                                      uasset_error* error);
 
 /**
  * Copies save-context classification and filtering counters.
@@ -356,31 +357,31 @@ LU_API lu_status lu_property_delta_result_get_summary(const lu_property_delta_re
  * without classification inputs. Outputs are unchanged on error; error may be
  * NULL.
  */
-LU_API lu_status lu_property_delta_result_get_filter_summary(
-    const lu_property_delta_result* result, lu_property_delta_filter_summary* out_summary,
-    lu_error* error);
+UASSET_API uasset_status uasset_property_delta_result_get_filter_summary(
+    const uasset_property_delta_result* result, uasset_property_delta_filter_summary* out_summary,
+    uasset_error* error);
 
 /** Returns the number of logical fields in the result. */
-LU_API uint32_t lu_property_delta_result_field_count(const lu_property_delta_result* result);
+UASSET_API uint32_t uasset_property_delta_result_field_count(const uasset_property_delta_result* result);
 
 /** Copies one logical field result by input field ordinal. */
-LU_API lu_status lu_property_delta_result_get_field(const lu_property_delta_result* result,
+UASSET_API uasset_status uasset_property_delta_result_get_field(const uasset_property_delta_result* result,
                                                     uint32_t field_index,
-                                                    lu_property_delta_field_result* out,
-                                                    lu_error* error);
+                                                    uasset_property_delta_field_result* out,
+                                                    uasset_error* error);
 
 /**
  * Borrows the semantic value snapshot of one field. The borrowed pointer is
  * valid until the delta result is released; NULL means no value was available.
  * The caller must not release the borrowed snapshot.
  */
-LU_API lu_status lu_property_delta_result_get_value(const lu_property_delta_result* result,
+UASSET_API uasset_status uasset_property_delta_result_get_value(const uasset_property_delta_result* result,
                                                     uint32_t field_index,
-                                                    const lu_property_value** out_value,
-                                                    lu_error* error);
+                                                    const uasset_property_value** out_value,
+                                                    uasset_error* error);
 
 /** Releases a delta result and all owned value snapshots. NULL is accepted. */
-LU_API void lu_property_delta_result_release(lu_property_delta_result* result);
+UASSET_API void uasset_property_delta_result_release(uasset_property_delta_result* result);
 
 #ifdef __cplusplus
 }

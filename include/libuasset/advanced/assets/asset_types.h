@@ -3,6 +3,7 @@
 
 #include <libuasset/advanced/assets/asset_animation.h>
 #include <libuasset/advanced/property/tagged.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -10,49 +11,49 @@ extern "C" {
 #endif
 
 /** Documented asset class family classification. */
-typedef enum lu_asset_family {
-    LU_ASSET_FAMILY_UNKNOWN = 0,
-    LU_ASSET_FAMILY_DATA_ASSET = 1,
-    LU_ASSET_FAMILY_PRIMARY_DATA_ASSET = 2,
-    LU_ASSET_FAMILY_DATA_TABLE = 3,
-    LU_ASSET_FAMILY_MATERIAL_INTERFACE = 4,
-    LU_ASSET_FAMILY_MATERIAL = 5,
-    LU_ASSET_FAMILY_MATERIAL_FUNCTION = 6,
-    LU_ASSET_FAMILY_MATERIAL_INSTANCE = 7,
-    LU_ASSET_FAMILY_MATERIAL_EXPRESSION = 8,
-    LU_ASSET_FAMILY_ASSET_USER_DATA = 9,
-    LU_ASSET_FAMILY_ASSET_IMPORT_DATA = 10,
-    LU_ASSET_FAMILY_TEXTURE = 11,
-    LU_ASSET_FAMILY_TEXTURE2D = 12,
-    LU_ASSET_FAMILY_STATIC_MESH = 13,
-    LU_ASSET_FAMILY_SKELETON = 14,
-    LU_ASSET_FAMILY_SKELETAL_MESH = 15,
-    LU_ASSET_FAMILY_ANIM_SEQUENCE_BASE = 16,
-    LU_ASSET_FAMILY_ANIM_SEQUENCE = 17,
-    LU_ASSET_FAMILY_SOUND_WAVE = 18,
-    LU_ASSET_FAMILY_SOUND_CUE = 19,
-    LU_ASSET_FAMILY_SOUND_BASE = 20,
-    LU_ASSET_FAMILY_WIDGET_BG_CLASS = 21,
-    LU_ASSET_FAMILY_WIDGET_TREE = 22,
-    LU_ASSET_FAMILY_USER_WIDGET = 23,
-    LU_ASSET_FAMILY_BEHAVIOR_TREE = 24,
-    LU_ASSET_FAMILY_BLACKBOARD_DATA = 25,
-    LU_ASSET_FAMILY_INPUT_MAPPING_CONTEXT = 26,
-    LU_ASSET_FAMILY_INPUT_ACTION = 27,
-    LU_ASSET_FAMILY_WORLD = 28,
-    LU_ASSET_FAMILY_LEVEL = 29,
-    LU_ASSET_FAMILY_WORLD_PARTITION = 30,
-    LU_ASSET_FAMILY_ACTOR = 31,
-    LU_ASSET_FAMILY_ACTOR_COMPONENT = 32,
-    LU_ASSET_FAMILY_LEVEL_INSTANCE = 33,
-    LU_ASSET_FAMILY_WORLD_DATA_LAYERS = 34,
-    LU_ASSET_FAMILY_DATA_LAYER_INSTANCE = 35,
-    LU_ASSET_FAMILY_WORLD_SETTINGS = 36,
-    LU_ASSET_FAMILY_WORLD_COMPOSITION = 37,
-    LU_ASSET_FAMILY_LEVEL_SEQUENCE = 38,
-    LU_ASSET_FAMILY_CONTROL_RIG = 39,
-    LU_ASSET_FAMILY_NIAGARA = 40
-} lu_asset_family;
+typedef enum uasset_asset_family {
+    UASSET_ASSET_FAMILY_UNKNOWN = 0,
+    UASSET_ASSET_FAMILY_DATA_ASSET = 1,
+    UASSET_ASSET_FAMILY_PRIMARY_DATA_ASSET = 2,
+    UASSET_ASSET_FAMILY_DATA_TABLE = 3,
+    UASSET_ASSET_FAMILY_MATERIAL_INTERFACE = 4,
+    UASSET_ASSET_FAMILY_MATERIAL = 5,
+    UASSET_ASSET_FAMILY_MATERIAL_FUNCTION = 6,
+    UASSET_ASSET_FAMILY_MATERIAL_INSTANCE = 7,
+    UASSET_ASSET_FAMILY_MATERIAL_EXPRESSION = 8,
+    UASSET_ASSET_FAMILY_ASSET_USER_DATA = 9,
+    UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA = 10,
+    UASSET_ASSET_FAMILY_TEXTURE = 11,
+    UASSET_ASSET_FAMILY_TEXTURE2D = 12,
+    UASSET_ASSET_FAMILY_STATIC_MESH = 13,
+    UASSET_ASSET_FAMILY_SKELETON = 14,
+    UASSET_ASSET_FAMILY_SKELETAL_MESH = 15,
+    UASSET_ASSET_FAMILY_ANIM_SEQUENCE_BASE = 16,
+    UASSET_ASSET_FAMILY_ANIM_SEQUENCE = 17,
+    UASSET_ASSET_FAMILY_SOUND_WAVE = 18,
+    UASSET_ASSET_FAMILY_SOUND_CUE = 19,
+    UASSET_ASSET_FAMILY_SOUND_BASE = 20,
+    UASSET_ASSET_FAMILY_WIDGET_BG_CLASS = 21,
+    UASSET_ASSET_FAMILY_WIDGET_TREE = 22,
+    UASSET_ASSET_FAMILY_USER_WIDGET = 23,
+    UASSET_ASSET_FAMILY_BEHAVIOR_TREE = 24,
+    UASSET_ASSET_FAMILY_BLACKBOARD_DATA = 25,
+    UASSET_ASSET_FAMILY_INPUT_MAPPING_CONTEXT = 26,
+    UASSET_ASSET_FAMILY_INPUT_ACTION = 27,
+    UASSET_ASSET_FAMILY_WORLD = 28,
+    UASSET_ASSET_FAMILY_LEVEL = 29,
+    UASSET_ASSET_FAMILY_WORLD_PARTITION = 30,
+    UASSET_ASSET_FAMILY_ACTOR = 31,
+    UASSET_ASSET_FAMILY_ACTOR_COMPONENT = 32,
+    UASSET_ASSET_FAMILY_LEVEL_INSTANCE = 33,
+    UASSET_ASSET_FAMILY_WORLD_DATA_LAYERS = 34,
+    UASSET_ASSET_FAMILY_DATA_LAYER_INSTANCE = 35,
+    UASSET_ASSET_FAMILY_WORLD_SETTINGS = 36,
+    UASSET_ASSET_FAMILY_WORLD_COMPOSITION = 37,
+    UASSET_ASSET_FAMILY_LEVEL_SEQUENCE = 38,
+    UASSET_ASSET_FAMILY_CONTROL_RIG = 39,
+    UASSET_ASSET_FAMILY_NIAGARA = 40
+} uasset_asset_family;
 
 /**
  * Classification flags for one asset class path.
@@ -64,10 +65,10 @@ typedef enum lu_asset_family {
  * external schema (for example DataTable RowStruct). reject_if_cooked: cooked
  * content blocks are rejected for uncooked scope.
  */
-typedef struct lu_asset_class_info {
+typedef struct uasset_asset_class_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Family value (lu_asset_family). */
+    /** Family value (uasset_asset_family). */
     uint32_t family;
     /** Nonzero when content uses reflected tagged properties. */
     uint8_t has_tagged_properties;
@@ -81,16 +82,16 @@ typedef struct lu_asset_class_info {
     uint8_t reject_if_cooked;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_asset_class_info;
+} uasset_asset_class_info;
 
 /**
  * Classifies a dotted/package class path into a documented asset family.
  *
- * Unknown classes succeed with LU_ASSET_FAMILY_UNKNOWN and all flags zero; the
+ * Unknown classes succeed with UASSET_ASSET_FAMILY_UNKNOWN and all flags zero; the
  * caller must use the generic package/property contract and preserve bytes.
  */
-LU_API lu_status lu_asset_classify_class_path(const char* class_path, lu_asset_class_info* out,
-                                              lu_error* error);
+UASSET_API uasset_status uasset_asset_classify_class_path(const char* class_path, uasset_asset_class_info* out,
+                                              uasset_error* error);
 
 /**
  * Decodes UAssetImportData's JSON FString blob prefix.
@@ -100,17 +101,17 @@ LU_API lu_status lu_asset_classify_class_path(const char* class_path, lu_asset_c
  * string. The bytes of the JSON string are otherwise opaque and never
  * normalized. Trailing reflected tagged property bytes are left untouched.
  */
-LU_API lu_status lu_asset_import_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                             uint8_t has_json_blob, lu_string* out_json,
-                                             size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_asset_import_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                             uint8_t has_json_blob, uasset_string* out_json,
+                                             size_t* out_consumed, uasset_error* error);
 
 /** Byte offset/size range for an opaque length-delimited block. */
-typedef struct lu_byte_range {
+typedef struct uasset_byte_range {
     /** Offset relative to the decoded input start. */
     uint64_t offset;
     /** Byte length of the opaque block. */
     uint64_t size;
-} lu_byte_range;
+} uasset_byte_range;
 
 /**
  * Decodes UMaterial inline shader-map length-delimited blocks.
@@ -121,10 +122,10 @@ typedef struct lu_byte_range {
  * NULL only when capacity is zero). out_consumed receives bytes through the
  * last opaque block. No shader-map codec exists; block bytes remain opaque.
  */
-LU_API lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                lu_byte_range* out_blocks, uint32_t capacity,
+UASSET_API uasset_status uasset_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                uasset_byte_range* out_blocks, uint32_t capacity,
                                                 uint32_t* out_count, uint64_t* out_consumed,
-                                                lu_error* error);
+                                                uasset_error* error);
 
 /**
  * Encodes UMaterial inline shader-map framing and opaque resource blocks.
@@ -135,15 +136,15 @@ LU_API lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* 
  * self-consistent, every resource length must fit a signed int32, and block
  * count is bounded by the default container-entry limit. Output is allocated
  * using the supplied byte order and is unchanged on failure. Release out_data with
- * lu_buffer_release. error may be NULL.
+ * uasset_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
+UASSET_API uasset_status uasset_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
                                                 const size_t* block_sizes, uint32_t block_count,
                                                 uint8_t** out_data, size_t* out_size,
-                                                lu_error* error);
+                                                uasset_error* error);
 
 /** Decoded FExpressionInput native prefix fields. */
-typedef struct lu_expression_input_info {
+typedef struct uasset_expression_input_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Expression object package index. */
@@ -174,7 +175,7 @@ typedef struct lu_expression_input_info {
     uint8_t reserved;
     /** Offset after the decoded prefix where material-input constant payload begins. */
     uint64_t opaque_tail_offset;
-} lu_expression_input_info;
+} uasset_expression_input_info;
 
 /**
  * Decodes the documented FExpressionInput native prefix.
@@ -188,10 +189,10 @@ typedef struct lu_expression_input_info {
  * has_use_constant/use_constant fields (reusing reserved padding) are
  * ABI-affecting changes.
  */
-LU_API lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_expression_input_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t pins_store_fname, uint8_t material_input,
-                                            lu_expression_input_info* out, size_t* out_consumed,
-                                            lu_error* error);
+                                            uasset_expression_input_info* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /**
  * Description of one FExpressionInput native prefix to encode.
@@ -203,15 +204,15 @@ LU_API lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data
  * opaque bytes (material_input nonzero only); non-material inputs forbid a
  * tail and UseConstant. No name or package-index normalization is performed.
  */
-typedef struct lu_expression_input_write_desc {
-    /** Size of this structure in bytes; set to sizeof(lu_expression_input_write_desc). */
+typedef struct uasset_expression_input_write_desc {
+    /** Size of this structure in bytes; set to sizeof(uasset_expression_input_write_desc). */
     uint32_t struct_size;
     /** Expression object package index. */
     int32_t expression_ref;
     /** Output index. */
     int32_t output_index;
     /** Stored InputName FName when pins_store_fname is nonzero. */
-    lu_name_ref input_name;
+    uasset_name_ref input_name;
     /** Mask bitfield. */
     int32_t mask;
     /** Red channel mask. */
@@ -234,7 +235,7 @@ typedef struct lu_expression_input_write_desc {
     const uint8_t* opaque_tail;
     /** Byte count of opaque_tail. */
     size_t opaque_tail_size;
-} lu_expression_input_write_desc;
+} uasset_expression_input_write_desc;
 
 /**
  * Encodes the documented FExpressionInput native prefix plus any opaque tail.
@@ -243,15 +244,15 @@ typedef struct lu_expression_input_write_desc {
  * of non-material tails/UseConstant, pointer consistency and the opaque tail
  * size bound. Unsupported constant-tail semantics are never interpreted. On
  * success allocate out_data with malloc-compatible storage; release with
- * lu_buffer_release. Outputs remain unchanged on failure. error may be NULL.
+ * uasset_buffer_release. Outputs remain unchanged on failure. error may be NULL.
  */
-LU_API lu_status lu_expression_input_prefix_encode(uint8_t swapped,
-                                                   const lu_expression_input_write_desc* desc,
+UASSET_API uasset_status uasset_expression_input_prefix_encode(uint8_t swapped,
+                                                   const uasset_expression_input_write_desc* desc,
                                                    uint8_t** out_data, size_t* out_size,
-                                                   lu_error* error);
+                                                   uasset_error* error);
 
 /** Decoded UTexture2D header before the cooked/uncooked branch. */
-typedef struct lu_texture2d_prefix_info {
+typedef struct uasset_texture2d_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte. */
@@ -276,7 +277,7 @@ typedef struct lu_texture2d_prefix_info {
     uint8_t reserved[2];
     /** Offset where the platform block starts (6). */
     uint64_t platform_block_offset;
-} lu_texture2d_prefix_info;
+} uasset_texture2d_prefix_info;
 
 /**
  * Decodes UTexture2D FStripDataFlags and bCooked header fields.
@@ -284,20 +285,20 @@ typedef struct lu_texture2d_prefix_info {
  * The uncooked editor path continues with editor-only Source data; cooked
  * platform data begins at platform_block_offset and is not decoded.
  */
-LU_API lu_status lu_texture2d_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            lu_texture2d_prefix_info* out, size_t* out_consumed,
-                                            lu_error* error);
+UASSET_API uasset_status uasset_texture2d_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                            uasset_texture2d_prefix_info* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /**
  * Rejects a cooked UTexture2D header in uncooked-scope processing.
  *
- * Returns LU_ERROR_UNSUPPORTED_COOKED when b_cooked is nonzero; otherwise OK.
+ * Returns UASSET_ERROR_UNSUPPORTED_COOKED when b_cooked is nonzero; otherwise OK.
  */
-LU_API lu_status lu_texture2d_validate_uncooked(const lu_texture2d_prefix_info* info,
-                                                lu_error* error);
+UASSET_API uasset_status uasset_texture2d_validate_uncooked(const uasset_texture2d_prefix_info* info,
+                                                uasset_error* error);
 
 /** Decoded USoundWave native prefix fields. */
-typedef struct lu_sound_wave_prefix_info {
+typedef struct uasset_sound_wave_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored USoundWave Flags word. */
@@ -322,7 +323,7 @@ typedef struct lu_sound_wave_prefix_info {
     uint8_t has_unknown_flags;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_sound_wave_prefix_info;
+} uasset_sound_wave_prefix_info;
 
 /**
  * Decodes USoundWave Flags and optional legacy compression FName.
@@ -332,13 +333,13 @@ typedef struct lu_sound_wave_prefix_info {
  * FEditorBulkData payload are not decoded here; opaque_tail_offset marks their
  * start.
  */
-LU_API lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                              uint8_t has_legacy_compression_name,
-                                             lu_sound_wave_prefix_info* out, size_t* out_consumed,
-                                             lu_error* error);
+                                             uasset_sound_wave_prefix_info* out, size_t* out_consumed,
+                                             uasset_error* error);
 
 /** Decoded UMaterialInterface cached-data prefix. */
-typedef struct lu_material_interface_prefix_info {
+typedef struct uasset_material_interface_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when bSavedCachedExpressionData is true. */
@@ -347,7 +348,7 @@ typedef struct lu_material_interface_prefix_info {
     uint8_t reserved[3];
     /** Offset where opaque cached expression data/tagged struct begins. */
     uint64_t opaque_tail_offset;
-} lu_material_interface_prefix_info;
+} uasset_material_interface_prefix_info;
 
 /**
  * Decodes UMaterialInterface bSavedCachedExpressionData when the gate applies.
@@ -357,14 +358,14 @@ typedef struct lu_material_interface_prefix_info {
  * a serialized FMaterialCachedExpressionData struct follows opaque at
  * opaque_tail_offset (decodable only through the tagged/schema mechanisms).
  */
-LU_API lu_status lu_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data,
+UASSET_API uasset_status uasset_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data,
                                                      size_t size,
                                                      uint8_t has_saved_cached_data_gate,
-                                                     lu_material_interface_prefix_info* out,
-                                                     size_t* out_consumed, lu_error* error);
+                                                     uasset_material_interface_prefix_info* out,
+                                                     size_t* out_consumed, uasset_error* error);
 
 /** Decoded UStaticMesh native prefix through LightingGuid. */
-typedef struct lu_static_mesh_prefix_info {
+typedef struct uasset_static_mesh_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte. */
@@ -395,7 +396,7 @@ typedef struct lu_static_mesh_prefix_info {
     uint32_t lighting_guid_words[4];
     /** Offset where Sockets/editor bulk/section data begins opaque. */
     uint64_t opaque_tail_offset;
-} lu_static_mesh_prefix_info;
+} uasset_static_mesh_prefix_info;
 
 /**
  * Decodes UStaticMesh native prefix: strip flags, bCooked, BodySetup,
@@ -406,13 +407,13 @@ typedef struct lu_static_mesh_prefix_info {
  * render-data internals remain opaque and the cooked path is rejected for
  * uncooked scope by policy.
  */
-LU_API lu_status lu_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                               uint8_t has_nav_collision_ref,
-                                              lu_static_mesh_prefix_info* out, size_t* out_consumed,
-                                              lu_error* error);
+                                              uasset_static_mesh_prefix_info* out, size_t* out_consumed,
+                                              uasset_error* error);
 
 /** Decoded USoundCue structured prefix. */
-typedef struct lu_sound_cue_prefix_info {
+typedef struct uasset_sound_cue_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Stored GlobalStripFlags byte (0 when gate absent). */
@@ -439,7 +440,7 @@ typedef struct lu_sound_cue_prefix_info {
     uint32_t reserved2;
     /** Offset where tagged properties begin. */
     uint64_t opaque_tail_offset;
-} lu_sound_cue_prefix_info;
+} uasset_sound_cue_prefix_info;
 
 /**
  * Decodes USoundCue's UE4-gated FStripDataFlags and SoundCueGraph reference.
@@ -447,10 +448,10 @@ typedef struct lu_sound_cue_prefix_info {
  * Caller selects whether the UE4 gate applies. Tagged FirstNode/cue graph
  * properties follow at opaque_tail_offset.
  */
-LU_API lu_status lu_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t has_strip_and_graph,
-                                            lu_sound_cue_prefix_info* out, size_t* out_consumed,
-                                            lu_error* error);
+                                            uasset_sound_cue_prefix_info* out, size_t* out_consumed,
+                                            uasset_error* error);
 
 /**
  * Decodes the UDataTable custom Data section header after reflected properties.
@@ -461,17 +462,17 @@ LU_API lu_status lu_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data
  * values require the RowStruct schema and have no per-row length prefix, so
  * the section is reported opaque and is not decoded into rows.
  */
-LU_API lu_status lu_package_decode_data_table_header(const lu_package* package,
+UASSET_API uasset_status uasset_package_decode_data_table_header(const uasset_package* package,
                                                      uint32_t export_index, int32_t* out_num_rows,
                                                      uint64_t* out_data_offset,
                                                      uint64_t* out_data_size,
-                                                     uint8_t* out_is_opaque, lu_error* error);
+                                                     uint8_t* out_is_opaque, uasset_error* error);
 
 /** Asset export inspection report (classification, native blocks, opaque spans). */
-typedef struct lu_asset_export_inspection {
+typedef struct uasset_asset_export_inspection {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Asset family (lu_asset_family). */
+    /** Asset family (uasset_asset_family). */
     uint32_t family;
     /** Nonzero when reflected tagged properties were framed. */
     uint8_t has_property_frame;
@@ -533,10 +534,10 @@ typedef struct lu_asset_export_inspection {
     uint64_t data_table_size;
     /** Reserved padding; zero. */
     uint64_t reserved2;
-} lu_asset_export_inspection;
+} uasset_asset_export_inspection;
 
 /** Decoded UMaterialInstance native cached-data prefix. */
-typedef struct lu_material_instance_prefix_info {
+typedef struct uasset_material_instance_prefix_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when bSavedCachedData bool was read. */
@@ -549,7 +550,7 @@ typedef struct lu_material_instance_prefix_info {
     uint8_t reserved[5];
     /** Offset where cached data/static permutation/BasePropertyOverrides begins opaque. */
     uint64_t opaque_tail_offset;
-} lu_material_instance_prefix_info;
+} uasset_material_instance_prefix_info;
 
 /**
  * Decodes UMaterialInstance bSavedCachedData when the stored gate applies.
@@ -561,13 +562,13 @@ typedef struct lu_material_instance_prefix_info {
  * order is unresolved); opaque_tail_offset marks their start. Parameters are
  * ordinary tagged properties reachable through the property APIs.
  */
-LU_API lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data,
+UASSET_API uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data,
                                                     size_t size, uint8_t has_saved_cached_data_gate,
-                                                    lu_material_instance_prefix_info* out,
-                                                    size_t* out_consumed, lu_error* error);
+                                                    uasset_material_instance_prefix_info* out,
+                                                    size_t* out_consumed, uasset_error* error);
 
 /** Decoded material cached-data tagged struct stream range. */
-typedef struct lu_material_cached_stream_info {
+typedef struct uasset_material_cached_stream_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Nonzero when the saved-cached-data bool was read for the active gate. */
@@ -582,7 +583,7 @@ typedef struct lu_material_cached_stream_info {
     uint64_t cached_stream_offset;
     /** Byte length of the tagged struct stream including its None terminator. */
     uint64_t cached_stream_length;
-} lu_material_cached_stream_info;
+} uasset_material_cached_stream_info;
 
 /**
  * Decodes UMaterialInterface/UMaterialFunction cached-expression stream bounds.
@@ -595,9 +596,9 @@ typedef struct lu_material_cached_stream_info {
  * range. Trailing bytes after that stream are left unexamined. Outputs are
  * unchanged on failure.
  */
-LU_API lu_status lu_package_decode_material_interface_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
-    lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_material_interface_cached_stream(
+    const uasset_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    uasset_material_cached_stream_info* out, size_t* out_consumed, uasset_error* error);
 
 /**
  * Decodes UMaterialInstance cached-data stream bounds.
@@ -607,9 +608,9 @@ LU_API lu_status lu_package_decode_material_interface_cached_stream(
  * resources and BasePropertyOverrides remain opaque/unspecified after the
  * stream and are left unexamined. Outputs are unchanged on failure.
  */
-LU_API lu_status lu_package_decode_material_instance_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
-    lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_material_instance_cached_stream(
+    const uasset_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    uasset_material_cached_stream_info* out, size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the gated material saved-cached-data bool and optional cached stream.
@@ -623,12 +624,12 @@ LU_API lu_status lu_package_decode_material_instance_cached_stream(
  * as one exact nested tagged stream for the stored package versions/names and
  * is copied verbatim. When false no stream bytes may be supplied. Static
  * permutation resources and BasePropertyOverrides remain outside this record.
- * Outputs are unchanged on error; release out_data with lu_buffer_release.
+ * Outputs are unchanged on error; release out_data with uasset_buffer_release.
  */
-LU_API lu_status lu_package_encode_material_cached_stream(
-    const lu_package* package, uint8_t has_saved_cached_data_gate, uint8_t saved_cached_data,
+UASSET_API uasset_status uasset_package_encode_material_cached_stream(
+    const uasset_package* package, uint8_t has_saved_cached_data_gate, uint8_t saved_cached_data,
     const uint8_t* cached_struct_stream, size_t cached_struct_stream_size, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+    size_t* out_size, uasset_error* error);
 
 /**
  * Finds a material's named EditorOnlyData subobject export.
@@ -639,33 +640,33 @@ LU_API lu_status lu_package_encode_material_cached_stream(
  * matched export index is reported independently of the tagged Instanced
  * reference. Missing subobjects succeed with out_present == 0.
  */
-LU_API lu_status lu_package_find_material_editor_only_data_export(const lu_package* package,
+UASSET_API uasset_status uasset_package_find_material_editor_only_data_export(const uasset_package* package,
                                                                   uint32_t material_export_index,
                                                                   uint8_t* out_present,
                                                                   uint32_t* out_export_index,
-                                                                  lu_error* error);
+                                                                  uasset_error* error);
 
 /**
  * Finds a named top-level reflected tagged property in an export.
  *
  * Matches the resolved property name (including any numeric suffix). On
  * success out_present is 1, out_ordinal receives the tag ordinal accepted by
- * lu_package_decode_export_property_value, and out_info receives tag metadata.
+ * uasset_package_decode_export_property_value, and out_info receives tag metadata.
  * Missing properties set out_present to 0 and leave other outputs unchanged.
  * This works for documented tagged fields across asset families (for example
  * AssetBundleData, WidgetTree/RootWidget/AllWidgets, BehaviorTree RootNode/
  * BlackboardAsset, BlackboardData Parent/Keys, InputAction Triggers/Modifiers,
  * InputMappingContext Mappings/DefaultKeyMappings).
  */
-LU_API lu_status lu_package_find_asset_tagged_property(const lu_package* package,
+UASSET_API uasset_status uasset_package_find_asset_tagged_property(const uasset_package* package,
                                                        uint32_t export_index,
                                                        const char* property_name,
                                                        uint8_t* out_present, uint32_t* out_ordinal,
-                                                       lu_tagged_property_info* out_info,
-                                                       lu_error* error);
+                                                       uasset_tagged_property_info* out_info,
+                                                       uasset_error* error);
 
 /** Opaque decoded UDataTable row framing. */
-typedef struct lu_data_table_rows lu_data_table_rows;
+typedef struct uasset_data_table_rows uasset_data_table_rows;
 
 /**
  * Decodes UDataTable rows (NumRows, row names, and exact tagged row-stream
@@ -675,31 +676,31 @@ typedef struct lu_data_table_rows lu_data_table_rows;
  * property stream (including its None terminator). The tagged stream is
  * self-delimiting and is parsed with the package's stored tag version rules,
  * so exact row boundaries are recovered without a schema; callers decode row
- * field values with lu_package_decode_property_value on the returned stream
- * range or match a supplied struct schema with lu_package_match_schema_properties.
+ * field values with uasset_package_decode_property_value on the returned stream
+ * range or match a supplied struct schema with uasset_package_match_schema_properties.
  * Malformed counts, names or streams fail without returning a partial handle.
  */
-LU_API lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t export_index,
-                                                   lu_data_table_rows** out_rows, lu_error* error);
+UASSET_API uasset_status uasset_package_decode_data_table_rows(const uasset_package* package, uint32_t export_index,
+                                                   uasset_data_table_rows** out_rows, uasset_error* error);
 
 /** Returns the number of decoded rows, or 0 for NULL. */
-LU_API uint32_t lu_data_table_rows_count(const lu_data_table_rows* rows);
+UASSET_API uint32_t uasset_data_table_rows_count(const uasset_data_table_rows* rows);
 
 /**
  * Copies one row's FName and export-payload-relative tagged stream range.
  *
- * The returned offset/length can be used directly in lu_tagged_stream_range
+ * The returned offset/length can be used directly in uasset_tagged_stream_range
  * with export_index and class_stream=0.
  */
-LU_API lu_status lu_data_table_rows_get(const lu_data_table_rows* rows, uint32_t index,
-                                        lu_name_ref* out_name, uint64_t* out_stream_offset,
-                                        uint64_t* out_stream_length, lu_error* error);
+UASSET_API uasset_status uasset_data_table_rows_get(const uasset_data_table_rows* rows, uint32_t index,
+                                        uasset_name_ref* out_name, uint64_t* out_stream_offset,
+                                        uint64_t* out_stream_length, uasset_error* error);
 
 /** Releases a decoded row table. NULL is accepted. */
-LU_API void lu_data_table_rows_release(lu_data_table_rows* rows);
+UASSET_API void uasset_data_table_rows_release(uasset_data_table_rows* rows);
 
 /** Decoded UDataTable RowStruct tagged property identity. */
-typedef struct lu_data_table_row_struct_info {
+typedef struct uasset_data_table_row_struct_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Decoded RowStruct package index when has_property is nonzero and is_null is zero. */
@@ -712,19 +713,19 @@ typedef struct lu_data_table_row_struct_info {
     uint8_t is_null;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
-} lu_data_table_row_struct_info;
+} uasset_data_table_row_struct_info;
 
 /**
  * Copies the decoded UDataTable RowStruct tagged property identity.
  *
  * RowStruct is a top-level object-reference property on UDataTable. Missing
  * RowStruct yields has_property == 0; a non-object-reference RowStruct fails
- * row decoding with LU_ERROR_UNSUPPORTED_OPERATION. Invalid arguments leave
+ * row decoding with UASSET_ERROR_UNSUPPORTED_OPERATION. Invalid arguments leave
  * out unchanged.
  */
-LU_API lu_status lu_data_table_rows_get_row_struct(const lu_data_table_rows* rows,
-                                                   lu_data_table_row_struct_info* out,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_data_table_rows_get_row_struct(const uasset_data_table_rows* rows,
+                                                   uasset_data_table_row_struct_info* out,
+                                                   uasset_error* error);
 
 /**
  * Inspects one asset export without rendering or rewriting.
@@ -737,8 +738,8 @@ LU_API lu_status lu_data_table_rows_get_row_struct(const lu_data_table_rows* row
  * Unknown or schema-dependent regions are reported as opaque spans, never
  * guessed. Outputs are unchanged on failure.
  */
-LU_API lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t export_index,
-                                                 lu_asset_export_inspection* out, lu_error* error);
+UASSET_API uasset_status uasset_package_inspect_asset_export(const uasset_package* package, uint32_t export_index,
+                                                 uasset_asset_export_inspection* out, uasset_error* error);
 
 /**
  * Validates internal common export-region ordering and bounds of an inspection.
@@ -746,22 +747,22 @@ LU_API lu_status lu_package_inspect_asset_export(const lu_package* package, uint
  * Checks that a framed export has non-overlapping native-prefix, tagged-stream
  * and native-tail regions within payload_size, that reported opaque/DataTable
  * spans remain inside the payload, and that an unframed export is represented
- * as one complete opaque payload span. Returns LU_OK for a consistent report,
- * LU_ERROR_INVALID_ARGUMENT for NULL inspection, or
- * LU_ERROR_MALFORMED_STRUCTURE for inconsistent bounds/ordering.
+ * as one complete opaque payload span. Returns UASSET_OK for a consistent report,
+ * UASSET_ERROR_INVALID_ARGUMENT for NULL inspection, or
+ * UASSET_ERROR_MALFORMED_STRUCTURE for inconsistent bounds/ordering.
  */
-LU_API lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* inspection,
-                                                 lu_error* error);
+UASSET_API uasset_status uasset_asset_export_validate_layout(const uasset_asset_export_inspection* inspection,
+                                                 uasset_error* error);
 
 /**
  * Rejects cooked asset inspection results for uncooked-scope processing.
  *
- * Returns LU_ERROR_UNSUPPORTED_COOKED when a decoded cooked indicator is set
- * or a reported opaque native block is cooked-only; otherwise LU_OK. NULL
- * inspection returns LU_ERROR_INVALID_ARGUMENT.
+ * Returns UASSET_ERROR_UNSUPPORTED_COOKED when a decoded cooked indicator is set
+ * or a reported opaque native block is cooked-only; otherwise UASSET_OK. NULL
+ * inspection returns UASSET_ERROR_INVALID_ARGUMENT.
  */
-LU_API lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* inspection,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_asset_export_validate_uncooked(const uasset_asset_export_inspection* inspection,
+                                                   uasset_error* error);
 
 #ifdef __cplusplus
 }

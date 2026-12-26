@@ -1,4 +1,7 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/array.h>
 
 #include <algorithm>
@@ -7,7 +10,7 @@
 #include <vector>
 
 namespace {
-using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using Owner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 int Failures = 0;
 #define CHECK(e)                                                                                   \
     do {                                                                                           \
@@ -51,11 +54,11 @@ void tagged(int32_t version, bool swapped) {
     append_word(0x01020304);
     append_word(0);
     append_word(0); // None.
-    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    const uasset_tagged_stream_range range{1, wire.size() - 1, 0, 0};
     wire.push_back(0xee);
 
     // Version/endianness fixture seed; all value access and serialization below use public calls.
-    Owner p(lu_package_create(nullptr), lu_package_release);
+    Owner p(uasset_package_create(nullptr), uasset_package_release);
     CHECK(p);
     if (!p)
         return;
@@ -66,49 +69,49 @@ void tagged(int32_t version, bool swapped) {
                         "Values", "ArrayProperty",       "IntProperty"};
     uint32_t idx = 0;
     for (const char* name : names)
-        CHECK(lu_package_add_name(p.get(), name, &idx, nullptr) == LU_OK);
-    lu_import_info imp{};
+        CHECK(uasset_package_add_name(p.get(), name, &idx, nullptr) == UASSET_OK);
+    uasset_import_info imp{};
     imp.class_package.index = 1;
     imp.class_name.index = 2;
     imp.object_name.index = 1;
-    CHECK(lu_package_add_import(p.get(), &imp, &idx, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(p.get(), &imp, &idx, nullptr) == UASSET_OK);
     imp.class_name.index = 3;
     imp.outer_index = -1;
     imp.object_name.index = 4;
-    CHECK(lu_package_add_import(p.get(), &imp, &idx, nullptr) == LU_OK);
-    lu_export_info exp{};
+    CHECK(uasset_package_add_import(p.get(), &imp, &idx, nullptr) == UASSET_OK);
+    uasset_export_info exp{};
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    CHECK(lu_package_add_export(p.get(), &exp, wire.data(), wire.size(), &idx, nullptr) == LU_OK);
-    lu_error error{};
-    lu_numeric_value values[2]{};
+    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &idx, nullptr) == UASSET_OK);
+    uasset_error error{};
+    uasset_numeric_value values[2]{};
     uint32_t count = 0, kind = 0;
     const auto read =
-        lu_package_get_numeric_array(p.get(), &range, 0, values, 2, &count, &kind, &error);
-    if (read != LU_OK)
+        uasset_package_get_numeric_array(p.get(), &range, 0, values, 2, &count, &kind, &error);
+    if (read != UASSET_OK)
         std::fprintf(stderr, "v%d swapped=%d: %s\n", version, swapped, error.message);
-    CHECK(read == LU_OK && kind == LU_NUMERIC_INT32 && count == 2 && values[0].value.i32 == 13 &&
+    CHECK(read == UASSET_OK && kind == UASSET_NUMERIC_INT32 && count == 2 && values[0].value.i32 == 13 &&
           values[1].value.i32 == 0x01020304);
     values[1].value.i32 = 0x11223344;
-    CHECK(lu_package_set_numeric_array(p.get(), &range, 0, kind, values, count, nullptr) == LU_OK);
+    CHECK(uasset_package_set_numeric_array(p.get(), &range, 0, kind, values, count, nullptr) == UASSET_OK);
     uint8_t* encoded = nullptr;
     size_t size = 0;
-    CHECK(lu_package_write_memory(p.get(), nullptr, &encoded, &size, nullptr) == LU_OK);
-    Owner loaded(lu_package_open_memory(encoded, size, nullptr, nullptr), lu_package_release);
-    lu_buffer_release(encoded);
+    CHECK(uasset_package_write_memory(p.get(), nullptr, &encoded, &size, nullptr) == UASSET_OK);
+    Owner loaded(uasset_package_open_memory(encoded, size, nullptr, nullptr), uasset_package_release);
+    uasset_buffer_release(encoded);
     CHECK(loaded);
     if (!loaded)
         return;
-    CHECK(lu_package_get_numeric_array(loaded.get(), &range, 0, values, 2, &count, &kind,
-                                       nullptr) == LU_OK &&
-          kind == LU_NUMERIC_INT32 && count == 2 && values[1].value.i32 == 0x11223344);
+    CHECK(uasset_package_get_numeric_array(loaded.get(), &range, 0, values, 2, &count, &kind,
+                                       nullptr) == UASSET_OK &&
+          kind == UASSET_NUMERIC_INT32 && count == 2 && values[1].value.i32 == 0x11223344);
     const uint8_t* actual = nullptr;
     size_t actual_size = 0;
     const std::vector<uint8_t> expected = swapped ? std::vector<uint8_t>{0x11, 0x22, 0x33, 0x44}
                                                   : std::vector<uint8_t>{0x44, 0x33, 0x22, 0x11};
     std::copy(expected.begin(), expected.end(), wire.begin() + static_cast<ptrdiff_t>(offset) + 8);
-    CHECK(lu_package_get_export_payload(loaded.get(), 0, &actual, &actual_size, nullptr) == LU_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
           actual && actual_size == wire.size() && std::equal(wire.begin(), wire.end(), actual));
 }
 } // namespace

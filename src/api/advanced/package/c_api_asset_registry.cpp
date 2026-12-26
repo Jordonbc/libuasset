@@ -17,14 +17,14 @@ using namespace libuasset::c_api_detail;
 constexpr std::uint32_t kBitsPerWord = 32U;
 
 /** Reports an invalid asset-registry effective-flag request. */
-lu_status invalid_request(lu_error* error, const char* message) {
-    return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+uasset_status invalid_request(uasset_error* error, const char* message) {
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                              message);
 }
 
 /** Reports an inconsistent stored TBitArray for the registry entry count. */
-lu_status malformed_bits(lu_error* error, const char* message) {
-    return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
+uasset_status malformed_bits(uasset_error* error, const char* message) {
+    return make_error_status(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                              ErrorCategory::malformed_structure, message);
 }
 
@@ -32,27 +32,27 @@ lu_status malformed_bits(lu_error* error, const char* message) {
 
 extern "C" {
 
-lu_status lu_package_get_asset_registry_effective_used_in_game(const lu_package* package,
-                                                               lu_asset_registry_bitset kind,
+uasset_status uasset_package_get_asset_registry_effective_used_in_game(const uasset_package* package,
+                                                               uasset_asset_registry_bitset kind,
                                                                uint32_t entry_index,
                                                                uint8_t* out_used_in_game,
-                                                               lu_error* error) {
+                                                               uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, "asset-registry", "Unexpected asset registry flag read failure", [&]() -> lu_status {
+        error, "asset-registry", "Unexpected asset registry flag read failure", [&]() -> uasset_status {
             if (package == nullptr || out_used_in_game == nullptr) {
                 return invalid_request(error, "Package and output pointer must be non-NULL");
             }
             const Package& source = package->package;
             const libuasset::BitArray* bits = nullptr;
             std::size_t item_count = 0U;
-            using BitsetUnderlying = std::underlying_type_t<lu_asset_registry_bitset>;
+            using BitsetUnderlying = std::underlying_type_t<uasset_asset_registry_bitset>;
             const BitsetUnderlying kind_bits = enum_storage_bits(kind);
             switch (kind_bits) {
-            case static_cast<BitsetUnderlying>(LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME):
+            case static_cast<BitsetUnderlying>(UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME):
                 bits = &source.asset_registry.dependency.import_used_in_game;
                 item_count = source.imports.entries().size();
                 break;
-            case static_cast<BitsetUnderlying>(LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
+            case static_cast<BitsetUnderlying>(UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
                 bits = &source.asset_registry.dependency.soft_package_used_in_game;
                 item_count = source.soft_package_references.references.size();
                 break;
@@ -80,7 +80,7 @@ lu_status lu_package_get_asset_registry_effective_used_in_game(const lu_package*
                 effective = bits->get(static_cast<std::int32_t>(entry_index)) ? 1U : 0U;
             }
             *out_used_in_game = effective;
-            return LU_OK;
+            return UASSET_OK;
         });
 }
 

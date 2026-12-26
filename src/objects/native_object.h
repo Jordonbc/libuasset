@@ -18,15 +18,15 @@ struct SchemaRegistry;
 /** Owned decoded native object snapshot backing the public C ABI. */
 struct NativeObjectSnapshot {
     /** Public summary fields. */
-    lu_native_object_info info{};
+    uasset_native_object_info info{};
     /** Decoded schema property list nodes when has_schema_list is set. */
     ParsedSchemaList schema;
     /** Child UField package indices. */
     std::vector<std::int32_t> children;
     /** UClass FuncMap entries. */
-    std::vector<lu_native_object_func_map_entry> func_map;
+    std::vector<uasset_native_object_func_map_entry> func_map;
     /** UClass interface records. */
-    std::vector<lu_native_object_interface_entry> interfaces;
+    std::vector<uasset_native_object_interface_entry> interfaces;
     /** Owned script bytecode bytes. */
     std::vector<std::uint8_t> bytecode;
     /** Owned opaque trailing bytes after decoded native fields. */

@@ -17,9 +17,9 @@ struct SchemaSource {
     /** Package supplying names and object paths. */
     const Package& package;
     /** Standalone decoded schema list when non-null. */
-    const lu_schema_list* list = nullptr;
+    const uasset_schema_list* list = nullptr;
     /** Native object snapshot schema when list is null. */
-    const lu_native_object* native = nullptr;
+    const uasset_native_object* native = nullptr;
     /** Effective maximum schema type nesting depth. */
     std::size_t max_depth = GMaxSchemaDepth;
     /** Effective maximum top-level fields and type-tree nodes. */
@@ -31,15 +31,15 @@ struct SchemaSource {
 };
 
 /** Fetches one schema node through the active public provider. */
-Status get_schema_node(const SchemaSource& source, std::uint32_t index, lu_schema_node_info& out) {
-    lu_error error{};
-    lu_status status = LU_ERROR_INVALID_ARGUMENT;
+Status get_schema_node(const SchemaSource& source, std::uint32_t index, uasset_schema_node_info& out) {
+    uasset_error error{};
+    uasset_status status = UASSET_ERROR_INVALID_ARGUMENT;
     if (source.list != nullptr) {
-        status = lu_schema_list_get_node(source.list, index, &out, &error);
+        status = uasset_schema_list_get_node(source.list, index, &out, &error);
     } else if (source.native != nullptr) {
-        status = lu_native_object_get_schema_node(source.native, index, &out, &error);
+        status = uasset_native_object_get_schema_node(source.native, index, &out, &error);
     }
-    if (status != LU_OK) {
+    if (status != UASSET_OK) {
         return std::unexpected(
             make_error(ErrorCategory::malformed_property,
                        error.message[0] != '\0' ? error.message : "Schema node lookup failed",
@@ -55,45 +55,45 @@ const char* schema_type_name(std::uint32_t kind) noexcept {
         const char* name;
     };
     static constexpr Entry GEntries[] = {
-        {LU_SCHEMA_PROPERTY_INT8, "Int8Property"},
-        {LU_SCHEMA_PROPERTY_INT16, "Int16Property"},
-        {LU_SCHEMA_PROPERTY_INT32, "IntProperty"},
-        {LU_SCHEMA_PROPERTY_INT64, "Int64Property"},
-        {LU_SCHEMA_PROPERTY_UINT16, "UInt16Property"},
-        {LU_SCHEMA_PROPERTY_UINT32, "UInt32Property"},
-        {LU_SCHEMA_PROPERTY_UINT64, "UInt64Property"},
-        {LU_SCHEMA_PROPERTY_FLOAT, "FloatProperty"},
-        {LU_SCHEMA_PROPERTY_DOUBLE, "DoubleProperty"},
-        {LU_SCHEMA_PROPERTY_BOOL, "BoolProperty"},
-        {LU_SCHEMA_PROPERTY_BYTE, "ByteProperty"},
-        {LU_SCHEMA_PROPERTY_ENUM, "EnumProperty"},
-        {LU_SCHEMA_PROPERTY_NAME, "NameProperty"},
-        {LU_SCHEMA_PROPERTY_STR, "StrProperty"},
-        {LU_SCHEMA_PROPERTY_UTF8STR, "Utf8StrProperty"},
-        {LU_SCHEMA_PROPERTY_ANSISTR, "AnsiStrProperty"},
-        {LU_SCHEMA_PROPERTY_TEXT, "TextProperty"},
-        {LU_SCHEMA_PROPERTY_OBJECT, "ObjectProperty"},
-        {LU_SCHEMA_PROPERTY_WEAK_OBJECT, "WeakObjectProperty"},
-        {LU_SCHEMA_PROPERTY_LAZY_OBJECT, "LazyObjectProperty"},
-        {LU_SCHEMA_PROPERTY_INTERFACE, "InterfaceProperty"},
-        {LU_SCHEMA_PROPERTY_CLASS, "ClassProperty"},
-        {LU_SCHEMA_PROPERTY_SOFT_OBJECT, "SoftObjectProperty"},
-        {LU_SCHEMA_PROPERTY_SOFT_CLASS, "SoftClassProperty"},
-        {LU_SCHEMA_PROPERTY_STRUCT, "StructProperty"},
-        {LU_SCHEMA_PROPERTY_ARRAY, "ArrayProperty"},
-        {LU_SCHEMA_PROPERTY_SET, "SetProperty"},
-        {LU_SCHEMA_PROPERTY_OPTIONAL, "OptionalProperty"},
-        {LU_SCHEMA_PROPERTY_MAP, "MapProperty"},
-        {LU_SCHEMA_PROPERTY_DELEGATE, "DelegateProperty"},
-        {LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE, "MulticastInlineDelegateProperty"},
-        {LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE, "MulticastSparseDelegateProperty"},
-        {LU_SCHEMA_PROPERTY_FIELDPATH, "FieldPathProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_CLASS, "VerseClassProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_STRING, "VerseStringProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_DYNAMIC, "VerseDynamicProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_CELL, "VCellProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_VALUE, "VValueProperty"},
-        {LU_SCHEMA_PROPERTY_VERSE_REST_VALUE, "VRestValueProperty"}};
+        {UASSET_SCHEMA_PROPERTY_INT8, "Int8Property"},
+        {UASSET_SCHEMA_PROPERTY_INT16, "Int16Property"},
+        {UASSET_SCHEMA_PROPERTY_INT32, "IntProperty"},
+        {UASSET_SCHEMA_PROPERTY_INT64, "Int64Property"},
+        {UASSET_SCHEMA_PROPERTY_UINT16, "UInt16Property"},
+        {UASSET_SCHEMA_PROPERTY_UINT32, "UInt32Property"},
+        {UASSET_SCHEMA_PROPERTY_UINT64, "UInt64Property"},
+        {UASSET_SCHEMA_PROPERTY_FLOAT, "FloatProperty"},
+        {UASSET_SCHEMA_PROPERTY_DOUBLE, "DoubleProperty"},
+        {UASSET_SCHEMA_PROPERTY_BOOL, "BoolProperty"},
+        {UASSET_SCHEMA_PROPERTY_BYTE, "ByteProperty"},
+        {UASSET_SCHEMA_PROPERTY_ENUM, "EnumProperty"},
+        {UASSET_SCHEMA_PROPERTY_NAME, "NameProperty"},
+        {UASSET_SCHEMA_PROPERTY_STR, "StrProperty"},
+        {UASSET_SCHEMA_PROPERTY_UTF8STR, "Utf8StrProperty"},
+        {UASSET_SCHEMA_PROPERTY_ANSISTR, "AnsiStrProperty"},
+        {UASSET_SCHEMA_PROPERTY_TEXT, "TextProperty"},
+        {UASSET_SCHEMA_PROPERTY_OBJECT, "ObjectProperty"},
+        {UASSET_SCHEMA_PROPERTY_WEAK_OBJECT, "WeakObjectProperty"},
+        {UASSET_SCHEMA_PROPERTY_LAZY_OBJECT, "LazyObjectProperty"},
+        {UASSET_SCHEMA_PROPERTY_INTERFACE, "InterfaceProperty"},
+        {UASSET_SCHEMA_PROPERTY_CLASS, "ClassProperty"},
+        {UASSET_SCHEMA_PROPERTY_SOFT_OBJECT, "SoftObjectProperty"},
+        {UASSET_SCHEMA_PROPERTY_SOFT_CLASS, "SoftClassProperty"},
+        {UASSET_SCHEMA_PROPERTY_STRUCT, "StructProperty"},
+        {UASSET_SCHEMA_PROPERTY_ARRAY, "ArrayProperty"},
+        {UASSET_SCHEMA_PROPERTY_SET, "SetProperty"},
+        {UASSET_SCHEMA_PROPERTY_OPTIONAL, "OptionalProperty"},
+        {UASSET_SCHEMA_PROPERTY_MAP, "MapProperty"},
+        {UASSET_SCHEMA_PROPERTY_DELEGATE, "DelegateProperty"},
+        {UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE, "MulticastInlineDelegateProperty"},
+        {UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE, "MulticastSparseDelegateProperty"},
+        {UASSET_SCHEMA_PROPERTY_FIELDPATH, "FieldPathProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_CLASS, "VerseClassProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_STRING, "VerseStringProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC, "VerseDynamicProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_CELL, "VCellProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_VALUE, "VValueProperty"},
+        {UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE, "VRestValueProperty"}};
     for (const Entry& entry : GEntries) {
         if (entry.kind == kind) {
             return entry.name;
@@ -134,7 +134,7 @@ Status split_object_path(const Package& package, std::int32_t object_ref, std::s
 }
 
 /** Recursively converts one schema node into a property type descriptor. */
-Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_node_info& info,
+Status build_type_from_schema_node(const SchemaSource& source, const uasset_schema_node_info& info,
                                    std::size_t depth, std::uint32_t& node_budget,
                                    PropertyTypeSpec& out) {
     if (depth > source.max_depth) {
@@ -159,13 +159,13 @@ Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_n
         out.name == "OptionalProperty") {
         bool found = false;
         std::uint32_t child = info.first_child;
-        while (child != LU_SCHEMA_NO_INDEX) {
-            lu_schema_node_info child_info;
+        while (child != UASSET_SCHEMA_NO_INDEX) {
+            uasset_schema_node_info child_info;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == LU_SCHEMA_ROLE_INNER) {
+            if (child_info.role == UASSET_SCHEMA_ROLE_INNER) {
                 PropertyTypeSpec inner;
                 const Status built =
                     build_type_from_schema_node(source, child_info, depth + 1U, node_budget, inner);
@@ -190,20 +190,20 @@ Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_n
         PropertyTypeSpec key;
         PropertyTypeSpec value;
         std::uint32_t child = info.first_child;
-        while (child != LU_SCHEMA_NO_INDEX) {
-            lu_schema_node_info child_info;
+        while (child != UASSET_SCHEMA_NO_INDEX) {
+            uasset_schema_node_info child_info;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == LU_SCHEMA_ROLE_KEY) {
+            if (child_info.role == UASSET_SCHEMA_ROLE_KEY) {
                 const Status built =
                     build_type_from_schema_node(source, child_info, depth + 1U, node_budget, key);
                 if (!built) {
                     return built;
                 }
                 has_key = true;
-            } else if (child_info.role == LU_SCHEMA_ROLE_VALUE) {
+            } else if (child_info.role == UASSET_SCHEMA_ROLE_VALUE) {
                 const Status built =
                     build_type_from_schema_node(source, child_info, depth + 1U, node_budget, value);
                 if (!built) {
@@ -237,13 +237,13 @@ Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_n
         bool found_underlying = false;
         PropertyTypeSpec underlying;
         std::uint32_t child = info.first_child;
-        while (child != LU_SCHEMA_NO_INDEX) {
-            lu_schema_node_info child_info;
+        while (child != UASSET_SCHEMA_NO_INDEX) {
+            uasset_schema_node_info child_info;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == LU_SCHEMA_ROLE_UNDERLYING) {
+            if (child_info.role == UASSET_SCHEMA_ROLE_UNDERLYING) {
                 const Status built = build_type_from_schema_node(source, child_info, depth + 1U,
                                                                  node_budget, underlying);
                 if (!built) {
@@ -302,13 +302,13 @@ Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_n
         return {};
     }
     std::uint32_t child = info.first_child;
-    while (child != LU_SCHEMA_NO_INDEX) {
-        lu_schema_node_info child_info;
+    while (child != UASSET_SCHEMA_NO_INDEX) {
+        uasset_schema_node_info child_info;
         const Status fetched = get_schema_node(source, child, child_info);
         if (!fetched) {
             return fetched;
         }
-        if (child_info.kind != LU_SCHEMA_METADATA && child_info.role != LU_SCHEMA_ROLE_METADATA) {
+        if (child_info.kind != UASSET_SCHEMA_METADATA && child_info.role != UASSET_SCHEMA_ROLE_METADATA) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                               "Leaf schema field has unexpected child nodes",
                                               GSchemaSection));
@@ -321,12 +321,12 @@ Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_n
 /** Builds immutable field descriptors from a schema root node. */
 Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct_node_index,
                                 std::vector<FieldSchema>& out) {
-    lu_schema_node_info root_info;
+    uasset_schema_node_info root_info;
     const Status root_fetched = get_schema_node(source, struct_node_index, root_info);
     if (!root_fetched) {
         return root_fetched;
     }
-    if (root_info.kind != LU_SCHEMA_ROOT) {
+    if (root_info.kind != UASSET_SCHEMA_ROOT) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument,
                        "Descriptor schema node must be the schema list ROOT node", GSchemaSection));
@@ -334,17 +334,17 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
     std::uint32_t node_budget = 0U;
     std::uint64_t total_values = 0U;
     std::uint32_t child = root_info.first_child;
-    while (child != LU_SCHEMA_NO_INDEX) {
-        lu_schema_node_info child_info;
+    while (child != UASSET_SCHEMA_NO_INDEX) {
+        uasset_schema_node_info child_info;
         const Status fetched = get_schema_node(source, child, child_info);
         if (!fetched) {
             return fetched;
         }
-        if (child_info.kind == LU_SCHEMA_METADATA || child_info.role == LU_SCHEMA_ROLE_METADATA) {
+        if (child_info.kind == UASSET_SCHEMA_METADATA || child_info.role == UASSET_SCHEMA_ROLE_METADATA) {
             child = child_info.next_sibling;
             continue;
         }
-        if (child_info.kind != LU_SCHEMA_FIELD || child_info.role != LU_SCHEMA_ROLE_PROPERTY) {
+        if (child_info.kind != UASSET_SCHEMA_FIELD || child_info.role != UASSET_SCHEMA_ROLE_PROPERTY) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Schema root contains a non-property child node",
                                               GSchemaSection));
@@ -390,8 +390,8 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
 } // namespace
 
 /** Builds a source carrying effective package limits for bounded schema expansion. */
-SchemaSource make_source(const Package& package, const lu_schema_list* schema,
-                         const lu_native_object* native) {
+SchemaSource make_source(const Package& package, const uasset_schema_list* schema,
+                         const uasset_native_object* native) {
     SchemaSource source{package, schema, native};
     const std::size_t configured_depth = effective_max_nesting_depth(package.limits);
     source.max_depth = bounded_limit(configured_depth, GMaxSchemaDepth);
@@ -407,14 +407,14 @@ SchemaSource make_source(const Package& package, const lu_schema_list* schema,
     return source;
 }
 
-Status build_fields_from_schema(const Package& package, const lu_schema_list* schema,
+Status build_fields_from_schema(const Package& package, const uasset_schema_list* schema,
                                 std::uint32_t struct_node_index, std::vector<FieldSchema>& out) {
     const SchemaSource source = make_source(package, schema, nullptr);
     return build_fields_from_source(source, struct_node_index, out);
 }
 
 Status build_fields_from_native_schema(const Package& package,
-                                       const lu_native_object* schema_object,
+                                       const uasset_native_object* schema_object,
                                        std::uint32_t struct_node_index,
                                        std::vector<FieldSchema>& out) {
     const SchemaSource source = make_source(package, nullptr, schema_object);

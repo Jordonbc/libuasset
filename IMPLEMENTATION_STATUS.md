@@ -42,7 +42,7 @@ VCS, application tooling or Blueprint execution.
   repair), UE4 object versions `214..522`, UE5 object versions `0`/absent or `1000..1018`, and licensee
   version `0`. Newer/older unsupported global versions are rejected as `unsupported-version`.
 - **Writer target:** UE 5.9 defaults (`Legacy=-9`, `UE4=522`, `UE5=1018`, `Licensee=0`) for programmatic
-  packages created by `lu_package_create()`; source-loaded rewrites preserve stored versions and layout where
+  packages created by `uasset_package_create()`; source-loaded rewrites preserve stored versions and layout where
   possible.
 - **Explicitly excluded inputs:** cooked/filtered packages, unversioned properties or unversioned-native
   packages, split cooked segments, packaged containers, text structured archives, legacy package compression,
@@ -71,17 +71,24 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   specification/code evidence; the 11 previously Unverified rows are classified as 2
   verified, 5 Partial and 4 environmental Unverified. Every non-Yes row retains a concrete
   blocker.
-- **Implemented coverage:** the simple C API includes bounded typed property enumeration and same-size plain Bool/Int32 read-edit access using authoritative export framing (no string resizing); property/struct/schema support includes tagged native core/float
-  edits, pre-LWC widening, expected struct GUID matching, ArrayDim fail-closed behavior and
-  multicast compaction; validation/diagnostics includes custom-version context, ClassIndex 0
-  rejection, `.bin` rejection, validation ordering, strict/suppress policy and diagnostic
-  atomicity; package bounds/offset-table physical span validation, CDO/property-delta
-  resolution with save-context filtering, world/level/World Partition
-  reflected/runtime/grid/identity validation, per-codec configured limits and
-  scale/memory verification are implemented. Synthetic, swap-endian, malformed/boundary,
-  C ABI and allocation-failure tests cover these paths; 505/505 normal (including
-  `unit.assets.data_table_nested_struct_rows` and `unit.world.world_partition_external_package_validation`),
-  7/7 extended.
+- **Implemented coverage:** `include/libuasset/libuasset.h` exposes semantic
+  metadata/lookup, immutable property snapshots, decoded value trees and typed
+  edits (same-size scalars/text, proof-gated FString resizing, and
+  `uasset_property_snapshot_apply_nested_numeric_edit` for fixed-width numeric
+  tree leaves). Edits require the originating live package and exact
+  authoritative stream; stale/other-handle snapshots return preservation
+  errors, and unsupported layouts fail closed. `container_semantics.h`
+  (replacing removed `container_values.h`) provides legacy schema resolution,
+  typed modern/override/legacy container encode/transform and proof-gated
+  package editing with recursive leaves. FText decode/encode/extraction,
+  ParentClass/GeneratedClass metadata, canonical `fixed_containers` and distinct
+  `string_containers` extraction are covered; retired numeric-only API removed.
+  Ordinal access lives in `object_properties.h`; summary/table/dependency/mutation
+  APIs live in split headers (`name_types`, `name_table`, `summary_metadata`,
+  `object_tables`, `raw`, `metadata_sections`; `package_wire.h` removed).
+  Property/struct/schema, validation, world/level,
+  scale/memory and allocation-failure coverage remain as implemented; synthetic
+  swap-endian, malformed/boundary and C ABI tests cover these paths.
 - **Scale/memory verification:** `REL-010.002` is Yes; real multi-GiB sparse fixtures
   exercise mapped, regular-file-copy and memory-copy opens above 2 GiB and 4 GiB, plus
   address-space-capped structured failures.
@@ -104,9 +111,14 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   platform/runtime-only verification items remain (Windows mapped-file, big-endian host,
   editor lazy-loading). Undocumented fields/ordinals are not guessed and are implemented
   when clean-room specifications supply exact facts.
-- **Verification status:** implemented paths pass normal, extended, sanitizer, shared,
-  Clang and Release suites; independent correctness and compliance reviews are cleared; no
-  known regressions. Full 100% remains blocked by the specification facts above.
+- **Verification status:** `architecture-matrix-*` logs record 541/541
+  (Debug, shared, Clang, combined sanitizer), 7/7 extended and a Release build,
+  but predate latest FText/export-metadata, container and install updates.
+  Latest 17/17 targeted container tests passed afterward; final 542-test matrix,
+  README-example install compile/link and FText/export-metadata tests remain
+  unrerun. Full 100% remains blocked by specification facts above; unverified
+  items include Windows/MSVC, big-endian hosts, editor lazy-loading and
+  exhaustive allocation-failure injection.
 
 ### Serialization status
 Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design).
@@ -390,7 +402,7 @@ enumerator display data, and post-load migration/preservation behavior.
 
 ## Policy and verification
 
-- **Property conversion and reference write boundary:** `lu_package_convert_property_value` closes writer-side numeric, Byte/Enum, string/name and Base/None FText retyping (`PSCALAR-005.001`, `PSTR-005.002`, `PVAL-014.005/006`); `lu_package_set_lazy_reference_property_value_with_guid_proof` verifies an existing target annotation instead of guessing GUIDs (`PVAL-020.002`, `PVAL-024.002`). `lu_package_clear_soft_path_property_to_null` reuses an existing null table entry; specified static/multicast delegate and FieldPath writers exist, while soft-path insertion/reindex (`OBJREF-003.003`, `OBJREF-009.007`, `OBJREF-011.002`), legacy soft-path/alias emission, unresolved named-format/dynamic-delegate payload schemas (`U-001`) and `RF_Load` bits (`U-009`) stay refused.
+- **Property conversion and reference write boundary:** `uasset_package_convert_property_value` closes writer-side numeric, Byte/Enum, string/name and Base/None FText retyping (`PSCALAR-005.001`, `PSTR-005.002`, `PVAL-014.005/006`); `uasset_package_set_lazy_reference_property_value_with_guid_proof` verifies an existing target annotation instead of guessing GUIDs (`PVAL-020.002`, `PVAL-024.002`). `uasset_package_clear_soft_path_property_to_null` reuses an existing null table entry; specified static/multicast delegate and FieldPath writers exist, while soft-path insertion/reindex (`OBJREF-003.003`, `OBJREF-009.007`, `OBJREF-011.002`), legacy soft-path/alias emission, unresolved named-format/dynamic-delegate payload schemas (`U-001`) and `RF_Load` bits (`U-009`) stay refused.
 - **Documentation/policy inconsistencies (not missing binary layouts):** DISC-001/DISC-002 cover the
   `DataResourceOffset` `0` versus `-1` sentinel (`WRITE-004.005`, `WRITE-014.009`, `REJECT-007.002`,
   `VALID-003.008`, and related summary/validation rows; policy discrepancy). DISC-003 through DISC-007 are
@@ -402,20 +414,18 @@ enumerator display data, and post-load migration/preservation behavior.
   spec 31 should be corrected rather than listed as a missing layout (the pre-dependency boundary is recorded
   as narrow residual `DESGAP-037`). U-011 merge policy is out of scope. These items are not counted as missing
   specification layouts except where explicitly cross-referenced.
-- **C ABI exception containment:** every public `LU_API` export was audited; release/count/pointer helpers
+- **C ABI exception containment:** every public `UASSET_API` export was audited; release/count/pointer helpers
   without allocation are the explicit non-throwing exceptions. Status and allocation paths use
   allocation-free guard/catch handlers with staged outputs; allocation-failure injection covers
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Reported Linux synthetic runs: 505/505 normal tests across GCC Debug, Release, shared, Clang Debug,
-ASan/UBSan and combined sanitizer configurations (including GCC and Clang sanitizer builds), plus
-7/7 extended tests; multi-GiB sparse open/limit tests and allocation-failure sweeps remain covered.
-Manual read-only validation of 74 local editor-authored uncooked packages (UE 4.24 / UE 5.4-5.9)
-passed `validate --verify-hash` (74/74) and `roundtrip --require-identical` with byte-identical
-`cmp` (74/74); that corpus is not part of automated tests or build configuration. No native
-Windows or editor runtime interoperability inference. Remaining Unverified rows require Windows
-mapped-file execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
+Two install logs passed installed-header C11/C++23, static/shared link and
+`consumer.run`, but predate README-example compile/link. Matrix logs pass
+541/541 (nested editing/container schemas) plus 7/7 extended; final 542-test
+matrix not rerun. Targeted container tests passed 17/17. Validation of 74 local
+packages passed `validate --verify-hash` and byte-identical `roundtrip`;
+non-automated/unreproducible. No Windows, big-endian or editor inference.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and missing tests separately from
 format gaps. Opaque preservation is not semantic support.

@@ -85,23 +85,23 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   value-replacement helper. The public C header `<libuasset/advanced/property/numeric.h>`
   exposes signed 8/16/32/64-bit integers, unsigned 16/32/64-bit integers and
   IEEE-754 float/double properties. Read/write direct values with
-  `lu_numeric_decode` / `lu_numeric_encode`, or edit an existing numeric tag
-  in an export with `lu_package_get_numeric_property` /
-  `lu_package_set_numeric_property`. These APIs take an exact tagged-stream
+  `uasset_numeric_decode` / `uasset_numeric_encode`, or edit an existing numeric tag
+  in an export with `uasset_package_get_numeric_property` /
+  `uasset_package_set_numeric_property`. These APIs take an exact tagged-stream
   range and zero-based ordinal; they can use the frame returned by export
   discovery below. Writes preserve the tag and all unrelated bytes. There
   is no type conversion or arbitrary native layout discovery.
 
 - To find a top-level property in an already known tagged stream, include
-  `<libuasset/advanced/property/tagged.h>` and call `lu_package_read_tagged_properties`.
-  It validates the whole range once. Use `lu_tagged_property_list_count` and
-  `lu_tagged_property_list_get` to get each ordinal, name, root type, array
+  `<libuasset/advanced/property/tagged.h>` and call `uasset_package_read_tagged_properties`.
+  It validates the whole range once. Use `uasset_tagged_property_list_count` and
+  `uasset_tagged_property_list_get` to get each ordinal, name, root type, array
   index, flags and export-relative byte offsets. Resolve name references with
-  `lu_package_resolve_name`, or compare both stored FName components against
+  `uasset_package_resolve_name`, or compare both stored FName components against
   an existing reference. Select a unique match before passing its ordinal to
   the numeric setters; multiple tags can share a name or even the same name
   and array index. Unsupported values are listed, not decoded. Release the
-  immutable list with `lu_tagged_property_list_release` and rediscover after
+  immutable list with `uasset_tagged_property_list_release` and rediscover after
   changing the export layout. Malformed/truncated streams and streams above
   65,536 tags fail without returning a partial list.
 
@@ -115,36 +115,42 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
 - `<libuasset/advanced/property/enum_property.h>` distinguishes a plain one-byte
   `ByteProperty`, an enum-backed `ByteProperty` FName and a strong
   `EnumProperty` FName in supported modern/legacy tags. The paired
-  `lu_package_get_byte_property` / `lu_package_set_byte_property` and
-  `lu_package_get_enum_property` / `lu_package_set_enum_property` functions
+  `uasset_package_get_byte_property` / `uasset_package_set_byte_property` and
+  `uasset_package_get_enum_property` / `uasset_package_set_enum_property` functions
   preserve the tag, neighboring bytes and name table. Stored names are not
   enum-membership or numeric-resolution results.
 - `<libuasset/advanced/property/fstring.h>` decodes and encodes a single exact
   FString value without character set conversion. It preserves ANSI bytes,
   UTF-16 code units and legacy empty forms; new empty values are canonical.
-  Use `lu_package_get_fstring_property` and `lu_package_set_fstring_property`
+  Use `uasset_package_get_fstring_property` and `uasset_package_set_fstring_property`
   for a tagged `StrProperty`. An edit requires the same encoded byte length
   and preserves the enclosing tag and neighboring bytes. The separate
-  `lu_package_resize_fstring_property` is opt-in: it requires an exact
-  ordinary UObject frame with authoritative script bounds, no opaque prefix
-  or tail, supported siblings, a verified GUID annotation and the existing
-  writer's preservation checks. It updates the value, tag Size and script end;
-  refusal leaves the original export unchanged.
+  `uasset_package_resize_fstring_property` is opt-in: it requires a complete
+  ordinary `UObject` export with UE5 object version 1010+, an authoritative
+  script range starting at payload byte zero, a verified lazy GUID annotation
+  ending at the export boundary, supported siblings (standard fixed numeric
+  fields or exact FStrings), and the existing writer's preservation checks. No
+  opaque prefix/tail or unknown sibling bytes are allowed. In a loaded package,
+  save and reopen other pending export replacements before resizing; the edit
+  recomputes the tag Size and script end, preserves sibling bytes and the
+  annotation, and refuses with `UASSET_ERROR_UNSUPPORTED_OPERATION` for
+  unsupported layouts/encodings or `UASSET_ERROR_PRESERVATION` for proof/writer
+  failures without changing the export; rediscover the property range before
+  subsequent reads or writes.
 - `<libuasset/advanced/property/compact_string.h>` supports modern counted
   `Utf8StrProperty` and `AnsiStrProperty` bytes with no added terminator.
   UTF-8 is validated and ANSI preserved raw. Only same-width, same-encoding
   tagged writes are supported.
-- `<libuasset/advanced/property/ftext.h>` provides FText Base, None and Table
-readers plus decode/encode helpers. Its stored `None` subset reads only explicit stored `None`
-  history from a bounded tagged `TextProperty` (UE4 file version 368 or
-  newer). With stored Dev-Editor custom version 32 or newer it reads a
-  four-byte presence marker and, when present, a lossless invariant
-  FString. Older or missing versions have no marker. Pass the verified
-  range and ordinal to `lu_package_get_ftext_none`; inspect fields with
-  `lu_ftext_none_get_view` and release with `lu_ftext_none_release`.
-  `lu_package_set_ftext_none_string` changes only an already-present
-  string of the same encoded width. This subset does not resolve localization,
-  synthesize missing strings, or interpret other FText histories.
+- `<libuasset/advanced/property/ftext.h>` decodes and encodes standalone/tagged
+  FText with caller `uasset_ftext_decode_gates` and an optional NamedFormat key
+  hook; unresolved gates fail with `UASSET_ERROR_SCHEMA_UNRESOLVED`. It covers
+  Base (namespace/key/source/DevNotes), None (optional invariant FString), Table,
+  Ordered/Argument/Numeric/Date-Time/Transform/StringTable/TextGenerator
+  histories, argument/number-formatting helpers, save-only flag masking and
+  structured encoding via `uasset_package_encode_ftext`. Base source, None string
+  and Table key setters require the existing wire size; no localization lookup,
+  table loading, string synthesis or default guessing is performed. Stored views
+  come from `uasset_package_get_ftext_base`/`none`/`table` and matching releases.
 - `<libuasset/advanced/property/array.h>` reads and writes standard arrays of the
   nine supported numeric scalar types. For a standalone value, the caller
   supplies the element kind and byte order. For a tagged export the library
@@ -156,25 +162,24 @@ readers plus decode/encode helpers. Its stored `None` subset reads only explicit
   elements in place, but not change count or kind, so unrelated bytes and
   script offsets stay unchanged. Override records, nested and nonnumeric
   arrays are outside this API's scope; no type guessing is performed.
-- `<libuasset/advanced/property/containers.h>` reads an immutable ordered tree for
-  modern tagged arrays, sets, maps and optionals with supported numeric
-  leaves. Call `lu_package_read_numeric_container` with a verified stream
-  range and tag ordinal. `lu_package_set_numeric_container_leaf` can change a
-  same-width leaf not used as a key, set element or removal. Legacy and
-  override forms, nonnumeric leaves and topology changes are not supported
-  by this numeric-only API.
-- `<libuasset/advanced/property/fixed_containers.h>` uses the same modern container
-  grammar and adds direct one-byte Bool and package-backed FName leaves.
-  Use `lu_package_read_fixed_container` with a verified stream range and
-  tag ordinal, then `lu_package_set_fixed_container_leaf` for a same-width
-  non-identity leaf. A nested Bool is not the optional's own presence marker.
-  This API never changes record topology, adds names or coerces values.
-- `<libuasset/advanced/property/string_containers.h>` extends that narrow modern
-  container model with exact ANSI/UTF-16/legacy-empty FString leaves. An
-  immutable snapshot owns the returned wire spans; the setter requires the
-  existing raw form and length, and refuses edits to identity-bearing nodes.
-  A snapshot accepts at most 8,192 FString leaves and 4 MiB of their encoded
+- `<libuasset/advanced/property/fixed_containers.h>` is the canonical modern
+  container snapshot/extraction API (`uasset_package_read_fixed_container`,
+  `uasset_fixed_container_count`/`uasset_fixed_container_get`); it replaces the
+  retired numeric-only `containers.h` calls and adds bare Bool/FName leaves.
+  `uasset_package_set_fixed_container_leaf` edits a same-width non-identity
+  leaf; bare Bool and optional presence are distinct, while topology/identity
+  edits and coercion are refused.
+- `<libuasset/advanced/property/string_containers.h>` is distinct from the
+  fixed API and extends the same modern container model with exact
+  ANSI/UTF-16/legacy-empty FString leaves. An immutable snapshot owns the
+  returned wire spans; `uasset_package_set_string_container_fstring` requires
+  the existing raw form/length, and identity-bearing nodes are refused. A
+  snapshot accepts at most 8,192 FString leaves and 4 MiB of their encoded
   bytes; the broader framing limits still apply.
+- `<libuasset/advanced/property/container_semantics.h>` (replacing the removed
+  `container_values.h`) provides schema-driven container decode/encode/transform
+  and proof-gated package editing; legacy OptionProperty and unsupported shapes
+  remain refused.
 - `<libuasset/advanced/property/transform.h>` reads present `Rotation`, `Translation`
   and `Scale3D` members of known legacy and modern tagged `Transform` and
   `Transform3f` values. It can edit one present
@@ -193,29 +198,34 @@ readers plus decode/encode helpers. Its stored `None` subset reads only explicit
   `ObjectProperty`, `WeakObjectProperty` and `LazyObjectProperty` package
   indices in a proven tagged range from stock UE5.9 editor packages
   (legacy -9, UE4 522, UE5 1018, licensee 0). Use
-  `lu_package_get_object_ref_property` with the exact range and tag ordinal;
+  `uasset_package_get_object_ref_property` with the exact range and tag ordinal;
   it reports null, local export, or import and the zero-based table entry.
-  `lu_package_set_object_ref_property` can replace the four bytes with an
+  `uasset_package_set_object_ref_property` can replace the four bytes with an
   existing same-package index or null for hard/weak tags. For a lazy tag
   it can only clear the index or leave it unchanged. The caller remains
   responsible for target class compatibility; these APIs do not resolve
   external objects, edit GUID annotations or add table entries. Check each
   result and write/reopen the package through the normal writer. Historical
   type tags and unrecognized framing remain opaque.
-- `<libuasset/advanced/property/soft_path_property.h>` reads proven modern inline
-  soft object paths and exact indices into a validated enabled path table.
-  Indexed versus inline selection is driven by the package summary count
-  matching the parsed table entries, not a duplicate UE5 version gate.
-  It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
-  native reads require UE5 object version 1007 and Fortnite main 193; tagged
-  reads require complete type names (1012+). The exact modern plain
-  `SoftObjectProperty` has two scoped setters: pass an existing table
-  index to `lu_package_set_soft_path_property_index`, or update an asset
-  name and same-width counted UTF-8 bytes with
-  `lu_package_set_soft_path_property_inline` when the table is empty.
-  Both keep the original non-null package identity and dependency data.
-  They do not reorder or insert table entries, mutate the native struct,
-  change package targets, or fall back to unverified legacy encodings.
+- `<libuasset/advanced/property/soft_path.h>` decodes documented modern and
+  legacy soft-object-path encodings (including pre-192 compatibility subpaths
+  and pre-193 trailing-NUL trimming) and validates exact inline or table-indexed
+  `FSoftObjectPath` values. It also reads tagged `SoftObjectProperty` and
+  `SoftClassProperty` values and provides scoped modern setters
+  (`uasset_package_set_soft_path_property_index`,
+  `uasset_package_set_soft_path_property_inline`,
+  `uasset_package_clear_soft_path_property_to_null`) plus detached encoding
+  with `uasset_package_encode_soft_path_value`. Indexed versus inline selection
+  is driven by the package summary count matching the parsed table entries, not
+  a duplicate UE5 version gate. It keeps both stored FNames separate and the
+  UTF-8 subpath counted. Direct native reads require UE5 object version 1007
+  and Fortnite main 193; tagged reads require complete type names (1012+). The
+  exact modern plain `SoftObjectProperty` setters either pass an existing table
+  index or update an asset name and same-width counted UTF-8 bytes when the
+  table is empty. They keep the original non-null package identity and
+  dependency data; they do not reorder or insert table entries, mutate the
+  native struct, change package targets, or fall back to unverified legacy
+  encodings.
 - `<libuasset/advanced/package/top_level_path.h>` reads exact modern nested
   `FTopLevelAssetPath`. The presence mask distinguishes an omitted or skipped
   component from a present None. No path is synthesized and no bytes are
@@ -228,14 +238,14 @@ and Blueprint bytecode are not decoded.
 ### Discover properties from an export index
 
 Include `<libuasset/advanced/property/object_properties.h>`, open the package with
-`lu_package_open_file` or `lu_package_open_memory`, and select a zero-based
+`uasset_package_open_file` or `uasset_package_open_memory`, and select a zero-based
 export index. Call
-`lu_package_read_export_properties(package, export_index, &frame, &list, &error)`
-using a `lu_object_property_frame` and a `lu_tagged_property_list *`. No byte
-offset or tag-layout guess is needed. Use `lu_tagged_property_list_count` and
-`lu_tagged_property_list_get` to select a unique property ordinal, then pass
+`uasset_package_read_export_properties(package, export_index, &frame, &list, &error)`
+using a `uasset_object_property_frame` and a `uasset_tagged_property_list *`. No byte
+offset or tag-layout guess is needed. Use `uasset_tagged_property_list_count` and
+`uasset_tagged_property_list_get` to select a unique property ordinal, then pass
 `&frame.stream` and that ordinal to the supported typed API. Release the
-snapshot with `lu_tagged_property_list_release` and rediscover after a layout
+snapshot with `uasset_tagged_property_list_release` and rediscover after a layout
 change. For a local class export, discovery recognizes native Class and
 BlueprintGeneratedClass links only when the stored import names agree with
 the resolved path. A matching displayed path alone is not enough.
@@ -256,7 +266,7 @@ bounds. Exact UClass, unproven framing and malformed streams do not yield
 a list. The API never scans native bytes, tries alternate layouts or
 reconstructs an object schema/default values.
 
-For an exact native UClass, `lu_package_get_uclass_native_prefix` verifies
+For an exact native UClass, `uasset_package_get_uclass_native_prefix` verifies
 the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
@@ -264,42 +274,42 @@ interpret UField/UStruct/UClass fields or prove derived class framing.
 For top-level fixed numeric, Bool and Name values that have a matching stored
 tag, `<libuasset/advanced/property/scalar_property.h>` adds automatic typed read and
 same-width edit by export index and property ordinal. Get a copied typed
-value with `lu_scalar_property_snapshot_get_info` and pass a replacement
-of that same kind with the snapshot to `lu_package_set_export_scalar`.
+value with `uasset_scalar_property_snapshot_get_info` and pass a replacement
+of that same kind with the snapshot to `uasset_package_set_export_scalar`.
 The opaque snapshot binds the edit to the originating live package and the
 exact encoded tag header and value. A different owner or changed header/value
 is refused. Use the normal writer to save, then release the snapshot with
-`lu_scalar_property_snapshot_release`. This does not make the package
+`uasset_scalar_property_snapshot_release`. This does not make the package
 safe for concurrent use. Unsupported types stay enumerable, not guessed,
 and no defaults are synthesized.
 
 ### Author recursive container values
 
 Include `<libuasset/advanced/property/container_write.h>` and call
-`lu_encode_container_value` to encode a **bare** standard modern Array or
+`uasset_encode_container_value` to encode a **bare** standard modern Array or
 Optional value (complete-type-name tags, UE5 object version 1012 or newer).
 Supply the exact outer-to-inner type sequence and the values in depth-first order. For example, a present `Optional<Array<IntProperty>>` with
 one element:
 
 ```c
-const lu_container_write_schema_step schema[] = {
-    {LU_FIXED_CONTAINER_OPTIONAL, 0},
-    {LU_FIXED_CONTAINER_ARRAY, 0},
-    {LU_FIXED_CONTAINER_NUMERIC, LU_NUMERIC_INT32}
+const uasset_container_write_schema_step schema[] = {
+    {UASSET_FIXED_CONTAINER_OPTIONAL, 0},
+    {UASSET_FIXED_CONTAINER_ARRAY, 0},
+    {UASSET_FIXED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32}
 };
-const lu_container_write_node nodes[] = {
-    {.kind = LU_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
-    {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 1},
-    {.kind = LU_FIXED_CONTAINER_NUMERIC,
-     .value.numeric = {.kind = LU_NUMERIC_INT32, .value.i32 = 42}}
+const uasset_container_write_node nodes[] = {
+    {.kind = UASSET_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
+    {.kind = UASSET_FIXED_CONTAINER_ARRAY, .child_count = 1},
+    {.kind = UASSET_FIXED_CONTAINER_NUMERIC,
+     .value.numeric = {.kind = UASSET_NUMERIC_INT32, .value.i32 = 42}}
 };
 uint8_t* wire = NULL;
 size_t size = 0;
-lu_status status = lu_encode_container_value(schema, 3, nodes, 3,
+uasset_status status = uasset_encode_container_value(schema, 3, nodes, 3,
                                              0, NULL, &wire, &size, NULL);
-if (status == LU_OK) {
+if (status == UASSET_OK) {
     /* Use the size bytes under a matching standard modern tag. */
-    lu_buffer_release(wire);
+    uasset_buffer_release(wire);
 }
 ```
 
@@ -313,6 +323,19 @@ tag or terminator. This API does not insert tags, edit loaded packages, or
 author Map, Set, legacy or override forms. The synthetic C11 test
 `integration.c.property.container_write` checks both byte orders and constructs,
 saves, reopens and replays a matching tagged value through the public ABI.
+
+For schema-driven container work, include
+`<libuasset/advanced/property/container_semantics.h>` (replacing the removed
+`container_values.h`). `uasset_package_decode_container_value_with_schema`
+resolves legacy shallow container types from a caller schema and rejects schema
+mismatches. The typed API adds `uasset_encode_typed_container_value` for bare
+modern/override/legacy Array/Set/Map/Optional values with numeric, Bool, FName,
+FString, Byte/enum, object, soft-path and caller-codec struct leaves;
+`uasset_transform_typed_container_value` performs one transactional edit and
+preserves unchanged leaf bytes; `uasset_package_edit_container_value` applies a
+schema/tag-driven edit through the proof-gated commit seam. Unsupported layouts
+(including legacy OptionProperty), schema mismatches, override structural edits
+and proof failures are refused without changing outputs or package bytes.
 
 ### Writing and preservation rules
 
@@ -329,8 +352,8 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   to the source.
 - To declare version streams required by opaque payloads, include
   `<libuasset/advanced/package/custom_versions.h>` and call
-  `lu_package_declare_custom_version` on a new package before adding its first
-  export. Use `lu_package_find_custom_version` to distinguish a missing GUID
+  `uasset_package_declare_custom_version` on a new package before adding its first
+  export. Use `uasset_package_find_custom_version` to distinguish a missing GUID
   from a stored zero on any package. The declarations do not register a codec,
   change the package target, or make a loaded package's opaque data editable.
 - For an unmodified loaded package, the writer first tries to preserve the
@@ -358,7 +381,7 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   opaque-relocation override is off by default and is not a C ABI or CLI option.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
-  payloads. Programmatic packages created with `lu_package_create()` can add
+  payloads. Programmatic packages created with `uasset_package_create()` can add
   names, imports and exports, are validated against write-time graph/dependency
   invariants even when optional post-write reparse is disabled, and are written
   in a canonical layout.
@@ -371,30 +394,30 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   the 20 hash bytes treated as zero. Verification is opt-in on open
   (`verify_saved_hash` / CLI `--verify-hash`); an all-zero stored hash loads
   with a diagnostic warning when not verifying. Layered validation reports can
-  also optionally verify coverage/digest via `lu_package_validate_layers_with_options`
-  (default disabled) and report `lu_saved_hash_state` (`ABSENT`/`UNVERIFIED`/
+  also optionally verify coverage/digest via `uasset_package_validate_layers_with_options`
+  (default disabled) and report `uasset_saved_hash_state` (`ABSENT`/`UNVERIFIED`/
   `VERIFIED`/`MISMATCH`/`INVALID`/`UNSUPPORTED`) through
-  `lu_validation_report_saved_hash_info`; mismatch/invalid bounds add a
+  `uasset_validation_report_saved_hash_info`; mismatch/invalid bounds add a
   structural finding. On write, the hash field is zeroed and recomputed over the
   final output. BLAKE3 is supplied by the official C implementation pinned in
   `third_party/blake3`.
-- `lu_package_write_file` writes to a uniquely named, exclusively created
+- `uasset_package_write_file` writes to a uniquely named, exclusively created
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
 
 #### Reconstruct an existing tagged value
 
 Discover the authoritative ordinary UObject export with
-`lu_package_read_export_properties` and identify the target's zero-based
+`uasset_package_read_export_properties` and identify the target's zero-based
 ordinal. Include `<libuasset/advanced/property/tagged_edit.h>` and call
-`lu_package_prepare_tagged_value_edit` to capture its exact original tag and
+`uasset_package_prepare_tagged_value_edit` to capture its exact original tag and
 value in an owned snapshot. The optional
-`lu_tagged_value_edit_get_original_value` accessor returns the old value
+`uasset_tagged_value_edit_get_original_value` accessor returns the old value
 without its tag. Pass complete replacement value bytes in the package's byte
-order to `lu_package_apply_tagged_value_edit` on the originating live package.
-For an Array/Optional value, `lu_encode_container_value` can supply the detached
+order to `uasset_package_apply_tagged_value_edit` on the originating live package.
+For an Array/Optional value, `uasset_encode_container_value` can supply the detached
 bytes; the apply step still checks them against the real tag schema. Closing and reopening invalidates the edit even if the same address is reused;
-the captured bytes remain readable. Release the snapshot with `lu_tagged_value_edit_release` and rediscover.
+the captured bytes remain readable. Release the snapshot with `uasset_tagged_value_edit_release` and rediscover.
 Use the normal writer to save.
 
 The library verifies the actual type and old bytes, updates the tag Size and
@@ -404,7 +427,7 @@ plus modern bare Array/Optional trees with FString, numeric, Bool or FName leave
 
 A modern ordinary, non-built-in StructProperty in UE5 >= 1012 can also be
 replaced at the same size. Encode the detached body with
-`lu_package_encode_tagged_struct_value` and keep the same ordered fields,
+`uasset_package_encode_tagged_struct_value` and keep the same ordered fields,
 complete types, array occurrences and GUIDs. Supported fields for this edit
 are fixed numeric, inline Bool, FName and recursively ordinary tagged structs.
 The selected struct must be fully understood; unrelated length-framed top-level
@@ -428,7 +451,7 @@ edits. Unreal Editor interoperability is not established by these tests.
 
 To emit the optional offset index on a new stock UE5.9 editor package, include
 `<libuasset/advanced/package/offset_table.h>` and call
-`lu_package_set_primary_offset_table(package, 1, &error)` before writing.
+`uasset_package_set_primary_offset_table(package, 1, &error)` before writing.
 Check the status, then use the ordinary memory or file writer. The writer
 aligns the primary table, packs its location into the summary, and derives
 each nonempty standard row from the bytes it writes. Unused slots are zero.
@@ -442,37 +465,270 @@ overflow/bulk rows or support cooked, unversioned or other version targets.
 hash-verified reopening, unchanged defaults and refusal without output. This
 uses synthetic packages, not an Unreal Editor interoperability test.
 
-### Public C ABI
+### Public C ABI layers and ownership
 
 `<libuasset/libuasset.h>` is the single self-contained simple C API header
-(under 800 physical lines). It includes only standard C headers and exposes
-the ordinary package workflow: options, open/create/release, summary and table
-queries, references and dependencies, diagnostics, validation, supported
-mutations, safe table appends and serialization, together with `lu_error`,
-`lu_string`, `lu_name_ref`, option structures and the opaque `lu_package`
-handle. It declares `lu_validation_mode` and open/write options directly.
+(under 800 physical lines). It includes only standard C headers and exposes the
+ordinary semantic workflow: version/error helpers, open/create/release,
+canonical export-path and object metadata/lookup, reference classification,
+diagnostics and validation, immutable property snapshots with decoded value
+trees and typed edits (same-size scalars/text plus proof-gated FString
+resizing), and serialization, together with `uasset_error`,
+`uasset_string`, `uasset_validation_mode`, option structures and the opaque
+`uasset_package` handle. It declares open/write options directly.
 
-### Simple typed property workflow
+Ownership and lifetime rules are part of the public contract:
 
-The simple API can open a package (`lu_package_open_file` or
-`lu_package_open_memory`), locate an export by canonical path
-(`lu_package_find_export_by_path`) or resolve one from its index
-(`lu_package_get_export_path`), enumerate top-level property tags by zero-based
-ordinal (`lu_package_property_count`, `lu_package_get_property_name`), read or
-edit plain inline `BoolProperty` values as 0/1
-(`lu_package_get_property_bool` / `lu_package_set_property_bool`) and exact
-plain `IntProperty` values (`lu_package_get_property_int32` /
-`lu_package_set_property_int32`), then save with `lu_package_write_memory` or
-`lu_package_write_file` and reopen to observe the change. Property names are
-owned `lu_string` values released with `lu_string_release`; accept zero-based
-ordinals from the count/name enumeration. Framing follows the same
-authoritative object rules as `lu_package_read_export_properties`: UE5 object
-version 1010+ requires a nonempty authoritative script range and known UObject
-framing; versions 1000–1009 accept only an ordinary exact native
-`CoreUObject.Object` using its complete base layout. These edits are same-size
-in-place value changes only (they do not resize strings, move offsets or
-rearrange bytes), and unsupported framing or mismatched property types fail
-without changing the package.
+- A `uasset_package*` returned by open/create is caller-owned and released with
+  `uasset_package_release`; API calls borrow it. `uasset_error` may be `NULL`,
+  is cleared on success and carries a bounded diagnostic on failure. Owned
+  `uasset_string` results are released with `uasset_string_release`; memory
+  write buffers use `uasset_buffer_release`. Struct-size-tagged outputs such
+  as `uasset_package_metadata`, `uasset_object_metadata`,
+  `uasset_property_info` and decoded value nodes own or describe their nested
+  data as documented by each field.
+- A `uasset_property_snapshot*` is an immutable snapshot of one export's parsed
+  top-level property stream and resolved names; release it with
+  `uasset_property_snapshot_release`. Decoding and edits require the same live
+  package handle that produced it and revalidate the complete authoritative
+  stream; any package mutation, stale value/header or other-handle snapshot
+  is refused with `UASSET_ERROR_PRESERVATION` (the package is unchanged). A
+  successful edit consumes/stales it: read a fresh snapshot before another
+  edit. A `uasset_value_tree*` is an immutable decoded value owned by the
+  caller, may outlive the package, and is released with
+  `uasset_value_tree_release`.
+- Independent package handles may run concurrently; concurrent read-only
+  queries on one handle are safe while no thread mutates or releases it.
+  Mutation, or mutation mixed with any other access to that handle, requires
+  caller serialization. Error records, owned outputs, callback contexts and
+  borrowed pointers must not be shared between concurrent calls. The
+  extensible custom-version registry is internally synchronized.
+  `uasset_package_write_file` writes a uniquely named temporary sibling and
+  atomically replaces the destination only after serialization, writing,
+  close and any enabled verification succeed.
+
+### Simple semantic property workflow
+
+The simple API opens a package (`uasset_package_open_file` or
+`uasset_package_open_memory`), discovers an export by canonical path
+(`uasset_package_find_export_by_path`) or resolves an index to its path
+(`uasset_package_get_export_path`), and reads an immutable top-level snapshot
+with `uasset_package_read_properties`. Enumerate with
+`uasset_property_snapshot_count` / `uasset_property_snapshot_get_info` or look
+up by exact resolved name and optional static array index with
+`uasset_property_snapshot_find` (distinguishing FOUND, AMBIGUOUS and ABSENT).
+Decode one ordinal with `uasset_property_snapshot_decode` into a
+`uasset_value_tree`; inspect nodes with `uasset_value_tree_node_count` /
+`uasset_value_tree_get_node` and copy text with `uasset_value_tree_get_text`.
+Apply one typed edit with `uasset_property_snapshot_apply_edit` using a
+`uasset_property_edit`: Bool, signed or unsigned integer, floating point,
+string or existing package name. The stored property type must match; fixed
+scalars and names are same-size in-place edits. Different-size FString edits
+use the verified proof-gated resizing path above (ordinary fully framed
+`UObject`, no opaque/unknown siblings, writer preservation proof); nested
+containers and unsupported encodings fail closed. After decoding a value tree,
+`uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree,
+node_index, &edit, &error)` edits one fixed-width numeric leaf using INT64,
+UINT64 or FLOAT64 `uasset_property_edit`; the tree and snapshot must belong to
+the same live package and original decode, stale/mismatched pairs return
+`UASSET_ERROR_PRESERVATION`, nonnumeric leaves are unsupported, and success
+stales the snapshot. Check every status, release the snapshot and tree, read a
+fresh snapshot before another edit, save with `uasset_package_write_memory` or
+`uasset_package_write_file`, and reopen to observe the change.
+
+Framing follows the authoritative object rules: UE5 object version 1010+
+requires a nonempty authoritative script range and known UObject framing;
+versions 1000–1009 accept only an ordinary exact native `CoreUObject.Object`
+using its complete base layout. Unsupported framing, unknown value shapes or
+mismatched edit kinds fail without changing the package; this is not an
+arbitrary object/schema editor. The ordinal helpers in
+`<libuasset/advanced/property/object_properties.h>` (`uasset_package_property_count`,
+`uasset_package_get_property_name`, and plain Bool/Int32 accessors) remain
+available for advanced ordinal workflows.
+
+#### C11 example: discover, lookup, decode, edit, save and reopen
+
+This example includes only `<libuasset/libuasset.h>` and uses the semantic API.
+Replace `export_path` and `property_name` with an export and top-level integer
+property from your package, then pass input and output `.uasset` paths:
+
+```c
+#include <libuasset/libuasset.h>
+
+#include <stdint.h>
+#include <stdio.h>
+
+static int check(uasset_status status, const uasset_error* error, const char* what) {
+    if (status == UASSET_OK) {
+        return 1;
+    }
+    fprintf(stderr, "%s: %s (%s)\n", what, error != NULL ? error->message : "",
+            uasset_status_name(status));
+    return 0;
+}
+
+static int locate_property(uasset_property_snapshot* snapshot, const char* name,
+                           uint32_t* out_ordinal) {
+    uasset_property_query query = {0};
+    uasset_lookup_result lookup = UASSET_LOOKUP_ABSENT;
+    uasset_error error = {0};
+    uint32_t matches = 0;
+    query.struct_size = sizeof(query);
+    query.name = name;
+    if (!check(uasset_property_snapshot_find(snapshot, &query, &lookup, out_ordinal,
+                                             &matches, &error), &error,
+               "find property")) {
+        return 0;
+    }
+    if (lookup != UASSET_LOOKUP_FOUND) {
+        fprintf(stderr, "property %s lookup result %d (%u matches)\n", name,
+                (int)lookup, (unsigned)matches);
+        return 0;
+    }
+    return 1;
+}
+
+static int read_integer(uasset_package* package, uint32_t export_index,
+                        const char* property_name, int64_t* out_value) {
+    uasset_error error = {0};
+    uasset_property_snapshot* snapshot = NULL;
+    uasset_value_tree* tree = NULL;
+    uint32_t ordinal = 0;
+    int ok = 0;
+    if (!check(uasset_package_read_properties(package, export_index, &snapshot, &error),
+               &error, "read properties") ||
+        !locate_property(snapshot, property_name, &ordinal) ||
+        !check(uasset_property_snapshot_decode(package, snapshot, ordinal, &tree, &error),
+               &error, "decode property")) {
+        goto cleanup;
+    }
+    uasset_value_node node = {0};
+    node.struct_size = sizeof(node);
+    if (!check(uasset_value_tree_get_node(tree, 0, &node, &error), &error,
+               "read decoded node")) {
+        goto cleanup;
+    }
+    if (node.category != UASSET_VALUE_CATEGORY_INTEGER) {
+        fprintf(stderr, "property %s is not an integer (category %u)\n", property_name,
+                (unsigned)node.category);
+        goto cleanup;
+    }
+    *out_value = node.signed_integer;
+    ok = 1;
+cleanup:
+    uasset_value_tree_release(tree);
+    uasset_property_snapshot_release(snapshot);
+    return ok;
+}
+
+int main(int argc, char** argv) {
+    const char* export_path = "/Game/Example.Asset"; /* replace with your export */
+    const char* property_name = "Counter";           /* replace with an integer property */
+    if (argc != 3) {
+        fprintf(stderr, "usage: %s <input.uasset> <output.uasset>\n", argv[0]);
+        return 2;
+    }
+
+    uasset_open_options open_options;
+    uasset_write_options write_options;
+    uasset_error error = {0};
+    uasset_package* package = NULL;
+    uasset_property_snapshot* snapshot = NULL;
+    uint32_t export_index = 0;
+    uint32_t ordinal = 0;
+    uint8_t found = 0;
+    int result = 1;
+
+    uasset_open_options_init(&open_options);
+    uasset_write_options_init(&write_options);
+    package = uasset_package_open_file(argv[1], &open_options, &error);
+    if (package == NULL) {
+        check(error.code, &error, "open input");
+        return 1;
+    }
+
+    /* Discovery: find the export by canonical path (ASCII case-insensitive). */
+    if (!check(uasset_package_find_export_by_path(package, export_path, &found,
+                                                  &export_index, &error),
+               &error, "find export")) {
+        goto cleanup;
+    }
+    if (!found) {
+        fprintf(stderr, "export not found: %s\n", export_path);
+        goto cleanup;
+    }
+
+    /* Lookup: read the property snapshot and find the named property. */
+    if (!check(uasset_package_read_properties(package, export_index, &snapshot, &error),
+               &error, "read properties") ||
+        !locate_property(snapshot, property_name, &ordinal)) {
+        goto cleanup;
+    }
+    uasset_property_info info = {0};
+    if (!check(uasset_property_snapshot_get_info(snapshot, ordinal, &info, &error),
+               &error, "property info")) {
+        goto cleanup;
+    }
+    printf("lookup: %s (%s), ordinal %u\n", info.name.data, info.type_name.data,
+           (unsigned)ordinal);
+    uasset_string_release(&info.name);
+    uasset_string_release(&info.type_name);
+
+    /* Decode the current integer value. */
+    int64_t old_value = 0;
+    if (!read_integer(package, export_index, property_name, &old_value)) {
+        goto cleanup;
+    }
+    printf("decoded: %s = %lld\n", property_name, (long long)old_value);
+
+    /* Edit the same-size scalar value; the retained snapshot becomes stale. */
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_INT64;
+    edit.integer = 42;
+    if (!check(uasset_property_snapshot_apply_edit(package, snapshot, ordinal, &edit,
+                                                   &error),
+               &error, "apply edit")) {
+        goto cleanup;
+    }
+    uasset_property_snapshot_release(snapshot);
+    snapshot = NULL;
+
+    /* Save with write verification enabled, then reopen and verify. */
+    if (!check(uasset_package_write_file(package, argv[2], &write_options, &error),
+               &error, "write output")) {
+        goto cleanup;
+    }
+    uasset_package_release(package);
+    package = uasset_package_open_file(argv[2], &open_options, &error);
+    if (package == NULL) {
+        check(error.code, &error, "reopen output");
+        goto cleanup;
+    }
+    found = 0;
+    export_index = 0;
+    if (!check(uasset_package_find_export_by_path(package, export_path, &found,
+                                                  &export_index, &error),
+               &error, "find export after reopen")) {
+        goto cleanup;
+    }
+    if (!found) {
+        fprintf(stderr, "export not found after reopen: %s\n", export_path);
+        goto cleanup;
+    }
+    int64_t new_value = 0;
+    if (!read_integer(package, export_index, property_name, &new_value)) {
+        goto cleanup;
+    }
+    printf("reopened: %s = %lld\n", property_name, (long long)new_value);
+    result = new_value == 42 ? 0 : 1;
+
+cleanup:
+    uasset_property_snapshot_release(snapshot);
+    uasset_package_release(package);
+    return result;
+}
+```
 
 Specialist and low-level APIs live under
 `<libuasset/advanced/<domain>/>` (`package`, `property`, `schema`, `objects`,
@@ -481,18 +737,19 @@ self-contained, starts with `<libuasset/libuasset.h>`, and is installed with
 the mirror `src/api/advanced/<domain>/` implementation hierarchy. Include the
 feature-specific advanced headers explicitly for codecs, metadata sections and
 property discovery. Internal C++ headers and the development CLI are not
-consumer interfaces. The simple API includes:
+consumer interfaces. The remaining simple API surface and nearby advanced
+package APIs are:
 
 - Version/error helpers, struct-size-tagged options and error records:
-  `lu_project_name`, `lu_version_string`, `lu_status_name`, `lu_error_clear`,
-  `lu_string_release`, `lu_buffer_release`, `lu_open_options_init`,
-  `lu_write_options_init` (write verification defaults to on). Custom-version
-  failures populate appended `lu_error` key-word/stored/bound fields; package
-  diagnostics expose the same context through appended `lu_diagnostic_info`
+  `uasset_project_name`, `uasset_version_string`, `uasset_status_name`, `uasset_error_clear`,
+  `uasset_string_release`, `uasset_buffer_release`, `uasset_open_options_init`,
+  `uasset_write_options_init` (write verification defaults to on). Custom-version
+  failures populate appended `uasset_error` key-word/stored/bound fields; package
+  diagnostics expose the same context through appended `uasset_diagnostic_info`
   fields.
-- Validation policy (`lu_validation_mode` in `<libuasset/libuasset.h>`):
-  `lu_validation_mode` selects lenient (default), strict or warning-suppression
-  semantic validation on `lu_open_options` and `lu_validation_report_options`.
+- Validation policy (`uasset_validation_mode` in `<libuasset/libuasset.h>`):
+  `uasset_validation_mode` selects lenient (default), strict or warning-suppression
+  semantic validation on `uasset_open_options` and `uasset_validation_report_options`.
   Strict mode escalates semantic anomalies to structured errors, rejects
   non-negative `DataResourceOffset` (including `0`, documented as a lenient
   compatibility exception), and runs consistency checks during open; suppress
@@ -503,58 +760,78 @@ consumer interfaces. The simple API includes:
   exports, the end tag, trailer or each other on open, layered validation and
   write. Export `ClassIndex == 0` is accepted only for a resolved UClass object
   class; `.bin` asset-registry sidecars are rejected by extension.
-- Open/create/release: `lu_package_open_file`, `lu_package_open_memory`,
-  `lu_package_create`, `lu_package_release`.
-- Summary and table queries: `lu_package_get_info`, name/import/export counts,
-  name resolution, import/export entries, raw export payload pointers, and
-canonical path queries `lu_package_get_export_path` and
-`lu_package_find_export_by_path` (ASCII case-insensitive matching without
-redirects or external loading); `lu_object_paths_equal` compares canonical
-paths.
-- References, dependencies, soft references/soft object paths, diagnostics and
-  validation: `lu_package_classify_reference`,
-  `lu_package_resolve_reference`, depends and soft-reference queries,
-  `lu_package_diagnostic_count`/`lu_package_get_diagnostic`,
-  `lu_package_validate`.
+- Open/create/release: `uasset_package_open_file`, `uasset_package_open_memory`,
+  `uasset_package_create`, `uasset_package_release`.
+- Simple metadata, lookup and canonical paths: `uasset_package_get_metadata`,
+  `uasset_package_get_object_metadata`, `uasset_package_find_name`,
+ `uasset_package_find_object_by_name`, `uasset_package_find_object_by_path`,
+ `uasset_package_get_export_path`, `uasset_package_find_export_by_path` (ASCII
+ case-insensitive matching without redirects or external loading) and
+ `uasset_object_paths_equal`.
+- References, diagnostics and validation: `uasset_package_classify_reference`,
+  `uasset_package_resolve_reference`,
+  `uasset_package_diagnostic_count`/`uasset_package_get_diagnostic`,
+  `uasset_package_validate`.
+- The simple property semantic API described above and serialization:
+  `uasset_package_read_properties`, snapshot/decode/edit functions,
+  `uasset_package_write_memory` and `uasset_package_write_file`.
+- Package metadata and table APIs are split by responsibility:
+  - `<libuasset/advanced/package/name_types.h>` defines `uasset_name_ref`;
+    `<libuasset/advanced/package/name_table.h>` exposes name counts/resolution,
+    name-table duplicate/hash diagnostics and `uasset_package_add_name`.
+  - `<libuasset/advanced/package/summary_metadata.h>` exposes
+    `uasset_package_get_info`, raw stored summary metadata
+    (`uasset_package_get_summary_metadata`) and
+    `uasset_package_set_package_flags`.
+  - `<libuasset/advanced/package/object_tables.h>` exposes import/export
+    counts/entries and `uasset_package_add_import`/`add_export`.
+  - `<libuasset/advanced/package/raw.h>` exposes original package bytes,
+    export payload borrow/replace APIs and raw export payload access.
+  - `<libuasset/advanced/package/metadata_sections.h>` exposes package metadata
+    objects/roots, searchable/gatherable text, thumbnails, world tiles, trailers,
+    import hierarchies, offset tables, depends/soft references, preload
+    dependencies, export metadata and asset-registry bitsets.
+  `uasset_name_ref` and wire-info structures are in these advanced headers, not
+  the simple header; `package_wire.h` is removed.
 - For selective reads, `<libuasset/advanced/package/section_inspection.h>` provides
-  `lu_package_inspection_open_memory`. It always parses the summary and can
+  `uasset_package_inspection_open_memory`. It always parses the summary and can
   select names, imports, exports, the depends map, preload dependencies,
   soft package references, soft object paths, searchable names, import type
   hierarchies, gatherable text, package metadata, world tile info, thumbnails,
   asset registry data, offset-table rows/block ranges and trailer metadata.
-  Validation dependencies are included automatically. Release the immutable snapshot with `lu_package_inspection_release`. It does
+  Validation dependencies are included automatically. Release the immutable snapshot with `uasset_package_inspection_release`. It does
   not verify SavedHash or validate unselected tables/export bodies; use a full
   open for package-wide validation and SavedHash verification.
 - `<libuasset/advanced/package/metadata_views.h>` provides borrowed string views such
-  as `lu_package_get_name_view`. Read the stored ANSI or UTF-16 units before
+  as `uasset_package_get_name_view`. Read the stored ANSI or UTF-16 units before
   mutating or releasing the package. Do not free the borrowed pointers.
-- `<libuasset/advanced/package/capabilities.h>` exposes `lu_library_get_capabilities`
+- `<libuasset/advanced/package/capabilities.h>` exposes `uasset_library_get_capabilities`
   with package, section, property-type and structure feature masks (including
-  `LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION`, `LU_CAP_PACKAGE_VALIDATION_SAVED_HASH`,
-  `LU_CAP_PACKAGE_VALIDATION_MODES`,
-  `LU_CAP_PACKAGE_OFFSET_TABLE_SPAN_VALIDATION`,
-  `LU_CAP_PACKAGE_CDO_PROPERTY_RESOLUTION`,
-  `LU_CAP_PACKAGE_PROPERTY_DELTA_SAVE_CONTEXT`,
-  `LU_CAP_PACKAGE_CUSTOM_VERSION_DIAGNOSTICS`,
-  `LU_CAP_PACKAGE_WORLD_VALIDATION`, `LU_CAP_PROPERTY_MULTICAST_COMPACTION`,
-  `LU_CAP_PROPERTY_ARRAY_INDEX_VALIDATION`,
-  `LU_CAP_PROPERTY_EXPECTED_STRUCT_GUID`,
-  `LU_CAP_PROPERTY_LWC_VALUE_WIDENING`, and the extended
-  `LU_CAP_STRUCT_*` world/level/identity bits), compiled default limits
+  `UASSET_CAP_PACKAGE_EDITOR_BULK_VALIDATION`, `UASSET_CAP_PACKAGE_VALIDATION_SAVED_HASH`,
+  `UASSET_CAP_PACKAGE_VALIDATION_MODES`,
+  `UASSET_CAP_PACKAGE_OFFSET_TABLE_SPAN_VALIDATION`,
+  `UASSET_CAP_PACKAGE_CDO_PROPERTY_RESOLUTION`,
+  `UASSET_CAP_PACKAGE_PROPERTY_DELTA_SAVE_CONTEXT`,
+  `UASSET_CAP_PACKAGE_CUSTOM_VERSION_DIAGNOSTICS`,
+  `UASSET_CAP_PACKAGE_WORLD_VALIDATION`, `UASSET_CAP_PROPERTY_MULTICAST_COMPACTION`,
+  `UASSET_CAP_PROPERTY_ARRAY_INDEX_VALIDATION`,
+  `UASSET_CAP_PROPERTY_EXPECTED_STRUCT_GUID`,
+  `UASSET_CAP_PROPERTY_LWC_VALUE_WIDENING`, and the extended
+  `UASSET_CAP_STRUCT_*` world/level/identity bits), compiled default limits
   (`max_name_characters`, `max_section_entries`, `max_metadata_entries`,
-  `max_property_depth`) and version ranges. The `lu_capabilities` structure
-  grew, so positional initializers need recompiling. `LU_ABI_VERSION` and
-  `LU_PACKAGE_INFO_VERSION` remain `1`; capability bits are maintained
+  `max_property_depth`) and version ranges. The `uasset_capabilities` structure
+  grew, so positional initializers need recompiling. `UASSET_ABI_VERSION` and
+  `UASSET_PACKAGE_INFO_VERSION` remain `1`; capability bits are maintained
   independently of version numbers.
 - `<libuasset/advanced/package/limits.h>` adds `max_value_nodes` and `max_value_depth`
-  to `lu_parse_limits` (defaults 65,536 and 64). Limits are copied into the
+  to `uasset_parse_limits` (defaults 65,536 and 64). Limits are copied into the
   opened package and remain active for package-bound parsing/decoding,
   including property values, FText, schema, DataTable, Blueprint, animation,
   world and asset readers; legacy `struct_size` values through
   `max_metadata_entries` are accepted with the appended fields defaulted, and
   oversized values are clamped safely.
 - `<libuasset/advanced/property/cdo_properties.h>` resolves CDO tagged bodies against a
-  caller schema/default context (`lu_package_resolve_cdo_properties`) and
+  caller schema/default context (`uasset_package_resolve_cdo_properties`) and
   exposes frame boundaries; `<libuasset/advanced/property/property_delta.h>` adds
   save-context filtering/classification and filtered-tag conflict reporting.
   `<libuasset/advanced/objects/object_graph.h>` adds duplicate-archive UFunction graph
@@ -567,7 +844,7 @@ paths.
   `<libuasset/advanced/world/world_validation.h>` adds in-package level-instance
   GUID uniqueness and world-composition consistency reports;
   `<libuasset/advanced/world/world_partition_validation.h>` adds
-  `lu_package_validate_ofpa_external_packages`, which uses a caller existence
+  `uasset_package_validate_ofpa_external_packages`, which uses a caller existence
   probe to validate discovered OFPA external actor package references across
   imports, soft package references, soft object paths and actor descriptors and
   reports deduplicated missing dependencies without opening external packages or
@@ -592,9 +869,9 @@ paths.
   `<libuasset/advanced/validation/validation_report.h>` (layered structural, semantic,
   dependency, ownership and compatibility diagnostics, optionally including
   value-snapshot diagnostics and opt-in SavedHash verification/state reporting
-  through `lu_package_validate_layers_with_options`,
-  `lu_validation_report_options_init`, `lu_saved_hash_state` and
-  `lu_validation_report_saved_hash_info`). These readers never mutate stored
+  through `uasset_package_validate_layers_with_options`,
+  `uasset_validation_report_options_init`, `uasset_saved_hash_state` and
+  `uasset_validation_report_saved_hash_info`). These readers never mutate stored
   bytes.
 - Decoded asset and structure readers also include
   `<libuasset/advanced/blueprint/animation_blueprint.h>` (animation Blueprint reflected
@@ -603,7 +880,7 @@ paths.
   stream/bulk/codec-tail boundaries),
   `<libuasset/advanced/assets/data_table_inspection.h>` and
   `<libuasset/advanced/assets/data_table.h>` (DataTable fields, raw/typed rows,
-  caller-schema row values and `lu_package_decode_data_table_row_values_resolved`,
+  caller-schema row values and `uasset_package_decode_data_table_row_values_resolved`,
   which resolves and validates package-local `UScriptStruct` RowStruct schemas,
   local inherited `SuperStruct` chains and nested `StructProperty` schemas;
   cross-package RowStruct imports remain unresolved without external package
@@ -631,27 +908,30 @@ paths.
   (compressed-animation framing, track pairs and DDC/non-DDC curve names),
   `<libuasset/advanced/property/frame_time.h>` (frame rate, time, qualified time and
   timecode), `<libuasset/advanced/property/property_types.h>` (type-descriptor names and
-  aliases), `<libuasset/advanced/property/container_values.h>` (schema-driven container
-  value decoding), `<libuasset/advanced/property/tagged_bounds.h>` (tagged Box2D and
+  aliases), `<libuasset/advanced/property/container_semantics.h>` (schema-driven
+  container decode/encode/edit and legacy schema resolution),
+  `uasset_package_decode_export_property_value` and
+  `..._with_options` (export-indexed property/FText extraction after automatic
+  frame discovery), `<libuasset/advanced/property/tagged_bounds.h>` (tagged Box2D and
   BoxSphereBounds layouts), `<libuasset/advanced/world/world_semantics.h>`
   (World Partition vs ordinary world classification),
   `<libuasset/advanced/property/enum_property.h>` (stored enum values and
-  caller-supplied member/bitfield resolution; `lu_value_decode_options` with
-  `lu_value_enum_schema_resolver` and `LU_VALUE_FLAG_ENUM_RESOLVED` extend
-  snapshot decode and `lu_package_decode_property_value_as_with_options`
+  caller-supplied member/bitfield resolution; `uasset_value_decode_options` with
+  `uasset_value_enum_schema_resolver` and `UASSET_VALUE_FLAG_ENUM_RESOLVED` extend
+  snapshot decode and `uasset_package_decode_property_value_as_with_options`
   conversion, while unsigned 64-bit values above `INT64_MAX` remain
   unrepresentable), `<libuasset/advanced/package/asset_registry.h>` (effective
   used-in-game defaults), `<libuasset/advanced/assets/audio_assets.h>` (sound-wave/cue
   boundaries and cooked rejection), and `<libuasset/advanced/world/world_composition.h>`
-  (composition tile arrays). `lu_package_decode_native_object_with_options`
+  (composition tile arrays). `uasset_package_decode_native_object_with_options`
   exposes documented UFunction duplicate-archive fields and
-  `lu_package_decode_immutable_struct_value_from_native_schema` decodes
+  `uasset_package_decode_immutable_struct_value_from_native_schema` decodes
   immutable instances from a decoded native `UScriptStruct` schema. FText
   format/layout gates whose specification ordinal is not enumerated fail closed
-  with `LU_ERROR_SCHEMA_UNRESOLVED` in auto mode and require explicit caller
+  with `UASSET_ERROR_SCHEMA_UNRESOLVED` in auto mode and require explicit caller
   gates. Compressed streams and codec payloads remain opaque unless explicitly
   validated; these readers do not decompress them.
-- Extended read-only metadata: `lu_package_get_details`, raw stored summary
+- Extended read-only metadata: `uasset_package_get_details`, raw stored summary
   metadata including `TotalHeaderSize`, `BulkDataStartOffset`, `PayloadTocOffset`
   and `DataResourceOffset`, named section ranges, flags decoding, engine
   versions, GUIDs, generations, custom versions, chunk IDs, additional packages,
@@ -660,22 +940,22 @@ paths.
   path-addressed LocMetadata nodes, thumbnails, world tile info/LODs, import
   type hierarchies/resources, preload dependencies, offset-table rows,
   primary/overflow block ranges and nested offsets
-  (`lu_package_offset_table_range_count`/`lu_package_get_offset_table_range`
+  (`uasset_package_offset_table_range_count`/`uasset_package_get_offset_table_range`
   and inspection equivalents), trailer info/entries, derived export
   `ParentClass`/`GeneratedClass` (plus legacy per-export `PackageGuid` words and
   presence flag), and diagnostic details.
 - Thumbnail extraction: include `<libuasset/advanced/package/thumbnail.h>`. Use
-  `lu_package_get_thumbnail_payload` with the same index as
-  `lu_package_get_thumbnail` to borrow the encoded bytes (not pixels). A valid
+  `uasset_package_get_thumbnail_payload` with the same index as
+  `uasset_package_get_thumbnail` to borrow the encoded bytes (not pixels). A valid
   empty entry succeeds with `NULL, 0`; an absent index is an error. Copy the
   bytes before mutating or releasing the package. There is no image decoder or
   thumbnail replacement API.
-- Trailer extraction: `lu_package_get_trailer_local_payload` in
+- Trailer extraction: `uasset_package_get_trailer_local_payload` in
   `<libuasset/advanced/package/trailer.h>` borrows the entire encoded
   `FCompressedBuffer` for a local v1/v2 entry. The package owns the bytes.
   Referenced and virtualized entries do not trigger I/O or return payload
   bytes. Opening and borrowing do not require a codec. As a separate
-  opt-in diagnostic, `lu_package_validate_trailer_local_uncompressed_header`
+  opt-in diagnostic, `uasset_package_validate_trailer_local_uncompressed_header`
   checks only that a local method-None 64-byte header, lookup row and stored
   raw length agree. Compressed/unknown or nonlocal entries are unsupported
   by that check, while compatible opaque borrowing remains unchanged. It
@@ -684,8 +964,8 @@ paths.
   width (tight and looser 49-byte-per-entry allocations accepted; undersized
   headers rejected) and v0 remains declined.
 - Bulk and editor-bulk validation: `<libuasset/advanced/package/bulk_editor.h>`
-  provides `lu_package_validate_editor_bulk_data` with
-  `lu_editor_bulk_resolution` outcomes. It resolves trailer entries by
+  provides `uasset_package_validate_editor_bulk_data` with
+  `uasset_editor_bulk_resolution` outcomes. It resolves trailer entries by
   `PayloadContentId`, checks local method-None bounds/RawSize/CompressedSize and
   BLAKE3 content id, validates tightened payload-region/file-offset branches,
   reports Referenced/Virtualized/external/workspace/sidecar as explicit
@@ -693,18 +973,18 @@ paths.
   runtime-only bulk flags by name. Compressed methods remain unsupported and no
   payload bytes are copied, returned or fabricated; overlays/sidecars are not
   resolved.
-- For UE4 object versions below 336, `lu_package_get_engine_version`
+- For UE4 object versions below 336, `uasset_package_get_engine_version`
   interprets a nonzero legacy changelist as Saved and Compatible 4.0.0.
   The raw changelist bits are retained; the full version fields were not
   on disk and the raw field-presence flags remain unset. Zero stays absent.
 - Derived Blueprint class metadata is unavailable if its declared script
   range has bytes after the `None` terminator.
-- Mutations: `lu_package_set_export_payload` (with script-offset validation),
-  `lu_package_set_package_flags` (cooked/unversioned bits rejected), and
-  programmatic table additions `lu_package_add_name`, `lu_package_add_import`,
-  `lu_package_add_export`.
-- Serialization: `lu_package_write_memory` (caller releases via
-  `lu_buffer_release`) and `lu_package_write_file`.
+- Mutations: `uasset_package_set_export_payload` (with script-offset validation),
+  `uasset_package_set_package_flags` (cooked/unversioned bits rejected), and
+  programmatic table additions `uasset_package_add_name`, `uasset_package_add_import`,
+  `uasset_package_add_export`.
+- Serialization: `uasset_package_write_memory` (caller releases via
+  `uasset_buffer_release`) and `uasset_package_write_file`.
 
 - `<libuasset/advanced/property/core_struct.h>` reads/writes eight known fixed-layout native
   values from a caller-supplied exact range. It does not discover the type or schema.
@@ -726,33 +1006,33 @@ paths.
 - Nonempty preload ranges for different exports in a loaded package must not
   overlap. Adjacent or unordered disjoint ranges and empty ranges remain valid.
 
-Returned `lu_string` values own library-allocated memory and must be released
-with `lu_string_release`. Export payload pointers point into package storage
+Returned `uasset_string` values own library-allocated memory and must be released
+with `uasset_string_release`. Export payload pointers point into package storage
 and are invalidated by mutation or release. Failure diagnostics map to the
-`lu_status` taxonomy (`unsupported-*`, `malformed-*`, `hash-mismatch`,
+`uasset_status` taxonomy (`unsupported-*`, `malformed-*`, `hash-mismatch`,
 `preservation-error`, `unsupported-operation`, etc.).
 
 #### Read the stored members of a FrameTime
 
 Include `<libuasset/advanced/property/frame_time.h>`. After selecting the property
 ordinal from a verified export frame, call
-`lu_package_get_frame_time_property(package, &frame.stream, ordinal, &value, &error)`
-with a `lu_frame_time_value`. For legacy and modern stock `FrameTime`
+`uasset_package_get_frame_time_property(package, &frame.stream, ordinal, &value, &error)`
+with a `uasset_frame_time_value`. For legacy and modern stock `FrameTime`
 tags, the result contains the signed
 `frame_number` and the original binary32 `sub_frame_bits`. Check
-`value.present` for `LU_FRAME_TIME_FRAME_NUMBER` or
-`LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
+`value.present` for `UASSET_FRAME_TIME_FRAME_NUMBER` or
+`UASSET_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
 members are not treated as zero. The same header provides
-`lu_package_get_frame_rate_property`, `lu_package_get_qualified_frame_time_property`
-and `lu_package_get_timecode_property`. Check presence independently for the
+`uasset_package_get_frame_rate_property`, `uasset_package_get_qualified_frame_time_property`
+and `uasset_package_get_timecode_property`. Check presence independently for the
 nested time and rate. These readers do not scale time or supply defaults.
 
 #### Encode a detached modern tagged struct value
 
 Include `<libuasset/advanced/property/tagged_struct_writer.h>`. Provide the package's
-exact None FName and the selected, ordered `lu_tagged_struct_field` records to
-`lu_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
-Release the returned bytes with `lu_buffer_release`. This produces the value
+exact None FName and the selected, ordered `uasset_tagged_struct_field` records to
+`uasset_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
+Release the returned bytes with `uasset_buffer_release`. This produces the value
 stream for UE5 1012+ versioned editor packages, with no outer property tag or
 root class-control byte. Nested fields include their explicit struct path,
 optional canonical type GUID FName, and correct recursive value sizes.
@@ -769,8 +1049,8 @@ failures do not change the package or either output.
 
 ##### Include typed container fields in a tagged struct
 
-For a field of kind `LU_TAGGED_STRUCT_FIELD_CONTAINER`, supply a borrowed
-`lu_tagged_struct_container` descriptor with the explicit Array/Optional
+For a field of kind `UASSET_TAGGED_STRUCT_FIELD_CONTAINER`, supply a borrowed
+`uasset_tagged_struct_container` descriptor with the explicit Array/Optional
 schema, one existing type FName per schema step, and typed value nodes in
 prefix order. The descriptor's root must match the field's exact FName index
 and number. Type identities are validated even for empty arrays and unset
@@ -949,15 +1229,23 @@ cmake --install build/debug --prefix /tmp/opencode/libuasset-install
 ```
 
 Never install system-wide: always pass an explicit local `--prefix`. The
-managed install-consumer verification is `just verify install`, which uses a
-fresh prefix under `build/install-consumer/prefix` and downstream builds under
-`build/install-consumer/downstream/{canonical,variant}`. It installs from
-`build/debug`, disables system/environment package search in the downstream
-configuration, and builds/links/runs a consumer against the canonical
-`libuasset::libuasset` static target and its shared variant. Its verification
-artifacts stay under `build/install-consumer/`; `just clean-verify` removes
-them, and `just build-size` reports that configuration with the other managed
-build storage. This workflow does not validate results until it is rerun.
+managed install/consumer check is `just verify install`. It configures and
+builds an incremental producer under `build/install-consumer/check/producer`,
+installs to a fresh temporary prefix under
+`build/install-consumer/check/work.*/prefix` (with generated `version.h`),
+and configures downstream consumer builds under
+`build/install-consumer/check/work.*/downstream/{canonical,variant}` with
+system/environment package search disabled. The strict C11 consumer compiles
+every installed public header independently as C11 and C++23, links and runs
+against the canonical `libuasset::libuasset` static target, and repeats for
+the non-canonical shared variant (`libuasset::libuasset_shared`). It also
+extracts the C11 example from `README.md` and compiles/links it as
+`libuasset_readme_example` (compile/link only; placeholder paths/properties are
+not executed). Temporary work directories are cleaned on exit; the persistent
+producer directory remains under `build/install-consumer/` for reuse;
+`just clean-verify` removes the managed verification/install-consumer
+directories. This check validates only when rerun and does not modify system
+prefixes.
 
 The install exports `libuasset::libuasset`, public headers (including generated
 `version.h`), package config/version files, and the CLI when built. Product
@@ -1063,7 +1351,7 @@ not change the normal Debug/Release presets or increase normal CI time.
   - FText format/layout gates whose specification ordinal is not enumerated
     (argument-name string class, format-argument variant type, AlwaysSign
     options and AsCurrency currency code) fail closed with
-    `LU_ERROR_SCHEMA_UNRESOLVED` in auto mode; callers must supply explicit
+    `UASSET_ERROR_SCHEMA_UNRESOLVED` in auto mode; callers must supply explicit
     gates. Gatherable-text DevNotes are gated by both `AddDevNotesToFText` and
     `PKG_FilterEditorOnly`, and filtered packages remain rejected as input.
   - Package trailer v1 header capacity is validated with the version-specific
@@ -1115,27 +1403,27 @@ not change the normal Debug/Release presets or increase normal CI time.
   safe, and mutation of a shared handle must be serialized by the caller; the
   extensible custom-version registry is internally synchronized. Performance is
   not specified.
-- **Current verification matrix (settled source, Linux GCC 14.2, synthetic
-  fixtures):** `just build` exited 0 without warnings or errors; `just test`
-  passed **384/384** normal tests (177 unit, 193 integration, 6 property, 2
-  model, 6 regression), 0 failed; Release built and tested with
-  `just test -r`, which passed **384/384**; `just verify
-  shared` and `just verify clang` each passed **384/384**; `just verify
-  extended` passed **2/2**; GCC `just sanitize asan gcc`, `just sanitize ubsan
-  gcc` and `just sanitize both gcc` each passed **384/384**; `git diff --check`
-  exited 0. Two dead unused constants in `src/api/advanced/property/ftext_decode_api.cpp` and
-  `src/property/ftext_decode_common.cpp` were removed in the settled source, with build,
-  Clang (no warnings in those files) and normal tests rechecked. These synthetic
-  results do not establish Unreal Editor interoperability or Windows runtime
-  behaviour.
+- **Recorded verification evidence (synthetic fixtures; latest ledger in
+  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)):** `architecture-matrix-*`
+  logs record **541/541** in Debug, shared, Clang and combined sanitizer runs,
+  including nested numeric editing and container-schema resolution, plus 7/7
+  extended and a Release build. Target-container tests (17/17) passed in
+  `build/debug/Testing/Temporary/LastTest.log` after the latest container edits.
+  The full **542**-test matrix, README-example install compile/link, and
+  FText/export-metadata extraction have not yet been rerun as a final matrix.
+  The latest two install logs (`architecture-install-stable-1.log`/`-2.log`)
+  predate the README-example target and passed installed-header checks plus
+  canonical static/shared consumer link/run. The manual 74-package corpus
+  reported in IMPLEMENTATION_STATUS is not reproducible from this checkout.
+  Synthetic logs do not establish Unreal Editor interoperability, Windows/MSVC,
+  big-endian hosts or exhaustive fuzz coverage.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
-  were exercised during development, including the final matrix above.
-  Selected Windows x64 MinGW builds and header checks were cross-compiled;
-  Windows runtime and MSVC are unverified. `just sanitize both clang` fails
-  configuration because the Clang 23.1.6 compiler-rt sanitizer runtime is
-  unavailable in this environment (environment blocker; no package installation
-  or workaround was attempted); GCC runtime packages alone do not provide the
-  Clang sanitizer runtime.
+  are the recorded verification platform. Selected Windows x64 MinGW builds
+  and header checks were cross-compiled; Windows runtime and MSVC are
+  unverified. `just sanitize both clang` fails configuration because the Clang
+  23.1.6 compiler-rt sanitizer runtime is unavailable in this environment
+  (environment blocker; no package installation or workaround was attempted);
+  GCC runtime packages alone do not provide the Clang sanitizer runtime.
 - **Testing dependencies** are confined to `tests/` and never linked by
   production targets; see `third_party/README.md` for BLAKE3, simdutf,
   CityHash, MD5 and RapidCheck pins and acquisition policy.
@@ -1160,6 +1448,5 @@ not change the normal Debug/Release presets or increase normal CI time.
 - `tests/` - domain-organized unit, ABI (C/C++ and header checks),
   integration/regression scripts, property, model, extended tests and
   `support/<domain>/` synthetic fixtures
-- `docs/ARCHITECTURE.md` - layering, dependency direction and API organization
 - `UnrealPackageFormat/` - read-only format specifications (not modified by
   this project)

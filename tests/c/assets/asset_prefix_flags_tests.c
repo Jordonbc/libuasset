@@ -52,11 +52,11 @@ static void test_texture2d_prefix_flags(void) {
         bytes[1] = (uint8_t)CLASS_FLAGS;
         put_u32(bytes, 2U, 0U, swapped);
         memcpy(original, bytes, sizeof(bytes));
-        lu_texture2d_prefix_info info;
+        uasset_texture2d_prefix_info info;
         memset(&info, 0, sizeof(info));
         size_t consumed = 0U;
-        CHECK(lu_texture2d_prefix_decode((uint8_t)swapped, bytes, sizeof(bytes), &info, &consumed,
-                                         NULL) == LU_OK);
+        CHECK(uasset_texture2d_prefix_decode((uint8_t)swapped, bytes, sizeof(bytes), &info, &consumed,
+                                         NULL) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == TEXTURE_PREFIX_BYTES);
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
@@ -84,11 +84,11 @@ static void test_static_mesh_prefix_flags(void) {
         put_u32(bytes, 26U, GUID_D, swapped);
         uint8_t original[STATIC_PREFIX_WITH_NAV];
         memcpy(original, bytes, sizeof(original));
-        lu_static_mesh_prefix_info info;
+        uasset_static_mesh_prefix_info info;
         memset(&info, 0, sizeof(info));
         size_t consumed = 0U;
-        CHECK(lu_static_mesh_prefix_decode((uint8_t)swapped, bytes, STATIC_PREFIX_WITH_NAV, 1U,
-                                           &info, &consumed, NULL) == LU_OK);
+        CHECK(uasset_static_mesh_prefix_decode((uint8_t)swapped, bytes, STATIC_PREFIX_WITH_NAV, 1U,
+                                           &info, &consumed, NULL) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == STATIC_PREFIX_WITH_NAV);
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
@@ -110,11 +110,11 @@ static void test_sound_wave_flags(void) {
         put_u32(bytes, 0U, (uint32_t)SOUND_FLAGS, swapped);
         put_u32(bytes, 4U, (uint32_t)SOUND_LEGACY_INDEX, swapped);
         put_u32(bytes, 8U, (uint32_t)SOUND_LEGACY_NUMBER, swapped);
-        lu_sound_wave_prefix_info info;
+        uasset_sound_wave_prefix_info info;
         memset(&info, 0, sizeof(info));
         size_t consumed = 0U;
-        CHECK(lu_sound_wave_prefix_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
-                                          &consumed, NULL) == LU_OK);
+        CHECK(uasset_sound_wave_prefix_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
+                                          &consumed, NULL) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == SOUND_LEGACY_BYTES);
         CHECK(info.flags == SOUND_FLAGS && info.unknown_flags == SOUND_UNKNOWN_FLAGS &&
               info.has_unknown_flags == 1U);
@@ -128,19 +128,19 @@ static void test_sound_wave_flags(void) {
         uint8_t known[4] = {0};
         put_u32(known, 0U, (uint32_t)SOUND_KNOWN_FLAGS, swapped);
         memset(&info, 0, sizeof(info));
-        CHECK(lu_sound_wave_prefix_decode((uint8_t)swapped, known, sizeof(known), 0U, &info,
-                                          &consumed, NULL) == LU_OK);
+        CHECK(uasset_sound_wave_prefix_decode((uint8_t)swapped, known, sizeof(known), 0U, &info,
+                                          &consumed, NULL) == UASSET_OK);
         CHECK(info.unknown_flags == 0U && info.has_unknown_flags == 0U && consumed == 4U);
     }
 }
 
 static void test_sound_cue_flags(void) {
     uint8_t bytes[TEXTURE_PREFIX_BYTES] = {0};
-    lu_sound_cue_prefix_info info;
+    uasset_sound_cue_prefix_info info;
     memset(&info, 0, sizeof(info));
     size_t consumed = 99U;
-    CHECK(lu_sound_cue_prefix_decode(0U, bytes, sizeof(bytes), 0U, &info, &consumed, NULL) ==
-          LU_OK);
+    CHECK(uasset_sound_cue_prefix_decode(0U, bytes, sizeof(bytes), 0U, &info, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && consumed == 0U && info.has_strip_and_graph == 0U &&
           info.unknown_global_bits == 0U && info.has_unknown_global_bits == 0U);
 
@@ -153,8 +153,8 @@ static void test_sound_cue_flags(void) {
         memcpy(original, bytes, sizeof(original));
         memset(&info, 0, sizeof(info));
         consumed = 0U;
-        CHECK(lu_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U, &info,
-                                         &consumed, NULL) == LU_OK);
+        CHECK(uasset_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U, &info,
+                                         &consumed, NULL) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == SOUND_CUE_PREFIX_BYTES);
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&

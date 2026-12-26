@@ -140,7 +140,7 @@ std::vector<std::uint8_t> build_indexed_key(bool swapped, std::int32_t path_inde
 bool load_metadata_handle(const std::vector<std::uint8_t>& bytes, bool swapped,
                           const libuasset::PackageFileVersion& versions,
                           const libuasset::CustomVersionContainer& custom,
-                          const libuasset::SoftObjectPathTable& soft_paths, lu_package& handle) {
+                          const libuasset::SoftObjectPathTable& soft_paths, uasset_package& handle) {
     handle.package.names = make_names();
     handle.package.summary.versions = versions;
     handle.package.summary.custom_versions = custom;
@@ -186,17 +186,17 @@ libuasset::SoftObjectPathTable make_indexed_paths() {
     return table;
 }
 
-void check_formatted_getter(lu_package& handle, const char* expected) {
-    lu_string formatted = {};
+void check_formatted_getter(uasset_package& handle, const char* expected) {
+    uasset_string formatted = {};
     std::uint32_t tag_count = 9U;
-    lu_error error = {};
-    CHECK(lu_package_get_metadata_object(&handle, 0U, &formatted, &tag_count, &error) == LU_OK);
+    uasset_error error = {};
+    CHECK(uasset_package_get_metadata_object(&handle, 0U, &formatted, &tag_count, &error) == UASSET_OK);
     CHECK(tag_count == 0U);
     CHECK(formatted.data != nullptr);
     if (formatted.data != nullptr) {
         CHECK(std::string(formatted.data, formatted.length) == expected);
     }
-    lu_string_release(&formatted);
+    uasset_string_release(&formatted);
 }
 
 void check_modern_direct(bool swapped) {
@@ -205,15 +205,15 @@ void check_modern_direct(bool swapped) {
     const libuasset::PackageFileVersion versions = make_versions(GCurrentUe4, GCurrentUe5);
     const libuasset::CustomVersionContainer custom = make_modern_soft_path_versions();
     const libuasset::SoftObjectPathTable soft_paths;
-    lu_package handle{};
+    uasset_package handle{};
     CHECK(load_metadata_handle(bytes, swapped, versions, custom, soft_paths, handle));
     check_formatted_getter(handle, "Package.Asset:Sub/Key");
 
-    lu_soft_path_decoded key{};
-    lu_error error = {};
-    CHECK(lu_package_get_metadata_object_key(&handle, 0U, &key, &error) == LU_OK);
+    uasset_soft_path_decoded key{};
+    uasset_error error = {};
+    CHECK(uasset_package_get_metadata_object_key(&handle, 0U, &key, &error) == UASSET_OK);
     CHECK(key.struct_size == static_cast<std::uint32_t>(sizeof(key)));
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_MODERN));
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_MODERN));
     CHECK(key.flags == 0U);
     CHECK(key.table_index == -1);
     CHECK(key.package_name.index == GNamePackage && key.package_name.number == 0);
@@ -224,19 +224,19 @@ void check_modern_direct(bool swapped) {
     CHECK(key.full_path.data == nullptr && key.full_path.length == 0U);
     CHECK(key.rendered_path.data != nullptr &&
           std::string(key.rendered_path.data, key.rendered_path.length) == "Package.Asset:Sub/Key");
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 
     const std::vector<std::uint8_t> null_bytes =
         build_modern_direct(swapped, GNameNone, GNameNone, "");
-    lu_package null_handle{};
+    uasset_package null_handle{};
     CHECK(load_metadata_handle(null_bytes, swapped, versions, custom, soft_paths, null_handle));
     check_formatted_getter(null_handle, "");
-    CHECK(lu_package_get_metadata_object_key(&null_handle, 0U, &key, nullptr) == LU_OK);
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_MODERN));
+    CHECK(uasset_package_get_metadata_object_key(&null_handle, 0U, &key, nullptr) == UASSET_OK);
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_MODERN));
     CHECK(key.table_index == -1);
     CHECK(key.sub_path.data != nullptr && key.sub_path.length == 0U);
     CHECK(key.rendered_path.data != nullptr && key.rendered_path.length == 0U);
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 }
 
 void check_legacy_fname_direct(bool swapped) {
@@ -245,13 +245,13 @@ void check_legacy_fname_direct(bool swapped) {
     const libuasset::PackageFileVersion versions = make_versions(GLegacySoftPathUe4, 0);
     const libuasset::CustomVersionContainer custom;
     const libuasset::SoftObjectPathTable soft_paths;
-    lu_package handle{};
+    uasset_package handle{};
     CHECK(load_metadata_handle(bytes, swapped, versions, custom, soft_paths, handle));
     check_formatted_getter(handle, "LegacyPath:LegacySub");
 
-    lu_soft_path_decoded key{};
-    CHECK(lu_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == LU_OK);
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
+    uasset_soft_path_decoded key{};
+    CHECK(uasset_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == UASSET_OK);
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
     CHECK(key.table_index == -1);
     CHECK(key.legacy_asset_path.index == GNameLegacyPath && key.legacy_asset_path.number == 0);
     CHECK(key.package_name.index == 0 && key.asset_name.index == 0);
@@ -260,7 +260,7 @@ void check_legacy_fname_direct(bool swapped) {
     CHECK(key.full_path.data == nullptr && key.full_path.length == 0U);
     CHECK(key.rendered_path.data != nullptr &&
           std::string(key.rendered_path.data, key.rendered_path.length) == "LegacyPath:LegacySub");
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 }
 
 void check_legacy_string_direct(bool swapped) {
@@ -269,13 +269,13 @@ void check_legacy_string_direct(bool swapped) {
     const libuasset::PackageFileVersion versions = make_versions(GPreSoftObjectPathUe4, 0);
     const libuasset::CustomVersionContainer custom;
     const libuasset::SoftObjectPathTable soft_paths;
-    lu_package handle{};
+    uasset_package handle{};
     CHECK(load_metadata_handle(bytes, swapped, versions, custom, soft_paths, handle));
     check_formatted_getter(handle, "/Game/Old/Asset.Old:Sub");
 
-    lu_soft_path_decoded key{};
-    CHECK(lu_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == LU_OK);
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_LEGACY_FSTRING_ONLY));
+    uasset_soft_path_decoded key{};
+    CHECK(uasset_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == UASSET_OK);
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FSTRING_ONLY));
     CHECK(key.table_index == -1);
     CHECK(key.package_name.index == 0 && key.asset_name.index == 0);
     CHECK(key.legacy_asset_path.index == 0);
@@ -285,7 +285,7 @@ void check_legacy_string_direct(bool swapped) {
     CHECK(key.rendered_path.data != nullptr &&
           std::string(key.rendered_path.data, key.rendered_path.length) ==
               "/Game/Old/Asset.Old:Sub");
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 }
 
 void check_indexed_keys(bool swapped) {
@@ -295,35 +295,35 @@ void check_indexed_keys(bool swapped) {
 
     std::vector<std::uint8_t> bytes =
         build_indexed_key(swapped, static_cast<std::int32_t>(GIndexedModern));
-    lu_package modern_handle{};
+    uasset_package modern_handle{};
     CHECK(load_metadata_handle(bytes, swapped, versions, custom, soft_paths, modern_handle));
     check_formatted_getter(modern_handle, "Package.Asset:Sub/Index");
-    lu_soft_path_decoded key{};
-    CHECK(lu_package_get_metadata_object_key(&modern_handle, 0U, &key, nullptr) == LU_OK);
+    uasset_soft_path_decoded key{};
+    CHECK(uasset_package_get_metadata_object_key(&modern_handle, 0U, &key, nullptr) == UASSET_OK);
     CHECK(key.table_index == static_cast<std::int32_t>(GIndexedModern));
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_MODERN));
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_MODERN));
     CHECK(key.package_name.index == GNamePackage && key.asset_name.index == GNameAsset);
     CHECK(key.sub_path.data != nullptr &&
           std::string(key.sub_path.data, key.sub_path.length) == "Sub/Index");
     CHECK(key.rendered_path.data != nullptr &&
           std::string(key.rendered_path.data, key.rendered_path.length) ==
               "Package.Asset:Sub/Index");
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 
     bytes = build_indexed_key(swapped, static_cast<std::int32_t>(GIndexedLegacy));
-    lu_package legacy_handle{};
+    uasset_package legacy_handle{};
     CHECK(load_metadata_handle(bytes, swapped, versions, custom, soft_paths, legacy_handle));
     check_formatted_getter(legacy_handle, "LegacyPath:IndexedLegacySub");
-    CHECK(lu_package_get_metadata_object_key(&legacy_handle, 0U, &key, nullptr) == LU_OK);
+    CHECK(uasset_package_get_metadata_object_key(&legacy_handle, 0U, &key, nullptr) == UASSET_OK);
     CHECK(key.table_index == static_cast<std::int32_t>(GIndexedLegacy));
-    CHECK(key.encoding == static_cast<std::uint32_t>(LU_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
+    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
     CHECK(key.legacy_asset_path.index == GNameLegacyPath);
     CHECK(key.sub_path.data != nullptr &&
           std::string(key.sub_path.data, key.sub_path.length) == "IndexedLegacySub");
     CHECK(key.rendered_path.data != nullptr &&
           std::string(key.rendered_path.data, key.rendered_path.length) ==
               "LegacyPath:IndexedLegacySub");
-    lu_soft_path_decoded_release(&key);
+    uasset_soft_path_decoded_release(&key);
 }
 
 void check_errors() {
@@ -332,18 +332,18 @@ void check_errors() {
     const libuasset::PackageFileVersion versions = make_versions(GCurrentUe4, GCurrentUe5);
     const libuasset::CustomVersionContainer custom = make_modern_soft_path_versions();
     const libuasset::SoftObjectPathTable soft_paths;
-    lu_package handle{};
+    uasset_package handle{};
     CHECK(load_metadata_handle(bytes, false, versions, custom, soft_paths, handle));
 
-    lu_soft_path_decoded sentinel;
+    uasset_soft_path_decoded sentinel;
     std::memset(&sentinel, 0x5A, sizeof(sentinel));
-    const lu_soft_path_decoded before = sentinel;
-    CHECK(lu_package_get_metadata_object_key(nullptr, 0U, &sentinel, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_metadata_object_key(&handle, 0U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_metadata_object_key(&handle, 1U, &sentinel, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    const uasset_soft_path_decoded before = sentinel;
+    CHECK(uasset_package_get_metadata_object_key(nullptr, 0U, &sentinel, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_metadata_object_key(&handle, 0U, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_metadata_object_key(&handle, 1U, &sentinel, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 }
 

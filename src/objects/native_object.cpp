@@ -163,19 +163,19 @@ ValueResult<LazyMarkerRead> read_lazy_marker(std::span<const std::uint8_t> paylo
 }
 
 /** Builds the unsupported result for an unverified native class dispatch. */
-ValueResult<lu_native_object_kind> unsupported_native_class() {
+ValueResult<uasset_native_object_kind> unsupported_native_class() {
     return std::unexpected(make_error(
         ErrorCategory::unsupported_operation,
         "Export class does not have a verified supported native object layout", GSection));
 }
 
 /** Determines native object kind and exact-UClass status from class identity. */
-ValueResult<lu_native_object_kind> classify_export(const Package& package, const ExportEntry& entry,
+ValueResult<uasset_native_object_kind> classify_export(const Package& package, const ExportEntry& entry,
                                                    bool& exact_uclass) {
     exact_uclass = false;
     if (entry.class_index == 0) {
         exact_uclass = true;
-        return LU_NATIVE_OBJECT_CLASS;
+        return UASSET_NATIVE_OBJECT_CLASS;
     }
     const ValueResult<std::string> path = resolve_object_path(package, entry.class_index, {});
     if (!path) {
@@ -186,32 +186,32 @@ ValueResult<lu_native_object_kind> classify_export(const Package& package, const
             return unsupported_native_class();
         }
         exact_uclass = true;
-        return LU_NATIVE_OBJECT_CLASS;
+        return UASSET_NATIVE_OBJECT_CLASS;
     }
     if (package_ascii_name_equal(*path, GFieldPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFieldObjectName)) {
             return unsupported_native_class();
         }
-        return LU_NATIVE_OBJECT_FIELD;
+        return UASSET_NATIVE_OBJECT_FIELD;
     }
     if (package_ascii_name_equal(*path, GStructPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GScriptStructObjectName)) {
             return unsupported_native_class();
         }
-        return LU_NATIVE_OBJECT_STRUCT;
+        return UASSET_NATIVE_OBJECT_STRUCT;
     }
     if (package_ascii_name_equal(*path, GFunctionPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFunctionObjectName)) {
             return unsupported_native_class();
         }
-        return LU_NATIVE_OBJECT_FUNCTION;
+        return UASSET_NATIVE_OBJECT_FUNCTION;
     }
     if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
         if (!is_exact_native_class(package, entry.class_index, GEnginePackagePath,
                                    GBlueprintGeneratedClassObjectName)) {
             return unsupported_native_class();
         }
-        return LU_NATIVE_OBJECT_CLASS;
+        return UASSET_NATIVE_OBJECT_CLASS;
     }
     return unsupported_native_class();
 }
@@ -428,7 +428,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
         }
         out.interfaces.reserve(static_cast<std::size_t>(*interface_count));
         for (std::int32_t index = 0; index < *interface_count; ++index) {
-            lu_native_object_interface_entry entry{};
+            uasset_native_object_interface_entry entry{};
             status = read_package_ref(package, reader, "UClass interface class",
                                       entry.interface_class_ref);
             if (!status) {
@@ -513,7 +513,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                           "Export payload is unavailable", GSection));
     }
     bool exact_uclass = false;
-    const ValueResult<lu_native_object_kind> class_kind =
+    const ValueResult<uasset_native_object_kind> class_kind =
         classify_export(package, entry, exact_uclass);
     if (!class_kind) {
         return std::unexpected(class_kind.error());
@@ -598,7 +598,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native field offset is beyond payload", GSection));
     }
-    if (*class_kind != LU_NATIVE_OBJECT_FIELD) {
+    if (*class_kind != UASSET_NATIVE_OBJECT_FIELD) {
         Status status = read_uobject_struct_base(package, reader, package.limits, versions, result,
                                                  payload, registry);
         if (!status) {
@@ -607,9 +607,9 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     Status status;
     switch (*class_kind) {
-    case LU_NATIVE_OBJECT_FIELD:
+    case UASSET_NATIVE_OBJECT_FIELD:
         break;
-    case LU_NATIVE_OBJECT_STRUCT: {
+    case UASSET_NATIVE_OBJECT_STRUCT: {
         const std::uint64_t offset = reader.position();
         if (!reader.read_u32(result.info.struct_flags)) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
@@ -619,19 +619,19 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         result.info.has_struct_flags = 1U;
         break;
     }
-    case LU_NATIVE_OBJECT_CLASS:
+    case UASSET_NATIVE_OBJECT_CLASS:
         status = read_class_fields(package, reader, package.limits, versions, result);
         if (!status) {
             return std::unexpected(status.error());
         }
         break;
-    case LU_NATIVE_OBJECT_FUNCTION:
+    case UASSET_NATIVE_OBJECT_FUNCTION:
         status = read_function_fields(package, reader, versions, result, duplicate_archive);
         if (!status) {
             return std::unexpected(status.error());
         }
         break;
-    case LU_NATIVE_OBJECT_UNKNOWN:
+    case UASSET_NATIVE_OBJECT_UNKNOWN:
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Unknown native object kind", GSection));
     }

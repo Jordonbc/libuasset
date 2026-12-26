@@ -10,6 +10,8 @@
  * probes invoke a valid success path with zero tracked allocations.
  */
 
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -69,17 +71,17 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs = initial;
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
-        lu_error error{};
+        uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result =
-            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
+            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         CHECK(!result.escaped_exception);
         if (result.escaped_exception) {
             break;
         }
         const bool failure_injected = result.allocation_attempts > failure_index;
-        if (result.status == LU_OK) {
-            CHECK(error.code == LU_OK);
+        if (result.status == UASSET_OK) {
+            CHECK(error.code == UASSET_OK);
             saw_success = true;
             verify(outputs);
             cleanup(outputs);
@@ -98,7 +100,7 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
         } else {
             std::fprintf(stderr, "unexpected no-failure status %d for %s: '%s'\n",
                          static_cast<int>(result.status), label, error.message);
-            CHECK(result.status == LU_OK);
+            CHECK(result.status == UASSET_OK);
             break;
         }
         if (live_allocations() != baseline) {
@@ -136,13 +138,13 @@ void sweep_checked_case(const char* label, Operation operation) {
 /** Calls one valid operation with allocation injection armed at index zero. */
 template <typename Operation> void check_zero_alloc(const char* label, Operation operation) {
     const long baseline = live_allocations();
-    lu_error error{};
+    uasset_error error{};
     std::memset(&error, 0x5A, sizeof(error));
-    SweepResult result = injected_call(0, [&]() -> lu_status { return operation(&error); });
+    SweepResult result = injected_call(0, [&]() -> uasset_status { return operation(&error); });
     CHECK(!result.escaped_exception);
-    CHECK(result.status == LU_OK);
+    CHECK(result.status == UASSET_OK);
     CHECK(result.allocation_attempts == 0);
-    CHECK(error.code == LU_OK);
+    CHECK(error.code == UASSET_OK);
     CHECK(live_allocations() == baseline);
     if (result.allocation_attempts != 0) {
         std::fprintf(stderr, "allocation-free probe %s attempted %ld allocation(s)\n", label,
@@ -178,7 +180,7 @@ inline std::string encode_metadata(const std::vector<libuasset::Guid>& keys,
 }
 
 /** Adds one package-local synthetic asset-registry object with exact tags. */
-inline void add_registry_object(lu_package& package,
+inline void add_registry_object(uasset_package& package,
                                 std::initializer_list<std::pair<const char*, const char*>> tags) {
     libuasset::RegistryObjectEntry entry;
     entry.tags.resize(tags.size());
@@ -201,7 +203,7 @@ inline void add_registry_object(lu_package& package,
  */
 class SyntheticPackage {
   public:
-    SyntheticPackage() : package_(lu_package_create(nullptr), lu_package_release) {
+    SyntheticPackage() : package_(uasset_package_create(nullptr), uasset_package_release) {
         if (package_ == nullptr) {
             return;
         }
@@ -221,7 +223,7 @@ class SyntheticPackage {
     }
 
     /** Returns the mutable package handle for fixture setup. */
-    lu_package* get() const {
+    uasset_package* get() const {
         return package_.get();
     }
 
@@ -255,7 +257,7 @@ class SyntheticPackage {
         if (!valid_ || package_ == nullptr) {
             return UINT32_MAX;
         }
-        lu_import_info imported;
+        uasset_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
         imported.class_package.index = 1;
         imported.class_name.index = 2;
@@ -264,7 +266,7 @@ class SyntheticPackage {
         imported.has_package_name = has_package_name;
         imported.outer_index = outer_index;
         uint32_t index = UINT32_MAX;
-        if (lu_package_add_import(package_.get(), &imported, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_import(package_.get(), &imported, &index, nullptr) != UASSET_OK) {
             return UINT32_MAX;
         }
         return index;
@@ -277,7 +279,7 @@ class SyntheticPackage {
         if (!valid_ || package_ == nullptr) {
             return UINT32_MAX;
         }
-        lu_export_info entry;
+        uasset_export_info entry;
         std::memset(&entry, 0, sizeof(entry));
         entry.class_index = -static_cast<int32_t>(class_import) - 1;
         entry.outer_index = outer_index;
@@ -289,8 +291,8 @@ class SyntheticPackage {
             entry.script_serialization_end_offset = script_end;
         }
         uint32_t index = UINT32_MAX;
-        if (lu_package_add_export(package_.get(), &entry, payload.data(), payload.size(), &index,
-                                  nullptr) != LU_OK) {
+        if (uasset_package_add_export(package_.get(), &entry, payload.data(), payload.size(), &index,
+                                  nullptr) != UASSET_OK) {
             return UINT32_MAX;
         }
         return index;
@@ -307,14 +309,14 @@ class SyntheticPackage {
             return UINT32_MAX;
         }
         uint32_t index = UINT32_MAX;
-        if (lu_package_add_name(package_.get(), text, &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(package_.get(), text, &index, nullptr) != UASSET_OK) {
             return UINT32_MAX;
         }
         names_.push_back({text, index});
         return index;
     }
 
-    PackageOwner package_{nullptr, lu_package_release};
+    PackageOwner package_{nullptr, uasset_package_release};
     std::vector<std::pair<std::string, uint32_t>> names_;
     bool valid_ = false;
 };

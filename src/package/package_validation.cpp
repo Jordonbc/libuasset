@@ -500,7 +500,7 @@ std::string value_node_key(const DecodedPropertyValue& decoded, const DecodedVal
     for (std::size_t byte = 0; byte < 4U; ++byte) {
         key[byte] = static_cast<char>((node.kind >> (byte * 8U)) & 0xFFU);
     }
-    if (node.kind == LU_VALUE_BOOL) {
+    if (node.kind == UASSET_VALUE_BOOL) {
         key.push_back(static_cast<char>(node.boolean));
         return key;
     }
@@ -542,11 +542,11 @@ Status check_container_duplicates(Package& package, ValidationMode mode,
     const std::uint64_t wire_offset = script_start + tag.value_offset;
     for (std::uint32_t node_index = 0U; node_index < decoded.nodes.size(); ++node_index) {
         const DecodedValueNode& node = decoded.nodes[node_index];
-        if (node.kind == LU_VALUE_SET) {
+        if (node.kind == UASSET_VALUE_SET) {
             std::set<std::string> seen_set;
             for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
                 const DecodedValueNode& element = decoded.nodes[child];
-                if (element.role == LU_VALUE_ROLE_SET_ELEMENT) {
+                if (element.role == UASSET_VALUE_ROLE_SET_ELEMENT) {
                     const std::string key = value_node_key(decoded, element);
                     if (!seen_set.insert(key).second) {
                         const Status status = record_property_anomaly(
@@ -560,11 +560,11 @@ Status check_container_duplicates(Package& package, ValidationMode mode,
                 }
                 child = element.next_sibling;
             }
-        } else if (node.kind == LU_VALUE_MAP) {
+        } else if (node.kind == UASSET_VALUE_MAP) {
             std::set<std::string> seen_keys;
             for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
                 const DecodedValueNode& pair = decoded.nodes[child];
-                if (pair.kind == LU_VALUE_MAP_PAIR && pair.role == LU_VALUE_ROLE_MAP_ENTRY &&
+                if (pair.kind == UASSET_VALUE_MAP_PAIR && pair.role == UASSET_VALUE_ROLE_MAP_ENTRY &&
                     pair.first_child != UINT32_MAX) {
                     const DecodedValueNode& key_node = decoded.nodes[pair.first_child];
                     const std::string key = value_node_key(decoded, key_node);

@@ -20,7 +20,7 @@ using libuasset::RegistryObjectEntry;
 using libuasset::RegistryTag;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -31,7 +31,7 @@ constexpr const char* GActorMetaDataKey = "ActorMetaData";
 /** One discovered package-local registry object record. */
 struct MatchRecord {
     std::uint32_t object_index = 0U;
-    lu_status status = LU_OK;
+    uasset_status status = UASSET_OK;
     bool has_class_tag = false;
     bool has_metadata_tag = false;
     bool has_class_path = false;
@@ -39,11 +39,11 @@ struct MatchRecord {
     std::string class_path;
     std::vector<ActorMetaDataVersion> versions;
     std::vector<std::uint8_t> descriptor;
-    lu_error match_error{};
+    uasset_error match_error{};
 };
 
 /** Builds a structured per-match error without aborting the discovery pass. */
-lu_status record_error(MatchRecord& record, lu_status code, libuasset::ErrorCategory category,
+uasset_status record_error(MatchRecord& record, uasset_status code, libuasset::ErrorCategory category,
                        const char* message) {
     record.status = libuasset::c_api_detail::make_error_status(&record.match_error, code, category,
                                                                message, GSection);
@@ -83,7 +83,7 @@ void inspect_tagged_object(std::uint32_t object_index, const RegistryObjectEntry
         record.class_path = std::move(class_text);
     }
     if (class_tag_count > 1U || metadata_tag_count > 1U) {
-        (void)record_error(record, LU_ERROR_MALFORMED_STRUCTURE,
+        (void)record_error(record, UASSET_ERROR_MALFORMED_STRUCTURE,
                            libuasset::ErrorCategory::malformed_structure,
                            "Actor registry metadata tag key is duplicated");
         return;
@@ -93,7 +93,7 @@ void inspect_tagged_object(std::uint32_t object_index, const RegistryObjectEntry
             class_tag_count == 0U
                 ? "ActorMetaDataClass tag is missing while ActorMetaData is present"
                 : "ActorMetaData tag is missing while ActorMetaDataClass is present";
-        (void)record_error(record, LU_ERROR_MALFORMED_STRUCTURE,
+        (void)record_error(record, UASSET_ERROR_MALFORMED_STRUCTURE,
                            libuasset::ErrorCategory::malformed_structure, message);
         return;
     }
@@ -104,15 +104,15 @@ void inspect_tagged_object(std::uint32_t object_index, const RegistryObjectEntry
         record.match_error.no_output = 1U;
         return;
     }
-    record.status = LU_OK;
+    record.status = UASSET_OK;
     record.has_metadata = true;
     record.versions = std::move(parsed->versions);
     record.descriptor = std::move(parsed->descriptor);
 }
 
 /** Builds the public per-match info record from internal storage. */
-lu_actor_registry_match_info public_match_info(const MatchRecord& record) {
-    lu_actor_registry_match_info info{};
+uasset_actor_registry_match_info public_match_info(const MatchRecord& record) {
+    uasset_actor_registry_match_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.object_index = record.object_index;
     info.status = record.status;
@@ -124,36 +124,36 @@ lu_actor_registry_match_info public_match_info(const MatchRecord& record) {
     info.has_metadata_tag = record.has_metadata_tag ? 1U : 0U;
     info.has_class_path = record.has_class_path ? 1U : 0U;
     info.has_metadata = record.has_metadata ? 1U : 0U;
-    info.has_error = record.status != LU_OK ? 1U : 0U;
+    info.has_error = record.status != UASSET_OK ? 1U : 0U;
     return info;
 }
 
 } // namespace
 
-struct lu_actor_registry_discovery {
+struct uasset_actor_registry_discovery {
     std::vector<MatchRecord> matches;
-    lu_actor_registry_discovery_info info{};
+    uasset_actor_registry_discovery_info info{};
 };
 
-lu_status lu_package_discover_actor_registry_metadata(const lu_package* package,
-                                                      lu_actor_registry_discovery** out_discovery,
-                                                      lu_error* error) {
+uasset_status uasset_package_discover_actor_registry_metadata(const uasset_package* package,
+                                                      uasset_actor_registry_discovery** out_discovery,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_discovery == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and discovery output are required", GSection);
             }
             const std::vector<RegistryObjectEntry>& objects =
                 package->package.asset_registry.objects;
             if (objects.size() > std::numeric_limits<std::uint32_t>::max()) {
-                return tagged_error(error, LU_ERROR_INTERNAL,
+                return tagged_error(error, UASSET_ERROR_INTERNAL,
                                     "Package-local registry object count exceeds output bounds",
                                     GSection);
             }
-            std::unique_ptr<lu_actor_registry_discovery> discovery =
-                std::make_unique<lu_actor_registry_discovery>();
+            std::unique_ptr<uasset_actor_registry_discovery> discovery =
+                std::make_unique<uasset_actor_registry_discovery>();
             discovery->info.struct_size = static_cast<std::uint32_t>(sizeof(discovery->info));
             discovery->matches.reserve(objects.size());
             std::uint32_t valid_count = 0U;
@@ -165,7 +165,7 @@ lu_status lu_package_discover_actor_registry_metadata(const lu_package* package,
                 if (!record.has_class_tag && !record.has_metadata_tag) {
                     continue;
                 }
-                if (record.status == LU_OK) {
+                if (record.status == UASSET_OK) {
                     ++valid_count;
                 } else {
                     ++error_count;
@@ -179,58 +179,58 @@ lu_status lu_package_discover_actor_registry_metadata(const lu_package* package,
             discovery->info.ignored_object_count =
                 discovery->info.registry_object_count - discovery->info.match_count;
             *out_discovery = discovery.release();
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected actor registry discovery failure");
 }
 
-lu_status lu_actor_registry_discovery_get_info(const lu_actor_registry_discovery* discovery,
-                                               lu_actor_registry_discovery_info* out_info,
-                                               lu_error* error) {
+uasset_status uasset_actor_registry_discovery_get_info(const uasset_actor_registry_discovery* discovery,
+                                               uasset_actor_registry_discovery_info* out_info,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (discovery == nullptr || out_info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Discovery snapshot and info output are required", GSection);
             }
             *out_info = discovery->info;
             out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected actor registry discovery info read failure");
 }
 
-uint32_t lu_actor_registry_discovery_match_count(const lu_actor_registry_discovery* discovery) {
+uint32_t uasset_actor_registry_discovery_match_count(const uasset_actor_registry_discovery* discovery) {
     return discovery == nullptr ? 0U : discovery->info.match_count;
 }
 
-lu_status lu_actor_registry_discovery_get_match(const lu_actor_registry_discovery* discovery,
+uasset_status uasset_actor_registry_discovery_get_match(const uasset_actor_registry_discovery* discovery,
                                                 std::uint32_t match_index,
-                                                lu_actor_registry_match_info* out_info,
-                                                lu_string* out_class_path,
-                                                lu_actor_metadata** out_metadata,
-                                                lu_error* out_match_error, lu_error* error) {
+                                                uasset_actor_registry_match_info* out_info,
+                                                uasset_string* out_class_path,
+                                                uasset_actor_metadata** out_metadata,
+                                                uasset_error* out_match_error, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (discovery == nullptr || out_info == nullptr ||
                 match_index >= discovery->matches.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Discovery snapshot, match index and info output are required",
                                     GSection);
             }
             const MatchRecord& record = discovery->matches[match_index];
-            std::unique_ptr<lu_actor_metadata> local_metadata;
+            std::unique_ptr<uasset_actor_metadata> local_metadata;
             if (out_metadata != nullptr && record.has_metadata) {
-                local_metadata = std::make_unique<lu_actor_metadata>();
+                local_metadata = std::make_unique<uasset_actor_metadata>();
                 local_metadata->versions = record.versions;
                 local_metadata->descriptor = record.descriptor;
             }
-            lu_string local_text{};
+            uasset_string local_text{};
             if (out_class_path != nullptr) {
-                const lu_status text_status = make_lu_string(record.class_path, &local_text, error);
-                if (text_status != LU_OK) {
+                const uasset_status text_status = make_uasset_string(record.class_path, &local_text, error);
+                if (text_status != UASSET_OK) {
                     return text_status;
                 }
             }
@@ -242,17 +242,17 @@ lu_status lu_actor_registry_discovery_get_match(const lu_actor_registry_discover
                 *out_metadata = local_metadata.release();
             }
             if (out_match_error != nullptr) {
-                if (record.status == LU_OK) {
-                    lu_error_clear(out_match_error);
+                if (record.status == UASSET_OK) {
+                    uasset_error_clear(out_match_error);
                 } else {
                     *out_match_error = record.match_error;
                 }
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected actor registry match read failure");
 }
 
-void lu_actor_registry_discovery_release(lu_actor_registry_discovery* discovery) {
+void uasset_actor_registry_discovery_release(uasset_actor_registry_discovery* discovery) {
     delete discovery;
 }

@@ -510,18 +510,18 @@ void test_public_report_and_writer_reject_overflow_overlap() {
         return;
     }
     parsed->offset_table.table_ranges[1U] = libuasset::OffsetTableRange{716U, 740U};
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = *parsed;
-    lu_validation_report* report = nullptr;
-    lu_error error{};
-    CHECK(lu_package_validate_layers(&handle, &report, &error) == LU_OK);
+    uasset_validation_report* report = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_validate_layers(&handle, &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         bool found = false;
-        for (std::uint32_t index = 0U; index < lu_validation_report_count(report); ++index) {
-            lu_validation_finding_info info{};
-            lu_string message{};
-            CHECK(lu_validation_report_get(report, index, &info, &message, nullptr) == LU_OK);
+        for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
+            uasset_validation_finding_info info{};
+            uasset_string message{};
+            CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
             const std::string section(info.section);
             const std::string path(info.path);
             if (section == "offset-table" &&
@@ -529,10 +529,10 @@ void test_public_report_and_writer_reject_overflow_overlap() {
                 std::string(info.limit).find("export[0] payload") != std::string::npos) {
                 found = true;
             }
-            lu_string_release(&message);
+            uasset_string_release(&message);
         }
         CHECK(found);
-        lu_validation_report_release(report);
+        uasset_validation_report_release(report);
     }
 
     libuasset::Package writer_package = *parsed;
@@ -596,33 +596,33 @@ void test_public_validation_report_offset_table_finding() {
     if (!parsed) {
         return;
     }
-    lu_package handle{};
+    uasset_package handle{};
     handle.package = std::move(*parsed);
     handle.package.offset_table.rows[kNameRowIndex].offset += 1;
-    lu_validation_report* report = nullptr;
-    lu_error error{};
-    CHECK(lu_package_validate_layers(&handle, &report, &error) == LU_OK);
+    uasset_validation_report* report = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_validate_layers(&handle, &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
     }
     bool found = false;
-    for (std::uint32_t index = 0U; index < lu_validation_report_count(report); ++index) {
-        lu_validation_finding_info info{};
-        lu_string message{};
-        CHECK(lu_validation_report_get(report, index, &info, &message, nullptr) == LU_OK);
+    for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
+        uasset_validation_finding_info info{};
+        uasset_string message{};
+        CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
         const std::string section(info.section);
         const std::string path(info.path);
         if (section == "offset-table" && path.find("rows[0].Span") != std::string::npos) {
             found = true;
-            CHECK(info.severity == LU_SEVERITY_ERROR);
+            CHECK(info.severity == UASSET_SEVERITY_ERROR);
             CHECK(info.has_offset == 1U);
             CHECK(std::string(info.category) == "malformed-structure");
         }
-        lu_string_release(&message);
+        uasset_string_release(&message);
     }
     CHECK(found);
-    lu_validation_report_release(report);
+    uasset_validation_report_release(report);
 }
 
 } // namespace

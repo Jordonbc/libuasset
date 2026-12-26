@@ -1,4 +1,7 @@
 #include <libuasset/advanced/package/bulk_data.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/package/trailer.h>
@@ -24,8 +27,8 @@
 
 namespace {
 
-using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
+using CPackage = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using CBuffer = std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)>;
 using Bytes = std::vector<std::uint8_t>;
 
 constexpr std::uint32_t GFirst = 0U;
@@ -55,13 +58,13 @@ recon_bytes make_export(const char* text, bool swapped) {
     return re_export(&value, swapped ? 1 : 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
 }
 
-Bytes write_ok(lu_package* package, lu_error& error) {
+Bytes write_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const lu_status status = lu_package_write_memory(package, nullptr, &data, &size, &error);
-    const CBuffer guard(data, lu_buffer_release);
-    CHECK(status == LU_OK && data != nullptr);
-    if (status != LU_OK || data == nullptr) {
+    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const CBuffer guard(data, uasset_buffer_release);
+    CHECK(status == UASSET_OK && data != nullptr);
+    if (status != UASSET_OK || data == nullptr) {
         std::cerr << "write failed: status=" << status << " cat=" << error.category
                   << " section=" << error.section << " path=" << error.path
                   << " limit=" << error.limit << " off=" << int(error.has_offset) << ':'
@@ -71,16 +74,16 @@ Bytes write_ok(lu_package* package, lu_error& error) {
     return Bytes(data, data + size);
 }
 
-CPackage open_verify(const Bytes& bytes, lu_error& error) {
-    lu_open_options options;
-    lu_open_options_init(&options);
+CPackage open_verify(const Bytes& bytes, uasset_error& error) {
+    uasset_open_options options;
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    return CPackage(lu_package_open_memory(bytes.data(), bytes.size(), &options, &error),
-                    lu_package_release);
+    return CPackage(uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error),
+                    uasset_package_release);
 }
 
 CPackage build_package(std::size_t count, bool swapped, bool primary_spot = false) {
-    CPackage package(lu_package_create(nullptr), lu_package_release);
+    CPackage package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
@@ -96,39 +99,39 @@ CPackage build_package(std::size_t count, bool swapped, bool primary_spot = fals
         rest = second.data;
         rest_size = second.size;
     }
-    CHECK(re_add_exports(package.get(), &first, rest, rest_size) == LU_OK);
+    CHECK(re_add_exports(package.get(), &first, rest, rest_size) == UASSET_OK);
     if (count > 1U) {
-        CHECK(lu_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
+        CHECK(uasset_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
                                             static_cast<std::int64_t>(second.script_end),
-                                            nullptr) == LU_OK);
+                                            nullptr) == UASSET_OK);
     }
     if (count > 2U) {
         std::uint32_t name_index = 0U;
-        CHECK(lu_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) == LU_OK);
-        lu_export_info info;
+        CHECK(uasset_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) == UASSET_OK);
+        uasset_export_info info;
         std::memset(&info, 0, sizeof(info));
         info.class_index = -2;
         info.object_name.index = static_cast<std::int32_t>(name_index);
         info.first_export_dependency = -1;
         info.script_serialization_end_offset = static_cast<std::int64_t>(third.script_end);
         std::uint32_t export_index = 0U;
-        CHECK(lu_package_add_export(package.get(), &info, third.data, third.size, &export_index,
-                                    nullptr) == LU_OK);
+        CHECK(uasset_package_add_export(package.get(), &info, third.data, third.size, &export_index,
+                                    nullptr) == UASSET_OK);
     }
     if (primary_spot) {
-        CHECK(lu_package_set_primary_offset_table(package.get(), 1, nullptr) == LU_OK);
+        CHECK(uasset_package_set_primary_offset_table(package.get(), 1, nullptr) == UASSET_OK);
     }
     return package;
 }
 
-Bytes payload_copy(const lu_package* package, std::uint32_t index) {
+Bytes payload_copy(const uasset_package* package, std::uint32_t index) {
     std::span<const std::uint8_t> payload;
     CHECK(package->package.get_export_payload(index, payload));
     return Bytes(payload.begin(), payload.end());
 }
 
 void test_trailer_construction(bool swapped) {
-    lu_error error;
+    uasset_error error;
     CPackage base = build_package(1U, swapped);
     const Bytes base_bytes = write_ok(base.get(), error);
     CHECK(!base_bytes.empty());
@@ -142,9 +145,9 @@ void test_trailer_construction(bool swapped) {
     }
     const std::array<std::uint8_t, 3> raw_first{'a', 'b', 'c'};
     const std::array<std::uint8_t, 5> raw_second{'h', 'e', 'l', 'l', 'o'};
-    std::array<lu_trailer_payload_input, 2> inputs{};
+    std::array<uasset_trailer_payload_input, 2> inputs{};
     for (std::size_t index = 0U; index < inputs.size(); ++index) {
-        inputs[index].struct_size = sizeof(lu_trailer_payload_input);
+        inputs[index].struct_size = sizeof(uasset_trailer_payload_input);
         inputs[index].access_mode = 0U;
     }
     inputs[0].payload = raw_first.data();
@@ -154,10 +157,10 @@ void test_trailer_construction(bool swapped) {
     for (const int32_t version : {int32_t{1}, int32_t{2}}) {
         inputs[0].filter_flags = version == 2 ? 1U : 0U;
         inputs[1].filter_flags = 0U;
-        const lu_status set_status = lu_package_set_trailer_payloads(
+        const uasset_status set_status = uasset_package_set_trailer_payloads(
             opened.get(), version, inputs.data(), static_cast<uint32_t>(inputs.size()), &error);
-        CHECK(set_status == LU_OK);
-        if (set_status != LU_OK) {
+        CHECK(set_status == UASSET_OK);
+        if (set_status != UASSET_OK) {
             std::cerr << error.message << '\n';
             return;
         }
@@ -192,14 +195,14 @@ void test_trailer_construction(bool swapped) {
         CHECK(reopened->package.trailer.entries[1].raw_size == raw_second.size());
         const std::uint8_t* local = nullptr;
         std::size_t local_size = 0U;
-        CHECK(lu_package_get_trailer_local_payload(reopened.get(), 0U, &local, &local_size,
-                                                   nullptr) == LU_OK);
+        CHECK(uasset_package_get_trailer_local_payload(reopened.get(), 0U, &local, &local_size,
+                                                   nullptr) == UASSET_OK);
         CHECK(local != nullptr && local_size == 64U + raw_first.size());
         if (local != nullptr && local_size == 64U + raw_first.size()) {
             CHECK(std::equal(local + 64U, local + local_size, raw_first.begin(), raw_first.end()));
         }
-        CHECK(lu_package_validate_trailer_local_uncompressed_header(reopened.get(), 1U, nullptr) ==
-              LU_OK);
+        CHECK(uasset_package_validate_trailer_local_uncompressed_header(reopened.get(), 1U, nullptr) ==
+              UASSET_OK);
         CHECK(written.size() >= GTrailerMin);
         const std::size_t trailer_start =
             static_cast<std::size_t>(reopened->package.summary.payload_toc_offset);
@@ -210,9 +213,9 @@ void test_trailer_construction(bool swapped) {
 
     /* Referenced and virtualized entries encode without local payload bytes. */
     {
-        std::array<lu_trailer_payload_input, 2> remote{};
-        for (lu_trailer_payload_input& item : remote) {
-            item.struct_size = sizeof(lu_trailer_payload_input);
+        std::array<uasset_trailer_payload_input, 2> remote{};
+        for (uasset_trailer_payload_input& item : remote) {
+            item.struct_size = sizeof(uasset_trailer_payload_input);
             item.has_identifier = 1U;
             for (std::size_t byte = 0U; byte < 20U; ++byte) {
                 item.identifier[byte] = static_cast<std::uint8_t>(byte + 1U);
@@ -224,7 +227,7 @@ void test_trailer_construction(bool swapped) {
         remote[0].raw_size = 16U;
         remote[1].access_mode = 2U;
         remote[1].raw_size = 32U;
-        CHECK(lu_package_set_trailer_payloads(opened.get(), 2, remote.data(), 2U, &error) == LU_OK);
+        CHECK(uasset_package_set_trailer_payloads(opened.get(), 2, remote.data(), 2U, &error) == UASSET_OK);
         const Bytes remote_written = write_ok(opened.get(), error);
         CHECK(!remote_written.empty());
         if (!remote_written.empty()) {
@@ -244,27 +247,27 @@ void test_trailer_construction(bool swapped) {
     }
 
     /* Version 0 is explicitly refused without changing the staged trailer. */
-    const lu_status zero_status =
-        lu_package_set_trailer_payloads(opened.get(), 0, inputs.data(), 1U, &error);
-    CHECK(zero_status == LU_ERROR_UNSUPPORTED_OPERATION);
+    const uasset_status zero_status =
+        uasset_package_set_trailer_payloads(opened.get(), 0, inputs.data(), 1U, &error);
+    CHECK(zero_status == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(std::string(error.message).find("version 0") != std::string::npos);
 
     /* Invalid struct_size and nonzero reserved padding are rejected atomically. */
-    lu_trailer_payload_input bad = inputs[0];
-    bad.struct_size = sizeof(lu_trailer_payload_input) - 1U;
-    CHECK(lu_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    uasset_trailer_payload_input bad = inputs[0];
+    bad.struct_size = sizeof(uasset_trailer_payload_input) - 1U;
+    CHECK(uasset_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = inputs[0];
     bad.reserved = 7U;
-    CHECK(lu_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     bad = inputs[0];
     bad.flags = 1U;
-    CHECK(lu_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_trailer_payloads(opened.get(), 2, &bad, 1U, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     /* Clear removes an existing authored trailer on the next write. */
-    CHECK(lu_package_clear_trailer(opened.get(), &error) == LU_OK);
+    CHECK(uasset_package_clear_trailer(opened.get(), &error) == UASSET_OK);
     const Bytes cleared = write_ok(opened.get(), error);
     CHECK(!cleared.empty());
     if (!cleared.empty()) {
@@ -280,7 +283,7 @@ void test_trailer_construction(bool swapped) {
 }
 
 void test_bulk_encoders(bool swapped) {
-    lu_bulk_record_info record;
+    uasset_bulk_record_info record;
     std::memset(&record, 0, sizeof(record));
     record.flags = 0U;
     record.element_count = 3;
@@ -289,20 +292,20 @@ void test_bulk_encoders(bool swapped) {
     std::array<std::uint8_t, GBulkRecordMax> buffer{};
     buffer.fill(0xA5U);
     size_t consumed = 99U;
-    lu_error error;
-    CHECK(lu_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                &error) == LU_OK);
+    uasset_error error;
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
+                                &error) == UASSET_OK);
     CHECK(consumed == GBulkRecordBase);
-    lu_bulk_record_info decoded;
+    uasset_bulk_record_info decoded;
     std::memset(&decoded, 0, sizeof(decoded));
     size_t decode_consumed = 0U;
-    CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
-                                &decode_consumed, &error) == LU_OK);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
+                                &decode_consumed, &error) == UASSET_OK);
     CHECK(decode_consumed == consumed && decoded.element_count == 3 && decoded.size_on_disk == 8 &&
           decoded.offset == 12);
 
-    record.flags = LU_BULK_FLAG_SIZE_64BIT | LU_BULK_FLAG_BAD_DATA_VERSION |
-                   LU_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD;
+    record.flags = UASSET_BULK_FLAG_SIZE_64BIT | UASSET_BULK_FLAG_BAD_DATA_VERSION |
+                   UASSET_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD;
     record.element_count = 7;
     record.size_on_disk = 3000000000LL;
     record.offset = 44;
@@ -314,19 +317,19 @@ void test_bulk_encoders(bool swapped) {
     record.duplicate_offset = 55;
     buffer.fill(0U);
     consumed = 0U;
-    CHECK(lu_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                &error) == LU_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
+                                &error) == UASSET_OK);
     CHECK(consumed == GBulkRecordSize64 + 2U + 16U);
     std::memset(&decoded, 0, sizeof(decoded));
-    CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
-                                &decode_consumed, &error) == LU_OK);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
+                                &decode_consumed, &error) == UASSET_OK);
     CHECK(decoded.element_count == 7 && decoded.size_on_disk == 3000000000LL &&
           decoded.offset == 44 && decoded.bad_data_version == 0x1234U &&
           decoded.duplicate_flags == 2U && decoded.duplicate_size_on_disk == 5 &&
           decoded.duplicate_offset == 55);
 
     /* Zero-size/zero-count records round-trip. */
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+    record.flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
     record.element_count = 0;
     record.size_on_disk = 0;
     record.offset = 0;
@@ -334,54 +337,54 @@ void test_bulk_encoders(bool swapped) {
     record.bad_data_version = 0U;
     record.has_duplicate = 0U;
     consumed = 0U;
-    CHECK(lu_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                &error) == LU_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
+                                &error) == UASSET_OK);
     std::memset(&decoded, 0, sizeof(decoded));
-    CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
-                                &decode_consumed, &error) == LU_OK);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
+                                &decode_consumed, &error) == UASSET_OK);
     CHECK(decoded.size_on_disk == 0 && decoded.element_count == 0);
 
     /* Compressed payloads and runtime-only persisted bits are refused. */
-    record.flags = LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
-    CHECK(lu_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                &error) == LU_ERROR_UNSUPPORTED_COMPRESSION);
+    record.flags = UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
+                                &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
     record.flags = 0x80000000U;
-    CHECK(lu_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
+                                &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     /* Editor prefix encode clears transient flags and preserves offset presence. */
-    lu_editor_bulk_data_info editor;
+    uasset_editor_bulk_data_info editor;
     std::memset(&editor, 0, sizeof(editor));
-    editor.flags = LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE | LU_EDITOR_BULK_FLAG_HAS_REGISTERED |
-                   LU_EDITOR_BULK_FLAG_IS_TORN_OFF;
+    editor.flags = UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE | UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED |
+                   UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF;
     editor.bulk_data_id_words[0] = 1U;
     editor.payload_size = 4;
     editor.has_offset_in_file = 1U;
     editor.offset_in_file = 20;
     std::array<std::uint8_t, GEditorPrefixOffset> editor_buffer{};
     size_t editor_consumed = 0U;
-    CHECK(lu_editor_bulk_data_encode(&editor, swapped ? 1U : 0U, editor_buffer.data(),
-                                     editor_buffer.size(), &editor_consumed, &error) == LU_OK);
+    CHECK(uasset_editor_bulk_data_encode(&editor, swapped ? 1U : 0U, editor_buffer.data(),
+                                     editor_buffer.size(), &editor_consumed, &error) == UASSET_OK);
     CHECK(editor_consumed == GEditorPrefixOffset);
-    lu_editor_bulk_data_info editor_decoded;
+    uasset_editor_bulk_data_info editor_decoded;
     std::memset(&editor_decoded, 0, sizeof(editor_decoded));
     size_t editor_read = 0U;
-    CHECK(lu_editor_bulk_data_decode(swapped ? 1U : 0U, editor_buffer.data(), editor_consumed,
-                                     &editor_decoded, &editor_read, &error) == LU_OK);
+    CHECK(uasset_editor_bulk_data_decode(swapped ? 1U : 0U, editor_buffer.data(), editor_consumed,
+                                     &editor_decoded, &editor_read, &error) == UASSET_OK);
     CHECK(editor_read == GEditorPrefixOffset);
     CHECK((editor_decoded.flags &
-           (LU_EDITOR_BULK_FLAG_HAS_REGISTERED | LU_EDITOR_BULK_FLAG_IS_TORN_OFF)) == 0U);
-    CHECK((editor_decoded.flags & LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0U);
+           (UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED | UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF)) == 0U);
+    CHECK((editor_decoded.flags & UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0U);
     CHECK(editor_decoded.offset_in_file == 20);
     editor.flags =
-        LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED;
+        UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED;
     editor.has_offset_in_file = 0U;
-    CHECK(lu_editor_bulk_data_encode(&editor, 0U, editor_buffer.data(), editor_buffer.size(),
-                                     &editor_consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_editor_bulk_data_encode(&editor, 0U, editor_buffer.data(), editor_buffer.size(),
+                                     &editor_consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
 void test_offset_table_rebuild(bool swapped) {
-    lu_error error;
+    uasset_error error;
     CPackage package = build_package(3U, swapped, true);
     const Bytes baseline = write_ok(package.get(), error);
     CHECK(!baseline.empty());
@@ -397,12 +400,12 @@ void test_offset_table_rebuild(bool swapped) {
     CHECK(opened->package.offset_table.present);
     recon_bytes first = make_export("first payload expanded for table rebuild", swapped);
     recon_bytes third = make_export("third shrunk", swapped);
-    CHECK(lu_package_set_export_payload(opened.get(), GFirst, first.data, first.size, 0,
+    CHECK(uasset_package_set_export_payload(opened.get(), GFirst, first.data, first.size, 0,
                                         static_cast<std::int64_t>(first.script_end),
-                                        &error) == LU_OK);
-    CHECK(lu_package_set_export_payload(opened.get(), GThird, third.data, third.size, 0,
+                                        &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(opened.get(), GThird, third.data, third.size, 0,
                                         static_cast<std::int64_t>(third.script_end),
-                                        &error) == LU_OK);
+                                        &error) == UASSET_OK);
     const Bytes rewritten = write_ok(opened.get(), error);
     CHECK(!rewritten.empty());
     if (rewritten.empty()) {
@@ -430,7 +433,7 @@ void test_offset_table_rebuild(bool swapped) {
 
     /* Header layout change (name append) rebuilds table and relocated rows. */
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_name(reopened.get(), "AppendedWithSpot", &index, &error) == LU_OK);
+    CHECK(uasset_package_add_name(reopened.get(), "AppendedWithSpot", &index, &error) == UASSET_OK);
     const Bytes named = write_ok(reopened.get(), error);
     CHECK(!named.empty());
     if (!named.empty()) {
@@ -453,10 +456,10 @@ void test_offset_table_rebuild(bool swapped) {
 }
 
 void test_optional_sections_relocate(bool swapped) {
-    lu_error error;
+    uasset_error error;
     CPackage package = build_package(2U, swapped);
     std::uint32_t meta_name = 0U;
-    CHECK(lu_package_add_name(package.get(), "MetaKey", &meta_name, nullptr) == LU_OK);
+    CHECK(uasset_package_add_name(package.get(), "MetaKey", &meta_name, nullptr) == UASSET_OK);
     libuasset::MetadataRootEntry root;
     root.key.index = static_cast<std::int32_t>(meta_name);
     root.value = libuasset::FString::from_ascii("MetaValue");
@@ -492,11 +495,11 @@ void test_optional_sections_relocate(bool swapped) {
     CHECK(opened->package.asset_registry.objects.size() == 1U);
     CHECK(opened->package.thumbnails.entries.size() == 1U);
     std::uint32_t appended = 0U;
-    CHECK(lu_package_add_name(opened.get(), "RelocationExtraName", &appended, &error) == LU_OK);
+    CHECK(uasset_package_add_name(opened.get(), "RelocationExtraName", &appended, &error) == UASSET_OK);
     recon_bytes grew = make_export("expanded payload forcing header section relocation", swapped);
-    CHECK(lu_package_set_export_payload(opened.get(), GFirst, grew.data, grew.size, 0,
+    CHECK(uasset_package_set_export_payload(opened.get(), GFirst, grew.data, grew.size, 0,
                                         static_cast<std::int64_t>(grew.script_end),
-                                        &error) == LU_OK);
+                                        &error) == UASSET_OK);
     const Bytes rewritten = write_ok(opened.get(), error);
     CHECK(!rewritten.empty());
     if (rewritten.empty()) {
@@ -521,7 +524,7 @@ void test_optional_sections_relocate(bool swapped) {
 
 void test_bulk_region_replacement(bool swapped) {
     for (const bool primary_spot : {false, true}) {
-        lu_error error;
+        uasset_error error;
         CPackage package = build_package(2U, swapped, primary_spot);
         const Bytes baseline = write_ok(package.get(), error);
         CHECK(!baseline.empty());
@@ -534,8 +537,8 @@ void test_bulk_region_replacement(bool swapped) {
             return;
         }
         const std::array<std::uint8_t, 5> bulk{0xDEU, 0xADU, 0xBEU, 0xEFU, 0x00U};
-        CHECK(lu_package_replace_bulk_region(opened.get(), bulk.data(), bulk.size(), &error) ==
-              LU_OK);
+        CHECK(uasset_package_replace_bulk_region(opened.get(), bulk.data(), bulk.size(), &error) ==
+              UASSET_OK);
         const Bytes written = write_ok(opened.get(), error);
         CHECK(!written.empty());
         if (written.empty()) {
@@ -573,7 +576,7 @@ void test_bulk_region_replacement(bool swapped) {
 }
 
 void test_loaded_append_refusals(bool swapped) {
-    lu_error error;
+    uasset_error error;
     CPackage base = build_package(2U, swapped);
     const Bytes baseline = write_ok(base.get(), error);
     CHECK(!baseline.empty());
@@ -585,24 +588,24 @@ void test_loaded_append_refusals(bool swapped) {
     if (!loaded) {
         return;
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = 0;
     import.class_name.index = 1;
     import.outer_index = -1;
     import.object_name.index = 2;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(loaded.get(), &import, &index, &error) == LU_OK);
+    CHECK(uasset_package_add_import(loaded.get(), &import, &index, &error) == UASSET_OK);
     CHECK(index == 2U);
     CHECK(loaded->package.import_count() == 3U);
-    lu_export_info export_info;
+    uasset_export_info export_info;
     std::memset(&export_info, 0, sizeof(export_info));
     export_info.class_index = -2;
     export_info.object_name.index = 2;
     export_info.first_export_dependency = -1;
     const std::uint8_t payload[1] = {0U};
-    CHECK(lu_package_add_export(loaded.get(), &export_info, payload, 1U, &index, &error) ==
-          LU_ERROR_PRESERVATION);
+    CHECK(uasset_package_add_export(loaded.get(), &export_info, payload, 1U, &index, &error) ==
+          UASSET_ERROR_PRESERVATION);
     CHECK(index == 2U);
     CHECK(loaded->package.export_count() == 2U);
     const Bytes unchanged = write_ok(loaded.get(), error);

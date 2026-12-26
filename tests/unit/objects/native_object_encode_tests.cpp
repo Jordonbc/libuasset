@@ -1,4 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -19,7 +21,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::int32_t GUe4 = 522;
 
@@ -125,55 +127,55 @@ void append_script_section(std::vector<std::uint8_t>& out, std::uint32_t buffer_
 PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_t class_name,
                           std::int64_t script_start, std::int64_t script_end, bool swapped,
                           bool exact_uclass = false) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (package == nullptr)
         return package;
     package->package.summary.versions.ue4 = GUe4;
     for (std::uint32_t name = N_CORE; name < N_COUNT; ++name) {
         std::uint32_t index = 0U;
-        CHECK(lu_package_add_name(package.get(), GNames[name], &index, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[name], &index, nullptr) == UASSET_OK &&
               index == name);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_CORE;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
     import.class_name.index = N_CLASS;
     import.outer_index = -1;
     import.object_name.index = class_name;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
-    lu_export_info entry{};
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
+    uasset_export_info entry{};
     entry.class_index = exact_uclass ? 0 : -2;
     entry.object_name.index = exact_uclass ? N_CLASS : N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
-    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == UASSET_OK);
     package->package.byte_swapped = swapped;
     return package;
 }
 
-std::vector<std::uint8_t> encode_ok(const lu_package* package, const lu_native_object* object,
+std::vector<std::uint8_t> encode_ok(const uasset_package* package, const uasset_native_object* object,
                                     const std::uint8_t* script = nullptr,
                                     std::size_t script_size = 0U) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    lu_error error{};
-    CHECK(lu_package_encode_native_object_payload(package, object, script, script_size, &data,
-                                                  &size, &error) == LU_OK);
+    uasset_error error{};
+    CHECK(uasset_package_encode_native_object_payload(package, object, script, script_size, &data,
+                                                  &size, &error) == UASSET_OK);
     std::vector<std::uint8_t> result;
     if (data != nullptr)
         result.assign(data, data + size);
-    lu_buffer_release(data);
+    uasset_buffer_release(data);
     return result;
 }
 
-bool decode_ok(lu_package* package, lu_native_object** out) {
+bool decode_ok(uasset_package* package, uasset_native_object** out) {
     *out = nullptr;
-    return lu_package_decode_native_object(package, 0U, out, nullptr) == LU_OK && *out != nullptr;
+    return uasset_package_decode_native_object(package, 0U, out, nullptr) == UASSET_OK && *out != nullptr;
 }
 
 void test_struct_roundtrip(bool swapped) {
@@ -190,27 +192,27 @@ void test_struct_roundtrip(bool swapped) {
     put_u32(payload, 0x12345678U, swapped); /* StructFlags */
     PackageOwner package = make_package(payload, N_SCRIPT_STRUCT, 0, script_end, swapped);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
+    uasset_native_object* object = nullptr;
     CHECK(decode_ok(package.get(), &object));
     if (object == nullptr)
         return;
     const std::uint8_t* stored_script = nullptr;
     std::size_t stored_size = 0U;
-    CHECK(lu_native_object_get_script_stream(object, &stored_script, &stored_size, nullptr) ==
-          LU_OK);
+    CHECK(uasset_native_object_get_script_stream(object, &stored_script, &stored_size, nullptr) ==
+          UASSET_OK);
     CHECK(stored_size == script.size() &&
           std::memcmp(stored_script, script.data(), script.size()) == 0);
     CHECK(encode_ok(package.get(), object) == payload);
     CHECK(encode_ok(package.get(), object, script.data(), script.size()) == payload);
-    lu_error error{};
+    uasset_error error{};
     std::uint8_t* unchanged_data = nullptr;
     std::size_t unchanged_size = 77U;
     const std::uint8_t bad_script[1] = {0xFFU};
-    CHECK(lu_package_encode_native_object_payload(package.get(), object, bad_script, 1U,
+    CHECK(uasset_package_encode_native_object_payload(package.get(), object, bad_script, 1U,
                                                   &unchanged_data, &unchanged_size,
-                                                  &error) == LU_ERROR_MALFORMED_PROPERTY);
+                                                  &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged_data == nullptr && unchanged_size == 77U);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 }
 
 void test_function_roundtrip(bool swapped) {
@@ -228,12 +230,12 @@ void test_function_roundtrip(bool swapped) {
     put_u32(payload, 3U, swapped);                             /* EventGraphCallOffset */
     PackageOwner package = make_package(payload, N_FUNCTION, 0, script_end, swapped);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
+    uasset_native_object* object = nullptr;
     CHECK(decode_ok(package.get(), &object));
     if (object == nullptr)
         return;
     CHECK(encode_ok(package.get(), object) == payload);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 }
 
 void test_field_roundtrip(bool swapped) {
@@ -245,12 +247,12 @@ void test_field_roundtrip(bool swapped) {
     put_u8(payload, 0xBBU);
     PackageOwner package = make_package(payload, N_FIELD, 0, script_end, swapped);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
+    uasset_native_object* object = nullptr;
     CHECK(decode_ok(package.get(), &object));
     if (object == nullptr)
         return;
     CHECK(encode_ok(package.get(), object) == payload);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 }
 
 /** Independent manual big-endian exact-UClass payload vector. */
@@ -331,11 +333,11 @@ void test_independent_big_endian_vectors() {
         CHECK(payload == expected_uclass);
         PackageOwner package = make_package(payload, N_CLASS, 0, 0, true, true);
         CHECK(package != nullptr);
-        lu_native_object* object = nullptr;
+        uasset_native_object* object = nullptr;
         CHECK(decode_ok(package.get(), &object));
         if (object != nullptr) {
             CHECK(encode_ok(package.get(), object) == expected_uclass);
-            lu_native_object_release(object);
+            uasset_native_object_release(object);
         }
     }
     const std::vector<std::uint8_t> expected_function(std::begin(GFunctionSwappedPayload),
@@ -356,11 +358,11 @@ void test_independent_big_endian_vectors() {
         CHECK(payload == expected_function);
         PackageOwner package = make_package(payload, N_FUNCTION, 0, 9, true);
         CHECK(package != nullptr);
-        lu_native_object* object = nullptr;
+        uasset_native_object* object = nullptr;
         CHECK(decode_ok(package.get(), &object));
         if (object != nullptr) {
             CHECK(encode_ok(package.get(), object) == expected_function);
-            lu_native_object_release(object);
+            uasset_native_object_release(object);
         }
     }
 }
@@ -395,16 +397,16 @@ void test_exact_uclass_roundtrip(bool swapped) {
                   : payload.size() == 114U);
     PackageOwner package = make_package(payload, N_CLASS, 0, 0, swapped, true);
     CHECK(package != nullptr);
-    lu_native_object* object = nullptr;
+    uasset_native_object* object = nullptr;
     CHECK(decode_ok(package.get(), &object));
     if (object == nullptr)
         return;
     const std::uint8_t* stored = nullptr;
     std::size_t stored_size = 99U;
-    CHECK(lu_native_object_get_script_stream(object, &stored, &stored_size, nullptr) == LU_OK);
+    CHECK(uasset_native_object_get_script_stream(object, &stored, &stored_size, nullptr) == UASSET_OK);
     CHECK(stored == nullptr && stored_size == 0U);
     CHECK(encode_ok(package.get(), object) == payload);
-    lu_native_object_release(object);
+    uasset_native_object_release(object);
 }
 
 } // namespace

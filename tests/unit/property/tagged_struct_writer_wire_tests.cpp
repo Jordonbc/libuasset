@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/tagged_struct_writer.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <array>
 #include <cstdio>
@@ -20,7 +22,7 @@ int GFailures;
     } while (0)
 
 enum { NValue, NType, NNone };
-constexpr lu_name_ref GNone{NNone, 0};
+constexpr uasset_name_ref GNone{NNone, 0};
 
 /** Independent byte sequence for a big-endian IntProperty(-2) and exact
  * None reference in a name table where None is not at index zero. */
@@ -35,8 +37,8 @@ constexpr std::array<uint8_t, 37> GSwapped{
 };
 
 void swapped_at_boundary() {
-    auto package = std::unique_ptr<lu_package, decltype(&lu_package_release)>(
-        lu_package_create(nullptr), lu_package_release);
+    auto package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>(
+        uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package)
         return;
@@ -46,23 +48,23 @@ void swapped_at_boundary() {
     constexpr std::array names{"Value", "IntProperty", "None"};
     for (uint32_t i = 0; i < names.size(); ++i) {
         uint32_t index = UINT32_MAX;
-        CHECK(lu_package_add_name(package.get(), names[i], &index, nullptr) == LU_OK && index == i);
+        CHECK(uasset_package_add_name(package.get(), names[i], &index, nullptr) == UASSET_OK && index == i);
     }
 
     package->package.byte_swapped = true;
     package->package.summary.versions.ue5 = libuasset::ue5_version::kPropertyTagCompleteTypeName;
-    lu_tagged_struct_field leaf{};
+    uasset_tagged_struct_field leaf{};
     leaf.name = {NValue, 0};
     leaf.type_name = {NType, 0};
-    leaf.kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-    leaf.value.numeric.kind = LU_NUMERIC_INT32;
+    leaf.kind = UASSET_TAGGED_STRUCT_FIELD_NUMERIC;
+    leaf.value.numeric.kind = UASSET_NUMERIC_INT32;
     leaf.value.numeric.value.i32 = -2;
 
     uint8_t* data = nullptr;
     size_t size = 0;
-    CHECK(lu_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == LU_OK);
-    auto owned = std::unique_ptr<uint8_t, decltype(&lu_buffer_release)>(data, lu_buffer_release);
+    CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
+                                                nullptr) == UASSET_OK);
+    auto owned = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>(data, uasset_buffer_release);
     CHECK(data && size == GSwapped.size() && std::memcmp(data, GSwapped.data(), size) == 0);
     if (data) {
         libuasset::Diagnostics diagnostics;
@@ -79,13 +81,13 @@ void swapped_at_boundary() {
     data = &marker;
     size = 123;
     --package->package.summary.versions.ue5;
-    CHECK(lu_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == LU_ERROR_UNSUPPORTED_VERSION &&
+    CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
+                                                nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION &&
           data == &marker && size == 123);
     ++package->package.summary.versions.ue5;
     package->package.summary.package_flags |= libuasset::package_flags::kUnversionedProperties;
-    CHECK(lu_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == LU_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
+                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
           data == &marker && size == 123);
 }
 

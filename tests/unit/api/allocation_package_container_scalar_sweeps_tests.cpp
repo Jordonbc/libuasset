@@ -1,6 +1,7 @@
 #include <libuasset/advanced/package/offset_table.h>
-#include <libuasset/advanced/property/container_values.h>
-#include <libuasset/advanced/property/containers.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/fixed_containers.h>
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/numeric.h>
@@ -25,10 +26,10 @@ using namespace allocation_test;
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
-using FStringOwner = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
+using FStringOwner = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 using ScalarOwner =
-    std::unique_ptr<lu_scalar_property_snapshot, decltype(&lu_scalar_property_snapshot_release)>;
+    std::unique_ptr<uasset_scalar_property_snapshot, decltype(&uasset_scalar_property_snapshot_release)>;
 
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::uint32_t GLegacyUe5 = 1011U;
@@ -68,7 +69,7 @@ void put_name(Bytes& out, std::uint32_t index) {
 PackageOwner make_standard_package(const char* const* names, std::size_t name_count,
                                    const Bytes& payload, std::int64_t script_end,
                                    std::uint32_t ue5) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -78,26 +79,26 @@ PackageOwner make_standard_package(const char* const* names, std::size_t name_co
     package->package.byte_swapped = false;
     for (std::size_t index = 0U; index < name_count; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), names[index], &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), names[index], &added, nullptr) != UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = 1;
     import.class_name.index = 2;
     import.object_name.index = 1;
     std::uint32_t added = 0U;
-    if (lu_package_add_import(package.get(), &import, &added, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     import.class_name.index = 3;
     import.object_name.index = 4;
     import.outer_index = -1;
-    if (lu_package_add_import(package.get(), &import, &added, nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
@@ -105,17 +106,17 @@ PackageOwner make_standard_package(const char* const* names, std::size_t name_co
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = script_end;
     }
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &added,
-                              nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &added,
+                              nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
 struct ContainerFixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
     Bytes payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 const char* const GContainerNames[] = {"None",
@@ -186,9 +187,9 @@ Bytes make_string_value() {
 }
 
 struct LegacyContainerFixture {
-    PackageOwner package{nullptr, lu_package_release};
+    PackageOwner package{nullptr, uasset_package_release};
     Bytes stream;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 LegacyContainerFixture make_legacy_container_fixture() {
@@ -228,19 +229,19 @@ LegacyContainerFixture make_legacy_container_fixture() {
     return fixture;
 }
 
-lu_value_type_desc leaf_desc(const char* type_name) {
-    lu_value_type_desc descriptor{};
+uasset_value_type_desc leaf_desc(const char* type_name) {
+    uasset_value_type_desc descriptor{};
     descriptor.struct_size = static_cast<std::uint32_t>(sizeof(descriptor));
     descriptor.type_name = type_name;
     return descriptor;
 }
 
 FStringOwner make_ansi_fstring(const char* text) {
-    const lu_fstring_view view{LU_FSTRING_ANSI, GStringUnits,
+    const uasset_fstring_view view{UASSET_FSTRING_ANSI, GStringUnits,
                                reinterpret_cast<const std::uint8_t*>(text), nullptr};
-    lu_fstring_value* value = nullptr;
-    CHECK(lu_fstring_create(&view, &value, nullptr) == LU_OK);
-    return FStringOwner(value, lu_fstring_release);
+    uasset_fstring_value* value = nullptr;
+    CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
+    return FStringOwner(value, uasset_fstring_release);
 }
 
 void sweep_container_schema_decode() {
@@ -249,36 +250,36 @@ void sweep_container_schema_decode() {
     if (!fixture.package) {
         return;
     }
-    lu_value_type_desc byte_schema = leaf_desc("ByteProperty");
-    lu_value_type_desc array_schema = leaf_desc("ArrayProperty");
+    uasset_value_type_desc byte_schema = leaf_desc("ByteProperty");
+    uasset_value_type_desc array_schema = leaf_desc("ArrayProperty");
     array_schema.child_count = 1U;
     array_schema.children = &byte_schema;
     struct ValueOutput {
-        lu_property_value* value = nullptr;
+        uasset_property_value* value = nullptr;
     };
     struct SchemaContext {
-        lu_package* package;
-        lu_tagged_stream_range range;
-        const lu_value_type_desc* schema;
+        uasset_package* package;
+        uasset_tagged_stream_range range;
+        const uasset_value_type_desc* schema;
     };
     SchemaContext context{fixture.package.get(), fixture.range, &array_schema};
     sweep_package_case<ValueOutput>(
-        "lu_package_decode_container_value_with_schema", &context,
-        [](SchemaContext* value, ValueOutput& output, lu_error* error) {
-            return lu_package_decode_container_value_with_schema(
+        "uasset_package_decode_container_value_with_schema", &context,
+        [](SchemaContext* value, ValueOutput& output, uasset_error* error) {
+            return uasset_package_decode_container_value_with_schema(
                 value->package, &value->range, 0U, value->schema, &output.value, error);
         },
         [](const ValueOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.value != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.value == nullptr);
             }
         },
-        [](ValueOutput& output) { lu_property_value_release(output.value); });
+        [](ValueOutput& output) { uasset_property_value_release(output.value); });
 }
 
-void sweep_numeric_container() {
+void sweep_fixed_numeric_container() {
     ContainerFixture read_fixture = make_modern_container_fixture(
         GArrayTypeNameIndex, GIntTypeNameIndex, make_numeric_array_value());
     CHECK(read_fixture.package != nullptr);
@@ -286,44 +287,45 @@ void sweep_numeric_container() {
         return;
     }
     struct NumericOutput {
-        lu_numeric_container* container = nullptr;
+        uasset_fixed_container* container = nullptr;
     };
     struct NumericContext {
-        lu_package* package;
-        lu_tagged_stream_range range;
+        uasset_package* package;
+        uasset_tagged_stream_range range;
     };
     NumericContext read_context{read_fixture.package.get(), read_fixture.range};
     sweep_package_case<NumericOutput>(
-        "lu_package_read_numeric_container", &read_context,
-        [](NumericContext* value, NumericOutput& output, lu_error* error) {
-            return lu_package_read_numeric_container(value->package, &value->range, 0U,
+        "uasset_package_read_fixed_container", &read_context,
+        [](NumericContext* value, NumericOutput& output, uasset_error* error) {
+            return uasset_package_read_fixed_container(value->package, &value->range, 0U,
                                                      &output.container, error);
         },
         [](const NumericOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.container != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.container == nullptr);
             }
         },
-        [](NumericOutput& output) { lu_numeric_container_release(output.container); });
+        [](NumericOutput& output) { uasset_fixed_container_release(output.container); });
 
-    lu_numeric_container* tree = nullptr;
-    lu_error error{};
-    CHECK(lu_package_read_numeric_container(read_fixture.package.get(), &read_fixture.range, 0U,
-                                            &tree, &error) == LU_OK);
+    uasset_fixed_container* tree = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_read_fixed_container(read_fixture.package.get(), &read_fixture.range, 0U,
+                                            &tree, &error) == UASSET_OK);
     CHECK(tree != nullptr);
     if (tree) {
-        lu_container_node_info node{};
-        CHECK(lu_numeric_container_get(tree, 1U, &node, &error) == LU_OK);
-        lu_numeric_container_release(tree);
-        lu_numeric_value replacement{};
-        replacement.kind = LU_NUMERIC_INT32;
-        replacement.value.i32 = static_cast<std::int32_t>(GReplacementInt);
+        uasset_fixed_container_node_info node{};
+        CHECK(uasset_fixed_container_get(tree, 1U, &node, &error) == UASSET_OK);
+        uasset_fixed_container_release(tree);
+        uasset_fixed_container_leaf replacement{};
+        replacement.kind = UASSET_FIXED_CONTAINER_NUMERIC;
+replacement.value.numeric.kind = UASSET_NUMERIC_INT32;
+        replacement.value.numeric.value.i32 = static_cast<std::int32_t>(GReplacementInt);
         struct ReplacementContext {
-            lu_package* package;
-            lu_tagged_stream_range range;
-            const lu_numeric_value* replacement;
+            uasset_package* package;
+            uasset_tagged_stream_range range;
+            const uasset_fixed_container_leaf* replacement;
         };
         ReplacementContext replace_context{read_fixture.package.get(), read_fixture.range,
                                            &replacement};
@@ -331,9 +333,9 @@ void sweep_numeric_container() {
             std::uint8_t reserved = 0U;
         };
         sweep_package_case<NoOutput>(
-            "lu_package_set_numeric_container_leaf", &replace_context,
-            [](ReplacementContext* value, NoOutput&, lu_error* error_out) {
-                return lu_package_set_numeric_container_leaf(value->package, &value->range, 0U, 1U,
+            "uasset_package_set_fixed_container_leaf numeric", &replace_context,
+            [](ReplacementContext* value, NoOutput&, uasset_error* error_out) {
+                return uasset_package_set_fixed_container_leaf(value->package, &value->range, 0U, 1U,
                                                              value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
@@ -348,42 +350,42 @@ void sweep_fixed_container() {
         return;
     }
     struct FixedOutput {
-        lu_fixed_container* container = nullptr;
+        uasset_fixed_container* container = nullptr;
     };
     struct FixedContext {
-        lu_package* package;
-        lu_tagged_stream_range range;
+        uasset_package* package;
+        uasset_tagged_stream_range range;
     };
     FixedContext context{read_fixture.package.get(), read_fixture.range};
     sweep_package_case<FixedOutput>(
-        "lu_package_read_fixed_container", &context,
-        [](FixedContext* value, FixedOutput& output, lu_error* error) {
-            return lu_package_read_fixed_container(value->package, &value->range, 0U,
+        "uasset_package_read_fixed_container", &context,
+        [](FixedContext* value, FixedOutput& output, uasset_error* error) {
+            return uasset_package_read_fixed_container(value->package, &value->range, 0U,
                                                    &output.container, error);
         },
         [](const FixedOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.container != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.container == nullptr);
             }
         },
-        [](FixedOutput& output) { lu_fixed_container_release(output.container); });
+        [](FixedOutput& output) { uasset_fixed_container_release(output.container); });
 
-    lu_fixed_container* tree = nullptr;
-    lu_error error{};
-    CHECK(lu_package_read_fixed_container(read_fixture.package.get(), &read_fixture.range, 0U,
-                                          &tree, &error) == LU_OK);
+    uasset_fixed_container* tree = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_read_fixed_container(read_fixture.package.get(), &read_fixture.range, 0U,
+                                          &tree, &error) == UASSET_OK);
     CHECK(tree != nullptr);
     if (tree) {
-        lu_fixed_container_release(tree);
-        lu_fixed_container_leaf replacement{};
-        replacement.kind = LU_FIXED_CONTAINER_BOOL;
+        uasset_fixed_container_release(tree);
+        uasset_fixed_container_leaf replacement{};
+        replacement.kind = UASSET_FIXED_CONTAINER_BOOL;
         replacement.value.boolean = GFalseByte;
         struct ReplacementContext {
-            lu_package* package;
-            lu_tagged_stream_range range;
-            const lu_fixed_container_leaf* replacement;
+            uasset_package* package;
+            uasset_tagged_stream_range range;
+            const uasset_fixed_container_leaf* replacement;
         };
         ReplacementContext replace_context{read_fixture.package.get(), read_fixture.range,
                                            &replacement};
@@ -391,9 +393,9 @@ void sweep_fixed_container() {
             std::uint8_t reserved = 0U;
         };
         sweep_package_case<NoOutput>(
-            "lu_package_set_fixed_container_leaf", &replace_context,
-            [](ReplacementContext* value, NoOutput&, lu_error* error_out) {
-                return lu_package_set_fixed_container_leaf(value->package, &value->range, 0U, 1U,
+            "uasset_package_set_fixed_container_leaf", &replace_context,
+            [](ReplacementContext* value, NoOutput&, uasset_error* error_out) {
+                return uasset_package_set_fixed_container_leaf(value->package, &value->range, 0U, 1U,
                                                            value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
@@ -408,42 +410,42 @@ void sweep_string_container() {
         return;
     }
     struct StringOutput {
-        lu_string_container* container = nullptr;
+        uasset_string_container* container = nullptr;
     };
     struct StringContext {
-        lu_package* package;
-        lu_tagged_stream_range range;
+        uasset_package* package;
+        uasset_tagged_stream_range range;
     };
     StringContext context{read_fixture.package.get(), read_fixture.range};
     sweep_package_case<StringOutput>(
-        "lu_package_read_string_container", &context,
-        [](StringContext* value, StringOutput& output, lu_error* error) {
-            return lu_package_read_string_container(value->package, &value->range, 0U,
+        "uasset_package_read_string_container", &context,
+        [](StringContext* value, StringOutput& output, uasset_error* error) {
+            return uasset_package_read_string_container(value->package, &value->range, 0U,
                                                     &output.container, error);
         },
         [](const StringOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.container != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.container == nullptr);
             }
         },
-        [](StringOutput& output) { lu_string_container_release(output.container); });
+        [](StringOutput& output) { uasset_string_container_release(output.container); });
 
-    lu_string_container* tree = nullptr;
-    lu_error error{};
-    CHECK(lu_package_read_string_container(read_fixture.package.get(), &read_fixture.range, 0U,
-                                           &tree, &error) == LU_OK);
+    uasset_string_container* tree = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_read_string_container(read_fixture.package.get(), &read_fixture.range, 0U,
+                                           &tree, &error) == UASSET_OK);
     CHECK(tree != nullptr);
     if (tree) {
-        lu_string_container_release(tree);
+        uasset_string_container_release(tree);
         FStringOwner replacement = make_ansi_fstring("xyz");
         CHECK(replacement != nullptr);
         if (replacement) {
             struct StringReplaceContext {
-                lu_package* package;
-                lu_tagged_stream_range range;
-                const lu_fstring_value* replacement;
+                uasset_package* package;
+                uasset_tagged_stream_range range;
+                const uasset_fstring_value* replacement;
             };
             StringReplaceContext replace_context{read_fixture.package.get(), read_fixture.range,
                                                  replacement.get()};
@@ -451,9 +453,9 @@ void sweep_string_container() {
                 std::uint8_t reserved = 0U;
             };
             sweep_package_case<NoOutput>(
-                "lu_package_set_string_container_fstring", &replace_context,
-                [](StringReplaceContext* value, NoOutput&, lu_error* error_out) {
-                    return lu_package_set_string_container_fstring(
+                "uasset_package_set_string_container_fstring", &replace_context,
+                [](StringReplaceContext* value, NoOutput&, uasset_error* error_out) {
+                    return uasset_package_set_string_container_fstring(
                         value->package, &value->range, 0U, 1U, value->replacement, error_out);
                 },
                 [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
@@ -466,19 +468,19 @@ void sweep_string_container() {
     if (!bool_fixture.package) {
         return;
     }
-    lu_string_container* bool_tree = nullptr;
-    CHECK(lu_package_read_string_container(bool_fixture.package.get(), &bool_fixture.range, 0U,
-                                           &bool_tree, &error) == LU_OK);
+    uasset_string_container* bool_tree = nullptr;
+    CHECK(uasset_package_read_string_container(bool_fixture.package.get(), &bool_fixture.range, 0U,
+                                           &bool_tree, &error) == UASSET_OK);
     CHECK(bool_tree != nullptr);
     if (bool_tree) {
-        lu_string_container_release(bool_tree);
-        lu_fixed_container_leaf replacement{};
-        replacement.kind = LU_FIXED_CONTAINER_BOOL;
+        uasset_string_container_release(bool_tree);
+        uasset_fixed_container_leaf replacement{};
+        replacement.kind = UASSET_FIXED_CONTAINER_BOOL;
         replacement.value.boolean = GFalseByte;
         struct FixedStringContext {
-            lu_package* package;
-            lu_tagged_stream_range range;
-            const lu_fixed_container_leaf* replacement;
+            uasset_package* package;
+            uasset_tagged_stream_range range;
+            const uasset_fixed_container_leaf* replacement;
         };
         FixedStringContext replace_context{bool_fixture.package.get(), bool_fixture.range,
                                            &replacement};
@@ -486,9 +488,9 @@ void sweep_string_container() {
             std::uint8_t reserved = 0U;
         };
         sweep_package_case<NoOutput>(
-            "lu_package_set_string_container_fixed_leaf", &replace_context,
-            [](FixedStringContext* value, NoOutput&, lu_error* error_out) {
-                return lu_package_set_string_container_fixed_leaf(
+            "uasset_package_set_string_container_fixed_leaf", &replace_context,
+            [](FixedStringContext* value, NoOutput&, uasset_error* error_out) {
+                return uasset_package_set_string_container_fixed_leaf(
                     value->package, &value->range, 0U, 1U, value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
@@ -506,7 +508,7 @@ ContainerFixture make_scalar_fixture() {
     put_u32(tags, GIntValue);
     std::size_t script_end = 0U;
     fixture.payload = world_asset_fixture::build_payload(tags, {}, &script_end);
-    fixture.range = lu_tagged_stream_range{0U, static_cast<std::uint64_t>(script_end), 0U, 1U};
+    fixture.range = uasset_tagged_stream_range{0U, static_cast<std::uint64_t>(script_end), 0U, 1U};
     fixture.package = world_asset_fixture::make_class_package(
         "/Script/Engine", "Asset", fixture.payload, static_cast<std::int64_t>(script_end),
         {"Health", "IntProperty"});
@@ -524,56 +526,56 @@ void sweep_scalars() {
         return;
     }
     struct ScalarOutput {
-        lu_scalar_property_snapshot* snapshot = nullptr;
+        uasset_scalar_property_snapshot* snapshot = nullptr;
     };
     // First successful read lazily binds the package edit identity; establish it
     // before measuring the sweep baseline so cleanup restores a stable baseline.
-    lu_scalar_property_snapshot* warmup = nullptr;
-    lu_error warmup_error{};
-    if (lu_package_read_export_scalar(fixture.package.get(), 0U, 0U, &warmup, &warmup_error) ==
-        LU_OK) {
-        lu_scalar_property_snapshot_release(warmup);
+    uasset_scalar_property_snapshot* warmup = nullptr;
+    uasset_error warmup_error{};
+    if (uasset_package_read_export_scalar(fixture.package.get(), 0U, 0U, &warmup, &warmup_error) ==
+        UASSET_OK) {
+        uasset_scalar_property_snapshot_release(warmup);
     }
     sweep_package_case<ScalarOutput>(
-        "lu_package_read_export_scalar", fixture.package.get(),
-        [](lu_package* value, ScalarOutput& output, lu_error* error) {
-            return lu_package_read_export_scalar(value, 0U, 0U, &output.snapshot, error);
+        "uasset_package_read_export_scalar", fixture.package.get(),
+        [](uasset_package* value, ScalarOutput& output, uasset_error* error) {
+            return uasset_package_read_export_scalar(value, 0U, 0U, &output.snapshot, error);
         },
         [](const ScalarOutput& output, const SweepResult& result) {
-            if (result.status == LU_OK) {
+            if (result.status == UASSET_OK) {
                 CHECK(output.snapshot != nullptr);
             } else if (!result.escaped_exception) {
                 CHECK(output.snapshot == nullptr);
             }
         },
-        [](ScalarOutput& output) { lu_scalar_property_snapshot_release(output.snapshot); });
+        [](ScalarOutput& output) { uasset_scalar_property_snapshot_release(output.snapshot); });
 
-    lu_scalar_property_snapshot* snapshot = nullptr;
-    lu_error error{};
-    CHECK(lu_package_read_export_scalar(fixture.package.get(), 0U, 0U, &snapshot, &error) == LU_OK);
+    uasset_scalar_property_snapshot* snapshot = nullptr;
+    uasset_error error{};
+    CHECK(uasset_package_read_export_scalar(fixture.package.get(), 0U, 0U, &snapshot, &error) == UASSET_OK);
     CHECK(snapshot != nullptr);
     if (snapshot) {
-        lu_scalar_property_info info{};
-        CHECK(lu_scalar_property_snapshot_get_info(snapshot, &info, &error) == LU_OK);
-        lu_scalar_property_value replacement = info.value;
+        uasset_scalar_property_info info{};
+        CHECK(uasset_scalar_property_snapshot_get_info(snapshot, &info, &error) == UASSET_OK);
+        uasset_scalar_property_value replacement = info.value;
         replacement.value.numeric.value.i32 = static_cast<std::int32_t>(GReplacementInt);
         struct ScalarContext {
-            lu_package* package;
-            const lu_scalar_property_snapshot* snapshot;
-            const lu_scalar_property_value* replacement;
+            uasset_package* package;
+            const uasset_scalar_property_snapshot* snapshot;
+            const uasset_scalar_property_value* replacement;
         };
         ScalarContext context{fixture.package.get(), snapshot, &replacement};
         struct NoOutput {
             std::uint8_t reserved = 0U;
         };
         sweep_package_case<NoOutput>(
-            "lu_package_set_export_scalar", &context,
-            [](ScalarContext* value, NoOutput&, lu_error* error_out) {
-                return lu_package_set_export_scalar(value->package, value->snapshot,
+            "uasset_package_set_export_scalar", &context,
+            [](ScalarContext* value, NoOutput&, uasset_error* error_out) {
+                return uasset_package_set_export_scalar(value->package, value->snapshot,
                                                     value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
-        lu_scalar_property_snapshot_release(snapshot);
+        uasset_scalar_property_snapshot_release(snapshot);
     }
 }
 
@@ -584,7 +586,7 @@ PackageOwner make_primary_offset_package() {
     constexpr std::uint32_t GClass = 3U;
     constexpr std::uint32_t GObject = 4U;
     constexpr std::uint32_t GAsset = 5U;
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -592,25 +594,25 @@ PackageOwner make_primary_offset_package() {
     package->package.byte_swapped = false;
     for (const char* name : names) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(package.get(), name, &added, nullptr) == LU_OK);
+        CHECK(uasset_package_add_name(package.get(), name, &added, nullptr) == UASSET_OK);
     }
-    lu_import_info entry{};
+    uasset_import_info entry{};
     entry.class_package.index = static_cast<std::int32_t>(GCore);
     entry.class_name.index = static_cast<std::int32_t>(GPackage);
     entry.object_name.index = static_cast<std::int32_t>(GCore);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package.get(), &entry, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &entry, &index, nullptr) == UASSET_OK);
     entry.class_name.index = static_cast<std::int32_t>(GClass);
     entry.outer_index = -1;
     entry.object_name.index = static_cast<std::int32_t>(GObject);
-    CHECK(lu_package_add_import(package.get(), &entry, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package.get(), &entry, &index, nullptr) == UASSET_OK);
     const std::uint8_t payload[] = {0x81U, 0x02U, 0x03U};
-    lu_export_info object{};
+    uasset_export_info object{};
     object.class_index = -2;
     object.object_name.index = static_cast<std::int32_t>(GAsset);
     object.first_export_dependency = -1;
-    CHECK(lu_package_add_export(package.get(), &object, payload, sizeof(payload), &index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &object, payload, sizeof(payload), &index,
+                                nullptr) == UASSET_OK);
     return package;
 }
 
@@ -620,8 +622,8 @@ void check_primary_offset_table_allocation_free() {
     if (!package) {
         return;
     }
-    check_zero_allocations("lu_package_set_primary_offset_table", [&]() -> lu_status {
-        return lu_package_set_primary_offset_table(package.get(), GPrimaryOffsetEnabled, nullptr);
+    check_zero_allocations("uasset_package_set_primary_offset_table", [&]() -> uasset_status {
+        return uasset_package_set_primary_offset_table(package.get(), GPrimaryOffsetEnabled, nullptr);
     });
 }
 
@@ -629,7 +631,7 @@ void check_primary_offset_table_allocation_free() {
 
 int main() {
     sweep_container_schema_decode();
-    sweep_numeric_container();
+    sweep_fixed_numeric_container();
     sweep_fixed_container();
     sweep_string_container();
     sweep_scalars();

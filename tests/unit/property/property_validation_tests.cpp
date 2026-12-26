@@ -301,7 +301,7 @@ void test_array_index_and_bool_skip_rules() {
         if (decoded) {
             CHECK(!decoded->nodes.empty());
             if (!decoded->nodes.empty()) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_INT32);
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_INT32);
                 CHECK(decoded->nodes[0].numeric.value.i32 == kIntValue);
                 CHECK(decoded->nodes[0].has_array_index);
                 CHECK(decoded->nodes[0].array_index == kArrayIndexValue);
@@ -331,7 +331,7 @@ void test_array_index_and_bool_skip_rules() {
             decoded = decode_tag(package, non_bool_tag, value);
             CHECK(decoded.has_value());
             if (decoded && !decoded->nodes.empty()) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_INT32 &&
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_INT32 &&
                       decoded->nodes[0].numeric.value.i32 == kIntValue);
             }
         }
@@ -355,8 +355,8 @@ void test_array_index_and_bool_skip_rules() {
             decoded = decode_tag(package, skipped, empty);
             CHECK(decoded.has_value());
             if (decoded && !decoded->nodes.empty()) {
-                CHECK(decoded->nodes[0].kind == LU_VALUE_NONE);
-                CHECK((decoded->nodes[0].flags & LU_VALUE_FLAG_SKIPPED) != 0U);
+                CHECK(decoded->nodes[0].kind == UASSET_VALUE_NONE);
+                CHECK((decoded->nodes[0].flags & UASSET_VALUE_FLAG_SKIPPED) != 0U);
             }
         }
     }
@@ -562,8 +562,8 @@ void test_container_and_native_struct_validation() {
                     decode_tag(package, tag, value);
                 CHECK(decoded.has_value());
                 if (decoded && !decoded->nodes.empty()) {
-                    CHECK(decoded->nodes[0].kind == LU_VALUE_MAP);
-                    CHECK((decoded->nodes[0].flags & LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U);
+                    CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP);
+                    CHECK((decoded->nodes[0].flags & UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U);
                 }
             }
         }
@@ -655,7 +655,7 @@ void test_container_and_native_struct_validation() {
                     decode_tag(package, tag, value);
                 CHECK(decoded.has_value());
                 if (decoded && !decoded->nodes.empty()) {
-                    CHECK(decoded->nodes[0].kind == LU_VALUE_UNKNOWN);
+                    CHECK(decoded->nodes[0].kind == UASSET_VALUE_UNKNOWN);
                     CHECK(decoded->nodes[0].value_size == value.size());
                 }
             }

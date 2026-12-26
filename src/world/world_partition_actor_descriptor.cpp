@@ -1,4 +1,5 @@
 #include "world/world_partition_actor_descriptor.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <limits>
 
@@ -27,7 +28,7 @@ Status read_name(BinaryReader& reader, const Package& package, NameRef& out) {
 }
 
 /** Reads a validated FName reference into a public name struct. */
-Status read_name(BinaryReader& reader, const Package& package, lu_name_ref& out) {
+Status read_name(BinaryReader& reader, const Package& package, uasset_name_ref& out) {
     NameRef internal;
     Status status = read_name(reader, package, internal);
     if (!status) {
@@ -80,7 +81,7 @@ Status read_quat(BinaryReader& reader, double out[4], bool wide) {
 }
 
 /** Reads FTransform (Rotation, Translation, Scale3D). */
-Status read_transform(BinaryReader& reader, lu_wp_transform& out, bool wide) {
+Status read_transform(BinaryReader& reader, uasset_wp_transform& out, bool wide) {
     Status status = read_quat(reader, out.rotation, wide);
     status = status ? read_vector(reader, out.translation, wide) : status;
     status = status ? read_vector(reader, out.scale, wide) : status;
@@ -97,7 +98,7 @@ Status read_box(BinaryReader& reader, double min_out[3], double max_out[3], bool
 }
 
 /** Reads FWorldPartitionRelativeBounds. */
-Status read_relative_bounds(BinaryReader& reader, lu_wp_relative_bounds& out) {
+Status read_relative_bounds(BinaryReader& reader, uasset_wp_relative_bounds& out) {
     Status status = read_vector(reader, out.center, true);
     status = status ? read_quat(reader, out.rotation, true) : status;
     status = status ? read_vector(reader, out.extents, true) : status;
@@ -167,7 +168,7 @@ Status read_guid_array(BinaryReader& reader, const Package& package,
 }
 /** Reads FTopLevelAssetPath (two FNames). */
 Status read_top_level_path(BinaryReader& reader, const Package& package,
-                           lu_wp_asset_path_ref& out) {
+                           uasset_wp_asset_path_ref& out) {
     Status status = read_name(reader, package, out.package_name);
     status = status ? read_name(reader, package, out.asset_name) : status;
     out.has_package_name = 1U;
@@ -176,7 +177,7 @@ Status read_top_level_path(BinaryReader& reader, const Package& package,
 
 /** Reads FName or FTopLevelAssetPath according to the gate. */
 Status read_class_path(BinaryReader& reader, const Package& package, bool top_level,
-                       lu_wp_asset_path_ref& out) {
+                       uasset_wp_asset_path_ref& out) {
     if (top_level) {
         return read_top_level_path(reader, package, out);
     }
@@ -186,7 +187,7 @@ Status read_class_path(BinaryReader& reader, const Package& package, bool top_le
 }
 
 /** Reads the current direct FSoftObjectPath form (FName+FName+FUtf8String). */
-Status read_soft_path(BinaryReader& reader, const Package& package, lu_wp_soft_path_ref& out,
+Status read_soft_path(BinaryReader& reader, const Package& package, uasset_wp_soft_path_ref& out,
                       std::string& subpath) {
     Status status = read_name(reader, package, out.package_name);
     status = status ? read_name(reader, package, out.asset_name) : status;
@@ -231,7 +232,7 @@ Status read_delta_bool(BinaryReader& reader, bool delta_gate, std::uint8_t& has,
 
 /** Reads a delta FName or direct FName into a public name struct. */
 Status read_delta_name(BinaryReader& reader, const Package& package, bool delta_gate,
-                       std::uint8_t& has, lu_name_ref& out) {
+                       std::uint8_t& has, uasset_name_ref& out) {
     if (delta_gate) {
         std::uint8_t present = 0U;
         Status status = reader.read_u8(present);
@@ -298,7 +299,7 @@ Status read_delta_name_array(BinaryReader& reader, const Package& package, bool 
 /** Reads a delta FSoftObjectPath or FName. */
 Status read_delta_path_or_name(BinaryReader& reader, const Package& package, bool delta_gate,
                                bool soft_path_support, std::uint8_t& has_soft,
-                               lu_wp_soft_path_ref& soft, lu_name_ref& name, std::uint8_t& has_name,
+                               uasset_wp_soft_path_ref& soft, uasset_name_ref& name, std::uint8_t& has_name,
                                std::string& subpath) {
     if (delta_gate) {
         std::uint8_t present = 0U;
@@ -330,7 +331,7 @@ Status read_delta_path_or_name(BinaryReader& reader, const Package& package, boo
 
 /** Reads a delta FSoftObjectPath only. */
 Status read_delta_soft_path(BinaryReader& reader, const Package& package, bool delta_gate,
-                            std::uint8_t& has, lu_wp_soft_path_ref& out, std::string& subpath) {
+                            std::uint8_t& has, uasset_wp_soft_path_ref& out, std::string& subpath) {
     if (delta_gate) {
         std::uint8_t present = 0U;
         Status status = reader.read_u8(present);
@@ -354,7 +355,7 @@ Status read_delta_soft_path(BinaryReader& reader, const Package& package, bool d
 
 ValueResult<WpActorDescriptorState>
 decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t> data,
-                           const lu_world_partition_versions& versions) {
+                           const uasset_world_partition_versions& versions) {
     const std::int32_t fmb = versions.has_fortnite_main ? versions.fortnite_main : GNegative;
     const std::int32_t season = versions.has_fortnite_season ? versions.fortnite_season : GNegative;
     const std::int32_t release = versions.has_ue5_release ? versions.ue5_release : GNegative;
@@ -370,7 +371,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
 
     BinaryReader reader(data, package.byte_swapped);
     WpActorDescriptorState state;
-    lu_wp_actor_descriptor_info& info = state.info;
+    uasset_wp_actor_descriptor_info& info = state.info;
     info.struct_size = sizeof(info);
     Status status;
 
@@ -434,7 +435,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     }
     // 6. Bounds
     if (!lwc) {
-        info.bounds_form = LU_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT;
+        info.bounds_form = UASSET_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT;
         status = read_scalar_vector(reader, info.bounds_runtime_location, 3U, false);
         status =
             status ? read_scalar_vector(reader, info.bounds_runtime_extent, 3U, false) : status;
@@ -443,14 +444,14 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         }
     } else if (!default_desc) {
         if (gate_active(has_fmb, fmb, 177) && gate_active(has_fmb, fmb, 156)) {
-            info.bounds_form = LU_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR;
+            info.bounds_form = UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR;
             status = read_relative_bounds(reader, info.bounds_runtime_relative);
             status = status ? read_relative_bounds(reader, info.bounds_editor_relative) : status;
             if (!status) {
                 return std::unexpected(status.error());
             }
         } else if (gate_active(has_fmb, fmb, 156)) {
-            info.bounds_form = LU_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
+            info.bounds_form = UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
             status =
                 read_box(reader, info.bounds_runtime_location, info.bounds_runtime_extent, true);
             status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max, true)
@@ -459,7 +460,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
                 return std::unexpected(status.error());
             }
         } else if (gate_active(has_fmb, fmb, 96)) {
-            info.bounds_form = LU_WP_BOUNDS_VALIDITY_PLUS_VECTORS;
+            info.bounds_form = UASSET_WP_BOUNDS_VALIDITY_PLUS_VECTORS;
             bool valid = false;
             status = reader.read_bool32(valid);
             if (!status) {
@@ -473,7 +474,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
                 return std::unexpected(status.error());
             }
         } else {
-            info.bounds_form = LU_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
+            info.bounds_form = UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
             status =
                 read_box(reader, info.bounds_runtime_location, info.bounds_runtime_extent, true);
             status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max, true)
@@ -670,7 +671,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             }
         }
         if (gate_active(has_season, season, 7)) {
-            info.stopped_at = LU_WP_STOP_PROPERTY_PAIRS_MAP;
+            info.stopped_at = UASSET_WP_STOP_PROPERTY_PAIRS_MAP;
             info.consumed_offset = reader.position();
             info.opaque_tail_offset = reader.position();
             info.opaque_tail_size = reader.remaining();
@@ -727,7 +728,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         state.components.reserve(static_cast<std::size_t>(component_count));
         for (std::int32_t index = 0; index < component_count; ++index) {
             WpComponentInit entry;
-            lu_wp_asset_path_ref type_path;
+            uasset_wp_asset_path_ref type_path;
             status = read_top_level_path(reader, package, type_path);
             if (!status) {
                 return std::unexpected(status.error());
@@ -742,7 +743,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
         }
         if (component_count > 0) {
             info.has_component_payload_tail = 1U;
-            info.stopped_at = LU_WP_STOP_COMPONENT_PAYLOADS;
+            info.stopped_at = UASSET_WP_STOP_COMPONENT_PAYLOADS;
             info.consumed_offset = reader.position();
             info.opaque_tail_offset = reader.position();
             info.opaque_tail_size = reader.remaining();
@@ -756,7 +757,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
 
     info.consumed_offset = reader.position();
     if (reader.remaining() != 0U) {
-        info.stopped_at = LU_WP_STOP_UNKNOWN_TAIL;
+        info.stopped_at = UASSET_WP_STOP_UNKNOWN_TAIL;
         info.opaque_tail_offset = reader.position();
         info.opaque_tail_size = reader.remaining();
         state.tail_reason = "Unrecognized trailing bytes after documented descriptor fields";

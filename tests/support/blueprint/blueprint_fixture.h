@@ -5,6 +5,8 @@
  * public C ABI and static specification layouts. */
 
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <stddef.h>
@@ -25,7 +27,7 @@ typedef struct blueprint_fixture_type_node {
 } blueprint_fixture_type_node;
 
 typedef struct blueprint_fixture_pkg {
-    lu_package* package;
+    uasset_package* package;
     int32_t core_top_ref;
     int32_t engine_top_ref;
     int32_t umg_top_ref;
@@ -69,9 +71,9 @@ typedef struct blueprint_fixture_pkg {
     uint32_t n_ed_graph_schema;
 } blueprint_fixture_pkg;
 
-/** Returns a zero-initialized lu_error for fixture API calls. */
-static inline lu_error blueprint_fixture_zero_error(void) {
-    lu_error error;
+/** Returns a zero-initialized uasset_error for fixture API calls. */
+static inline uasset_error blueprint_fixture_zero_error(void) {
+    uasset_error error;
     memset(&error, 0, sizeof(error));
     return error;
 }
@@ -198,27 +200,27 @@ static inline void blueprint_fixture_put_terminator(blueprint_fixture_buf* buf) 
     blueprint_fixture_put_name(buf, 0U);
 }
 
-static inline uint32_t blueprint_fixture_add_name(lu_package* package, const char* text) {
+static inline uint32_t blueprint_fixture_add_name(uasset_package* package, const char* text) {
     uint32_t index = 0U;
-    lu_error error = blueprint_fixture_zero_error();
-    if (lu_package_add_name(package, text, &index, &error) != LU_OK) {
+    uasset_error error = blueprint_fixture_zero_error();
+    if (uasset_package_add_name(package, text, &index, &error) != UASSET_OK) {
         return UINT32_MAX;
     }
     return index;
 }
 
-static inline int32_t blueprint_fixture_add_import(lu_package* package, uint32_t class_package,
+static inline int32_t blueprint_fixture_add_import(uasset_package* package, uint32_t class_package,
                                                    uint32_t class_name, uint32_t object_name,
                                                    int32_t outer_index) {
-    lu_import_info import;
+    uasset_import_info import;
     memset(&import, 0, sizeof(import));
     import.class_package.index = (int32_t)class_package;
     import.class_name.index = (int32_t)class_name;
     import.object_name.index = (int32_t)object_name;
     import.outer_index = outer_index;
     uint32_t index = 0U;
-    lu_error error = blueprint_fixture_zero_error();
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
+    uasset_error error = blueprint_fixture_zero_error();
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK) {
         return 0;
     }
     return -(int32_t)(index + 1U);
@@ -234,13 +236,13 @@ static inline int32_t blueprint_fixture_add_object_import(blueprint_fixture_pkg*
 
 static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture) {
     memset(fixture, 0, sizeof(*fixture));
-    lu_error error = blueprint_fixture_zero_error();
-    fixture->package = lu_package_create(&error);
+    uasset_error error = blueprint_fixture_zero_error();
+    fixture->package = uasset_package_create(&error);
     if (fixture->package == NULL) {
         return 0;
     }
-    const lu_custom_version_key editor_key = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
-    if (lu_package_declare_custom_version(fixture->package, editor_key, 64, &error) != LU_OK) {
+    const uasset_custom_version_key editor_key = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
+    if (uasset_package_declare_custom_version(fixture->package, editor_key, 64, &error) != UASSET_OK) {
         return 0;
     }
     fixture->n_none = 0U;
@@ -328,7 +330,7 @@ static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture
 
 static inline void blueprint_fixture_release_package(blueprint_fixture_pkg* fixture) {
     if (fixture->package != NULL) {
-        lu_package_release(fixture->package);
+        uasset_package_release(fixture->package);
         fixture->package = NULL;
     }
 }
@@ -342,7 +344,7 @@ static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, i
     if (name == 0U) {
         name = blueprint_fixture_add_name(fixture->package, "Asset");
     }
-    lu_export_info info;
+    uasset_export_info info;
     memset(&info, 0, sizeof(info));
     info.class_index = class_ref;
     info.object_name.index = (int32_t)name;
@@ -351,9 +353,9 @@ static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, i
     info.script_serialization_start_offset = 0;
     info.script_serialization_end_offset = script_end;
     uint32_t index = 0U;
-    lu_error error = blueprint_fixture_zero_error();
-    if (lu_package_add_export(fixture->package, &info, payload, payload_size, &index, &error) !=
-        LU_OK) {
+    uasset_error error = blueprint_fixture_zero_error();
+    if (uasset_package_add_export(fixture->package, &info, payload, payload_size, &index, &error) !=
+        UASSET_OK) {
         return -1;
     }
     return (int)index;

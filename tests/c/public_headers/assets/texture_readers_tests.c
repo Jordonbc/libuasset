@@ -2,12 +2,12 @@
 
 int main(void) {
     const uint8_t flags[2] = {0U, 0U};
-    lu_texture_native_info info = {0};
+    uasset_texture_native_info info = {0};
     size_t consumed = 0U;
-    const lu_status status =
-        lu_texture_native_decode(0U, flags, sizeof(flags), &info, &consumed, NULL);
+    const uasset_status status =
+        uasset_texture_native_decode(0U, flags, sizeof(flags), &info, &consumed, NULL);
     const uint32_t kUnknownBranch = 7U;
-    lu_texture_export_inspection inspection = {0};
+    uasset_texture_export_inspection inspection = {0};
     inspection.source_bulk_branch = kUnknownBranch;
     inspection.source_bulk_flags = 0U;
     inspection.has_source_bulk_prefix = 0U;
@@ -18,7 +18,7 @@ int main(void) {
     inspection.source_bulk_payload_size = 0;
     inspection.source_bulk_trailer_entry_index = -1;
     inspection.source_bulk_payload_content_id[0] = 0U;
-    return status == LU_OK && consumed == sizeof(flags) && info.struct_size == sizeof(info) &&
+    return status == UASSET_OK && consumed == sizeof(flags) && info.struct_size == sizeof(info) &&
                    info.opaque_tail_size == 0U && inspection.struct_size == 0U &&
                    inspection.source_bulk_trailer_entry_index == -1 &&
                    inspection.source_bulk_branch == kUnknownBranch

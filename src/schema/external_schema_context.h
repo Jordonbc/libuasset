@@ -57,11 +57,11 @@ struct ExternalSchemaRegistration {
     /** View passed to the resolver with id, borrowed package and caller path spelling. */
     libuasset::RegisteredSchemaPackage view;
     /** Borrowed public handle kept for identity comparison only. */
-    const lu_package* handle = nullptr;
+    const uasset_package* handle = nullptr;
 };
 
 /** Definition of the opaque public external schema context. */
-struct lu_external_schema_context {
+struct uasset_external_schema_context {
     /** Maximum number of registered packages. */
     std::uint32_t max_packages = 0U;
     /** Budgets applied to each resolution request. */
@@ -84,7 +84,7 @@ namespace libuasset::external_schema_detail {
  * @param reference Raw package reference.
  * @return Shared cached resolution result, owned by the context.
  */
-std::shared_ptr<const StructSchemaResolution> resolve_or_cache(lu_external_schema_context& context,
+std::shared_ptr<const StructSchemaResolution> resolve_or_cache(uasset_external_schema_context& context,
                                                                const Package& package,
                                                                std::int32_t reference);
 
@@ -96,7 +96,7 @@ std::shared_ptr<const StructSchemaResolution> resolve_or_cache(lu_external_schem
  * @return Registration view or nullptr when absent.
  */
 const RegisteredSchemaPackage*
-find_registered_schema_package(const lu_external_schema_context& context,
+find_registered_schema_package(const uasset_external_schema_context& context,
                                std::string_view package_path);
 
 /**
@@ -105,13 +105,13 @@ find_registered_schema_package(const lu_external_schema_context& context,
  * @param context Registered external schema context.
  * @return Budget configuration applied to resolutions using the context.
  */
-const SchemaResolutionBudgets& context_schema_budgets(const lu_external_schema_context& context);
+const SchemaResolutionBudgets& context_schema_budgets(const uasset_external_schema_context& context);
 
 /** Schema resolution environment backed by one external schema context. */
 class ContextSchemaEnvironment final : public SchemaResolutionEnvironment {
   public:
     /** Binds the environment to one context for a single resolution call. */
-    explicit ContextSchemaEnvironment(const lu_external_schema_context& context) noexcept;
+    explicit ContextSchemaEnvironment(const uasset_external_schema_context& context) noexcept;
 
     const RegisteredSchemaPackage*
     find_schema_package(std::string_view package_path) const override;
@@ -120,7 +120,7 @@ class ContextSchemaEnvironment final : public SchemaResolutionEnvironment {
 
   private:
     /** Context supplying registrations and budgets. */
-    const lu_external_schema_context& context_;
+    const uasset_external_schema_context& context_;
 };
 
 } // namespace libuasset::external_schema_detail

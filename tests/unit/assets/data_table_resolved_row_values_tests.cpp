@@ -1,4 +1,7 @@
 #include <libuasset/advanced/assets/data_table.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
 
 #include <cstdint>
@@ -12,7 +15,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 #define CHECK(condition)                                                                           \
@@ -23,7 +26,7 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+const uasset_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::int32_t GUe5Version = 1018;
 constexpr std::int32_t GCurrentCorePropertiesVersion = 4;
@@ -218,10 +221,10 @@ Bytes make_array_index_mismatch_row_stream(bool swapped) {
     return stream;
 }
 
-bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t class_name,
+bool add_import(uasset_package* package, std::uint32_t class_package, std::uint32_t class_name,
                 std::uint32_t object_name, std::int32_t outer_index, std::uint32_t package_name,
                 bool has_package_name) {
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(class_package);
     import.class_name.index = static_cast<std::int32_t>(class_name);
@@ -232,20 +235,20 @@ bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t 
         import.has_package_name = 1U;
     }
     std::uint32_t added = 0U;
-    return lu_package_add_import(package, &import, &added, nullptr) == LU_OK;
+    return uasset_package_add_import(package, &import, &added, nullptr) == UASSET_OK;
 }
 
-bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t object_name,
+bool add_export(uasset_package* package, std::int32_t class_index, std::uint32_t object_name,
                 const Bytes& payload, std::int64_t script_end, std::uint32_t* out_index) {
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == LU_OK;
+    return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
+                                 nullptr) == UASSET_OK;
 }
 
 std::int32_t row_struct_reference(FixtureMode mode) {
@@ -267,7 +270,7 @@ std::int32_t row_struct_reference(FixtureMode mode) {
 }
 
 PackageOwner make_package(const Bytes& row_stream, FixtureMode mode, bool swapped) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     if (!package) {
         return package;
     }
@@ -275,21 +278,21 @@ PackageOwner make_package(const Bytes& row_stream, FixtureMode mode, bool swappe
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != LU_OK) {
-        return PackageOwner(nullptr, lu_package_release);
+    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
+                                          nullptr) != UASSET_OK) {
+        return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        if (lu_package_add_name(package.get(), GNames[index], &added, nullptr) != LU_OK ||
+        if (uasset_package_add_name(package.get(), GNames[index], &added, nullptr) != UASSET_OK ||
             added != index) {
-            return PackageOwner(nullptr, lu_package_release);
+            return PackageOwner(nullptr, uasset_package_release);
         }
     }
     if (!add_import(package.get(), N_CORE, N_PACKAGE, N_CORE, 0, 0U, false) ||
         !add_import(package.get(), N_CORE, N_CLASS, N_SCRIPT_STRUCT, -1, 0U, false) ||
         !add_import(package.get(), N_CORE, N_CLASS, N_DATATABLE, 0, N_ENGINE, true)) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
 
     Bytes table_tags;
@@ -316,7 +319,7 @@ PackageOwner make_package(const Bytes& row_stream, FixtureMode mode, bool swappe
         !add_export(package.get(), GImportedStructReference, N_ROW_STRUCT_ASSET, struct_payload,
                     GScriptNoneLength, &export_index) ||
         export_index != 1U) {
-        return PackageOwner(nullptr, lu_package_release);
+        return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
@@ -328,66 +331,66 @@ void test_auto_row_decode(bool swapped) {
     if (!package) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    lu_error error;
+    uasset_data_table_rows* rows = nullptr;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, &error) == LU_OK);
-    CHECK(rows != nullptr && lu_data_table_rows_count(rows) == 1U);
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, &error) == UASSET_OK);
+    CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
     if (rows == nullptr) {
         return;
     }
-    lu_data_table_row_values* values = nullptr;
+    uasset_data_table_row_values* values = nullptr;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &values,
-                                                           &error) == LU_OK);
-    CHECK(values != nullptr && lu_data_table_row_values_count(values) == GRowFieldCount);
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &values,
+                                                           &error) == UASSET_OK);
+    CHECK(values != nullptr && uasset_data_table_row_values_count(values) == GRowFieldCount);
     if (values != nullptr) {
         std::uint32_t schema_node = 0U;
         std::uint32_t tag_ordinal = 0U;
-        lu_property_value* value = nullptr;
-        CHECK(lu_data_table_row_values_get(values, 0U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == LU_OK);
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_data_table_row_values_get(values, 0U, &schema_node, &tag_ordinal, &value,
+                                           nullptr) == UASSET_OK);
         CHECK(value != nullptr && schema_node == GSchemaIntNode && tag_ordinal == 0U);
         if (value != nullptr) {
-            lu_value_node_info node;
+            uasset_value_node_info node;
             std::memset(&node, 0, sizeof(node));
-            CHECK(lu_property_value_get_node(value, 0U, &node, nullptr) == LU_OK);
-            CHECK(node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == GRowIntValue &&
+            CHECK(uasset_property_value_get_node(value, 0U, &node, nullptr) == UASSET_OK);
+            CHECK(node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == GRowIntValue &&
                   node.property_name.index == static_cast<std::int32_t>(N_FIELD_INT));
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
         }
         schema_node = 0U;
         tag_ordinal = 0U;
         value = nullptr;
-        CHECK(lu_data_table_row_values_get(values, 1U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == LU_OK);
+        CHECK(uasset_data_table_row_values_get(values, 1U, &schema_node, &tag_ordinal, &value,
+                                           nullptr) == UASSET_OK);
         CHECK(value != nullptr && schema_node == GSchemaArrayNode && tag_ordinal == 1U);
         if (value != nullptr) {
-            lu_value_node_info root;
+            uasset_value_node_info root;
             std::memset(&root, 0, sizeof(root));
-            CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-            CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == GArrayElementCount);
-            lu_value_node_info first;
+            CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+            CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == GArrayElementCount);
+            uasset_value_node_info first;
             std::memset(&first, 0, sizeof(first));
-            CHECK(lu_property_value_get_node(value, root.first_child, &first, nullptr) == LU_OK);
-            CHECK(first.kind == LU_VALUE_INT32 && first.numeric.value.i32 == GArrayFirstValue);
-            lu_value_node_info second;
+            CHECK(uasset_property_value_get_node(value, root.first_child, &first, nullptr) == UASSET_OK);
+            CHECK(first.kind == UASSET_VALUE_INT32 && first.numeric.value.i32 == GArrayFirstValue);
+            uasset_value_node_info second;
             std::memset(&second, 0, sizeof(second));
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
-            CHECK(second.kind == LU_VALUE_INT32 && second.numeric.value.i32 == GArraySecondValue);
-            lu_property_value_release(value);
+            CHECK(uasset_property_value_get_node(value, first.next_sibling, &second, nullptr) == UASSET_OK);
+            CHECK(second.kind == UASSET_VALUE_INT32 && second.numeric.value.i32 == GArraySecondValue);
+            uasset_property_value_release(value);
         }
-        lu_data_table_row_values_release(values);
+        uasset_data_table_row_values_release(values);
     }
-    CHECK(lu_package_decode_data_table_row_values_resolved(nullptr, rows, 0U, &values, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* unchanged = sentinel;
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 1U, &unchanged,
-                                                           nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_data_table_row_values_resolved(nullptr, rows, 0U, &values, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* unchanged = sentinel;
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 1U, &unchanged,
+                                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel);
-    lu_data_table_rows_release(rows);
+    uasset_data_table_rows_release(rows);
 }
 
 void test_row_struct_failures(bool swapped) {
@@ -400,21 +403,21 @@ void test_row_struct_failures(bool swapped) {
         if (!package) {
             continue;
         }
-        lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
+        uasset_data_table_rows* rows = nullptr;
+        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
         CHECK(rows != nullptr);
         if (rows == nullptr) {
             continue;
         }
-        lu_data_table_row_values* sentinel =
-            reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-        lu_data_table_row_values* unchanged = sentinel;
-        lu_error error;
+        uasset_data_table_row_values* sentinel =
+            reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+        uasset_data_table_row_values* unchanged = sentinel;
+        uasset_error error;
         std::memset(&error, 0, sizeof(error));
-        CHECK(lu_package_decode_data_table_row_values_resolved(
-                  package.get(), rows, 0U, &unchanged, &error) == LU_ERROR_SCHEMA_UNRESOLVED);
-        CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
-        lu_data_table_rows_release(rows);
+        CHECK(uasset_package_decode_data_table_row_values_resolved(
+                  package.get(), rows, 0U, &unchanged, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+        CHECK(unchanged == sentinel && error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);
+        uasset_data_table_rows_release(rows);
     }
 }
 
@@ -425,21 +428,21 @@ void test_mismatched_schema(bool swapped) {
     if (!package) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
     CHECK(rows != nullptr);
     if (rows == nullptr) {
         return;
     }
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* unchanged = sentinel;
-    lu_error error;
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* unchanged = sentinel;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) == LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
-    lu_data_table_rows_release(rows);
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
+                                                           &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(unchanged == sentinel && error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    uasset_data_table_rows_release(rows);
 }
 
 void test_array_index_mismatch(bool swapped) {
@@ -449,25 +452,25 @@ void test_array_index_mismatch(bool swapped) {
     if (!package) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
     CHECK(rows != nullptr);
     if (rows == nullptr) {
         return;
     }
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* unchanged = sentinel;
-    lu_error error;
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* unchanged = sentinel;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) == LU_ERROR_MALFORMED_PROPERTY);
-    CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
+                                                           &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(unchanged == sentinel && error.code == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(std::strcmp(error.category, "malformed-property") == 0);
     CHECK(std::strcmp(error.section, "schema-match") == 0);
     CHECK(std::strcmp(error.path, "property.array_index") == 0);
     CHECK(std::strcmp(error.limit, "schema.array_dim[1]") == 0);
-    lu_data_table_rows_release(rows);
+    uasset_data_table_rows_release(rows);
 }
 
 void test_inherited_row_struct(bool swapped) {
@@ -477,22 +480,22 @@ void test_inherited_row_struct(bool swapped) {
     if (!package) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
     CHECK(rows != nullptr);
     if (rows == nullptr) {
         return;
     }
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* unchanged = sentinel;
-    lu_error error;
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* unchanged = sentinel;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) == LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
+                                                           &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(unchanged == sentinel && error.code == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           std::strstr(error.message, "SuperStruct") != nullptr);
-    lu_data_table_rows_release(rows);
+    uasset_data_table_rows_release(rows);
 }
 
 void test_malformed_stream_bounds(bool swapped) {
@@ -502,24 +505,24 @@ void test_malformed_stream_bounds(bool swapped) {
     if (!package) {
         return;
     }
-    lu_data_table_rows* rows = nullptr;
-    CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
+    uasset_data_table_rows* rows = nullptr;
+    CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
     CHECK(rows != nullptr);
     if (rows == nullptr) {
         return;
     }
     const Bytes short_payload{0U};
-    CHECK(lu_package_set_export_payload(package.get(), 0U, short_payload.data(),
-                                        short_payload.size(), 0, 0, nullptr) == LU_OK);
-    lu_data_table_row_values* sentinel =
-        reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
-    lu_data_table_row_values* unchanged = sentinel;
-    lu_error error;
+    CHECK(uasset_package_set_export_payload(package.get(), 0U, short_payload.data(),
+                                        short_payload.size(), 0, 0, nullptr) == UASSET_OK);
+    uasset_data_table_row_values* sentinel =
+        reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+    uasset_data_table_row_values* unchanged = sentinel;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) == LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_STRUCTURE);
-    lu_data_table_rows_release(rows);
+    CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
+                                                           &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(unchanged == sentinel && error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
+    uasset_data_table_rows_release(rows);
 }
 
 } // namespace

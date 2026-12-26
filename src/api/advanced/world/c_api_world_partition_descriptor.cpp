@@ -1,4 +1,5 @@
 #include <libuasset/advanced/world/world_partition_descriptor.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstring>
 #include <memory>
@@ -15,7 +16,7 @@
 #include "world/world_partition_descriptor.h"
 #include "world/world_partition_metadata.h"
 
-struct lu_wp_actor_descriptor {
+struct uasset_wp_actor_descriptor {
     libuasset::WpActorDescriptorState state;
 };
 
@@ -23,7 +24,7 @@ namespace {
 
 using libuasset::WpActorDescriptorState;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -35,7 +36,7 @@ bool same_guid(const libuasset::Guid& left, const libuasset::Guid& right) noexce
 }
 
 /** Resolves an FName or FTopLevelAssetPath descriptor reference to text. */
-bool resolve_asset_path(const libuasset::Package& package, const lu_wp_asset_path_ref& ref,
+bool resolve_asset_path(const libuasset::Package& package, const uasset_wp_asset_path_ref& ref,
                         std::string& out) {
     out.clear();
     const libuasset::NameRef asset_name{ref.asset_name.index, ref.asset_name.number};
@@ -64,17 +65,17 @@ bool resolve_asset_path(const libuasset::Package& package, const lu_wp_asset_pat
 
 } // namespace
 
-lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadata,
-                                                lu_world_partition_versions* out_versions,
-                                                uint8_t* out_complete, lu_error* error) {
+uasset_status uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
+                                                uasset_world_partition_versions* out_versions,
+                                                uint8_t* out_complete, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (metadata == nullptr || out_versions == nullptr || out_complete == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Metadata and outputs are required", GSection);
             }
-            lu_world_partition_versions result;
+            uasset_world_partition_versions result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             for (const libuasset::ActorMetaDataVersion& entry : metadata->versions) {
@@ -107,39 +108,39 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
                 result.has_ue5_release != 0U && result.has_ue5_main != 0U;
             *out_versions = result;
             *out_complete = descriptor_streams_ready ? 1U : 0U;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP version resolution failure");
 }
 
-lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
+uasset_status uasset_package_validate_actor_registry_metadata(const uasset_package* package,
                                                       uint32_t object_index,
-                                                      const lu_world_partition_versions* versions,
-                                                      lu_actor_registry_metadata_validation* out,
-                                                      lu_error* error) {
+                                                      const uasset_world_partition_versions* versions,
+                                                      uasset_actor_registry_metadata_validation* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GSection);
             }
             if (versions != nullptr && versions->struct_size != 0U &&
-                versions->struct_size < sizeof(lu_world_partition_versions)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                versions->struct_size < sizeof(uasset_world_partition_versions)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Versions struct_size is too small", GSection);
             }
-            lu_string class_path{};
-            lu_actor_metadata* metadata = nullptr;
-            const lu_status read_status = lu_package_get_actor_registry_metadata(
+            uasset_string class_path{};
+            uasset_actor_metadata* metadata = nullptr;
+            const uasset_status read_status = uasset_package_get_actor_registry_metadata(
                 package, object_index, &class_path, &metadata, error);
-            if (read_status != LU_OK) {
+            if (read_status != UASSET_OK) {
                 return read_status;
             }
-            const std::unique_ptr<lu_string, decltype(&lu_string_release)> class_path_owner(
-                &class_path, &lu_string_release);
-            const std::unique_ptr<lu_actor_metadata, decltype(&lu_actor_metadata_release)>
-                metadata_owner(metadata, &lu_actor_metadata_release);
+            const std::unique_ptr<uasset_string, decltype(&uasset_string_release)> class_path_owner(
+                &class_path, &uasset_string_release);
+            const std::unique_ptr<uasset_actor_metadata, decltype(&uasset_actor_metadata_release)>
+                metadata_owner(metadata, &uasset_actor_metadata_release);
             libuasset::ActorMetaDataVersionReport report;
             std::string reason;
             const libuasset::Status inspected =
@@ -148,13 +149,13 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                 return set_error(error, inspected.error());
             }
             if (report.duplicate_key) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "ActorMetaData custom version key is duplicated", GSection);
             }
             const std::string class_text = class_path.data == nullptr
                                                ? std::string()
                                                : std::string(class_path.data, class_path.length);
-            lu_actor_registry_metadata_validation result{};
+            uasset_actor_registry_metadata_validation result{};
             result.struct_size = static_cast<uint32_t>(sizeof(result));
             result.version_count = report.total_count;
             result.known_version_count = report.known_count;
@@ -185,7 +186,7 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                 if (!decoded) {
                     return set_error(error, decoded.error());
                 }
-                const lu_wp_actor_descriptor_info& info = decoded->info;
+                const uasset_wp_actor_descriptor_info& info = decoded->info;
                 result.consistency_checked = 1U;
                 result.has_descriptor_class_fields =
                     (info.has_base_class != 0U || info.has_native_class != 0U) ? 1U : 0U;
@@ -202,26 +203,26 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                 }
             }
             *out = result;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected actor registry metadata validation failure");
 }
 
-lu_status lu_package_decode_world_partition_actor_descriptor(
-    const lu_package* package, const uint8_t* data, size_t size,
-    const lu_world_partition_versions* versions, lu_wp_actor_descriptor** out_descriptor,
-    size_t* out_consumed, lu_error* error) {
+uasset_status uasset_package_decode_world_partition_actor_descriptor(
+    const uasset_package* package, const uint8_t* data, size_t size,
+    const uasset_world_partition_versions* versions, uasset_wp_actor_descriptor** out_descriptor,
+    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (package == nullptr || out_descriptor == nullptr || out_consumed == nullptr ||
                 versions == nullptr || (data == nullptr && size != 0U)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, inputs, versions and outputs are required", GSection);
             }
             if (versions->struct_size != 0U &&
-                versions->struct_size < sizeof(lu_world_partition_versions)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                versions->struct_size < sizeof(uasset_world_partition_versions)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Versions struct_size is too small", GSection);
             }
             const libuasset::Status gate_status =
@@ -237,136 +238,136 @@ lu_status lu_package_decode_world_partition_actor_descriptor(
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
-            lu_wp_actor_descriptor* handle = new lu_wp_actor_descriptor();
+            uasset_wp_actor_descriptor* handle = new uasset_wp_actor_descriptor();
             handle->state = std::move(*decoded);
             *out_consumed = static_cast<size_t>(handle->state.info.consumed_offset +
                                                 handle->state.info.opaque_tail_size);
             *out_descriptor = handle;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP actor descriptor decode failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_info(const lu_wp_actor_descriptor* descriptor,
-                                          lu_wp_actor_descriptor_info* out, lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descriptor* descriptor,
+                                          uasset_wp_actor_descriptor_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor and output are required", GSection);
             }
             *out = descriptor->state.info;
             out->struct_size = sizeof(*out);
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP descriptor info read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_reference(const lu_wp_actor_descriptor* descriptor,
+uasset_status uasset_wp_actor_descriptor_get_reference(const uasset_wp_actor_descriptor* descriptor,
                                                uint32_t index, uint32_t out_words[4],
-                                               lu_error* error) {
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_words == nullptr ||
                 index >= descriptor->state.references.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and output are required", GSection);
             }
             for (std::size_t word = 0U; word < 4U; ++word) {
                 out_words[word] = descriptor->state.references[index][word];
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP reference read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_editor_only_reference(const lu_wp_actor_descriptor* descriptor,
+uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(const uasset_wp_actor_descriptor* descriptor,
                                                            uint32_t index, uint32_t out_words[4],
-                                                           lu_error* error) {
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_words == nullptr ||
                 index >= descriptor->state.editor_only_references.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and output are required", GSection);
             }
             for (std::size_t word = 0U; word < 4U; ++word) {
                 out_words[word] = descriptor->state.editor_only_references[index][word];
             }
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP editor-only reference read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_tag(const lu_wp_actor_descriptor* descriptor, uint32_t index,
-                                         lu_name_ref* out_name, lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor, uint32_t index,
+                                         uasset_name_ref* out_name, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_name == nullptr ||
                 index >= descriptor->state.tags.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and output are required", GSection);
             }
             const libuasset::NameRef& name = descriptor->state.tags[index];
             out_name->index = name.index;
             out_name->number = name.number;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP tag read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_deprecated_layer(const lu_wp_actor_descriptor* descriptor,
-                                                      uint32_t index, lu_name_ref* out_name,
-                                                      lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_actor_descriptor* descriptor,
+                                                      uint32_t index, uasset_name_ref* out_name,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_name == nullptr ||
                 index >= descriptor->state.deprecated_layers.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and output are required", GSection);
             }
             const libuasset::NameRef& name = descriptor->state.deprecated_layers[index];
             out_name->index = name.index;
             out_name->number = name.number;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP deprecated layer read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_data_layer(const lu_wp_actor_descriptor* descriptor,
-                                                uint32_t index, lu_name_ref* out_name,
-                                                lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_descriptor* descriptor,
+                                                uint32_t index, uasset_name_ref* out_name,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_name == nullptr ||
                 index >= descriptor->state.data_layers.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and output are required", GSection);
             }
             const libuasset::NameRef& name = descriptor->state.data_layers[index];
             out_name->index = name.index;
             out_name->number = name.number;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP data layer read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_component_init(const lu_wp_actor_descriptor* descriptor,
-                                                    uint32_t index, lu_name_ref* out_type_package,
-                                                    lu_name_ref* out_type_asset,
-                                                    lu_name_ref* out_name, lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_component_init(const uasset_wp_actor_descriptor* descriptor,
+                                                    uint32_t index, uasset_name_ref* out_type_package,
+                                                    uasset_name_ref* out_type_asset,
+                                                    uasset_name_ref* out_name, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_type_package == nullptr || out_type_asset == nullptr ||
                 out_name == nullptr || index >= descriptor->state.components.size()) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and outputs are required", GSection);
             }
             const libuasset::WpComponentInit& entry = descriptor->state.components[index];
@@ -376,59 +377,59 @@ lu_status lu_wp_actor_descriptor_get_component_init(const lu_wp_actor_descriptor
             out_type_asset->number = entry.type_asset.number;
             out_name->index = entry.name.index;
             out_name->number = entry.name.number;
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP component init read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_soft_path_subpath(const lu_wp_actor_descriptor* descriptor,
-                                                       uint32_t field, lu_string* out_subpath,
-                                                       lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(const uasset_wp_actor_descriptor* descriptor,
+                                                       uint32_t field, uasset_string* out_subpath,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_subpath == nullptr || field >= 3U) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, field and output are required", GSection);
             }
-            return make_lu_string(descriptor->state.soft_path_subpaths[field], out_subpath, error);
+            return make_uasset_string(descriptor->state.soft_path_subpaths[field], out_subpath, error);
         },
         GSection, "Unexpected WP soft path subpath read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_tail_reason(const lu_wp_actor_descriptor* descriptor,
-                                                 lu_string* out_reason, lu_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_descriptor* descriptor,
+                                                 uasset_string* out_reason, uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_reason == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor and output are required", GSection);
             }
-            return make_lu_string(descriptor->state.tail_reason, out_reason, error);
+            return make_uasset_string(descriptor->state.tail_reason, out_reason, error);
         },
         GSection, "Unexpected WP tail reason read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_opaque_tail(const lu_wp_actor_descriptor* descriptor,
+uasset_status uasset_wp_actor_descriptor_get_opaque_tail(const uasset_wp_actor_descriptor* descriptor,
                                                  const uint8_t** out_data, size_t* out_size,
-                                                 lu_error* error) {
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
+        [&]() -> uasset_status {
             if (descriptor == nullptr || out_data == nullptr || out_size == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor and outputs are required", GSection);
             }
             *out_data = descriptor->state.opaque_tail.empty()
                             ? nullptr
                             : descriptor->state.opaque_tail.data();
             *out_size = descriptor->state.opaque_tail.size();
-            return LU_OK;
+            return UASSET_OK;
         },
         GSection, "Unexpected WP opaque tail read failure");
 }
 
-void lu_wp_actor_descriptor_release(lu_wp_actor_descriptor* descriptor) {
+void uasset_wp_actor_descriptor_release(uasset_wp_actor_descriptor* descriptor) {
     delete descriptor;
 }

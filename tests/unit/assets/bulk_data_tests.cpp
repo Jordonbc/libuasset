@@ -237,11 +237,11 @@ void test_runtime_only_bulk_flags(void) {
     }
 
     /* Public C API surfaces the structured malformed_structure diagnostic. */
-    lu_bulk_record_info record{};
+    uasset_bulk_record_info record{};
     record.struct_size = sizeof(record);
     record.flags = kUsesIoDispatcher;
-    lu_error error{};
-    CHECK(lu_bulk_record_validate_payload_support(&record, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    uasset_error error{};
+    CHECK(uasset_bulk_record_validate_payload_support(&record, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "bulk-data");
     CHECK(std::string(error.path) == "BulkRecord.Flags");
@@ -249,9 +249,9 @@ void test_runtime_only_bulk_flags(void) {
     CHECK(std::string(error.message).find("UsesIoDispatcher") != std::string::npos);
     CHECK(error.no_output == 1U);
 
-    error = lu_error{};
-    CHECK(lu_bulk_record_validate_placement_support(&record, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    error = uasset_error{};
+    CHECK(uasset_bulk_record_validate_placement_support(&record, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "bulk-editor");
     CHECK(std::string(error.path) == "BulkRecord.Flags");

@@ -10,32 +10,32 @@ extern "C" {
 #endif
 
 /** Animation Blueprint variant classified from the export class path. */
-typedef enum lu_animation_blueprint_variant {
+typedef enum uasset_animation_blueprint_variant {
     /** Export is not an animation Blueprint-family object. */
-    LU_ANIMATION_BLUEPRINT_VARIANT_NONE = 0,
+    UASSET_ANIMATION_BLUEPRINT_VARIANT_NONE = 0,
     /** UAnimBlueprint export. */
-    LU_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT = 1,
+    UASSET_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT = 1,
     /** UAnimBlueprintGeneratedClass export. */
-    LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS = 2
-} lu_animation_blueprint_variant;
+    UASSET_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS = 2
+} uasset_animation_blueprint_variant;
 
 /**
  * Typed read-only summary of reflected animation Blueprint fields.
  *
  * Flag fields preserve both presence and decoded value. Groups are exposed by
- * the existing lu_blueprint_object_anim_group_count/get accessors; this summary
+ * the existing uasset_blueprint_object_anim_group_count/get accessors; this summary
  * reports the count without copying entries. Unknown/unsupported reflected tags
- * remain in the underlying lu_blueprint_object snapshot, and the tag counters
+ * remain in the underlying uasset_blueprint_object snapshot, and the tag counters
  * report how many were encountered. Fields are populated only for animation
  * Blueprint and animation generated-class variants; other objects return
  * variant NONE with absent fields.
  */
-typedef struct lu_animation_blueprint_info {
+typedef struct uasset_animation_blueprint_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** One of lu_animation_blueprint_variant. */
+    /** One of uasset_animation_blueprint_variant. */
     uint32_t variant;
-    /** Underlying lu_blueprint_object_kind value. */
+    /** Underlying uasset_blueprint_object_kind value. */
     uint32_t object_kind;
     /** Export table index. */
     uint32_t export_index;
@@ -69,7 +69,7 @@ typedef struct lu_animation_blueprint_info {
     uint8_t linked_anim_layer_instance_sharing;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
-} lu_animation_blueprint_info;
+} uasset_animation_blueprint_info;
 
 /**
  * Reads typed animation Blueprint fields from an already decoded object.
@@ -82,19 +82,19 @@ typedef struct lu_animation_blueprint_info {
  * @param object Decoded Blueprint-family object.
  * @param out_info Non-NULL destination summary.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/internal error.
+ * @return UASSET_OK or an argument/internal error.
  */
-LU_API lu_status lu_animation_blueprint_get_info(const lu_blueprint_object* object,
-                                                 lu_animation_blueprint_info* out_info,
-                                                 lu_error* error);
+UASSET_API uasset_status uasset_animation_blueprint_get_info(const uasset_blueprint_object* object,
+                                                 uasset_animation_blueprint_info* out_info,
+                                                 uasset_error* error);
 
 /**
  * Decodes one export and returns its typed animation Blueprint summary.
  *
- * Equivalent to lu_blueprint_decode_object followed by
- * lu_animation_blueprint_get_info for the decoded snapshot. Unspecified tags
+ * Equivalent to uasset_blueprint_decode_object followed by
+ * uasset_animation_blueprint_get_info for the decoded snapshot. Unspecified tags
  * remain opaque inside the decode operation and are not dropped; callers that
- * need raw tags can use lu_blueprint_decode_object directly.
+ * need raw tags can use uasset_blueprint_decode_object directly.
  *
  * @param package Non-NULL package handle.
  * @param export_index Export table index.
@@ -102,13 +102,13 @@ LU_API lu_status lu_animation_blueprint_get_info(const lu_blueprint_object* obje
  * @param context Optional caller-supplied native-tail gate context.
  * @param out_info Non-NULL destination summary; unchanged on failure.
  * @param error Optional structured error output.
- * @return LU_OK or a decode/argument error.
+ * @return UASSET_OK or a decode/argument error.
  */
-LU_API lu_status lu_animation_blueprint_read(lu_package* package, uint32_t export_index,
-                                             const lu_blueprint_format* format,
-                                             const lu_blueprint_object_context* context,
-                                             lu_animation_blueprint_info* out_info,
-                                             lu_error* error);
+UASSET_API uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t export_index,
+                                             const uasset_blueprint_format* format,
+                                             const uasset_blueprint_object_context* context,
+                                             uasset_animation_blueprint_info* out_info,
+                                             uasset_error* error);
 
 /**
  * Resolves the TargetSkeleton reference for an animation Blueprint object.
@@ -123,14 +123,14 @@ LU_API lu_status lu_animation_blueprint_read(lu_package* package, uint32_t expor
  * @param out_present Receives 1 when TargetSkeleton was present.
  * @param out_ref Receives the stored package index (0 when absent/null).
  * @param out_path Receives an owned canonical path; release with
- *        lu_string_release. Empty fields leave data NULL and length 0.
+ *        uasset_string_release. Empty fields leave data NULL and length 0.
  * @param error Optional structured error output.
- * @return LU_OK or an argument/reference-resolution error.
+ * @return UASSET_OK or an argument/reference-resolution error.
  */
-LU_API lu_status lu_animation_blueprint_get_target_skeleton(const lu_package* package,
-                                                            const lu_blueprint_object* object,
+UASSET_API uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_package* package,
+                                                            const uasset_blueprint_object* object,
                                                             uint8_t* out_present, int32_t* out_ref,
-                                                            lu_string* out_path, lu_error* error);
+                                                            uasset_string* out_path, uasset_error* error);
 
 #ifdef __cplusplus
 }

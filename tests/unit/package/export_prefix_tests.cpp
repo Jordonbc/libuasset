@@ -1,4 +1,6 @@
 #include <libuasset/advanced/package/export_prefix.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -11,7 +13,7 @@
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 int GFailures = 0;
 
@@ -151,16 +153,16 @@ BuiltPayload build_modern_payload(std::int32_t version, bool swapped, bool cdo, 
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::int32_t unknown_class_index = 0;
     std::int32_t exact_object_class_index = 0;
     std::int32_t exact_uclass_class_index = 0;
 };
 
 /** Adds one synthetic native class import and returns its negative package index. */
-std::int32_t add_class_import(lu_package* package, std::uint32_t object_name,
+std::int32_t add_class_import(uasset_package* package, std::uint32_t object_name,
                               std::uint32_t package_name) {
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_CORE;
     import.class_name.index = N_CLASS;
     import.object_name.index = object_name;
@@ -168,21 +170,21 @@ std::int32_t add_class_import(lu_package* package, std::uint32_t object_name,
     import.has_package_name = 1U;
     import.outer_index = 0;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_import(package, &import, &index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(package, &import, &index, nullptr) == UASSET_OK);
     return static_cast<std::int32_t>(-static_cast<std::int64_t>(index) - 1);
 }
 
 /** Creates a synthetic package with derived, exact Object and exact Class imports. */
 Fixture make_fixture(bool swapped, std::int32_t version) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr) {
         return fixture;
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
     fixture.unknown_class_index =
@@ -196,10 +198,10 @@ Fixture make_fixture(bool swapped, std::int32_t version) {
 }
 
 /** Adds one synthetic export with caller-provided script bounds/flag state. */
-std::uint32_t add_export(lu_package* package, std::int32_t class_index, const Bytes& payload,
+std::uint32_t add_export(uasset_package* package, std::int32_t class_index, const Bytes& payload,
                          bool has_offsets, std::int64_t start, std::int64_t end,
                          std::uint32_t flags) {
-    lu_export_info entry{};
+    uasset_export_info entry{};
     entry.class_index = class_index;
     entry.object_name.index = class_index == 0 ? N_CLASS : N_ASSET;
     entry.object_flags = flags;
@@ -208,8 +210,8 @@ std::uint32_t add_export(lu_package* package, std::int32_t class_index, const By
     entry.script_serialization_start_offset = start;
     entry.script_serialization_end_offset = end;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package, &entry, payload.data(), payload.size(), &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(package, &entry, payload.data(), payload.size(), &index, nullptr) ==
+          UASSET_OK);
     return index;
 }
 
@@ -225,12 +227,12 @@ void check_modern(std::int32_t version, bool swapped, bool cdo, bool with_guid,
     add_export(fixture.owner.get(), fixture.unknown_class_index, built.bytes, true,
                static_cast<std::int64_t>(built.script_start),
                static_cast<std::int64_t>(built.script_end), cdo ? GClassDefaultObjectFlag : 0U);
-    lu_export_prefix_info info;
+    uasset_export_prefix_info info;
     std::memset(&info, GCanary, sizeof(info));
-    CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info, nullptr) ==
+          UASSET_OK);
     CHECK(info.struct_size == sizeof(info) &&
-          info.framing == LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
+          info.framing == UASSET_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
     CHECK(info.export_index == 0U && info.class_index == fixture.unknown_class_index &&
           info.tag_count == 1U && info.byte_swapped == (swapped ? 1U : 0U));
     CHECK(info.payload_size == built.bytes.size() && info.prefix_offset == 0U &&
@@ -301,12 +303,12 @@ void test_legacy_frames() {
             }
             add_export(fixture.owner.get(), fixture.exact_object_class_index, payload, false, 0, 0,
                        0U);
-            lu_export_prefix_info info;
+            uasset_export_prefix_info info;
             std::memset(&info, GCanary, sizeof(info));
-            CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info,
-                                                           nullptr) == LU_OK);
+            CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info,
+                                                           nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) &&
-                  info.framing == LU_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT);
+                  info.framing == UASSET_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT);
             CHECK(info.class_index == fixture.exact_object_class_index && info.tag_count == 1U &&
                   info.byte_swapped == (swapped ? 1U : 0U) && info.payload_size == payload.size() &&
                   info.prefix_size == 0U && info.script_offset == 0U &&
@@ -324,11 +326,11 @@ void test_legacy_frames() {
     }
 }
 
-void expect_rejected(const Fixture& fixture, std::uint32_t export_index, lu_status expected) {
-    lu_export_prefix_info info;
+void expect_rejected(const Fixture& fixture, std::uint32_t export_index, uasset_status expected) {
+    uasset_export_prefix_info info;
     std::memset(&info, GCanary, sizeof(info));
-    const lu_export_prefix_info before = info;
-    CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), export_index, &info,
+    const uasset_export_prefix_info before = info;
+    CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), export_index, &info,
                                                    nullptr) == expected);
     CHECK(std::memcmp(&info, &before, sizeof(info)) == 0);
 }
@@ -341,27 +343,27 @@ void test_modern_rejections() {
             add_export(fixture.owner.get(), fixture.exact_uclass_class_index, built.bytes, true,
                        static_cast<std::int64_t>(built.script_start),
                        static_cast<std::int64_t>(built.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
+            expect_rejected(fixture, 0U, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
         {
             Fixture fixture = make_fixture(swapped, 1018);
             add_export(fixture.owner.get(), 0, built.bytes, true,
                        static_cast<std::int64_t>(built.script_start),
                        static_cast<std::int64_t>(built.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
+            expect_rejected(fixture, 0U, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
         {
             Fixture fixture = make_fixture(swapped, 1018);
             add_export(fixture.owner.get(), fixture.unknown_class_index, built.bytes, false, 0, 0,
                        0U);
-            expect_rejected(fixture, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
+            expect_rejected(fixture, 0U, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
         {
             Fixture fixture = make_fixture(swapped, 1018);
             add_export(fixture.owner.get(), fixture.unknown_class_index, built.bytes, true,
                        static_cast<std::int64_t>(built.script_start),
                        static_cast<std::int64_t>(built.script_end + 1U), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
         {
             BuiltPayload bad_marker = build_modern_payload(1018, swapped, false, false, true);
@@ -370,7 +372,7 @@ void test_modern_rejections() {
             add_export(fixture.owner.get(), fixture.unknown_class_index, bad_marker.bytes, true,
                        static_cast<std::int64_t>(bad_marker.script_start),
                        static_cast<std::int64_t>(bad_marker.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
         {
             BuiltPayload zero_guid = build_modern_payload(1018, swapped, false, true, true);
@@ -381,7 +383,7 @@ void test_modern_rejections() {
             add_export(fixture.owner.get(), fixture.unknown_class_index, zero_guid.bytes, true,
                        static_cast<std::int64_t>(zero_guid.script_start),
                        static_cast<std::int64_t>(zero_guid.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
         {
             BuiltPayload truncated = build_modern_payload(1018, swapped, false, true, true);
@@ -390,7 +392,7 @@ void test_modern_rejections() {
             add_export(fixture.owner.get(), fixture.unknown_class_index, truncated.bytes, true,
                        static_cast<std::int64_t>(truncated.script_start),
                        static_cast<std::int64_t>(truncated.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
         {
             BuiltPayload bad_control = build_modern_payload(1018, swapped, false, false, false);
@@ -399,7 +401,7 @@ void test_modern_rejections() {
             add_export(fixture.owner.get(), fixture.unknown_class_index, bad_control.bytes, true,
                        static_cast<std::int64_t>(bad_control.script_start),
                        static_cast<std::int64_t>(bad_control.script_end), 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
     }
 }
@@ -411,13 +413,13 @@ void test_legacy_rejections() {
         {
             Fixture fixture = make_fixture(swapped, 1009);
             add_export(fixture.owner.get(), fixture.unknown_class_index, payload, false, 0, 0, 0U);
-            expect_rejected(fixture, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
+            expect_rejected(fixture, 0U, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
         {
             Fixture fixture = make_fixture(swapped, 1009);
             add_export(fixture.owner.get(), fixture.exact_object_class_index, payload, false, 0, 0,
                        GClassDefaultObjectFlag);
-            expect_rejected(fixture, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
+            expect_rejected(fixture, 0U, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
         {
             Bytes trailing = payload;
@@ -425,7 +427,7 @@ void test_legacy_rejections() {
             Fixture fixture = make_fixture(swapped, 1009);
             add_export(fixture.owner.get(), fixture.exact_object_class_index, trailing, false, 0, 0,
                        0U);
-            expect_rejected(fixture, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_rejected(fixture, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
     }
 }
@@ -436,16 +438,16 @@ void test_argument_errors() {
     if (fixture.owner == nullptr) {
         return;
     }
-    lu_export_prefix_info info;
+    uasset_export_prefix_info info;
     std::memset(&info, GCanary, sizeof(info));
-    const lu_export_prefix_info before = info;
-    CHECK(lu_package_detect_export_property_prefix(nullptr, 0U, &info, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    const uasset_export_prefix_info before = info;
+    CHECK(uasset_package_detect_export_property_prefix(nullptr, 0U, &info, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&info, &before, sizeof(info)) == 0);
-    CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), 0U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), 0U, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&info, &before, sizeof(info)) == 0);
 }
 

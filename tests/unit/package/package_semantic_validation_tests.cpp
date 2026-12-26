@@ -1,4 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/libuasset.h>
@@ -368,44 +371,44 @@ void test_semantic_validation_modes_on_property_constraints() {
 bool build_duplicate_map_package_bytes(std::vector<std::uint8_t>& bytes) {
     std::vector<std::uint8_t> stream;
     add_duplicate_map_stream(stream);
-    lu_error error{};
-    lu_package* package = lu_package_create(&error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_create(&error);
     if (package == nullptr) {
         return false;
     }
     const char* names[] = {"MapProperty", "IntProperty", "Map"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
-        if (lu_package_add_name(package, name, &index, &error) != LU_OK) {
-            lu_package_release(package);
+        if (uasset_package_add_name(package, name, &index, &error) != UASSET_OK) {
+            uasset_package_release(package);
             return false;
         }
     }
     std::int32_t class_index = 0;
-    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
-        lu_package_release(package);
+    if (uasset_test_add_object_class_import(package, &class_index, &error) != UASSET_OK) {
+        uasset_package_release(package);
         return false;
     }
-    lu_export_info export_info{};
+    uasset_export_info export_info{};
     export_info.class_index = class_index;
     export_info.object_name.index = 0;
     export_info.first_export_dependency = -1;
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
-    if (lu_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
-                              &error) != LU_OK) {
-        lu_package_release(package);
+    if (uasset_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
+                              &error) != UASSET_OK) {
+        uasset_package_release(package);
         return false;
     }
     uint8_t* written = nullptr;
     std::size_t size = 0U;
-    const lu_status status = lu_package_write_memory(package, nullptr, &written, &size, &error);
-    lu_package_release(package);
-    if (status != LU_OK || written == nullptr) {
+    const uasset_status status = uasset_package_write_memory(package, nullptr, &written, &size, &error);
+    uasset_package_release(package);
+    if (status != UASSET_OK || written == nullptr) {
         return false;
     }
     bytes.assign(written, written + size);
-    lu_buffer_release(written);
+    uasset_buffer_release(written);
     return true;
 }
 
@@ -415,97 +418,97 @@ void test_suppress_open_retains_findings_for_reports() {
     if (bytes.empty()) {
         return;
     }
-    lu_error error{};
-    lu_open_options options;
-    lu_open_options_init(&options);
-    options.validation_mode = static_cast<std::uint8_t>(LU_VALIDATION_MODE_SUPPRESS_WARNINGS);
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_error error{};
+    uasset_open_options options;
+    uasset_open_options_init(&options);
+    options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS);
+    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    const std::uint32_t public_count = lu_package_diagnostic_count(package);
-    lu_package_info info{};
-    CHECK(lu_package_get_info(package, &info, &error) == LU_OK);
+    const std::uint32_t public_count = uasset_package_diagnostic_count(package);
+    uasset_package_info info{};
+    CHECK(uasset_package_get_info(package, &info, &error) == UASSET_OK);
     CHECK(info.diagnostic_count == public_count);
     bool public_has_duplicate = false;
     for (std::uint32_t index = 0U; index < public_count; ++index) {
-        lu_diagnostic_info diagnostic_info{};
-        lu_string category{};
-        lu_string section{};
-        lu_string message{};
-        if (lu_package_get_diagnostic_detail(package, index, &diagnostic_info, &category, &section,
-                                             &message, &error) == LU_OK &&
+        uasset_diagnostic_info diagnostic_info{};
+        uasset_string category{};
+        uasset_string section{};
+        uasset_string message{};
+        if (uasset_package_get_diagnostic_detail(package, index, &diagnostic_info, &category, &section,
+                                             &message, &error) == UASSET_OK &&
             message.data != nullptr &&
             std::string(message.data, message.length).find("Duplicate map key") !=
                 std::string::npos) {
             public_has_duplicate = true;
         }
-        lu_string_release(&category);
-        lu_string_release(&section);
-        lu_string_release(&message);
+        uasset_string_release(&category);
+        uasset_string_release(&section);
+        uasset_string_release(&message);
     }
     CHECK(!public_has_duplicate);
 
-    lu_validation_report* report = nullptr;
-    CHECK(lu_package_validate_layers(package, &report, &error) == LU_OK);
+    uasset_validation_report* report = nullptr;
+    CHECK(uasset_package_validate_layers(package, &report, &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         bool found_warning = false;
-        for (std::uint32_t index = 0U; index < lu_validation_report_count(report); ++index) {
-            lu_validation_finding_info finding{};
-            lu_string message{};
-            CHECK(lu_validation_report_get(report, index, &finding, &message, &error) == LU_OK);
+        for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
+            uasset_validation_finding_info finding{};
+            uasset_string message{};
+            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) == UASSET_OK);
             if (message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {
                 found_warning = true;
-                CHECK(finding.layer == LU_VALIDATION_LAYER_SEMANTIC_SCHEMA);
-                CHECK(finding.severity == LU_SEVERITY_WARNING);
+                CHECK(finding.layer == UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA);
+                CHECK(finding.severity == UASSET_SEVERITY_WARNING);
                 CHECK(finding.no_output == 0U);
                 CHECK(std::string(finding.path) == "export[0].Map");
                 CHECK(std::string(finding.limit) == "unique-map-key");
             }
-            lu_string_release(&message);
+            uasset_string_release(&message);
         }
         CHECK(found_warning);
-        lu_validation_report_release(report);
+        uasset_validation_report_release(report);
     }
 
-    lu_validation_report_options report_options;
-    lu_validation_report_options_init(&report_options);
-    report_options.validation_mode = static_cast<std::uint8_t>(LU_VALIDATION_MODE_STRICT);
+    uasset_validation_report_options report_options;
+    uasset_validation_report_options_init(&report_options);
+    report_options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT);
     report = nullptr;
-    CHECK(lu_package_validate_layers_with_options(package, nullptr, &report_options, &report,
-                                                  &error) == LU_OK);
+    CHECK(uasset_package_validate_layers_with_options(package, nullptr, &report_options, &report,
+                                                  &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         bool found_error = false;
-        for (std::uint32_t index = 0U; index < lu_validation_report_count(report); ++index) {
-            lu_validation_finding_info finding{};
-            lu_string message{};
-            CHECK(lu_validation_report_get(report, index, &finding, &message, &error) == LU_OK);
+        for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
+            uasset_validation_finding_info finding{};
+            uasset_string message{};
+            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) == UASSET_OK);
             if (message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {
                 found_error = true;
-                CHECK(finding.layer == LU_VALIDATION_LAYER_SEMANTIC_SCHEMA);
-                CHECK(finding.severity == LU_SEVERITY_ERROR);
+                CHECK(finding.layer == UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA);
+                CHECK(finding.severity == UASSET_SEVERITY_ERROR);
                 CHECK(finding.no_output == 1U);
                 CHECK(std::string(finding.category) == "malformed-property");
                 CHECK(std::string(finding.path) == "export[0].Map");
                 CHECK(std::string(finding.limit) == "unique-map-key");
             }
-            lu_string_release(&message);
+            uasset_string_release(&message);
         }
         CHECK(found_error);
-        lu_validation_layer_info semantic{};
-        CHECK(lu_validation_report_layer_info(report, LU_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                              &semantic, nullptr) == LU_OK);
-        CHECK(semantic.outcome == static_cast<std::uint32_t>(LU_VALIDATION_OUTCOME_ERROR));
-        lu_validation_report_release(report);
+        uasset_validation_layer_info semantic{};
+        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                              &semantic, nullptr) == UASSET_OK);
+        CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
+        uasset_validation_report_release(report);
     }
-    lu_package_release(package);
+    uasset_package_release(package);
 }
 
 void test_public_open_validation_modes() {
@@ -514,24 +517,24 @@ void test_public_open_validation_modes() {
     if (bytes.empty()) {
         return;
     }
-    lu_error error{};
+    uasset_error error{};
     {
-        lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_package_info info{};
-            CHECK(lu_package_get_info(package, &info, &error) == LU_OK);
+            uasset_package_info info{};
+            CHECK(uasset_package_get_info(package, &info, &error) == UASSET_OK);
             CHECK(info.diagnostic_count >= 1U);
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
     {
-        lu_open_options options;
-        lu_open_options_init(&options);
-        options.validation_mode = static_cast<std::uint8_t>(LU_VALIDATION_MODE_STRICT);
-        lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_open_options options;
+        uasset_open_options_init(&options);
+        options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT);
+        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
-        CHECK(error.code == LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(std::string(error.category) == "malformed-property");
         CHECK(std::string(error.section) == "property-values");
         CHECK(std::string(error.path) == "export[0].Map");
@@ -541,51 +544,51 @@ void test_public_open_validation_modes() {
         CHECK(std::string(error.message).find("Duplicate map key") != std::string::npos);
     }
     {
-        lu_open_options options;
-        lu_open_options_init(&options);
-        options.validation_mode = static_cast<std::uint8_t>(LU_VALIDATION_MODE_SUPPRESS_WARNINGS);
-        lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_open_options options;
+        uasset_open_options_init(&options);
+        options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS);
+        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
             bool found_duplicate = false;
             for (std::uint32_t diagnostic_index = 0U;
-                 diagnostic_index < lu_package_diagnostic_count(package); ++diagnostic_index) {
-                lu_diagnostic_info info{};
-                lu_string category{};
-                lu_string section{};
-                lu_string message{};
-                if (lu_package_get_diagnostic_detail(package, diagnostic_index, &info, &category,
-                                                     &section, &message, &error) == LU_OK &&
+                 diagnostic_index < uasset_package_diagnostic_count(package); ++diagnostic_index) {
+                uasset_diagnostic_info info{};
+                uasset_string category{};
+                uasset_string section{};
+                uasset_string message{};
+                if (uasset_package_get_diagnostic_detail(package, diagnostic_index, &info, &category,
+                                                     &section, &message, &error) == UASSET_OK &&
                     message.data != nullptr &&
                     std::string(message.data, message.length).find("Duplicate map key") !=
                         std::string::npos) {
                     found_duplicate = true;
                 }
-                lu_string_release(&category);
-                lu_string_release(&section);
-                lu_string_release(&message);
+                uasset_string_release(&category);
+                uasset_string_release(&section);
+                uasset_string_release(&message);
             }
             CHECK(!found_duplicate);
-            lu_package_release(package);
+            uasset_package_release(package);
         }
     }
     {
-        lu_open_options options;
-        lu_open_options_init(&options);
+        uasset_open_options options;
+        uasset_open_options_init(&options);
         options.validation_mode = 99U;
-        lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
-        CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::string(error.category) == "invalid-argument");
         CHECK(error.no_output == 1U);
     }
     {
-        lu_open_options options;
-        lu_open_options_init(&options);
-        options.struct_size = static_cast<std::uint32_t>(sizeof(lu_open_options) - 1U);
-        lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_open_options options;
+        uasset_open_options_init(&options);
+        options.struct_size = static_cast<std::uint32_t>(sizeof(uasset_open_options) - 1U);
+        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
-        CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::string(error.category) == "invalid-argument");
     }
 }
@@ -593,8 +596,8 @@ void test_public_open_validation_modes() {
 void test_public_round_trip_duplicate_map_diagnostic() {
     std::vector<std::uint8_t> stream;
     add_duplicate_map_stream(stream);
-    lu_error error{};
-    lu_package* package = lu_package_create(&error);
+    uasset_error error{};
+    uasset_package* package = uasset_package_create(&error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -602,53 +605,53 @@ void test_public_round_trip_duplicate_map_diagnostic() {
     const char* names[] = {"MapProperty", "IntProperty", "Map"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
-        CHECK(lu_package_add_name(package, name, &index, &error) == LU_OK);
+        CHECK(uasset_package_add_name(package, name, &index, &error) == UASSET_OK);
     }
     std::int32_t class_index = 0;
-    CHECK(lu_test_add_object_class_import(package, &class_index, &error) == LU_OK);
-    lu_export_info export_info{};
+    CHECK(uasset_test_add_object_class_import(package, &class_index, &error) == UASSET_OK);
+    uasset_export_info export_info{};
     export_info.class_index = class_index;
     export_info.object_name.index = 0;
     export_info.first_export_dependency = -1;
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
-    CHECK(lu_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
-                                &error) == LU_OK);
+    CHECK(uasset_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
+                                &error) == UASSET_OK);
     uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    CHECK(lu_package_write_memory(package, nullptr, &bytes, &size, &error) == LU_OK);
-    lu_package_release(package);
+    CHECK(uasset_package_write_memory(package, nullptr, &bytes, &size, &error) == UASSET_OK);
+    uasset_package_release(package);
     if (bytes == nullptr) {
         return;
     }
-    lu_package* reopened = lu_package_open_memory(bytes, size, nullptr, &error);
+    uasset_package* reopened = uasset_package_open_memory(bytes, size, nullptr, &error);
     CHECK(reopened != nullptr);
     if (reopened != nullptr) {
         bool found = false;
         for (std::uint32_t diagnostic_index = 0U;
-             diagnostic_index < lu_package_diagnostic_count(reopened); ++diagnostic_index) {
-            lu_diagnostic_info info{};
-            lu_string category{};
-            lu_string section{};
-            lu_string message{};
-            if (lu_package_get_diagnostic_detail(reopened, diagnostic_index, &info, &category,
-                                                 &section, &message, &error) == LU_OK &&
+             diagnostic_index < uasset_package_diagnostic_count(reopened); ++diagnostic_index) {
+            uasset_diagnostic_info info{};
+            uasset_string category{};
+            uasset_string section{};
+            uasset_string message{};
+            if (uasset_package_get_diagnostic_detail(reopened, diagnostic_index, &info, &category,
+                                                 &section, &message, &error) == UASSET_OK &&
                 message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {
                 found = true;
-                CHECK(info.severity == LU_SEVERITY_WARNING);
+                CHECK(info.severity == UASSET_SEVERITY_WARNING);
                 CHECK(info.no_output == 0U);
                 CHECK(std::string(info.path) == "export[0].Map");
             }
-            lu_string_release(&category);
-            lu_string_release(&section);
-            lu_string_release(&message);
+            uasset_string_release(&category);
+            uasset_string_release(&section);
+            uasset_string_release(&message);
         }
         CHECK(found);
-        lu_package_release(reopened);
+        uasset_package_release(reopened);
     }
-    lu_buffer_release(bytes);
+    uasset_buffer_release(bytes);
 }
 
 } // namespace

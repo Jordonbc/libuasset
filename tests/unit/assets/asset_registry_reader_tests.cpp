@@ -681,14 +681,14 @@ void test_public_open_diagnostics() {
         std::vector<std::uint8_t> mutated = fixture;
         patch_u32_le(mutated, static_cast<std::size_t>(registry_offset + kInt64Size),
                      static_cast<std::uint32_t>(kNegativeCount));
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(mutated.data(), mutated.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(mutated.data(), mutated.size(), nullptr, &error);
         CHECK(package == nullptr);
         if (package != nullptr) {
-            lu_package_release(package);
+            uasset_package_release(package);
         }
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(std::string(error.section) == "asset-registry");
         CHECK(std::string(error.path) == "asset-registry.ObjectCount");
@@ -701,14 +701,14 @@ void test_public_open_diagnostics() {
         std::vector<std::uint8_t> mutated = fixture;
         patch_u64_le(mutated, static_cast<std::size_t>(registry_offset),
                      static_cast<std::uint64_t>(-2));
-        lu_error error{};
-        lu_package* package =
-            lu_package_open_memory(mutated.data(), mutated.size(), nullptr, &error);
+        uasset_error error{};
+        uasset_package* package =
+            uasset_package_open_memory(mutated.data(), mutated.size(), nullptr, &error);
         CHECK(package == nullptr);
         if (package != nullptr) {
-            lu_package_release(package);
+            uasset_package_release(package);
         }
-        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.category) == "malformed-structure");
         CHECK(std::string(error.section) == "asset-registry");
         CHECK(std::string(error.path) == "asset-registry.DependencyDataOffset");

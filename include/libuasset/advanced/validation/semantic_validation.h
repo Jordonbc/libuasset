@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 /** Owned read-only list of semantic consistency warnings for one package. */
-typedef struct lu_semantic_validation_report lu_semantic_validation_report;
+typedef struct uasset_semantic_validation_report uasset_semantic_validation_report;
 
 /**
  * Runs semantic editor-metadata and asset-registry consistency validation.
@@ -23,30 +23,30 @@ typedef struct lu_semantic_validation_report lu_semantic_validation_report;
  * rejects a package on stale editor data.
  *
  * On success caller owns *out_report and releases it with
- * lu_semantic_validation_report_release. On failure *out_report is unchanged.
+ * uasset_semantic_validation_report_release. On failure *out_report is unchanged.
  * error may be NULL.
  */
-LU_API lu_status lu_package_validate_semantic_consistency(
-    const lu_package* package, lu_semantic_validation_report** out_report, lu_error* error);
+UASSET_API uasset_status uasset_package_validate_semantic_consistency(
+    const uasset_package* package, uasset_semantic_validation_report** out_report, uasset_error* error);
 
 /** Returns the number of semantic consistency warnings, or 0 for NULL. */
-LU_API uint32_t lu_semantic_validation_report_count(const lu_semantic_validation_report* report);
+UASSET_API uint32_t uasset_semantic_validation_report_count(const uasset_semantic_validation_report* report);
 
 /**
  * Copies one semantic consistency warning.
  *
- * All outputs are required. On success out_severity receives LU_SEVERITY_WARNING
+ * All outputs are required. On success out_severity receives UASSET_SEVERITY_WARNING
  * and out_section/out_message receive owned strings released with
- * lu_string_release. On failure outputs are unchanged or empty as documented
- * by lu_string allocation failure semantics. error may be NULL.
+ * uasset_string_release. On failure outputs are unchanged or empty as documented
+ * by uasset_string allocation failure semantics. error may be NULL.
  */
-LU_API lu_status lu_semantic_validation_report_get(const lu_semantic_validation_report* report,
-                                                   uint32_t index, lu_severity* out_severity,
-                                                   lu_string* out_section, lu_string* out_message,
-                                                   lu_error* error);
+UASSET_API uasset_status uasset_semantic_validation_report_get(const uasset_semantic_validation_report* report,
+                                                   uint32_t index, uasset_severity* out_severity,
+                                                   uasset_string* out_section, uasset_string* out_message,
+                                                   uasset_error* error);
 
-/** Releases a report created by lu_package_validate_semantic_consistency. */
-LU_API void lu_semantic_validation_report_release(lu_semantic_validation_report* report);
+/** Releases a report created by uasset_package_validate_semantic_consistency. */
+UASSET_API void uasset_semantic_validation_report_release(uasset_semantic_validation_report* report);
 
 #ifdef __cplusplus
 }

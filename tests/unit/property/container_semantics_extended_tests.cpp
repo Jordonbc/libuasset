@@ -1,4 +1,7 @@
 #include <libuasset/advanced/property/container_semantics.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -22,7 +25,7 @@ void check(bool condition, const char* text, int line) {
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 void word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped = false) {
     for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
@@ -37,57 +40,57 @@ void fname(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped = f
 }
 
 struct Result {
-    lu_status status = LU_ERROR_INTERNAL;
+    uasset_status status = UASSET_ERROR_INTERNAL;
     std::vector<std::uint8_t> bytes;
 };
 
-Result encode(const lu_package* package, const lu_typed_container_schema_step* schema,
-              std::size_t schema_count, const lu_typed_container_node* nodes,
+Result encode(const uasset_package* package, const uasset_typed_container_schema_step* schema,
+              std::size_t schema_count, const uasset_typed_container_node* nodes,
               std::size_t node_count, std::uint8_t swapped) {
     Result result;
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    lu_error error{};
-    result.status = lu_encode_typed_container_value(package, schema, schema_count, nodes,
+    uasset_error error{};
+    result.status = uasset_encode_typed_container_value(package, schema, schema_count, nodes,
                                                     node_count, swapped, &data, &size, &error);
-    if (result.status == LU_OK && data != nullptr) {
+    if (result.status == UASSET_OK && data != nullptr) {
         result.bytes.assign(data, data + size);
     }
-    lu_buffer_release(data);
+    uasset_buffer_release(data);
     return result;
 }
 
-Result transform(const lu_package* package, const lu_typed_container_schema_step* schema,
+Result transform(const uasset_package* package, const uasset_typed_container_schema_step* schema,
                  std::size_t schema_count, const std::vector<std::uint8_t>& original,
                  std::uint32_t operation, std::uint32_t target, std::uint32_t position,
-                 std::uint32_t flags, const lu_typed_container_node* nodes, std::size_t node_count,
+                 std::uint32_t flags, const uasset_typed_container_node* nodes, std::size_t node_count,
                  std::uint8_t swapped = 0U) {
     Result result;
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    lu_error error{};
-    result.status = lu_transform_typed_container_value(
+    uasset_error error{};
+    result.status = uasset_transform_typed_container_value(
         package, schema, schema_count, original.data(), original.size(), swapped, operation, target,
         position, flags, nodes, node_count, &data, &size, &error);
-    if (result.status == LU_OK && data != nullptr) {
+    if (result.status == UASSET_OK && data != nullptr) {
         result.bytes.assign(data, data + size);
     }
-    lu_buffer_release(data);
+    uasset_buffer_release(data);
     return result;
 }
 
-lu_typed_container_node int_node(std::int32_t value) {
-    lu_typed_container_node node{};
-    node.kind = LU_TYPED_CONTAINER_NUMERIC;
-    node.value.numeric.kind = LU_NUMERIC_INT32;
+uasset_typed_container_node int_node(std::int32_t value) {
+    uasset_typed_container_node node{};
+    node.kind = UASSET_TYPED_CONTAINER_NUMERIC;
+    node.value.numeric.kind = UASSET_NUMERIC_INT32;
     node.value.numeric.value.i32 = value;
     return node;
 }
 
-lu_typed_container_node struct_node(const std::uint8_t* data, std::size_t size,
+uasset_typed_container_node struct_node(const std::uint8_t* data, std::size_t size,
                                     const void* context = nullptr) {
-    lu_typed_container_node node{};
-    node.kind = LU_TYPED_CONTAINER_STRUCT;
+    uasset_typed_container_node node{};
+    node.kind = UASSET_TYPED_CONTAINER_STRUCT;
     node.value.structure.data = data;
     node.value.structure.size = size;
     node.value.structure.context = context;
@@ -95,24 +98,24 @@ lu_typed_container_node struct_node(const std::uint8_t* data, std::size_t size,
 }
 
 void test_legacy_optional() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_name(package.get(), "Property", &index, nullptr) == LU_OK && index == 1U);
-    CHECK(lu_package_add_name(package.get(), "IntProperty", &index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "IntProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
     package->package.summary.versions.ue5 = 1011;
     package->package.summary.versions.ue4 = 522;
 
-    lu_typed_container_legacy_tag tag{};
+    uasset_typed_container_legacy_tag tag{};
     tag.property_name = {1U, 0};
     tag.type_name = {2U, 0};
-    const lu_typed_container_schema_step schema[] = {
-        {LU_TYPED_CONTAINER_OPTIONAL, 0U, LU_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
+    const uasset_typed_container_schema_step schema[] = {
+        {UASSET_TYPED_CONTAINER_OPTIONAL, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
          "OptionalProperty", nullptr, &tag},
-        {LU_TYPED_CONTAINER_NUMERIC, LU_NUMERIC_INT32, 0U, "IntProperty", nullptr, nullptr}};
-    lu_typed_container_node nodes[2]{};
-    nodes[0].kind = LU_TYPED_CONTAINER_OPTIONAL;
+        {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", nullptr, nullptr}};
+    uasset_typed_container_node nodes[2]{};
+    nodes[0].kind = UASSET_TYPED_CONTAINER_OPTIONAL;
     nodes[0].child_count = 1U;
     nodes[1] = int_node(42);
 
@@ -127,19 +130,19 @@ void test_legacy_optional() {
     word(expected, 42U);
     CHECK(expected.size() == 34U);
     Result encoded = encode(package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(encoded.status == LU_OK && encoded.bytes == expected);
+    CHECK(encoded.status == UASSET_OK && encoded.bytes == expected);
 
     Result cleared = transform(package.get(), schema, 2U, expected,
-                               LU_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U, 0U, 0U, nullptr, 0U);
+                               UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U, 0U, 0U, nullptr, 0U);
     const std::vector<std::uint8_t> unset = {0U, 0U, 0U, 0U};
-    CHECK(cleared.status == LU_OK && cleared.bytes == unset);
+    CHECK(cleared.status == UASSET_OK && cleared.bytes == unset);
 
     nodes[1] = int_node(7);
     Result reset = transform(package.get(), schema, 2U, expected,
-                             LU_TYPED_CONTAINER_EDIT_OPTIONAL_SET, 0U, 0U, 0U, &nodes[1], 1U);
+                             UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_SET, 0U, 0U, 0U, &nodes[1], 1U);
     std::vector<std::uint8_t> replaced = expected;
     replaced[30] = 7U;
-    CHECK(reset.status == LU_OK && reset.bytes == replaced);
+    CHECK(reset.status == UASSET_OK && reset.bytes == replaced);
 
     /* Big-endian legacy option: package byte order must match the output order. */
     package->package.byte_swapped = true;
@@ -154,48 +157,48 @@ void test_legacy_optional() {
     big.push_back(0U);
     word(big, 42U, true);
     Result encoded_big = encode(package.get(), schema, 2U, nodes, 2U, 1U);
-    CHECK(encoded_big.status == LU_OK && encoded_big.bytes == big);
+    CHECK(encoded_big.status == UASSET_OK && encoded_big.bytes == big);
     Result cleared_big =
-        transform(package.get(), schema, 2U, big, LU_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U, 0U,
+        transform(package.get(), schema, 2U, big, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U, 0U,
                   0U, nullptr, 0U, 1U);
     const std::vector<std::uint8_t> unset_big = {0U, 0U, 0U, 0U};
-    CHECK(cleared_big.status == LU_OK && cleared_big.bytes == unset_big);
+    CHECK(cleared_big.status == UASSET_OK && cleared_big.bytes == unset_big);
 }
 
 int GDecodeCalls = 0;
 int GEncodeCalls = 0;
 const std::uint8_t GEncodedStruct[] = {0x5AU, 0xA5U};
 
-lu_status hook_decode(void*, const lu_package*, std::uint8_t, const void*, const std::uint8_t* data,
-                      std::size_t size, std::size_t* out_consumed, lu_error*) {
+uasset_status hook_decode(void*, const uasset_package*, std::uint8_t, const void*, const std::uint8_t* data,
+                      std::size_t size, std::size_t* out_consumed, uasset_error*) {
     ++GDecodeCalls;
     if (size < 3U || data == nullptr)
-        return LU_ERROR_MALFORMED_PROPERTY;
+        return UASSET_ERROR_MALFORMED_PROPERTY;
     *out_consumed = 3U;
-    return LU_OK;
+    return UASSET_OK;
 }
 
-lu_status hook_encode(void*, const lu_package*, std::uint8_t, const void*, const void*,
-                      const std::uint8_t** out_data, std::size_t* out_size, lu_error*) {
+uasset_status hook_encode(void*, const uasset_package*, std::uint8_t, const void*, const void*,
+                      const std::uint8_t** out_data, std::size_t* out_size, uasset_error*) {
     ++GEncodeCalls;
     *out_data = GEncodedStruct;
     *out_size = sizeof GEncodedStruct;
-    return LU_OK;
+    return UASSET_OK;
 }
 
 void test_legacy_array_of_structs() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_name(package.get(), "Property", &index, nullptr) == LU_OK && index == 1U);
-    CHECK(lu_package_add_name(package.get(), "StructProperty", &index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "StructProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
-    CHECK(lu_package_add_name(package.get(), "MyStruct", &index, nullptr) == LU_OK && index == 3U);
+    CHECK(uasset_package_add_name(package.get(), "MyStruct", &index, nullptr) == UASSET_OK && index == 3U);
     package->package.summary.versions.ue5 = 1011;
     package->package.summary.versions.ue4 = 522;
 
-    const lu_typed_container_struct_codec codec{nullptr, nullptr, hook_decode, hook_encode};
-    lu_typed_container_legacy_tag tag{};
+    const uasset_typed_container_struct_codec codec{nullptr, nullptr, hook_decode, hook_encode};
+    uasset_typed_container_legacy_tag tag{};
     tag.property_name = {1U, 0};
     tag.type_name = {2U, 0};
     tag.struct_name = {3U, 0};
@@ -204,14 +207,14 @@ void test_legacy_array_of_structs() {
     tag.struct_guid_words[1] = 2U;
     tag.struct_guid_words[2] = 3U;
     tag.struct_guid_words[3] = 4U;
-    const lu_typed_container_schema_step schema[] = {
-        {LU_TYPED_CONTAINER_ARRAY, 0U, LU_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG, "ArrayProperty",
+    const uasset_typed_container_schema_step schema[] = {
+        {UASSET_TYPED_CONTAINER_ARRAY, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG, "ArrayProperty",
          nullptr, &tag},
-        {LU_TYPED_CONTAINER_STRUCT, 0U, 0U, "StructProperty", &codec, nullptr}};
+        {UASSET_TYPED_CONTAINER_STRUCT, 0U, 0U, "StructProperty", &codec, nullptr}};
     const std::uint8_t first[] = {0xAAU, 0xBBU, 0xCCU};
     const std::uint8_t second[] = {0x11U, 0x22U, 0x33U};
-    lu_typed_container_node nodes[3]{};
-    nodes[0].kind = LU_TYPED_CONTAINER_ARRAY;
+    uasset_typed_container_node nodes[3]{};
+    nodes[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     nodes[0].child_count = 2U;
     nodes[1] = struct_node(first, sizeof first);
     nodes[2] = struct_node(second, sizeof second);
@@ -231,12 +234,12 @@ void test_legacy_array_of_structs() {
     expected.insert(expected.end(), second, second + sizeof second);
     CHECK(expected.size() == 60U);
     Result encoded = encode(package.get(), schema, 2U, nodes, 3U, 0U);
-    CHECK(encoded.status == LU_OK && encoded.bytes == expected);
+    CHECK(encoded.status == UASSET_OK && encoded.bytes == expected);
 
     /* Insert between elements; unchanged elements keep exact bytes and tag size updates. */
     const std::uint8_t inserted[] = {0x77U, 0x88U, 0x99U};
-    lu_typed_container_node insert = struct_node(inserted, sizeof inserted);
-    Result grown = transform(package.get(), schema, 2U, expected, LU_TYPED_CONTAINER_EDIT_INSERT,
+    uasset_typed_container_node insert = struct_node(inserted, sizeof inserted);
+    Result grown = transform(package.get(), schema, 2U, expected, UASSET_TYPED_CONTAINER_EDIT_INSERT,
                              0U, 1U, 0U, &insert, 1U);
     std::vector<std::uint8_t> expected_grown;
     word(expected_grown, 3U);
@@ -252,11 +255,11 @@ void test_legacy_array_of_structs() {
     expected_grown.insert(expected_grown.end(), first, first + sizeof first);
     expected_grown.insert(expected_grown.end(), inserted, inserted + sizeof inserted);
     expected_grown.insert(expected_grown.end(), second, second + sizeof second);
-    CHECK(grown.status == LU_OK && grown.bytes == expected_grown && GDecodeCalls == 2);
+    CHECK(grown.status == UASSET_OK && grown.bytes == expected_grown && GDecodeCalls == 2);
 
     /* Encoding uses the struct hook when a node omits explicit bytes. */
-    lu_typed_container_node hook_node[2]{};
-    hook_node[0].kind = LU_TYPED_CONTAINER_ARRAY;
+    uasset_typed_container_node hook_node[2]{};
+    hook_node[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     hook_node[0].child_count = 1U;
     hook_node[1] = struct_node(nullptr, 0U, reinterpret_cast<const void*>(1));
     std::vector<std::uint8_t> hook_expected;
@@ -273,7 +276,7 @@ void test_legacy_array_of_structs() {
     hook_expected.insert(hook_expected.end(), GEncodedStruct,
                          GEncodedStruct + sizeof GEncodedStruct);
     Result hook_result = encode(package.get(), schema, 2U, hook_node, 2U, 0U);
-    CHECK(hook_result.status == LU_OK && hook_result.bytes == hook_expected);
+    CHECK(hook_result.status == UASSET_OK && hook_result.bytes == hook_expected);
     CHECK(GEncodeCalls == 1);
 }
 
@@ -302,62 +305,62 @@ void test_package_edit_map_refusal() {
     constexpr std::uint32_t kAssetNameIndex = 5U;
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = build_map_export(script_end);
-    PackageOwner source(lu_package_create(nullptr), lu_package_release);
+    PackageOwner source(uasset_package_create(nullptr), uasset_package_release);
     CHECK(source != nullptr);
     static const char* const names[] = {
         "None", "/Script/CoreUObject", "Package",     "Class",       "Object", "Asset",
         "Data", "MapProperty",         "IntProperty", "BoolProperty"};
     for (std::uint32_t index = 0U; index < 10U; ++index) {
         std::uint32_t added = 0U;
-        CHECK(lu_package_add_name(source.get(), names[index], &added, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(source.get(), names[index], &added, nullptr) == UASSET_OK &&
               added == index);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package = {1U, 0};
     import.class_name = {2U, 0};
     import.object_name = {1U, 0};
     std::uint32_t import_index = 0U;
-    CHECK(lu_package_add_import(source.get(), &import, &import_index, nullptr) == LU_OK);
+    CHECK(uasset_package_add_import(source.get(), &import, &import_index, nullptr) == UASSET_OK);
     import.class_name = {3U, 0};
     import.outer_index = -1;
     import.object_name = {4U, 0};
-    CHECK(lu_package_add_import(source.get(), &import, &import_index, nullptr) == LU_OK);
-    lu_export_info entry{};
+    CHECK(uasset_package_add_import(source.get(), &import, &import_index, nullptr) == UASSET_OK);
+    uasset_export_info entry{};
     entry.class_index = -2;
     entry.object_name = {kAssetNameIndex, 0};
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(source.get(), &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == LU_OK);
+    CHECK(uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &export_index,
+                                nullptr) == UASSET_OK);
     std::uint8_t* written = nullptr;
     std::size_t written_size = 0U;
-    CHECK(lu_package_write_memory(source.get(), nullptr, &written, &written_size, nullptr) ==
-          LU_OK);
-    lu_open_options options{};
-    lu_open_options_init(&options);
+    CHECK(uasset_package_write_memory(source.get(), nullptr, &written, &written_size, nullptr) ==
+          UASSET_OK);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
     options.verify_saved_hash = 1U;
-    lu_package* package = lu_package_open_memory(written, written_size, &options, nullptr);
+    uasset_package* package = uasset_package_open_memory(written, written_size, &options, nullptr);
     source.reset();
-    lu_buffer_release(written);
+    uasset_buffer_release(written);
     CHECK(package != nullptr);
     if (package == nullptr)
         return;
-    PackageOwner owner(package, lu_package_release);
-    const lu_tagged_stream_range range{
+    PackageOwner owner(package, uasset_package_release);
+    const uasset_tagged_stream_range range{
         .offset = 0U, .length = script_end, .export_index = 0U, .class_stream = 1U};
-    lu_typed_container_node insert[3]{};
-    insert[0].kind = LU_TYPED_CONTAINER_MAP_PAIR;
+    uasset_typed_container_node insert[3]{};
+    insert[0].kind = UASSET_TYPED_CONTAINER_MAP_PAIR;
     insert[0].child_count = 2U;
     insert[1] = int_node(1);
-    insert[2].kind = LU_TYPED_CONTAINER_BOOL;
+    insert[2].kind = UASSET_TYPED_CONTAINER_BOOL;
     insert[2].value.boolean = 1U;
-    lu_error error{};
-    const lu_status status = lu_package_edit_container_value(owner.get(), &range, 0U, nullptr,
-                                                             LU_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U,
+    uasset_error error{};
+    const uasset_status status = uasset_package_edit_container_value(owner.get(), &range, 0U, nullptr,
+                                                             UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U,
                                                              0U, insert, 3U, &error);
-    CHECK(status == LU_OK);
+    CHECK(status == UASSET_OK);
     std::vector<std::uint8_t> expected(payload.begin(), payload.begin() + 45);
     word(expected, 13U);
     expected.push_back(payload[49]);
@@ -366,56 +369,56 @@ void test_package_edit_map_refusal() {
     expected.insert(expected.end(), payload.begin() + 58, payload.end());
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0U;
-    CHECK(lu_package_get_export_payload(owner.get(), 0U, &actual, &actual_size, nullptr) == LU_OK);
+    CHECK(uasset_package_get_export_payload(owner.get(), 0U, &actual, &actual_size, nullptr) == UASSET_OK);
     CHECK(actual_size == expected.size() && actual != nullptr &&
           std::memcmp(actual, expected.data(), expected.size()) == 0);
 }
 
 void test_soft_paths() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     libuasset::SoftObjectPath path;
     package->package.soft_object_paths.entries.push_back(path);
     package->package.summary.soft_object_paths_count = 1;
-    const lu_typed_container_schema_step schema[] = {
-        {LU_TYPED_CONTAINER_ARRAY, 0U, 0U, "ArrayProperty", nullptr, nullptr},
-        {LU_TYPED_CONTAINER_SOFT_PATH, 0U, 0U, "SoftObjectProperty", nullptr, nullptr}};
-    lu_typed_container_node nodes[2]{};
-    nodes[0].kind = LU_TYPED_CONTAINER_ARRAY;
+    const uasset_typed_container_schema_step schema[] = {
+        {UASSET_TYPED_CONTAINER_ARRAY, 0U, 0U, "ArrayProperty", nullptr, nullptr},
+        {UASSET_TYPED_CONTAINER_SOFT_PATH, 0U, 0U, "SoftObjectProperty", nullptr, nullptr}};
+    uasset_typed_container_node nodes[2]{};
+    nodes[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     nodes[0].child_count = 1U;
-    nodes[1].kind = LU_TYPED_CONTAINER_SOFT_PATH;
+    nodes[1].kind = UASSET_TYPED_CONTAINER_SOFT_PATH;
     nodes[1].value.soft_path.table_index = 0;
     const std::vector<std::uint8_t> expected = {1, 0, 0, 0, 0, 0, 0, 0};
     Result encoded = encode(package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(encoded.status == LU_OK && encoded.bytes == expected);
+    CHECK(encoded.status == UASSET_OK && encoded.bytes == expected);
 
-    lu_typed_container_node insert{};
-    insert.kind = LU_TYPED_CONTAINER_SOFT_PATH;
+    uasset_typed_container_node insert{};
+    insert.kind = UASSET_TYPED_CONTAINER_SOFT_PATH;
     insert.value.soft_path.table_index = 0;
-    Result grown = transform(package.get(), schema, 2U, expected, LU_TYPED_CONTAINER_EDIT_INSERT,
+    Result grown = transform(package.get(), schema, 2U, expected, UASSET_TYPED_CONTAINER_EDIT_INSERT,
                              0U, 1U, 0U, &insert, 1U);
     const std::vector<std::uint8_t> expected_grown = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    CHECK(grown.status == LU_OK && grown.bytes == expected_grown);
+    CHECK(grown.status == UASSET_OK && grown.bytes == expected_grown);
 
     nodes[1].value.soft_path.table_index = 1;
     Result bad = encode(package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(bad.status == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(bad.status == UASSET_ERROR_INVALID_ARGUMENT);
 
     /* A nonempty table requires a table index even for the inline sentinel value. */
     insert.value.soft_path.table_index = -1;
     nodes[1] = insert;
     Result missing_index = encode(package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(missing_index.status == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(missing_index.status == UASSET_ERROR_INVALID_ARGUMENT);
 
     /* Inline paths without the required custom version are refused when no table exists. */
-    PackageOwner inline_package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner inline_package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(inline_package != nullptr);
     std::uint32_t name_index = 0U;
-    CHECK(lu_package_add_name(inline_package.get(), "Pkg", &name_index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_name(inline_package.get(), "Pkg", &name_index, nullptr) == UASSET_OK &&
           name_index == 1U);
-    CHECK(lu_package_add_name(inline_package.get(), "Asset", &name_index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_name(inline_package.get(), "Asset", &name_index, nullptr) == UASSET_OK &&
           name_index == 2U);
-    nodes[0].kind = LU_TYPED_CONTAINER_ARRAY;
+    nodes[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     nodes[0].child_count = 1U;
     insert.value.soft_path.table_index = -1;
     insert.value.soft_path.package_name = {1U, 0};
@@ -424,7 +427,7 @@ void test_soft_paths() {
     insert.value.soft_path.sub_path_length = 0U;
     nodes[1] = insert;
     Result inline_result = encode(inline_package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(inline_result.status == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(inline_result.status == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     /* With the required modern/custom versions inline paths use two FNames and UTF-8. */
     inline_package->package.summary.custom_versions.set(
@@ -441,43 +444,43 @@ void test_soft_paths() {
     word(inline_expected, 2U);
     inline_expected.insert(inline_expected.end(), sub_path, sub_path + sizeof sub_path);
     Result inline_ok = encode(inline_package.get(), schema, 2U, nodes, 2U, 0U);
-    CHECK(inline_ok.status == LU_OK && inline_ok.bytes == inline_expected);
+    CHECK(inline_ok.status == UASSET_OK && inline_ok.bytes == inline_expected);
     Result inline_cleared = transform(inline_package.get(), schema, 2U, inline_expected,
-                                      LU_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, nullptr, 0U);
+                                      UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, nullptr, 0U);
     const std::vector<std::uint8_t> empty_array = {0U, 0U, 0U, 0U};
-    CHECK(inline_cleared.status == LU_OK && inline_cleared.bytes == empty_array);
+    CHECK(inline_cleared.status == UASSET_OK && inline_cleared.bytes == empty_array);
 }
 
 void test_legacy_bool_inner_tag_malformed_value() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_name(package.get(), "Property", &index, nullptr) == LU_OK && index == 1U);
-    CHECK(lu_package_add_name(package.get(), "BoolProperty", &index, nullptr) == LU_OK &&
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "BoolProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
     package->package.summary.versions.ue5 = 1011;
     package->package.summary.versions.ue4 = 522;
 
-    lu_typed_container_legacy_tag tag{};
+    uasset_typed_container_legacy_tag tag{};
     tag.property_name = {1U, 0};
     tag.type_name = {2U, 0};
-    const lu_typed_container_schema_step schema[] = {
-        {LU_TYPED_CONTAINER_OPTIONAL, 0U, LU_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
+    const uasset_typed_container_schema_step schema[] = {
+        {UASSET_TYPED_CONTAINER_OPTIONAL, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
          "OptionalProperty", nullptr, &tag},
-        {LU_TYPED_CONTAINER_BOOL, 0U, 0U, "BoolProperty", nullptr, nullptr}};
-    lu_typed_container_node nodes[2]{};
-    nodes[0].kind = LU_TYPED_CONTAINER_OPTIONAL;
+        {UASSET_TYPED_CONTAINER_BOOL, 0U, 0U, "BoolProperty", nullptr, nullptr}};
+    uasset_typed_container_node nodes[2]{};
+    nodes[0].kind = UASSET_TYPED_CONTAINER_OPTIONAL;
     nodes[0].child_count = 1U;
-    nodes[1].kind = LU_TYPED_CONTAINER_BOOL;
+    nodes[1].kind = UASSET_TYPED_CONTAINER_BOOL;
     nodes[1].value.boolean = 2U;
 
     std::uint8_t sentinel = 0x6BU;
     std::uint8_t* out = &sentinel;
     std::size_t size = 17U;
-    lu_error error{};
-    const lu_status status = lu_encode_typed_container_value(package.get(), schema, 2U, nodes, 2U,
+    uasset_error error{};
+    const uasset_status status = uasset_encode_typed_container_value(package.get(), schema, 2U, nodes, 2U,
                                                              0U, &out, &size, &error);
-    CHECK(status == LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT &&
           std::strstr(error.message, "zero or one") != nullptr && out == &sentinel && size == 17U &&
           sentinel == 0x6BU);
 
@@ -492,7 +495,7 @@ void test_legacy_bool_inner_tag_malformed_value() {
     expected.push_back(1U);
     expected.push_back(0U);
     expected.push_back(0U);
-    CHECK(valid.status == LU_OK && valid.bytes == expected);
+    CHECK(valid.status == UASSET_OK && valid.bytes == expected);
 }
 
 } // namespace

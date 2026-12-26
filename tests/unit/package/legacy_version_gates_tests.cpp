@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/enum_property.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -29,7 +31,7 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 constexpr std::uint32_t GWordBytes = 4U;
 constexpr std::uint32_t GGuidWordCount = 4U;
@@ -194,49 +196,49 @@ void test_name_duplicate_case_gate() {
 }
 
 struct Fixture {
-    PackageOwner owner{nullptr, lu_package_release};
+    PackageOwner owner{nullptr, uasset_package_release};
     std::vector<std::uint8_t> payload;
-    lu_tagged_stream_range range{};
+    uasset_tagged_stream_range range{};
 };
 
 Fixture make_fixture(std::vector<std::uint8_t> stream, std::uint32_t ue4, std::uint32_t ue5) {
     Fixture fixture;
-    fixture.owner.reset(lu_package_create(nullptr));
+    fixture.owner.reset(uasset_package_create(nullptr));
     if (fixture.owner == nullptr) {
         return fixture;
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (lu_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != LU_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
             return Fixture{};
         }
     }
-    lu_import_info import;
+    uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
     import.class_name.index = static_cast<std::int32_t>(N_PACKAGE);
     import.object_name.index = static_cast<std::int32_t>(N_CORE);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     import.class_name.index = static_cast<std::int32_t>(N_CLASS);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(N_OBJECT);
-    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+    if (uasset_package_add_import(fixture.owner.get(), &import, &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.payload = std::move(stream);
     const std::size_t stream_length = fixture.payload.size();
     fixture.payload.push_back(0xE5U);
-    lu_export_info entry;
+    uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = -2;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+    if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4);
@@ -248,28 +250,28 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, std::uint32_t ue4, std::u
     return fixture;
 }
 
-void check_vector_fields(const lu_property_value* value, std::uint32_t expected_kind,
+void check_vector_fields(const uasset_property_value* value, std::uint32_t expected_kind,
                          bool expect_native_flag) {
-    lu_value_node_info root{};
+    uasset_value_node_info root{};
     root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-    CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-    CHECK(root.kind == LU_VALUE_STRUCT);
+    CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+    CHECK(root.kind == UASSET_VALUE_STRUCT);
     CHECK(root.child_count == 3U);
-    CHECK(((root.flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U) == expect_native_flag);
+    CHECK(((root.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U) == expect_native_flag);
     std::uint32_t child_index = root.first_child;
     for (std::uint32_t component = 0U; component < 3U; ++component) {
-        lu_value_node_info child{};
+        uasset_value_node_info child{};
         child.struct_size = static_cast<std::uint32_t>(sizeof(child));
-        CHECK(lu_property_value_get_node(value, child_index, &child, nullptr) == LU_OK);
+        CHECK(uasset_property_value_get_node(value, child_index, &child, nullptr) == UASSET_OK);
         CHECK(child.kind == expected_kind);
-        if (expected_kind == LU_VALUE_FLOAT) {
+        if (expected_kind == UASSET_VALUE_FLOAT) {
             CHECK(child.numeric.value.f32 == static_cast<float>(component + 1U));
         } else {
             CHECK(child.numeric.value.f64 == static_cast<double>(component + 1U));
         }
         child_index = child.next_sibling;
     }
-    CHECK(child_index == LU_VALUE_NO_INDEX);
+    CHECK(child_index == UASSET_VALUE_NO_INDEX);
 }
 
 void test_native_struct_version_gate() {
@@ -290,13 +292,13 @@ void test_native_struct_version_gate() {
     Fixture tagged = make_fixture(std::move(tagged_stream), GPreNativeUe4, GLegacyTagUe5);
     CHECK(tagged.owner != nullptr);
     if (tagged.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_property_value(tagged.owner.get(), &tagged.range, 0U, &value,
-                                               nullptr) == LU_OK &&
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_package_decode_property_value(tagged.owner.get(), &tagged.range, 0U, &value,
+                                               nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
-            check_vector_fields(value, LU_VALUE_FLOAT, false);
-            lu_property_value_release(value);
+            check_vector_fields(value, UASSET_VALUE_FLOAT, false);
+            uasset_property_value_release(value);
         }
     }
 
@@ -312,13 +314,13 @@ void test_native_struct_version_gate() {
     Fixture native = make_fixture(std::move(native_stream), GNativeUe4, GLegacyTagUe5);
     CHECK(native.owner != nullptr);
     if (native.owner != nullptr) {
-        lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_property_value(native.owner.get(), &native.range, 0U, &value,
-                                               nullptr) == LU_OK &&
+        uasset_property_value* value = nullptr;
+        CHECK(uasset_package_decode_property_value(native.owner.get(), &native.range, 0U, &value,
+                                               nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
-            check_vector_fields(value, LU_VALUE_DOUBLE, true);
-            lu_property_value_release(value);
+            check_vector_fields(value, UASSET_VALUE_DOUBLE, true);
+            uasset_property_value_release(value);
         }
     }
 }
@@ -336,37 +338,37 @@ void test_enum_property_version_gate() {
     CHECK(pre.owner != nullptr);
     if (pre.owner != nullptr) {
         set_core_version(pre, libuasset::custom_version::kCoreEnumProperties - 1);
-        lu_property_value* value = nullptr;
-        lu_error error{};
-        CHECK(lu_package_decode_property_value(pre.owner.get(), &pre.range, 0U, &value, &error) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION &&
+        uasset_property_value* value = nullptr;
+        uasset_error error{};
+        CHECK(uasset_package_decode_property_value(pre.owner.get(), &pre.range, 0U, &value, &error) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
               value == nullptr);
-        lu_stored_enum_value stored{};
-        CHECK(lu_package_get_enum_property(pre.owner.get(), &pre.range, 0U, &stored, &error) ==
-              LU_ERROR_UNSUPPORTED_OPERATION);
+        uasset_stored_enum_value stored{};
+        CHECK(uasset_package_get_enum_property(pre.owner.get(), &pre.range, 0U, &stored, &error) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 
     Fixture allowed = make_fixture(stream, GCurrentUe4, GModernUe5);
     CHECK(allowed.owner != nullptr);
     if (allowed.owner != nullptr) {
         set_core_version(allowed, libuasset::custom_version::kCoreEnumProperties);
-        lu_property_value* value = nullptr;
-        lu_error error{};
-        CHECK(lu_package_decode_property_value(allowed.owner.get(), &allowed.range, 0U, &value,
-                                               &error) == LU_OK &&
+        uasset_property_value* value = nullptr;
+        uasset_error error{};
+        CHECK(uasset_package_decode_property_value(allowed.owner.get(), &allowed.range, 0U, &value,
+                                               &error) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
-            lu_value_node_info root{};
+            uasset_value_node_info root{};
             root.struct_size = static_cast<std::uint32_t>(sizeof(root));
-            CHECK(lu_property_value_get_node(value, 0U, &root, nullptr) == LU_OK);
-            CHECK(root.kind == LU_VALUE_ENUM && root.has_name_ref &&
+            CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
+            CHECK(root.kind == UASSET_VALUE_ENUM && root.has_name_ref &&
                   root.name_ref.index == static_cast<std::int32_t>(N_ENUM_VALUE));
-            lu_property_value_release(value);
+            uasset_property_value_release(value);
         }
-        lu_stored_enum_value stored{};
-        CHECK(lu_package_get_enum_property(allowed.owner.get(), &allowed.range, 0U, &stored,
-                                           &error) == LU_OK);
-        CHECK(stored.kind == LU_ENUM_STRONG &&
+        uasset_stored_enum_value stored{};
+        CHECK(uasset_package_get_enum_property(allowed.owner.get(), &allowed.range, 0U, &stored,
+                                           &error) == UASSET_OK);
+        CHECK(stored.kind == UASSET_ENUM_STRONG &&
               stored.entry.index == static_cast<std::int32_t>(N_ENUM_VALUE) &&
               stored.enum_path.index == static_cast<std::int32_t>(N_ENUM_NAME) &&
               stored.underlying_type.index == static_cast<std::int32_t>(N_BYTE_PROPERTY));
@@ -375,15 +377,15 @@ void test_enum_property_version_gate() {
     Fixture absent = make_fixture(stream, GCurrentUe4, GModernUe5);
     CHECK(absent.owner != nullptr);
     if (absent.owner != nullptr) {
-        lu_stored_enum_value stored{};
-        lu_error error{};
-        CHECK(lu_package_get_enum_property(absent.owner.get(), &absent.range, 0U, &stored,
-                                           &error) == LU_OK);
+        uasset_stored_enum_value stored{};
+        uasset_error error{};
+        CHECK(uasset_package_get_enum_property(absent.owner.get(), &absent.range, 0U, &stored,
+                                           &error) == UASSET_OK);
     }
 }
 
 void test_schema_properties_version_gate() {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;

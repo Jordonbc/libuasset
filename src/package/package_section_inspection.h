@@ -78,7 +78,7 @@ struct SectionInspectionSnapshot {
  * to locate a selected trailer.
  *
  * @param bytes Input package bytes; retained only for the duration of the call.
- * @param requested_sections Bitwise OR of lu_inspection_section_flags values.
+ * @param requested_sections Bitwise OR of uasset_inspection_section_flags values.
  * @param limits Bounded parsing limits.
  * @return Immutable snapshot or structured Error.
  */

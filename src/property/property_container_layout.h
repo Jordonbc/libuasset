@@ -23,13 +23,13 @@ inline constexpr std::uint64_t GContainerMaxStringWire = 4U << 20;
 /** Validated bounds and encoding of a variable-width leaf, in node order. */
 struct ContainerStringSlot {
     std::uint32_t node_index = 0U;
-    std::uint32_t form = LU_FSTRING_EMPTY;
+    std::uint32_t form = UASSET_FSTRING_EMPTY;
     std::uint64_t units = 0U;
 };
 
 /** Shared owned metadata; the encoded values are never borrowed beyond the caller. */
 struct ContainerLayout {
-    std::vector<lu_fixed_container_node_info> nodes;
+    std::vector<uasset_fixed_container_node_info> nodes;
     std::vector<ContainerStringSlot> strings;
     std::uint64_t string_wire_bytes = 0U;
 };

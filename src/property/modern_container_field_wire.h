@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <libuasset/advanced/package/name_types.h>
 #include <span>
 #include <vector>
 
@@ -30,7 +31,7 @@ struct ModernContainerChildBudget {
 /** Detached payload and associated, independently validated type-name nodes. */
 struct ModernContainerFieldWire {
     std::vector<ModernContainerTypeNode> type;
-    std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> data{nullptr, lu_buffer_release};
+    std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> data{nullptr, uasset_buffer_release};
     std::size_t size = 0U;
 
     std::span<const std::uint8_t> value() const noexcept {
@@ -47,11 +48,11 @@ struct ModernContainerFieldWire {
  * The parent accounts for the consumed budgets before appending any bytes.
  * Output remains unchanged on failure; error may be null.
  */
-lu_status prepare_modern_container_field(const lu_package& package,
-                                         std::span<const lu_container_write_schema_step> schema,
-                                         std::span<const lu_name_ref> type_names,
-                                         std::span<const lu_container_write_node> nodes,
+uasset_status prepare_modern_container_field(const uasset_package& package,
+                                         std::span<const uasset_container_write_schema_step> schema,
+                                         std::span<const uasset_name_ref> type_names,
+                                         std::span<const uasset_container_write_node> nodes,
                                          ModernContainerChildBudget remaining,
-                                         ModernContainerFieldWire& out, lu_error* error);
+                                         ModernContainerFieldWire& out, uasset_error* error);
 
 } // namespace libuasset::c_api_detail

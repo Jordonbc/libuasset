@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/tagged_struct_writer.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <array>
 #include <cstdint>
@@ -40,43 +42,43 @@ const char* const GNames[N_NAME_COUNT] = {"None",           "IntProperty", "Byte
                                           "EnumProperty",   "EStatus",     "UnderlyingProp",
                                           "Value"};
 
-using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 
 PackageOwner make_package(bool swapped) {
-    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     if (!package) {
         return package;
     }
     for (uint32_t i = 1U; i < N_NAME_COUNT; ++i) {
         uint32_t index = UINT32_MAX;
-        CHECK(lu_package_add_name(package.get(), GNames[i], &index, nullptr) == LU_OK &&
+        CHECK(uasset_package_add_name(package.get(), GNames[i], &index, nullptr) == UASSET_OK &&
               index == i);
     }
-    lu_import_info import{};
+    uasset_import_info import{};
     import.class_package.index = N_VALUE;
     import.class_name.index = N_VALUE;
     import.object_name.index = N_VALUE;
     import.outer_index = 0;
     uint32_t index = 0U;
-    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
-    lu_export_info export_info{};
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
+    uasset_export_info export_info{};
     export_info.class_index = -1;
     export_info.object_name.index = N_VALUE;
     export_info.first_export_dependency = -1;
-    CHECK(lu_package_add_export(package.get(), &export_info, nullptr, 0U, &index, nullptr) ==
-          LU_OK);
+    CHECK(uasset_package_add_export(package.get(), &export_info, nullptr, 0U, &index, nullptr) ==
+          UASSET_OK);
     package->package.byte_swapped = swapped;
     package->package.summary.versions.ue5 = libuasset::ue5_version::kPropertyTagCompleteTypeName;
     return package;
 }
 
-std::vector<uint8_t> encode(const lu_package* package, const lu_tagged_struct_field* fields,
-                            size_t count, lu_status* status_out = nullptr) {
+std::vector<uint8_t> encode(const uasset_package* package, const uasset_tagged_struct_field* fields,
+                            size_t count, uasset_status* status_out = nullptr) {
     uint8_t* data = nullptr;
     size_t size = 0U;
-    lu_error error{};
-    const lu_status status = lu_package_encode_tagged_struct_value(package, {N_NONE, 0}, fields,
+    uasset_error error{};
+    const uasset_status status = uasset_package_encode_tagged_struct_value(package, {N_NONE, 0}, fields,
                                                                    count, &data, &size, &error);
     if (status_out != nullptr) {
         *status_out = status;
@@ -85,7 +87,7 @@ std::vector<uint8_t> encode(const lu_package* package, const lu_tagged_struct_fi
     if (data != nullptr) {
         result.assign(data, data + size);
     }
-    lu_buffer_release(data);
+    uasset_buffer_release(data);
     return result;
 }
 
@@ -123,23 +125,23 @@ struct Expected {
 
 void static_array_exact(bool swapped) {
     PackageOwner package = make_package(swapped);
-    lu_tagged_struct_field elements[2]{};
+    uasset_tagged_struct_field elements[2]{};
     for (size_t i = 0; i < 2U; ++i) {
         elements[i].name = {N_VALUE, 0};
         elements[i].type_name = {N_INT, 0};
-        elements[i].kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-        elements[i].value.numeric.kind = LU_NUMERIC_INT32;
+        elements[i].kind = UASSET_TAGGED_STRUCT_FIELD_NUMERIC;
+        elements[i].value.numeric.kind = UASSET_NUMERIC_INT32;
     }
     elements[0].value.numeric.value.i32 = 11;
     elements[1].value.numeric.value.i32 = -2;
-    lu_tagged_struct_static_array array{};
+    uasset_tagged_struct_static_array array{};
     array.elements = elements;
     array.element_count = 2U;
     array.first_array_index = 1;
-    lu_tagged_struct_field field{};
+    uasset_tagged_struct_field field{};
     field.name = {N_VALUE, 0};
     field.type_name = {N_INT, 0};
-    field.kind = LU_TAGGED_STRUCT_FIELD_STATIC_ARRAY;
+    field.kind = UASSET_TAGGED_STRUCT_FIELD_STATIC_ARRAY;
     field.value.static_array = &array;
     const std::vector<uint8_t> actual = encode(package.get(), &field, 1U);
 
@@ -171,29 +173,29 @@ void static_array_exact(bool swapped) {
 
 void byte_string_and_object(bool swapped) {
     PackageOwner package = make_package(swapped);
-    lu_tagged_struct_field fields[4]{};
+    uasset_tagged_struct_field fields[4]{};
     fields[0].name = {N_VALUE, 0};
     fields[0].type_name = {N_BYTE, 0};
-    fields[0].kind = LU_TAGGED_STRUCT_FIELD_BYTE;
+    fields[0].kind = UASSET_TAGGED_STRUCT_FIELD_BYTE;
     fields[0].value.boolean = 0x7FU;
     fields[0].array_index = 0;
 
     const char* text = "Hi";
-    lu_tagged_struct_bytes string_bytes{};
+    uasset_tagged_struct_bytes string_bytes{};
     string_bytes.data = reinterpret_cast<const uint8_t*>(text);
     string_bytes.size = 2U;
     fields[1].name = {N_VALUE, 0};
     fields[1].type_name = {N_STR, 0};
-    fields[1].kind = LU_TAGGED_STRUCT_FIELD_STRING;
+    fields[1].kind = UASSET_TAGGED_STRUCT_FIELD_STRING;
     fields[1].value.bytes = &string_bytes;
     fields[1].array_index = 1;
 
-    lu_tagged_struct_bytes compact_bytes{};
+    uasset_tagged_struct_bytes compact_bytes{};
     compact_bytes.data = reinterpret_cast<const uint8_t*>(text);
     compact_bytes.size = 2U;
     fields[2].name = {N_VALUE, 0};
     fields[2].type_name = {N_COMPACT, 0};
-    fields[2].kind = LU_TAGGED_STRUCT_FIELD_COMPACT_STRING;
+    fields[2].kind = UASSET_TAGGED_STRUCT_FIELD_COMPACT_STRING;
     fields[2].value.bytes = &compact_bytes;
     fields[2].array_index = 2;
 
@@ -203,12 +205,12 @@ void byte_string_and_object(bool swapped) {
         const size_t shift = swapped ? (3U - i) * 8U : i * 8U;
         ref_bytes[i] = static_cast<uint8_t>((ref >> shift) & 0xFFU);
     }
-    lu_tagged_struct_bytes object_bytes{};
+    uasset_tagged_struct_bytes object_bytes{};
     object_bytes.data = ref_bytes;
     object_bytes.size = 4U;
     fields[3].name = {N_VALUE, 0};
     fields[3].type_name = {N_OBJECT, 0};
-    fields[3].kind = LU_TAGGED_STRUCT_FIELD_OBJECT_REF;
+    fields[3].kind = UASSET_TAGGED_STRUCT_FIELD_OBJECT_REF;
     fields[3].value.bytes = &object_bytes;
     fields[3].array_index = 3;
 
@@ -262,22 +264,22 @@ void byte_string_and_object(bool swapped) {
     object_bytes.data = bad_ref_bytes;
     uint8_t* out = nullptr;
     size_t size = 55U;
-    lu_error error{};
-    CHECK(lu_package_encode_tagged_struct_value(package.get(), {N_NONE, 0}, &fields[3], 1U, &out,
-                                                &size, &error) == LU_ERROR_INVALID_ARGUMENT);
+    uasset_error error{};
+    CHECK(uasset_package_encode_tagged_struct_value(package.get(), {N_NONE, 0}, &fields[3], 1U, &out,
+                                                &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out == nullptr && size == 55U);
 }
 
 void enum_exact() {
     PackageOwner package = make_package(false);
-    lu_tagged_struct_enum enum_desc{};
+    uasset_tagged_struct_enum enum_desc{};
     enum_desc.entry_value = {N_VALUE, 0x12};
     enum_desc.enum_path = {N_ENUM_PATH, 0};
     enum_desc.underlying_type = {N_INT, 0};
-    lu_tagged_struct_field field{};
+    uasset_tagged_struct_field field{};
     field.name = {N_VALUE, 0};
     field.type_name = {N_ENUM, 0};
-    field.kind = LU_TAGGED_STRUCT_FIELD_ENUM_NAME;
+    field.kind = UASSET_TAGGED_STRUCT_FIELD_ENUM_NAME;
     field.value.enum_value = &enum_desc;
     const std::vector<uint8_t> actual = encode(package.get(), &field, 1U);
     Expected expected;

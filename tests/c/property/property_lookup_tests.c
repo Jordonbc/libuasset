@@ -1,4 +1,6 @@
 #include <libuasset/advanced/property/property_lookup.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -80,24 +82,24 @@ static int test_lookup(void) {
                            "MissingProp"};
     uint32_t ni[11];
     size_t i = 0U;
-    lu_error error;
-    lu_package* package = NULL;
-    lu_import_info import;
+    uasset_error error;
+    uasset_package* package = NULL;
+    uasset_import_info import;
     uint32_t index = 0U;
     wire stream;
-    lu_export_info entry;
-    lu_property_lookup_key key;
-    lu_property_lookup_result* result = NULL;
-    lu_property_lookup_match match;
-    lu_property_value* value = NULL;
-    lu_value_node_info node;
+    uasset_export_info entry;
+    uasset_property_lookup_key key;
+    uasset_property_lookup_result* result = NULL;
+    uasset_property_lookup_match match;
+    uasset_property_value* value = NULL;
+    uasset_value_node_info node;
     memset(&error, 0, sizeof(error));
-    package = lu_package_create(&error);
+    package = uasset_package_create(&error);
     if (package == NULL) {
         return 0;
     }
     for (i = 0U; i < sizeof(names) / sizeof(names[0]); ++i) {
-        if (lu_package_add_name(package, names[i], &ni[i], &error) != LU_OK) {
+        if (uasset_package_add_name(package, names[i], &ni[i], &error) != UASSET_OK) {
             goto fail;
         }
     }
@@ -105,13 +107,13 @@ static int test_lookup(void) {
     import.class_package.index = ni[1];
     import.class_name.index = ni[2];
     import.object_name.index = ni[1];
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK || index != 0U) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK || index != 0U) {
         goto fail;
     }
     import.class_name.index = ni[3];
     import.object_name.index = ni[4];
     import.outer_index = -1;
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK || index != 1U) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK || index != 1U) {
         goto fail;
     }
     memset(&stream, 0, sizeof(stream));
@@ -128,7 +130,7 @@ static int test_lookup(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK ||
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK ||
         index != 0U) {
         goto fail;
     }
@@ -139,7 +141,7 @@ static int test_lookup(void) {
         entry.class_index = -2;
         entry.object_name.index = ni[5];
         entry.first_export_dependency = -1;
-        if (lu_package_add_export(package, &entry, &opaque, 1U, &index, &error) != LU_OK ||
+        if (uasset_package_add_export(package, &entry, &opaque, 1U, &index, &error) != UASSET_OK ||
             index != 1U) {
             goto fail;
         }
@@ -148,17 +150,17 @@ static int test_lookup(void) {
     /* Lookup by name: two PropA tags with differing array indices. */
     memset(&key, 0, sizeof(key));
     key.struct_size = sizeof(key);
-    key.flags = LU_PROPERTY_KEY_HAS_NAME;
+    key.flags = UASSET_PROPERTY_KEY_HAS_NAME;
     key.name.index = ni[8];
-    if (lu_package_lookup_export_properties(package, 0U, &key, &result, &error) != LU_OK) {
+    if (uasset_package_lookup_export_properties(package, 0U, &key, &result, &error) != UASSET_OK) {
         fprintf(stderr, "lookup PropA failed: %s\n", error.message);
         goto fail;
     }
-    if (lu_property_lookup_result_count(result) != 2U) {
+    if (uasset_property_lookup_result_count(result) != 2U) {
         goto fail;
     }
     memset(&match, 0, sizeof(match));
-    if (lu_property_lookup_result_get(result, 0U, &match, &error) != LU_OK ||
+    if (uasset_property_lookup_result_get(result, 0U, &match, &error) != UASSET_OK ||
         match.property_ordinal != 0U || match.array_index != 2 || !match.has_array_index ||
         !match.ambiguous || match.duplicate_name || match.name.index != ni[8] ||
         match.root_type.index != ni[6] || !match.has_value_bytes || match.value_size != 4U) {
@@ -166,107 +168,107 @@ static int test_lookup(void) {
         goto fail;
     }
     memset(&match, 0, sizeof(match));
-    if (lu_property_lookup_result_get(result, 1U, &match, &error) != LU_OK ||
+    if (uasset_property_lookup_result_get(result, 1U, &match, &error) != UASSET_OK ||
         match.property_ordinal != 2U || match.array_index != 0 || match.has_array_index ||
         !match.ambiguous || match.duplicate_name) {
         fprintf(stderr, "match1 mismatch\n");
         goto fail;
     }
     /* Decode first matched PropA semantic value (int32 7). */
-    if (lu_property_lookup_result_decode_value(package, result, 0U, &value, &error) != LU_OK ||
+    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) != UASSET_OK ||
         value == NULL) {
         fprintf(stderr, "decode value failed: %s\n", error.message);
         goto fail;
     }
     memset(&node, 0, sizeof(node));
-    if (lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 7) {
+    if (uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 7) {
         fprintf(stderr, "decoded PropA value mismatch\n");
         goto fail;
     }
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
     value = NULL;
-    lu_property_lookup_result_release(result);
+    uasset_property_lookup_result_release(result);
     result = NULL;
 
     /* Lookup by name + array_index selects one match. */
-    key.flags = LU_PROPERTY_KEY_HAS_NAME | LU_PROPERTY_KEY_HAS_ARRAY_INDEX;
+    key.flags = UASSET_PROPERTY_KEY_HAS_NAME | UASSET_PROPERTY_KEY_HAS_ARRAY_INDEX;
     key.array_index = 2;
-    if (lu_package_lookup_export_properties(package, 0U, &key, &result, &error) != LU_OK ||
-        lu_property_lookup_result_count(result) != 1U) {
+    if (uasset_package_lookup_export_properties(package, 0U, &key, &result, &error) != UASSET_OK ||
+        uasset_property_lookup_result_count(result) != 1U) {
         goto fail;
     }
-    lu_property_lookup_result_release(result);
+    uasset_property_lookup_result_release(result);
     result = NULL;
 
     /* Lookup by PropertyGuid selects PropB and decodes its string value. */
     memset(&key, 0, sizeof(key));
     key.struct_size = sizeof(key);
-    key.flags = LU_PROPERTY_KEY_HAS_PROPERTY_GUID;
+    key.flags = UASSET_PROPERTY_KEY_HAS_PROPERTY_GUID;
     memcpy(key.property_guid, GGuid, 16U);
-    if (lu_package_lookup_export_properties(package, 0U, &key, &result, &error) != LU_OK ||
-        lu_property_lookup_result_count(result) != 1U) {
+    if (uasset_package_lookup_export_properties(package, 0U, &key, &result, &error) != UASSET_OK ||
+        uasset_property_lookup_result_count(result) != 1U) {
         goto fail;
     }
     memset(&match, 0, sizeof(match));
-    if (lu_property_lookup_result_get(result, 0U, &match, &error) != LU_OK ||
+    if (uasset_property_lookup_result_get(result, 0U, &match, &error) != UASSET_OK ||
         match.property_ordinal != 1U || !match.has_property_guid || match.ambiguous ||
         match.name.index != ni[9] || match.root_type.index != ni[7]) {
         goto fail;
     }
-    if (lu_property_lookup_result_decode_value(package, result, 0U, &value, &error) != LU_OK ||
+    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) != UASSET_OK ||
         value == NULL) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
-    if (lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
-        node.kind != LU_VALUE_FSTRING) {
+    if (uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_VALUE_FSTRING) {
         goto fail;
     }
-    lu_property_value_release(value);
+    uasset_property_value_release(value);
     value = NULL;
-    lu_property_lookup_result_release(result);
+    uasset_property_lookup_result_release(result);
     result = NULL;
 
     /* Absent property returns empty result. */
     memset(&key, 0, sizeof(key));
     key.struct_size = sizeof(key);
-    key.flags = LU_PROPERTY_KEY_HAS_NAME;
+    key.flags = UASSET_PROPERTY_KEY_HAS_NAME;
     key.name.index = ni[10];
-    if (lu_package_lookup_export_properties(package, 0U, &key, &result, &error) != LU_OK ||
-        lu_property_lookup_result_count(result) != 0U) {
+    if (uasset_package_lookup_export_properties(package, 0U, &key, &result, &error) != UASSET_OK ||
+        uasset_property_lookup_result_count(result) != 0U) {
         goto fail;
     }
-    lu_property_lookup_result_release(result);
+    uasset_property_lookup_result_release(result);
     result = NULL;
 
     /* Export with no script block returns empty result. */
     key.name.index = ni[8];
-    if (lu_package_lookup_export_properties(package, 1U, &key, &result, &error) != LU_OK ||
-        lu_property_lookup_result_count(result) != 0U) {
+    if (uasset_package_lookup_export_properties(package, 1U, &key, &result, &error) != UASSET_OK ||
+        uasset_property_lookup_result_count(result) != 0U) {
         goto fail;
     }
-    lu_property_lookup_result_release(result);
+    uasset_property_lookup_result_release(result);
     result = NULL;
 
     /* Invalid key and malformed output checks. */
     key.flags = 0U;
-    const lu_property_lookup_result* sentinel = result;
-    result = (lu_property_lookup_result*)(uintptr_t)1U;
-    if (lu_package_lookup_export_properties(package, 0U, &key, &result, &error) !=
-            LU_ERROR_INVALID_ARGUMENT ||
-        result != (lu_property_lookup_result*)(uintptr_t)1U) {
+    const uasset_property_lookup_result* sentinel = result;
+    result = (uasset_property_lookup_result*)(uintptr_t)1U;
+    if (uasset_package_lookup_export_properties(package, 0U, &key, &result, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT ||
+        result != (uasset_property_lookup_result*)(uintptr_t)1U) {
         result = NULL;
         goto fail;
     }
     result = NULL;
     (void)sentinel;
-    lu_package_release(package);
+    uasset_package_release(package);
     return 1;
 fail:
-    lu_property_value_release(value);
-    lu_property_lookup_result_release(result);
-    lu_package_release(package);
+    uasset_property_value_release(value);
+    uasset_property_lookup_result_release(result);
+    uasset_package_release(package);
     return 0;
 }
 
@@ -275,21 +277,21 @@ static int test_malformed_stream(void) {
                            "Asset", "IntProperty",         "PropA"};
     uint32_t ni[8];
     size_t i = 0U;
-    lu_error error;
-    lu_package* package = NULL;
-    lu_import_info import;
+    uasset_error error;
+    uasset_package* package = NULL;
+    uasset_import_info import;
     uint32_t index = 0U;
     wire stream;
-    lu_export_info entry;
-    lu_property_lookup_key key;
-    lu_property_lookup_result* result = NULL;
+    uasset_export_info entry;
+    uasset_property_lookup_key key;
+    uasset_property_lookup_result* result = NULL;
     memset(&error, 0, sizeof(error));
-    package = lu_package_create(&error);
+    package = uasset_package_create(&error);
     if (package == NULL) {
         return 0;
     }
     for (i = 0U; i < sizeof(names) / sizeof(names[0]); ++i) {
-        if (lu_package_add_name(package, names[i], &ni[i], &error) != LU_OK) {
+        if (uasset_package_add_name(package, names[i], &ni[i], &error) != UASSET_OK) {
             goto fail;
         }
     }
@@ -297,13 +299,13 @@ static int test_malformed_stream(void) {
     import.class_package.index = ni[1];
     import.class_name.index = ni[2];
     import.object_name.index = ni[1];
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK) {
         goto fail;
     }
     import.class_name.index = ni[3];
     import.object_name.index = ni[4];
     import.outer_index = -1;
-    if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
+    if (uasset_package_add_import(package, &import, &index, &error) != UASSET_OK) {
         goto fail;
     }
     /* Tag claims size 4 but stream ends before value and terminator. */
@@ -323,29 +325,29 @@ static int test_malformed_stream(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK) {
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK) {
         goto fail;
     }
     memset(&key, 0, sizeof(key));
     key.struct_size = sizeof(key);
-    key.flags = LU_PROPERTY_KEY_HAS_NAME;
+    key.flags = UASSET_PROPERTY_KEY_HAS_NAME;
     key.name.index = ni[7];
-    result = (lu_property_lookup_result*)(uintptr_t)1U;
-    const lu_status malformed_status =
-        lu_package_lookup_export_properties(package, 0U, &key, &result, &error);
-    if (malformed_status != LU_ERROR_MALFORMED_STRUCTURE ||
-        result != (lu_property_lookup_result*)(uintptr_t)1U) {
+    result = (uasset_property_lookup_result*)(uintptr_t)1U;
+    const uasset_status malformed_status =
+        uasset_package_lookup_export_properties(package, 0U, &key, &result, &error);
+    if (malformed_status != UASSET_ERROR_MALFORMED_STRUCTURE ||
+        result != (uasset_property_lookup_result*)(uintptr_t)1U) {
         fprintf(stderr, "malformed stream status=%d result=%p\n", (int)malformed_status,
                 (void*)result);
         result = NULL;
         goto fail;
     }
     result = NULL;
-    lu_package_release(package);
+    uasset_package_release(package);
     return 1;
 fail:
-    lu_property_lookup_result_release(result);
-    lu_package_release(package);
+    uasset_property_lookup_result_release(result);
+    uasset_package_release(package);
     return 0;
 }
 

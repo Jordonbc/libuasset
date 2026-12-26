@@ -33,14 +33,14 @@ std::uint32_t public_count(std::size_t count) noexcept {
 
 /** Returns nonzero when span satisfies its documented requirement. */
 std::uint32_t span_aligned(const AlignmentSpan& span) noexcept {
-    if (span.requirement != LU_ALIGNMENT_REQUIREMENT_4_BYTE) {
+    if (span.requirement != UASSET_ALIGNMENT_REQUIREMENT_4_BYTE) {
         return 1U;
     }
     return (span.offset % kFourByteAlignment) == 0U ? 1U : 0U;
 }
 
 /** Maps one internal span to the public fixed-layout structure. */
-void fill_span_info(const AlignmentSpan& span, lu_alignment_span_info& out) noexcept {
+void fill_span_info(const AlignmentSpan& span, uasset_alignment_span_info& out) noexcept {
     std::memset(&out, 0, sizeof(out));
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
     out.kind = static_cast<std::uint32_t>(span.kind);
@@ -52,7 +52,7 @@ void fill_span_info(const AlignmentSpan& span, lu_alignment_span_info& out) noex
 }
 
 /** Maps one internal report to the public fixed-layout structure. */
-void fill_report_info(const AlignmentReport& report, lu_alignment_report_info& out) noexcept {
+void fill_report_info(const AlignmentReport& report, uasset_alignment_report_info& out) noexcept {
     std::memset(&out, 0, sizeof(out));
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
     out.applicable = report.applicable ? 1U : 0U;
@@ -72,7 +72,7 @@ void fill_report_info(const AlignmentReport& report, lu_alignment_report_info& o
 
 extern "C" {
 
-uint32_t lu_package_alignment_span_count(const lu_package* package) try {
+uint32_t uasset_package_alignment_span_count(const uasset_package* package) try {
     if (package == nullptr) {
         return 0U;
     }
@@ -82,71 +82,71 @@ uint32_t lu_package_alignment_span_count(const lu_package* package) try {
     return 0U;
 }
 
-lu_status lu_package_get_alignment_span(const lu_package* package, uint32_t index,
-                                        lu_alignment_span_info* out_info, lu_error* error) try {
+uasset_status uasset_package_get_alignment_span(const uasset_package* package, uint32_t index,
+                                        uasset_alignment_span_info* out_info, uasset_error* error) try {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and span output info must be non-NULL");
     }
     const std::vector<AlignmentSpan> spans = libuasset::collect_alignment_spans(package->package);
     if (index >= spans.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Alignment span index is out of range");
     }
     fill_span_info(spans[index], *out_info);
-    return LU_OK;
+    return UASSET_OK;
 } catch (const std::bad_alloc&) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate alignment span result",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate alignment span result",
                              GSection);
 } catch (const std::length_error&) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              GSection);
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading alignment span",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected failure reading alignment span",
                              GSection);
 }
 
-lu_status lu_package_get_alignment_report(const lu_package* package,
-                                          lu_alignment_report_info* out_info, lu_error* error) try {
+uasset_status uasset_package_get_alignment_report(const uasset_package* package,
+                                          uasset_alignment_report_info* out_info, uasset_error* error) try {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and report output info must be non-NULL");
     }
     const AlignmentReport report = libuasset::inspect_package_alignment(package->package);
     fill_report_info(report, *out_info);
-    return LU_OK;
+    return UASSET_OK;
 } catch (const std::bad_alloc&) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate alignment report result",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate alignment report result",
                              GSection);
 } catch (const std::length_error&) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              GSection);
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL,
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
                              "Unexpected failure reading alignment report", GSection);
 }
 
-lu_status lu_package_validate_alignment(const lu_package* package, lu_error* error) try {
+uasset_status uasset_package_validate_alignment(const uasset_package* package, uasset_error* error) try {
     if (error != nullptr) {
-        lu_error_clear(error);
+        uasset_error_clear(error);
     }
     if (package == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package must be non-NULL");
     }
     const libuasset::Status status = libuasset::validate_package_alignment(package->package);
     if (!status) {
         return libuasset::c_api_detail::set_error(error, status.error());
     }
-    return LU_OK;
+    return UASSET_OK;
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure validating alignment",
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected failure validating alignment",
                              GSection);
 }
 

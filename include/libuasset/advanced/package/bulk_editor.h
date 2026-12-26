@@ -9,39 +9,39 @@ extern "C" {
 #endif
 
 /** Placement branch of a persisted FEditorBulkData record. */
-typedef enum lu_editor_bulk_branch {
+typedef enum uasset_editor_bulk_branch {
     /** StoredInPackageTrailer: payload resolved by PayloadContentId in trailer. */
-    LU_EDITOR_BULK_BRANCH_TRAILER = 0,
+    UASSET_EDITOR_BULK_BRANCH_TRAILER = 0,
     /** IsVirtualized or IsCooked without trailer bit: no local payload bytes. */
-    LU_EDITOR_BULK_BRANCH_VIRTUALIZED_OR_COOKED = 1,
+    UASSET_EDITOR_BULK_BRANCH_VIRTUALIZED_OR_COOKED = 1,
     /** Legacy file reference (bit 2): raw or Zlib bytes at OffsetInFile. */
-    LU_EDITOR_BULK_BRANCH_LEGACY_REFERENCE = 2,
+    UASSET_EDITOR_BULK_BRANCH_LEGACY_REFERENCE = 2,
     /** Workspace-domain reference (bit 8): FCompressedBuffer at OffsetInFile. */
-    LU_EDITOR_BULK_BRANCH_WORKSPACE_REFERENCE = 3,
+    UASSET_EDITOR_BULK_BRANCH_WORKSPACE_REFERENCE = 3,
     /** Payload sidecar record (bit 1): 48+8 byte legacy path record with a
      * package-local OffsetInFile copy also duplicated in the sidecar. */
-    LU_EDITOR_BULK_BRANCH_SIDECAR_LEGACY = 4,
+    UASSET_EDITOR_BULK_BRANCH_SIDECAR_LEGACY = 4,
     /** Stream position after OffsetInFile equals OffsetInFile; payload follows. */
-    LU_EDITOR_BULK_BRANCH_SELF_CONTAINED_INLINE = 5,
+    UASSET_EDITOR_BULK_BRANCH_SELF_CONTAINED_INLINE = 5,
     /** OffsetInFile points into the end-of-package additional-data region. */
-    LU_EDITOR_BULK_BRANCH_ADDITIONAL_DATA = 6,
+    UASSET_EDITOR_BULK_BRANCH_ADDITIONAL_DATA = 6,
     /** Flags select no documented branch (external/inconsistent placement). */
-    LU_EDITOR_BULK_BRANCH_UNKNOWN = 7
-} lu_editor_bulk_branch;
+    UASSET_EDITOR_BULK_BRANCH_UNKNOWN = 7
+} uasset_editor_bulk_branch;
 
 /**
  * Classified FEditorBulkData placement branch.
  *
  * The 48-byte fixed prefix and optional OffsetInFile are decoded with the same
- * rules as lu_editor_bulk_data_decode. No payload bytes are decoded or
+ * rules as uasset_editor_bulk_data_decode. No payload bytes are decoded or
  * fabricated. The payload offset for self-contained/additional-data/sidecar/
  * legacy/workspace branches is the stored OffsetInFile; trailer and
  * virtualized/cooked branches locate payloads through package metadata.
  */
-typedef struct lu_editor_bulk_placement_info {
+typedef struct uasset_editor_bulk_placement_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Placement branch (lu_editor_bulk_branch). */
+    /** Placement branch (uasset_editor_bulk_branch). */
     uint32_t branch;
     /** Raw FEditorBulkData flags including unknown bits. */
     uint32_t flags;
@@ -65,7 +65,7 @@ typedef struct lu_editor_bulk_placement_info {
     uint8_t requires_external_source;
     /** Reserved padding; zero. */
     uint8_t reserved2;
-} lu_editor_bulk_placement_info;
+} uasset_editor_bulk_placement_info;
 
 /**
  * Decodes an FEditorBulkData prefix and classifies its placement branch.
@@ -75,51 +75,51 @@ typedef struct lu_editor_bulk_placement_info {
  * self-contained inline layout from the additional-data layout. Trailing
  * payload bytes are never consumed here. On failure outputs are unchanged.
  */
-LU_API lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
+UASSET_API uasset_status uasset_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
                                          uint64_t stream_position_after_record,
-                                         lu_editor_bulk_placement_info* out, size_t* out_consumed,
-                                         lu_error* error);
+                                         uasset_editor_bulk_placement_info* out, size_t* out_consumed,
+                                         uasset_error* error);
 
 /** Resolution outcome for a persisted FEditorBulkData record. */
-typedef enum lu_editor_bulk_resolution {
+typedef enum uasset_editor_bulk_resolution {
     /** Payload bytes were located in the package and validated. */
-    LU_EDITOR_BULK_RESOLUTION_RESOLVED = 0,
+    UASSET_EDITOR_BULK_RESOLUTION_RESOLVED = 0,
     /** Trailer-backed record but the package has no trailer. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ABSENT = 1,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ABSENT = 1,
     /** Trailer-backed record but no lookup entry has its PayloadContentId. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ENTRY_ABSENT = 2,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ENTRY_ABSENT = 2,
     /** Trailer entry is Referenced: payload lives in an external file. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_REFERENCED = 3,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_REFERENCED = 3,
     /** Trailer entry or record is Virtualized. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_VIRTUALIZED = 4,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_VIRTUALIZED = 4,
     /** Cooked or otherwise external record has no local payload bytes. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_EXTERNAL = 5,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_EXTERNAL = 5,
     /** Workspace-domain payload lives in an external workspace file. */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_WORKSPACE = 6,
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_WORKSPACE = 6,
     /**
      * Payload-sidecar record whose package-local copy cannot be read (for
      * example an unloaded package); the external .upayload companion remains
      * unresolved. Loaded packages validate the local OffsetInFile copy.
      */
-    LU_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_SIDECAR = 7
-} lu_editor_bulk_resolution;
+    UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_SIDECAR = 7
+} uasset_editor_bulk_resolution;
 
 /**
  * Package-aware validation result for one persisted FEditorBulkData record.
  *
  * Structural flag-combination, prefix, stream-position, payload-size and
  * bounds diagnostics are reported as errors. Documented non-local payload
- * forms return LU_OK with an explicit unresolvable resolution value rather
+ * forms return UASSET_OK with an explicit unresolvable resolution value rather
  * than a structural error. For resolved payloads the raw payload offset and
  * stored payload length are reported; method-None raw payloads are verified
  * against PayloadContentId.
  */
-typedef struct lu_editor_bulk_validation_info {
+typedef struct uasset_editor_bulk_validation_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Placement branch (lu_editor_bulk_branch). */
+    /** Placement branch (uasset_editor_bulk_branch). */
     uint32_t branch;
-    /** Resolution outcome (lu_editor_bulk_resolution). */
+    /** Resolution outcome (uasset_editor_bulk_resolution). */
     uint32_t resolution;
     /** Raw FEditorBulkData flags including unknown bits. */
     uint32_t flags;
@@ -143,13 +143,13 @@ typedef struct lu_editor_bulk_validation_info {
     uint64_t stored_payload_offset;
     /** Stored encoded payload byte length starting at stored_payload_offset. */
     uint64_t stored_payload_size;
-} lu_editor_bulk_validation_info;
+} uasset_editor_bulk_validation_info;
 
 /**
  * Validates a persisted FEditorBulkData record in the context of a package.
  *
  * Decodes the 48-byte prefix and flag-derived optional OffsetInFile with the
- * same rules as lu_editor_bulk_classify, then validates documented flag
+ * same rules as uasset_editor_bulk_classify, then validates documented flag
  * combinations and bounds. `stream_position_after_record` is the absolute
  * package-file position immediately after the prefix was read; it must not
  * precede the prefix end and is compared with OffsetInFile to classify the
@@ -160,7 +160,7 @@ typedef struct lu_editor_bulk_validation_info {
  * the entry RawSize before non-local outcomes. Local method-None payloads have
  * their stored bounds, RawSize/CompressedSize and BLAKE3 content identifier
  * verified against the raw bytes. Compressed methods are reported as
- * LU_ERROR_UNSUPPORTED_COMPRESSION rather than decompressed. Missing trailers,
+ * UASSET_ERROR_UNSUPPORTED_COMPRESSION rather than decompressed. Missing trailers,
  * missing lookup entries, and documented Referenced/Virtualized/external/
  * workspace forms succeed with an explicit unresolvable resolution outcome
  * instead of a structural error. Payload-sidecar records validate their
@@ -184,34 +184,34 @@ typedef struct lu_editor_bulk_validation_info {
  * @param out Required destination receiving validation metadata on success.
  * @param out_consumed Required destination receiving the prefix byte count.
  * @param error Optional structured error output.
- * @return LU_OK for structurally valid/resolvable or explicitly unresolvable
- *         records, LU_ERROR_INVALID_ARGUMENT, LU_ERROR_UNSUPPORTED_COMPRESSION,
- *         LU_ERROR_HASH_MISMATCH, or LU_ERROR_MALFORMED_STRUCTURE.
+ * @return UASSET_OK for structurally valid/resolvable or explicitly unresolvable
+ *         records, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_COMPRESSION,
+ *         UASSET_ERROR_HASH_MISMATCH, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-LU_API lu_status lu_package_validate_editor_bulk_data(const lu_package* package, uint8_t swapped,
+UASSET_API uasset_status uasset_package_validate_editor_bulk_data(const uasset_package* package, uint8_t swapped,
                                                       const uint8_t* data, size_t size,
                                                       uint64_t stream_position_after_record,
-                                                      lu_editor_bulk_validation_info* out,
-                                                      size_t* out_consumed, lu_error* error);
+                                                      uasset_editor_bulk_validation_info* out,
+                                                      size_t* out_consumed, uasset_error* error);
 
 /**
  * Validates placement/form support for one generic FBulkData record.
  *
  * Rejects the documented unsupported cooked/split/workspace/compressed forms:
- * SerializeCompressedZLIB -> LU_ERROR_UNSUPPORTED_COMPRESSION;
+ * SerializeCompressedZLIB -> UASSET_ERROR_UNSUPPORTED_COMPRESSION;
  * PayloadInSeparateFile (.ubulk/.uptnl/.m.ubulk boundary) ->
- * LU_ERROR_UNSUPPORTED_SEGMENT; MemoryMappedPayload -> LU_ERROR_UNSUPPORTED_COOKED;
+ * UASSET_ERROR_UNSUPPORTED_SEGMENT; MemoryMappedPayload -> UASSET_ERROR_UNSUPPORTED_COOKED;
  * DuplicateNonOptionalPayload and WorkspaceDomainPayload ->
- * LU_ERROR_UNSUPPORTED_OPERATION; persisted runtime-only flag bits
+ * UASSET_ERROR_UNSUPPORTED_OPERATION; persisted runtime-only flag bits
  * (UsesIoDispatcher 0x80000000, DataIsMemoryMapped 0x40000000,
  * HasAsyncReadPending 0x20000000, AlwaysAllowDiscard 0x10000000) ->
- * LU_ERROR_MALFORMED_STRUCTURE. Unknown non-runtime flags are preserved and
+ * UASSET_ERROR_MALFORMED_STRUCTURE. Unknown non-runtime flags are preserved and
  * accepted.
  * Inline and end-of-package forms are supported by this check; use
- * lu_package_validate_bulk_record for package-range resolution.
+ * uasset_package_validate_bulk_record for package-range resolution.
  */
-LU_API lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* record,
-                                                           lu_error* error);
+UASSET_API uasset_status uasset_bulk_record_validate_placement_support(const uasset_bulk_record_info* record,
+                                                           uasset_error* error);
 
 /**
  * Derives converted FEditorBulkData flags from a legacy FBulkData record.
@@ -223,10 +223,10 @@ LU_API lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_
  * algorithms are not specified by the format documents; callers preserve or
  * supply them separately.
  */
-LU_API lu_status lu_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
+UASSET_API uasset_status uasset_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
                                                         uint8_t legacy_key_was_guid_derived,
                                                         uint32_t* out_editor_flags,
-                                                        lu_error* error);
+                                                        uasset_error* error);
 
 /**
  * Validates a decoded FBulkData record and resolves its payload file span.
@@ -240,17 +240,17 @@ LU_API lu_status lu_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_fla
  * workspace-domain forms are rejected as unsupported rather than treated as
  * raw inline/file payloads. On failure outputs are unchanged.
  */
-LU_API lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t export_index,
-                                                 const lu_bulk_record_info* record,
+UASSET_API uasset_status uasset_package_validate_bulk_record(const uasset_package* package, uint32_t export_index,
+                                                 const uasset_bulk_record_info* record,
                                                  uint64_t record_offset,
                                                  uint64_t* out_payload_file_offset,
-                                                 uint64_t* out_payload_size, lu_error* error);
+                                                 uint64_t* out_payload_size, uasset_error* error);
 
 /**
  * Borrows the raw payload bytes of one validated local FBulkData record.
  *
  * Uses the same placement, bounds, end-tag and unsupported-form validation as
- * lu_package_validate_bulk_record. Only uncompressed inline and end-of-package
+ * uasset_package_validate_bulk_record. Only uncompressed inline and end-of-package
  * records whose payload lies inside the package/export bytes are exposed;
  * compressed, duplicate, memory-mapped, separate-file, workspace-domain and
  * unplaced records are rejected without returning bytes. The borrowed view is
@@ -266,13 +266,13 @@ LU_API lu_status lu_package_validate_bulk_record(const lu_package* package, uint
  * @param out_data Required destination receiving borrowed payload bytes.
  * @param out_size Required destination receiving payload byte count.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, LU_ERROR_UNSUPPORTED_* or
- *         LU_ERROR_MALFORMED_STRUCTURE.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_* or
+ *         UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-LU_API lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export_index,
-                                             const lu_bulk_record_info* record,
+UASSET_API uasset_status uasset_package_get_bulk_payload(const uasset_package* package, uint32_t export_index,
+                                             const uasset_bulk_record_info* record,
                                              uint64_t record_offset, const uint8_t** out_data,
-                                             size_t* out_size, lu_error* error);
+                                             size_t* out_size, uasset_error* error);
 
 /**
  * Computes the persisted PayloadContentId FIoHash for caller-provided bytes.
@@ -281,8 +281,8 @@ LU_API lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t
  * bytes, matching package-aware content-id verification. data may be NULL only
  * when size is zero. out_content_id is unchanged on failure. error may be NULL.
  */
-LU_API lu_status lu_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
-                                                   uint8_t out_content_id[20], lu_error* error);
+UASSET_API uasset_status uasset_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
+                                                   uint8_t out_content_id[20], uasset_error* error);
 
 /**
  * Encodes one persistent FEditorBulkData fixed prefix.
@@ -298,11 +298,11 @@ LU_API lu_status lu_editor_bulk_payload_content_id(const uint8_t* data, size_t s
  * @param out_capacity Destination byte capacity (at least 56).
  * @param out_consumed Required destination receiving 48 or 56.
  * @param error Optional structured error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT or LU_ERROR_MALFORMED_STRUCTURE.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-LU_API lu_status lu_editor_bulk_data_encode(const lu_editor_bulk_data_info* info, uint8_t swapped,
+UASSET_API uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info* info, uint8_t swapped,
                                             uint8_t* out, size_t out_capacity, size_t* out_consumed,
-                                            lu_error* error);
+                                            uasset_error* error);
 
 #ifdef __cplusplus
 }

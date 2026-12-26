@@ -285,10 +285,10 @@ PackageOwner make_world_partition_package(const std::vector<std::uint8_t>& tags,
 }
 
 /** Verifies the structured error fields emitted by the reflected decoder. */
-void check_structured_error(const lu_error& error, lu_status expected) {
+void check_structured_error(const uasset_error& error, uasset_status expected) {
     CHECK(error.struct_size == sizeof(error));
     CHECK(error.code == expected);
-    CHECK(error.severity == LU_SEVERITY_ERROR);
+    CHECK(error.severity == UASSET_SEVERITY_ERROR);
     CHECK(error.category[0] != '\0');
     CHECK(error.message[0] != '\0');
     CHECK(error.no_output == 1U);
@@ -297,22 +297,22 @@ void check_structured_error(const lu_error& error, lu_status expected) {
 
 /** Runs one malformed decode case and verifies output preservation and error shape. */
 void expect_malformed(const std::vector<std::uint8_t>& tags, bool swapped,
-                      std::uint32_t export_index, lu_status expected) {
+                      std::uint32_t export_index, uasset_status expected) {
     PackageOwner package = make_world_partition_package(tags, swapped);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
-    lu_world_partition_reflected_info info;
+    uasset_world_partition_reflected_info info;
     std::memset(&info, 0x5A, sizeof(info));
-    const lu_world_partition_reflected_info sentinel = info;
-    lu_error error;
+    const uasset_world_partition_reflected_info sentinel = info;
+    uasset_error error;
     std::memset(&error, 0x5A, sizeof(error));
-    const lu_status status =
-        lu_package_decode_world_partition_reflected(package.get(), export_index, &info, &error);
+    const uasset_status status =
+        uasset_package_decode_world_partition_reflected(package.get(), export_index, &info, &error);
     CHECK(status == expected);
     CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
-    if (status != LU_OK) {
+    if (status != UASSET_OK) {
         check_structured_error(error, status);
     }
 }
@@ -337,11 +337,11 @@ void test_skipped_fields(bool swapped) {
     if (package == nullptr) {
         return;
     }
-    lu_world_partition_reflected_info info;
+    uasset_world_partition_reflected_info info;
     std::memset(&info, 0, sizeof(info));
-    lu_error error;
+    uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) == LU_OK);
+    CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.has_enable_streaming == 0U && info.enable_streaming == 0U);
     CHECK(info.has_runtime_hash == 0U && info.runtime_hash_ref == 0);
@@ -367,12 +367,12 @@ void test_wrong_root_kinds(bool swapped) {
         if (kind != WrongKind::object) {
             std::vector<std::uint8_t> runtime_tags;
             append_wrong_kind(runtime_tags, E_RUNTIME_HASH, kind, swapped);
-            expect_malformed(runtime_tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_malformed(runtime_tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
         if (kind != WrongKind::integer && kind != WrongKind::name) {
             std::vector<std::uint8_t> operator_tags;
             append_wrong_kind(operator_tags, E_LOGIC_OPERATOR, kind, swapped);
-            expect_malformed(operator_tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+            expect_malformed(operator_tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
         }
     }
 }
@@ -385,10 +385,10 @@ void test_operator_encodings(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 1U &&
                   info.has_data_layers_logic_operator_numeric == 0U &&
@@ -402,10 +402,10 @@ void test_operator_encodings(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 1U &&
                   info.has_data_layers_logic_operator_numeric == 0U &&
@@ -420,10 +420,10 @@ void test_operator_encodings(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 0U &&
                   info.has_data_layers_logic_operator_numeric == 1U &&
@@ -436,10 +436,10 @@ void test_operator_encodings(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 0U &&
                   info.has_data_layers_logic_operator_numeric == 1U &&
@@ -457,10 +457,10 @@ void test_array_index_validation(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_enable_streaming == 1U && info.enable_streaming == 0U);
         }
     }
@@ -468,20 +468,20 @@ void test_array_index_validation(bool swapped) {
         std::vector<std::uint8_t> tags;
         append_bool_tag(tags, E_ENABLE_STREAMING, E_BOOL_PROPERTY, true, swapped,
                         GFlagHasArrayIndex, 1);
-        expect_malformed(tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+        expect_malformed(tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
     }
     {
         std::vector<std::uint8_t> tags;
         append_bool_tag(tags, E_ENABLE_STREAMING, E_BOOL_PROPERTY, true, swapped,
                         GFlagHasArrayIndex, -1);
-        expect_malformed(tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+        expect_malformed(tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
     }
     {
         std::vector<std::uint8_t> tags;
         std::vector<std::uint8_t> value;
         put_word32(value, 1U, swapped);
         append_leaf_tag(tags, E_EDITOR_HASH, E_INT_PROPERTY, GFlagHasArrayIndex, value, swapped, 1);
-        expect_malformed(tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+        expect_malformed(tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
     }
 }
 
@@ -492,27 +492,27 @@ void test_arguments_and_references(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.unknown_property_count == 0U &&
                   info.opaque_property_count == 0U && info.unknown_value_size == 0U &&
                   info.opaque_value_size == 0U);
             std::memset(&info, 0x5A, sizeof(info));
-            const lu_world_partition_reflected_info sentinel = info;
-            lu_error error;
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 1U, &info, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            const uasset_world_partition_reflected_info sentinel = info;
+            uasset_error error;
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 1U, &info, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
-            check_structured_error(error, LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, nullptr, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_decode_world_partition_reflected(nullptr, 0U, &info, &error) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            check_structured_error(error, UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, nullptr, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_decode_world_partition_reflected(nullptr, 0U, &info, &error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
-            CHECK(lu_package_decode_world_partition_reflected(nullptr, 0U, nullptr, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_decode_world_partition_reflected(nullptr, 0U, nullptr, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
     {
@@ -525,26 +525,26 @@ void test_arguments_and_references(bool swapped) {
                                static_cast<std::int64_t>(script_end), extra_names());
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0x5A, sizeof(info));
-            const lu_world_partition_reflected_info sentinel = info;
-            lu_error error;
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+            const uasset_world_partition_reflected_info sentinel = info;
+            uasset_error error;
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
-            check_structured_error(error, LU_ERROR_UNSUPPORTED_OPERATION);
+            check_structured_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
     }
     {
         std::vector<std::uint8_t> tags;
         append_object_tag(tags, E_RUNTIME_HASH, E_OBJECT_PROPERTY, 99, swapped);
-        expect_malformed(tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+        expect_malformed(tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
     }
     {
         std::vector<std::uint8_t> tags;
         append_bool_tag(tags, E_ENABLE_STREAMING, E_BOOL_PROPERTY, true, swapped);
         append_bool_tag(tags, E_ENABLE_STREAMING, E_BOOL_PROPERTY, false, swapped);
-        expect_malformed(tags, swapped, 0U, LU_ERROR_MALFORMED_PROPERTY);
+        expect_malformed(tags, swapped, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
     }
     {
         std::vector<std::uint8_t> tags;
@@ -552,10 +552,10 @@ void test_arguments_and_references(bool swapped) {
         PackageOwner package = make_world_partition_package(tags, swapped);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            lu_world_partition_reflected_info info;
+            uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  LU_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_runtime_hash == 1U && info.runtime_hash_ref == 0);
         }
     }
