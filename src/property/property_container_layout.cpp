@@ -68,7 +68,7 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
             minimum_bytes = sizeof(std::uint8_t);
         } else if (fixed_leaves && name == "NameProperty") {
             kind = ContainerNodeKind::name;
-            minimum_bytes = c_api_detail::GNamePropertyWireBytes;
+            minimum_bytes = property_detail::GNamePropertyWireBytes;
         } else {
             scalar = numeric_type(name);
             if (scalar != nullptr) {
@@ -299,7 +299,7 @@ class LayoutReader {
                     malformed("Nested NameProperty has no validated name table"));
             }
             const ValueResult<NameRef> name =
-                c_api_detail::read_bare_name_property(*fixed_package_, *encoded);
+                property_detail::read_bare_name_property(*fixed_package_, *encoded);
             if (!name) {
                 return std::unexpected(malformed("Nested NameProperty is not a valid FName"));
             }

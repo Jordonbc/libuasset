@@ -364,7 +364,7 @@ Status check_selected_supported(const TaggedPropertyTag& tag) {
     }
     if (tag.root_type_name == "NameProperty") {
         if (!plain_type || tag.bool_true ||
-            tag.value_size != c_api_detail::GNamePropertyWireBytes) {
+            tag.value_size != property_detail::GNamePropertyWireBytes) {
             return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
                                               "Selected NameProperty encoding is unsupported"));
         }
@@ -650,11 +650,11 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
                                               "Replacement value is not a NameProperty"));
         }
         const ValueResult<NameRef> existing =
-            c_api_detail::read_bare_name_property(package, value_wire);
+            property_detail::read_bare_name_property(package, value_wire);
         if (!existing) {
             return std::unexpected(existing.error());
         }
-        if (!c_api_detail::name_property_index_exists(package, edit.value.name.index)) {
+        if (!property_detail::name_property_index_exists(package, edit.value.name.index)) {
             return std::unexpected(
                 edit_error(ErrorCategory::invalid_argument,
                            "Replacement name index is outside the package table"));
@@ -670,10 +670,10 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
         const std::size_t offset =
             current->stream_offset + static_cast<std::size_t>(tag.value_offset);
         std::vector<std::uint8_t> replacement = copy_export_payload(payload);
-        c_api_detail::write_validated_bare_name_property(
+        property_detail::write_validated_bare_name_property(
             package, edit.value.name,
             std::span<std::uint8_t>(replacement)
-                .subspan(offset, c_api_detail::GNamePropertyWireBytes));
+                .subspan(offset, property_detail::GNamePropertyWireBytes));
         return commit_spot(package, *current, std::move(replacement));
     }
     if (is_reference_property_type(tag.root_type_name)) {

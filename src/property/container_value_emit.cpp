@@ -11,7 +11,7 @@
 namespace libuasset::container_detail {
 namespace {
 
-using c_api_detail::name_property_index_exists;
+using property_detail::name_property_index_exists;
 
 /** Checks whether a legacy tag name reference exists in the context package. */
 Status require_tag_name(const Context& context, NameRef ref) {

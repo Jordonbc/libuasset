@@ -51,17 +51,17 @@ Status encode_container_leaf(const Package& package, const ContainerLeafValue& v
         return {};
     }
     case ContainerLeafKind::name:
-        if (output.size() != c_api_detail::GNamePropertyWireBytes) {
+        if (output.size() != property_detail::GNamePropertyWireBytes) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Nested NameProperty width does not match an FName",
                                               GSection));
         }
-        if (!c_api_detail::name_property_index_exists(package, value.name.index)) {
+        if (!property_detail::name_property_index_exists(package, value.name.index)) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Replacement name index is outside the package table",
                                               GSection));
         }
-        c_api_detail::write_validated_bare_name_property(package, value.name, output);
+        property_detail::write_validated_bare_name_property(package, value.name, output);
         return {};
     default:
         return std::unexpected(

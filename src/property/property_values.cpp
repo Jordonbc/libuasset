@@ -8,7 +8,6 @@
 
 #include "core/numeric_types.h"
 #include "format/binary_io.h"
-#include "property/name_property_codec.h"
 #include "property/numeric_scalar_codec.h"
 
 namespace libuasset::value_detail {

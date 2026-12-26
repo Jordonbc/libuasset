@@ -6,6 +6,7 @@
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 namespace {
 

@@ -5,7 +5,7 @@
 
 #include "package/package.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset::property_detail {
 
 /** A bare FName stores two signed archive words, regardless of its property caller. */
 inline constexpr std::size_t GNamePropertyWireBytes = sizeof(std::int32_t) * 2U;
@@ -21,4 +21,4 @@ ValueResult<NameRef> read_bare_name_property(const Package& package,
 void write_validated_bare_name_property(const Package& package, NameRef value,
                                         std::span<std::uint8_t> wire);
 
-} // namespace libuasset::c_api_detail
+} // namespace libuasset::property_detail

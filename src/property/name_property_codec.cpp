@@ -7,7 +7,7 @@
 #include "core/error.h"
 #include "format/binary_io.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset::property_detail {
 
 bool name_property_index_exists(const Package& package, std::int32_t index) noexcept {
     return package.names.get(index) != nullptr;
@@ -39,4 +39,4 @@ void write_validated_bare_name_property(const Package& package, NameRef value,
     std::memcpy(wire.data(), writer.bytes().data(), GNamePropertyWireBytes);
 }
 
-} // namespace libuasset::c_api_detail
+} // namespace libuasset::property_detail

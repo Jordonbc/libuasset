@@ -10,7 +10,7 @@
 
 namespace libuasset {
 
-using c_api_detail::read_bare_name_property;
+using property_detail::read_bare_name_property;
 
 namespace {
 

@@ -16,10 +16,10 @@
 namespace libuasset::container_detail {
 namespace {
 
-using c_api_detail::GNamePropertyWireBytes;
-using c_api_detail::name_property_index_exists;
+using property_detail::GNamePropertyWireBytes;
+using property_detail::name_property_index_exists;
 
-using c_api_detail::write_validated_bare_name_property;
+using property_detail::write_validated_bare_name_property;
 
 constexpr std::size_t GCountWidth = sizeof(std::int32_t);
 constexpr std::size_t GNumericMaxWidth = sizeof(std::uint64_t);

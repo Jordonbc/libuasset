@@ -91,10 +91,10 @@ ValueResult<TableLayout> parse_table_layout(const Package& package, std::span<co
     if (!flags)
         return std::unexpected(flags.error());
     const ValueResult<std::span<const uint8_t>> name_bytes =
-        reader.read_span(c_api_detail::GNamePropertyWireBytes);
+        reader.read_span(property_detail::GNamePropertyWireBytes);
     if (!name_bytes)
         return std::unexpected(name_bytes.error());
-    const ValueResult<NameRef> id = c_api_detail::read_bare_name_property(package, *name_bytes);
+    const ValueResult<NameRef> id = property_detail::read_bare_name_property(package, *name_bytes);
     if (!id)
         return std::unexpected(id.error());
     const ValueResult<StringPosition> key = read_string_position(reader, package.limits);
