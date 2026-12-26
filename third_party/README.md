@@ -16,8 +16,8 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 
 - **Name:** BLAKE3 (official C implementation)
 - **Purpose:** BLAKE3 hashing for package `SavedHash` (20-byte prefix) and the
-  internal 32-byte helper; the internal C++ wrapper is `src/blake3.h` /
-  `src/blake3.cpp`, and dependency integration lives in
+  internal 32-byte helper; the internal C++ wrapper is `src/core/blake3.h` /
+  `src/core/blake3.cpp`, and dependency integration lives in
   `third_party/blake3/CMakeLists.txt`.
 - **Official upstream repository:** <https://github.com/BLAKE3-team/BLAKE3>
 - **Licence:** CC0 1.0 Universal or Apache License 2.0, at the recipient's
@@ -85,7 +85,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 - **Name:** mackron/md5 (single-header portable C implementation)
 - **Purpose:** MD5 digest for Unreal Engine format compatibility (World Partition
   actor package naming derivation and future format helpers); the internal
-  wrapper is `src/md5.h` / `src/md5.cpp`, and dependency integration lives in
+  wrapper is `src/core/md5.h` / `src/core/md5.cpp`, and dependency integration lives in
   `third_party/md5/CMakeLists.txt`.
 - **Official upstream repository:** <https://github.com/mackron/md5>
 - **Licence:** public domain (Unlicense) or MIT No Attribution (MIT-0), at the
@@ -103,7 +103,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
   No upstream build system, install rules or global compiler options are used;
   include directories are propagated privately to `libuasset`.
 - **Verification:** RFC 1321 known-answer vectors (empty, short, multi-block)
-  are tested in `tests/unit/algorithm_wrappers_tests.cpp`.
+  are tested in `tests/unit/core/algorithm_wrappers_tests.cpp`.
 - **Updating:** update `LIBUASSET_MD5_TAG` to a new immutable upstream commit,
   verify the licence and RFC 1321 vectors, and run the normal and extended tests.
 
@@ -112,7 +112,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 - **Name:** Google CityHash (official C++ reference implementation)
 - **Purpose:** CityHash64/CityHash64WithSeed for Unreal Engine World Partition
   content-bundle, container and cell identity algorithms; the internal wrapper
-  is `src/cityhash64.h` / `src/cityhash64.cpp`, and dependency integration lives
+  is `src/core/cityhash64.h` / `src/core/cityhash64.cpp`, and dependency integration lives
   in `third_party/cityhash/CMakeLists.txt`.
 - **Official upstream repository:** <https://github.com/google/cityhash>
 - **Licence:** MIT (Copyright (c) 2011 Google, Inc.). No upstream licence text
@@ -136,7 +136,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
   privately to `libuasset`.
 - **Verification:** official Google CityHash v1.1 known-answer vectors
   (including the distinguishing 16-byte case) are tested in
-  `tests/unit/algorithm_wrappers_tests.cpp`.
+  `tests/unit/core/algorithm_wrappers_tests.cpp`.
 - **Updating:** update `LIBUASSET_CITYHASH_TAG` only after verifying output
   compatibility with Unreal Engine vectors, verify the licence, and run the
   normal and extended tests.
@@ -145,8 +145,8 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 
 - **Name:** simdutf (SIMD-accelerated Unicode/Base64 library)
 - **Purpose:** SIMD-accelerated standard Base64 encoding/decoding with strict
-  Unreal-facing validation in the internal wrapper `src/base64.h` /
-  `src/base64.cpp`; dependency integration lives in
+  Unreal-facing validation in the internal wrapper `src/core/base64.h` /
+  `src/core/base64.cpp`; dependency integration lives in
   `third_party/simdutf/CMakeLists.txt`.
 - **Official upstream repository:** <https://github.com/simdutf/simdutf>
 - **Licence:** MIT or Apache License 2.0, at the recipient's option. No
@@ -166,7 +166,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
   C ABI.
 - **Verification:** RFC 4648 known-answer vectors, all-byte round-trip and
   invalid-input/padding/whitespace cases are tested in
-  `tests/unit/algorithm_wrappers_tests.cpp`.
+  `tests/unit/core/algorithm_wrappers_tests.cpp`.
 - **Updating:** update `LIBUASSET_SIMDUTF_TAG` to a new immutable upstream
   release commit, verify the licence and Base64 vectors, and run the normal and
   extended tests.
