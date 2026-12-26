@@ -377,8 +377,11 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   This is available through the tagged-value edit workflow; extra sections,
   SPOT, bulk, trailers, gaps, or unknown/native serializer tails cannot use it.
   Other size-changing edits are refused if unknown offset rows, opaque bytes,
-  or embedded offsets could be lost or moved unsafely. An internal
-  opaque-relocation override is off by default and is not a C ABI or CLI option.
+  or embedded offsets could be lost or moved unsafely.
+  Opaque relocation is off by default and is not a CLI option; the public
+  `uasset_write_options.allow_opaque_export_relocation` write option explicitly
+  opts in to relocating opaque unmodified exports and opaque bulk/tail bytes at
+  caller risk.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
   payloads. Programmatic packages created with `uasset_package_create()` can add
@@ -1546,7 +1549,8 @@ external-schema context. `src/objects/` owns object payloads, native-object
 encoding and object graphs. `src/blueprint/` owns reflected Blueprint metadata,
 pins, variables and wire helpers. `src/world/` owns World Partition descriptors,
 naming and world validation. `src/assets/` owns asset payload writing, animation
-decoding and DataTable nested validation. `src/validation/` owns semantic,
+decoding, `data_table_rows` and `texture_native` decoding, and DataTable nested
+validation. `src/validation/` owns semantic,
 dependency, export-index, alignment and layered validation reports. Concrete
 cross-domain consumers include property/container work through
 `property/object_values.h` and `property/object_value_edit.h`, asset writers
