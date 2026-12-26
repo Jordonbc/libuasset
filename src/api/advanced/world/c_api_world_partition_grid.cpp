@@ -105,7 +105,8 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
                     if (!node_status) {
                         return set_error(error, node_status.error());
                     }
-                    if (info.kind != UASSET_VALUE_INT32 || info.numeric.kind != UASSET_NUMERIC_INT32) {
+                    if (info.kind != UASSET_VALUE_INT32 ||
+                        info.numeric.kind != UASSET_NUMERIC_INT32) {
                         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                             "CellSize is not an IntProperty value", GGridSection);
                     }
@@ -156,7 +157,7 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
             uasset_object_property_frame frame{};
             uasset_tagged_property_list* list = nullptr;
             status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                       export_index, &frame, &list, error);
+                                                           export_index, &frame, &list, error);
             if (status != UASSET_OK) {
                 return status;
             }

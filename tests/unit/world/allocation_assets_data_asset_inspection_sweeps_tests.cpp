@@ -78,7 +78,8 @@ void test_data_asset_sweeps() {
     sweep_assets_case<ValueBytesOutputs>(
         "uasset_data_asset_get_property_value_bytes", ValueBytesOutputs{},
         [asset](ValueBytesOutputs& out, uasset_error* error) {
-            return uasset_data_asset_get_property_value_bytes(asset, 0U, &out.data, &out.size, error);
+            return uasset_data_asset_get_property_value_bytes(asset, 0U, &out.data, &out.size,
+                                                              error);
         },
         [](const ValueBytesOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size == 4U);
@@ -98,8 +99,8 @@ void test_data_asset_sweeps() {
     sweep_assets_case<BundleOutputs>(
         "uasset_data_asset_get_asset_bundle_data", bundle_before,
         [asset](BundleOutputs& out, uasset_error* error) {
-            return uasset_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal, &out.info,
-                                                       &out.data, &out.size, error);
+            return uasset_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal,
+                                                           &out.info, &out.data, &out.size, error);
         },
         [](const BundleOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.present == 1U && out.ordinal == data_fixtures::GBundleOrdinal);
@@ -170,8 +171,8 @@ void test_data_asset_sweeps() {
     sweep_assets_case<FindOutputs>(
         "uasset_data_asset_find_property", find_before,
         [asset, &long_name](FindOutputs& out, uasset_error* error) {
-            return uasset_data_asset_find_property(asset, long_name.c_str(), &out.present, &out.ordinal,
-                                               &out.info, error);
+            return uasset_data_asset_find_property(asset, long_name.c_str(), &out.present,
+                                                   &out.ordinal, &out.info, error);
         },
         [](const FindOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.present == 0U && out.ordinal == 77U);
@@ -254,7 +255,8 @@ void test_data_table_inspection_sweeps() {
     sweep_assets_case<StringOutputs>(
         "uasset_data_table_inspection_get_property_type_name", StringOutputs{},
         [report](StringOutputs& out, uasset_error* error) {
-            return uasset_data_table_inspection_get_property_type_name(report, 1U, &out.text, error);
+            return uasset_data_table_inspection_get_property_type_name(report, 1U, &out.text,
+                                                                       error);
         },
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr && out.text.length == 11U);
@@ -269,8 +271,8 @@ void test_data_table_inspection_sweeps() {
     sweep_assets_case<RawOutputs>(
         "uasset_data_table_inspection_get_property_raw_value", RawOutputs{},
         [report](RawOutputs& out, uasset_error* error) {
-            return uasset_data_table_inspection_get_property_raw_value(report, 4U, &out.data, &out.size,
-                                                                   error);
+            return uasset_data_table_inspection_get_property_raw_value(report, 4U, &out.data,
+                                                                       &out.size, error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size == 4U);
@@ -296,7 +298,7 @@ void test_data_table_inspection_sweeps() {
         "uasset_data_table_inspection_get_data_section_raw", RawOutputs{},
         [report](RawOutputs& out, uasset_error* error) {
             return uasset_data_table_inspection_get_data_section_raw(report, &out.data, &out.size,
-                                                                 error);
+                                                                     error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size > 0U);
@@ -331,7 +333,7 @@ void test_data_table_inspection_sweeps() {
         "uasset_data_table_inspection_get_row_raw_bytes", RawOutputs{},
         [report](RawOutputs& out, uasset_error* error) {
             return uasset_data_table_inspection_get_row_raw_bytes(report, 0U, &out.data, &out.size,
-                                                              error);
+                                                                  error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size > 0U);

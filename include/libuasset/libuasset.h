@@ -321,14 +321,15 @@ typedef enum uasset_dependency_category {
     UASSET_DEPENDENCY_CATEGORY_SOFT = 1
 } uasset_dependency_category;
 
-/** Opaque immutable snapshot of one package's aggregated external dependencies. */
+/** Opaque immutable, package-independent snapshot of aggregated external dependencies. */
 typedef struct uasset_dependency_snapshot uasset_dependency_snapshot;
 
 /**
- * Builds an owned dependency snapshot from parsed sections only without loading
- * external packages; names are deduplicated ASCII case-insensitively within and
- * across categories in first-discovery order, excluding self-names. A non-NULL
- * out_snapshot is rejected without modification.
+ * Builds an independent owned snapshot from parsed sections without loading
+ * external packages. Names are deduplicated ASCII case-insensitively within and
+ * across categories in first-discovery order, excluding self-names; a non-NULL
+ * out_snapshot is rejected without modification. Release with
+ * uasset_dependency_snapshot_release; the snapshot can outlive the package.
  */
 UASSET_API uasset_status uasset_package_read_dependencies(const uasset_package* package,
                                                           uasset_dependency_snapshot** out_snapshot,
@@ -354,13 +355,10 @@ UASSET_API uasset_status uasset_package_get_diagnostic(uasset_package* package, 
                                                        uasset_string* out_message,
                                                        uasset_error* error);
 /**
- * Validates the package's effective in-memory structure and semantics.
- *
- * Validation checks structure and semantics and returns UASSET_OK when valid;
- * verify_saved_hash additionally verifies the stored SavedHash digest and is
- * unsupported on modified or programmatic packages. Validation never writes the
- * package or loads external packages; fresh details are exposed only by the
- * advanced layered report and are not persisted into the package.
+ * Validates effective in-memory structure and semantics; returns UASSET_OK when
+ * valid. verify_saved_hash additionally checks SavedHash and is unsupported on
+ * modified or programmatic packages. Never writes or loads external packages;
+ * layered details are exposed only by the advanced report and are not persisted.
  */
 UASSET_API uasset_status uasset_package_validate(uasset_package* package, uint8_t verify_saved_hash,
                                                  uasset_error* error);
@@ -489,10 +487,10 @@ UASSET_API uasset_status uasset_package_find_object_by_path(
     uasset_error* error);
 
 /**
- * Immutable snapshot of one export's top-level properties, owning the retained
- * parsed stream and resolved names. Release with uasset_property_snapshot_release.
- * Decoding and edits require the originating live package and revalidate the
- * complete authoritative stream; a successful edit stales the snapshot.
+ * Immutable snapshot of one export's retained parsed property stream and names; discovery
+ * (count/get_info/find) can outlive the package, but decode and edits require the live,
+ * unmutated origin. Stale, mutated or other-handle inputs return UASSET_ERROR_PRESERVATION
+ * unchanged; success stales it. Release with uasset_property_snapshot_release.
  */
 typedef struct uasset_property_snapshot uasset_property_snapshot;
 
@@ -555,11 +553,9 @@ UASSET_API uasset_status uasset_property_snapshot_get_info(const uasset_property
                                                            uasset_error* error);
 
 /**
- * Finds a top-level property by name and optional static array index.
- *
- * out_result and out_match_count are always written on success. out_ordinal
- * receives the first matching ordinal when the result is FOUND or AMBIGUOUS and
- * is unchanged when ABSENT.
+ * Finds a top-level property by name and optional static array index. On success
+ * out_result and out_match_count are always written; out_ordinal receives the
+ * first match for FOUND or AMBIGUOUS and is unchanged for ABSENT.
  */
 UASSET_API uasset_status uasset_property_snapshot_find(const uasset_property_snapshot* snapshot,
                                                        const uasset_property_query* query,
@@ -694,10 +690,9 @@ typedef struct uasset_value_node {
 } uasset_value_node;
 
 /**
- * Decodes one property value into an immutable value tree. The snapshot must
- * still belong to the live, unmutated package. Decoding applies the package
- * value limits (maximum 64 levels of depth, 65536 nodes, 8 MiB of saved bytes
- * and 4 MiB of text); release success with uasset_value_tree_release.
+ * Decodes one property value into an immutable value tree from the originating
+ * live package, applying limits (64 depth levels, 65536 nodes, 8 MiB saved bytes,
+ * 4 MiB text); release success with uasset_value_tree_release.
  */
 UASSET_API uasset_status uasset_property_snapshot_decode(uasset_package* package,
                                                          const uasset_property_snapshot* snapshot,
@@ -749,14 +744,15 @@ typedef enum uasset_property_edit_kind {
      * only when unrelated package layout and data can be preserved. */
     UASSET_PROPERTY_EDIT_STRING = 5,
     /** Existing package name replacement in text (UTF-8). */
-    UASSET_PROPERTY_EDIT_NAME = 6
+    UASSET_PROPERTY_EDIT_NAME = 6,
+    /** Existing package object replacement in text (UTF-8) or NULL for null. */
+    UASSET_PROPERTY_EDIT_REFERENCE = 7
 } uasset_property_edit_kind;
 
 /**
- * One typed replacement for a selected top-level property. struct_size may be 0
- * or at least sizeof(uasset_property_edit); the stored type must match the edit
- * kind. Nested, container, skipped, extended and unsupported layouts and
- * unverifiable different-size FString edits are refused unchanged.
+ * One typed replacement for a selected top-level property. struct_size may be 0 or at least
+ * sizeof(uasset_property_edit); the stored type must match the edit kind. Nested, container,
+ * skipped, extended, unsupported layouts and unverifiable FString resizes are refused.
  */
 typedef struct uasset_property_edit {
     /** Size of this structure in bytes, or 0. */
@@ -773,20 +769,26 @@ typedef struct uasset_property_edit {
     uint64_t unsigned_integer;
     /** Replacement for UASSET_PROPERTY_EDIT_FLOAT64. */
     double floating_point;
-    /** NUL-terminated UTF-8 text for STRING or NAME edits. */
+    /** NUL-terminated UTF-8 text for STRING or NAME edits, or the canonical object
+     * path for REFERENCE edits; NULL requests a null reference. */
     const char* text;
 } uasset_property_edit;
 
 /**
- * Applies one typed edit to a top-level property. Fixed scalars and names are
- * same-size; FString may resize when preservation can be verified. A stale
- * snapshot or other handle returns UASSET_ERROR_PRESERVATION unchanged;
- * unsupported layouts return UASSET_ERROR_UNSUPPORTED_OPERATION.
+ * Applies a typed edit to an originating live package's top-level property. Fixed scalars, names,
+ * references are same-size; FString resizes only if preservation verifies. REFERENCE edits match
+ * stored object, class, interface, weak/lazy tags and resolve text to existing import/export path;
+ * lazy references accept only null/unchanged values. Stale/other-handle edits yield
+ * UASSET_ERROR_PRESERVATION unchanged; unsupported layouts emit UASSET_ERROR_UNSUPPORTED_OPERATION.
  */
 UASSET_API uasset_status uasset_property_snapshot_apply_edit(
     uasset_package* package, const uasset_property_snapshot* snapshot, uint32_t ordinal,
     const uasset_property_edit* edit, uasset_error* error);
-/** Applies one numeric leaf edit to a node decoded from that exact snapshot. */
+/**
+ * Applies one fixed-width numeric leaf edit (INT64, UINT64 or FLOAT64) to a node decoded from
+ * that exact snapshot. Requires originating live package, snapshot and matching tree; wrong
+ * identity/stale inputs return UASSET_ERROR_PRESERVATION unchanged; success stales the snapshot.
+ */
 UASSET_API uasset_status uasset_property_snapshot_apply_nested_numeric_edit(
     uasset_package* package, const uasset_property_snapshot* snapshot,
     const uasset_value_tree* tree, uint32_t node_index, const uasset_property_edit* edit,

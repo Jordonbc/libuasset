@@ -16,13 +16,14 @@ constexpr const char* GSection = "verse-cells";
 } // namespace
 
 uasset_status uasset_package_get_verse_cell_summary(const uasset_package* package,
-                                            uasset_verse_cell_summary_info* out_summary,
-                                            uasset_error* error) {
+                                                    uasset_verse_cell_summary_info* out_summary,
+                                                    uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected Verse cell summary failure", [&]() -> uasset_status {
             if (package == nullptr || out_summary == nullptr) {
                 return libuasset::c_api_detail::make_error_status(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, libuasset::ErrorCategory::invalid_argument,
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    libuasset::ErrorCategory::invalid_argument,
                     "Package and Verse cell summary output must be non-NULL");
             }
             const libuasset::PackageSummary& summary = package->package.summary;

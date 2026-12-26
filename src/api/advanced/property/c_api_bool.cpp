@@ -6,10 +6,13 @@
 
 #include "api/common/c_api_tagged_internal.h"
 #include "format/binary_io.h"
+#include "property/bool_scalar_codec.h"
+#include "property/property_values.h"
 #include "property/typed_property_access.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using libuasset::GValueKindBool;
 
 namespace {
 constexpr const char* kSection = "bool-property";
@@ -25,23 +28,24 @@ uint8_t field_bool(const BoolPropertyField& field) noexcept {
 }
 } // namespace
 
-uasset_status uasset_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out, uasset_error* error) {
+uasset_status uasset_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!data || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing bool input or output");
-            if (size != 1 || *data > kTrue)
-                return report(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                              "Expected exactly one byte of 0 or 1");
-            *out = *data;
+            const ValueResult<uint8_t> decoded = decode_bool_scalar({data, size});
+            if (!decoded)
+                return set_error(error, decoded.error());
+            *out = *decoded;
             return UASSET_OK;
         },
         kSection);
 }
 
-uasset_status uasset_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size, uint8_t* out,
-                                 uasset_error* error) {
+uasset_status uasset_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                         uint8_t* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -62,8 +66,9 @@ uasset_status uasset_archive_bool_decode(uint8_t swapped, const uint8_t* data, s
         kSection);
 }
 
-uasset_status uasset_bool_property_value_get(const uasset_property_value* value, uint32_t node_index,
-                                     uint8_t* out, uasset_error* error) {
+uasset_status uasset_bool_property_value_get(const uasset_property_value* value,
+                                             uint32_t node_index, uint8_t* out,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -72,10 +77,11 @@ uasset_status uasset_bool_property_value_get(const uasset_property_value* value,
                               "Missing property value or bool output");
             uasset_value_node_info info;
             std::memset(&info, 0, sizeof(info));
-            const uasset_status status = uasset_property_value_get_node(value, node_index, &info, error);
+            const uasset_status status =
+                uasset_property_value_get_node(value, node_index, &info, error);
             if (status != UASSET_OK)
                 return status;
-            if (info.kind != UASSET_VALUE_BOOL)
+            if (info.kind != GValueKindBool)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Property value node is not a decoded Boolean value");
             *out = info.boolean != 0U ? kTrue : 0U;
@@ -84,21 +90,24 @@ uasset_status uasset_bool_property_value_get(const uasset_property_value* value,
         kSection);
 }
 
-uasset_status uasset_bool_value_encode(uint8_t value, uint8_t* out, size_t size, uasset_error* error) {
+uasset_status uasset_bool_value_encode(uint8_t value, uint8_t* out, size_t size,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            if (!out || size != 1 || value > kTrue)
+            if (!out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Expected 0 or 1 and one output byte");
-            *out = value;
+            const Status encoded = encode_bool_scalar(value, {out, size});
+            if (!encoded)
+                return set_error(error, encoded.error());
             return UASSET_OK;
         },
         kSection);
 }
 
 uasset_status uasset_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t* out, size_t size,
-                                 uasset_error* error) {
+                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -114,15 +123,18 @@ uasset_status uasset_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t
         kSection);
 }
 
-uasset_status uasset_package_get_bool_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uint8_t* out, uasset_error* error) {
+uasset_status uasset_package_get_bool_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uint8_t* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
-            const ValueResult<BoolPropertyField> field =
-                locate_bool_property_field(package->package, *range, ordinal);
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
+            const ValueResult<BoolPropertyField> field = locate_bool_property_field(
+                package->package, translate_tagged_range(*range), ordinal);
             if (!field)
                 return set_error(error, field.error());
             *out = field_bool(*field);
@@ -131,16 +143,18 @@ uasset_status uasset_package_get_bool_property(uasset_package* package, const ua
         kSection);
 }
 
-uasset_status uasset_package_set_bool_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uint8_t value, uasset_error* error) {
+uasset_status uasset_package_set_bool_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uint8_t value,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || value > kTrue)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package or invalid bool input");
-            const ValueResult<BoolPropertyField> field =
-                locate_bool_property_field(package->package, *range, ordinal);
+            const ValueResult<BoolPropertyField> field = locate_bool_property_field(
+                package->package, translate_tagged_range(*range), ordinal);
             if (!field)
                 return set_error(error, field.error());
             if (field_bool(*field) == value)

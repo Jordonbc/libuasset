@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_RUNTIME_H
 #define LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_RUNTIME_H
 
-#include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/fstring.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -28,10 +28,9 @@ typedef struct uasset_wp_cell_data_info {
  * UTF-8. Bounds, GridName, priority and hierarchical level are tagged
  * properties reachable through the generic tagged/property APIs.
  */
-UASSET_API uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                uasset_wp_cell_data_info* out,
-                                                uasset_string* out_debug_name, size_t* out_consumed,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_data_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uasset_wp_cell_data_info* out,
+    uasset_string* out_debug_name, size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the UWorldPartitionRuntimeCellData DebugName FString prefix.
@@ -41,9 +40,10 @@ UASSET_API uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, con
  * caller's responsibility. ANSI/UTF-16 and legacy empty FString forms are
  * preserved. Outputs remain unchanged on failure.
  */
-UASSET_API uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped, const uasset_fstring_value* debug_name,
-                                                uint8_t** out_data, size_t* out_size,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped,
+                                                            const uasset_fstring_value* debug_name,
+                                                            uint8_t** out_data, size_t* out_size,
+                                                            uasset_error* error);
 
 /** Opaque decoded FDataLayerInstanceNames record. */
 typedef struct uasset_wp_data_layer_names uasset_wp_data_layer_names;
@@ -54,20 +54,23 @@ typedef struct uasset_wp_data_layer_names uasset_wp_data_layer_names;
  * If has_names is false, the array is still read according to the documented
  * record shape (4-byte bool + array count + names). Names are raw FName refs.
  */
-UASSET_API uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                               uasset_wp_data_layer_names** out_names,
-                                               size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data,
+                                                           size_t size,
+                                                           uasset_wp_data_layer_names** out_names,
+                                                           size_t* out_consumed,
+                                                           uasset_error* error);
 
 /** Returns the 4-byte bool field stored in the record. */
-UASSET_API uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names, uint8_t* out_flag,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names,
+                                                         uint8_t* out_flag, uasset_error* error);
 
 /** Returns the number of FName entries. */
 UASSET_API uint32_t uasset_wp_data_layer_names_count(const uasset_wp_data_layer_names* names);
 
 /** Copies one FName reference. */
-UASSET_API uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names, uint32_t index,
-                                            uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names,
+                                                        uint32_t index, uasset_name_ref* out_name,
+                                                        uasset_error* error);
 
 /** Releases an FDataLayerInstanceNames handle. NULL is accepted. */
 UASSET_API void uasset_wp_data_layer_names_release(uasset_wp_data_layer_names* names);
@@ -144,9 +147,9 @@ typedef struct uasset_wp_cell_mapping_info {
  * gate for transforms.
  */
 UASSET_API uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
-    const uasset_package* package, const uint8_t* data, size_t size, uasset_wp_cell_mapping_info* out_info,
-    size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
-    uasset_error* error);
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uasset_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
+    size_t* out_opaque_size, uasset_error* error);
 
 /**
  * Caller-owned field values for FWorldPartitionRuntimeCellObjectMapping.
@@ -209,8 +212,8 @@ typedef struct uasset_wp_cell_mapping_encode_input {
  * count. Outputs remain unchanged on failure.
  */
 UASSET_API uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
-    const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input, uint8_t** out_data,
-    size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /** Decoded persisted UPROPERTY fields of one World Partition runtime cell. */
 typedef struct uasset_wp_runtime_cell_info {
@@ -293,23 +296,26 @@ UASSET_API uasset_status uasset_package_decode_world_partition_runtime_cell(
 
 /** Copies the fixed runtime cell summary. */
 UASSET_API uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell,
-                                             uasset_wp_runtime_cell_info* out, uasset_error* error);
+                                                         uasset_wp_runtime_cell_info* out,
+                                                         uasset_error* error);
 
 /** Copies the DataLayers FDataLayerInstanceNames 4-byte bool value. */
-UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtime_cell* cell,
-                                                         uint8_t* out_flag, uasset_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layers_flag(
+    const uasset_wp_runtime_cell* cell, uint8_t* out_flag, uasset_error* error);
 
 /** Returns the DataLayers FName count (0 for NULL). */
 UASSET_API uint32_t uasset_wp_runtime_cell_data_layer_count(const uasset_wp_runtime_cell* cell);
 
 /** Copies one DataLayers FName reference. Out unchanged on error. */
-UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell, uint32_t index,
-                                                   uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell,
+                                                               uint32_t index,
+                                                               uasset_name_ref* out_name,
+                                                               uasset_error* error);
 
 /** Borrows the raw CellDebugColor wire bytes until the handle is released. */
-UASSET_API uasset_status uasset_wp_runtime_cell_get_debug_color_raw(const uasset_wp_runtime_cell* cell,
-                                                        const uint8_t** out_data, size_t* out_size,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_wp_runtime_cell_get_debug_color_raw(
+    const uasset_wp_runtime_cell* cell, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Releases a runtime cell handle. NULL is accepted. */
 UASSET_API void uasset_wp_runtime_cell_release(uasset_wp_runtime_cell* cell);

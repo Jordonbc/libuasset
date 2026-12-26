@@ -24,9 +24,11 @@ uasset_status malformed(uasset_error* error, const char* message) {
 
 } // namespace
 
-uasset_status uasset_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                            uasset_anim_compressed_bounds_info* out, uasset_error* error) {
+uasset_status uasset_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data,
+                                                    size_t size, uint8_t ddc_curve_names,
+                                                    uint8_t has_bulk_flag_gate,
+                                                    uasset_anim_compressed_bounds_info* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -102,7 +104,8 @@ uasset_status uasset_anim_compressed_inspect_bounds(uint8_t swapped, const uint8
 
 uasset_status uasset_package_inspect_anim_sequence_compressed_bounds(
     const uasset_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_bounds_info* out, uasset_error* error) {
+    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_bounds_info* out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -130,8 +133,9 @@ uasset_status uasset_package_inspect_anim_sequence_compressed_bounds(
             if (sequence.has_compressed_data != 0U) {
                 const std::uint8_t* payload = nullptr;
                 size_t payload_size = 0U;
-                const uasset_status payload_status = uasset_package_get_export_payload(
-                    const_cast<uasset_package*>(package), export_index, &payload, &payload_size, error);
+                const uasset_status payload_status =
+                    uasset_package_get_export_payload(const_cast<uasset_package*>(package),
+                                                      export_index, &payload, &payload_size, error);
                 if (payload_status != UASSET_OK) {
                     return payload_status;
                 }
@@ -141,8 +145,8 @@ uasset_status uasset_package_inspect_anim_sequence_compressed_bounds(
                 uasset_package_info package_info;
                 std::memset(&package_info, 0, sizeof(package_info));
                 package_info.struct_size = static_cast<std::uint32_t>(sizeof(package_info));
-                const uasset_status info_status =
-                    uasset_package_get_info(const_cast<uasset_package*>(package), &package_info, error);
+                const uasset_status info_status = uasset_package_get_info(
+                    const_cast<uasset_package*>(package), &package_info, error);
                 if (info_status != UASSET_OK) {
                     return info_status;
                 }

@@ -40,9 +40,9 @@ constexpr std::uint64_t kGuidSize = 16U;
 } // namespace
 
 uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                      uint8_t has_legacy_compression_name,
-                                      uasset_sound_wave_native_info* out, size_t* out_consumed,
-                                      uasset_error* error) {
+                                              uint8_t has_legacy_compression_name,
+                                              uasset_sound_wave_native_info* out,
+                                              size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -113,13 +113,14 @@ uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* da
         kAudioSection, "Unexpected USoundWave native decode failure");
 }
 
-uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info, uasset_error* error) {
+uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "SoundWave info is required",
-                                    kAudioSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "SoundWave info is required", kAudioSection);
             }
             if (info->is_cooked != 0U) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
@@ -132,9 +133,9 @@ uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native
 }
 
 uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t has_strip_and_graph_gate,
-                                     uasset_sound_cue_native_info* out, size_t* out_consumed,
-                                     uasset_error* error) {
+                                             uint8_t has_strip_and_graph_gate,
+                                             uasset_sound_cue_native_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -167,8 +168,9 @@ uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* dat
         kAudioSection, "Unexpected sound cue native decode failure");
 }
 
-uasset_status uasset_audio_asset_classify(const char* class_path, uasset_audio_asset_composition* out,
-                                  uasset_error* error) {
+uasset_status uasset_audio_asset_classify(const char* class_path,
+                                          uasset_audio_asset_composition* out,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -210,10 +212,12 @@ uasset_status uasset_audio_asset_classify(const char* class_path, uasset_audio_a
         kAudioSection, "Unexpected audio asset classification failure");
 }
 
-uasset_status uasset_package_inspect_audio_export(const uasset_package* package, uint32_t export_index,
-                                          uint8_t has_legacy_compression_name,
-                                          uint8_t has_sound_cue_strip_and_graph,
-                                          uasset_audio_export_inspection* out, uasset_error* error) {
+uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
+                                                  uint32_t export_index,
+                                                  uint8_t has_legacy_compression_name,
+                                                  uint8_t has_sound_cue_strip_and_graph,
+                                                  uasset_audio_export_inspection* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

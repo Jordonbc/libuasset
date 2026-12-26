@@ -438,8 +438,8 @@ void test_public_export_package_guid() {
             continue;
         }
         uasset_error error{};
-        uasset_package* package =
-            uasset_package_open_memory(written->bytes.data(), written->bytes.size(), nullptr, &error);
+        uasset_package* package = uasset_package_open_memory(
+            written->bytes.data(), written->bytes.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
             uasset_export_info info{};

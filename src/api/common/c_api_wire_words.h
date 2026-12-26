@@ -72,7 +72,8 @@ template <typename Word> void write_wire_word(std::uint8_t* out, Word word, bool
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for nonzero high bits, or
  * UASSET_ERROR_UNSUPPORTED_OPERATION for NaN payloads.
  */
-inline uasset_status widen_binary64(std::uint64_t input, std::uint64_t& out, uasset_error* error) noexcept {
+inline uasset_status widen_binary64(std::uint64_t input, std::uint64_t& out,
+                                    uasset_error* error) noexcept {
     if (input > std::numeric_limits<std::uint32_t>::max()) {
         return c_api_detail::set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                "Binary32 component has nonzero high bits",
@@ -106,7 +107,7 @@ inline uasset_status widen_binary64(std::uint64_t input, std::uint64_t& out, uas
 
 /** Widens a bounded run of binary32 component words, staging in the output. */
 inline uasset_status widen_binary64_lanes(const std::uint64_t* src, std::uint64_t* dst,
-                                      std::size_t lanes, uasset_error* error) noexcept {
+                                          std::size_t lanes, uasset_error* error) noexcept {
     for (std::size_t index = 0U; index < lanes; ++index) {
         const uasset_status status = widen_binary64(src[index], dst[index], error);
         if (status != UASSET_OK) {

@@ -53,7 +53,8 @@ static void float_shapes(void) {
     for (size_t s = 0; s < sizeof(GShapes) / sizeof(GShapes[0]); ++s) {
         const struct shape shape = GShapes[s];
         uasset_float_struct_format f = {shape.kind, UE4_CURRENT, UE5_PRE_LWC, 0};
-        uasset_float_struct_value in = {shape.kind, UASSET_FLOAT_STRUCT_BINARY32, {0, 0, 0, 0}}, out;
+        uasset_float_struct_value in = {shape.kind, UASSET_FLOAT_STRUCT_BINARY32, {0, 0, 0, 0}},
+                                  out;
         for (size_t start = 0; start < GOLDEN_COUNT; ++start) {
             for (size_t i = 0; i < sizeof(in.component_bits) / sizeof(in.component_bits[0]); ++i)
                 in.component_bits[i] =
@@ -79,7 +80,8 @@ static void codec_interop(void) {
     uasset_float_struct_format current = {UASSET_FLOAT_STRUCT_VECTOR, UE4_CURRENT, UE5_LWC, 0};
     uasset_float_struct_value in = {0}, out = {0};
 
-    CHECK(uasset_float_struct_decode(&old, legacy_bytes, sizeof(legacy_bytes), &in, NULL) == UASSET_OK);
+    CHECK(uasset_float_struct_decode(&old, legacy_bytes, sizeof(legacy_bytes), &in, NULL) ==
+          UASSET_OK);
     CHECK(uasset_lwc_promote_float_struct(&old, &in, &out, NULL) == UASSET_OK);
     CHECK(uasset_float_struct_encode(&current, &out, written, sizeof(written), NULL) == UASSET_OK);
     CHECK(!memcmp(written, current_expected, sizeof(written)));
@@ -121,7 +123,10 @@ static void wide_shapes(void) {
 
 static void refused_cases(void) {
     uasset_float_struct_format f = {UASSET_FLOAT_STRUCT_QUAT, UE4_CURRENT, UE5_PRE_LWC, 0};
-    uasset_float_struct_value in = {UASSET_FLOAT_STRUCT_QUAT, UASSET_FLOAT_STRUCT_BINARY32, {0, 1, 2, 0}}, out;
+    uasset_float_struct_value in = {UASSET_FLOAT_STRUCT_QUAT,
+                                    UASSET_FLOAT_STRUCT_BINARY32,
+                                    {0, 1, 2, 0}},
+                              out;
     unsigned char before[sizeof(out)];
     memset(&out, 0xa5, sizeof(out));
     memcpy(before, &out, sizeof(out));
@@ -129,7 +134,8 @@ static void refused_cases(void) {
     const uint64_t nan_cases[] = {UINT64_C(0x7fc00123), UINT64_C(0xff800001)};
     for (size_t i = 0; i < sizeof(nan_cases) / sizeof(nan_cases[0]); ++i) {
         in.component_bits[3] = nan_cases[i];
-        CHECK(uasset_lwc_promote_float_struct(&f, &in, &out, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_lwc_promote_float_struct(&f, &in, &out, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(!memcmp(before, &out, sizeof(out)) && in.component_bits[3] == nan_cases[i]);
     }
     in.component_bits[3] = UINT64_C(0x100000000);
@@ -145,7 +151,8 @@ static void refused_cases(void) {
     f.file_version_ue5 = UE5_PRE_LWC;
     f.kind = UASSET_FLOAT_STRUCT_QUAT4F;
     in.kind = UASSET_FLOAT_STRUCT_QUAT4F;
-    CHECK(uasset_lwc_promote_float_struct(&f, &in, &out, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_lwc_promote_float_struct(&f, &in, &out, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(!memcmp(before, &out, sizeof(out)));
 
     uasset_native_geometry_format g = {UASSET_NATIVE_MATRIX44F, UE4_CURRENT, UE5_PRE_LWC, 0};

@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_DESCRIPTOR_H
 #define LIBUASSET_ADVANCED_WORLD_WORLD_PARTITION_DESCRIPTOR_H
 
-#include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -86,9 +86,9 @@ typedef struct uasset_world_partition_versions {
  * streams are present in out_versions, which this helper alone cannot achieve;
  * callers that need descriptor decoding must supply those values explicitly.
  */
-UASSET_API uasset_status uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
-                                                       uasset_world_partition_versions* out_versions,
-                                                       uint8_t* out_complete, uasset_error* error);
+UASSET_API uasset_status uasset_actor_metadata_resolve_wp_versions(
+    const uasset_actor_metadata* metadata, uasset_world_partition_versions* out_versions,
+    uint8_t* out_complete, uasset_error* error);
 
 /** Read-side validation report for one ActorMetaData/ActorMetaDataClass tag pair. */
 typedef struct uasset_actor_registry_metadata_validation {
@@ -139,8 +139,9 @@ typedef struct uasset_actor_registry_metadata_validation {
  * unchanged on error.
  */
 UASSET_API uasset_status uasset_package_validate_actor_registry_metadata(
-    const uasset_package* package, uint32_t object_index, const uasset_world_partition_versions* versions,
-    uasset_actor_registry_metadata_validation* out, uasset_error* error);
+    const uasset_package* package, uint32_t object_index,
+    const uasset_world_partition_versions* versions, uasset_actor_registry_metadata_validation* out,
+    uasset_error* error);
 
 /** Named FName or FTopLevelAssetPath reference components. */
 typedef struct uasset_wp_asset_path_ref {
@@ -405,13 +406,14 @@ UASSET_API uasset_status uasset_package_decode_world_partition_actor_descriptor(
     size_t* out_consumed, uasset_error* error);
 
 /** Copies fixed descriptor info. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descriptor* descriptor,
-                                                 uasset_wp_actor_descriptor_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descriptor* descriptor,
+                                    uasset_wp_actor_descriptor_info* out, uasset_error* error);
 
 /** Copies one References GUID (8 words? four uint32) by index. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_reference(const uasset_wp_actor_descriptor* descriptor,
-                                                      uint32_t index, uint32_t out_words[4],
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_reference(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uint32_t out_words[4],
+    uasset_error* error);
 
 /** Copies one EditorOnlyReferences GUID by index. */
 UASSET_API uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(
@@ -419,28 +421,26 @@ UASSET_API uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(
     uasset_error* error);
 
 /** Copies one delta Tags FName reference by index. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor,
-                                                uint32_t index, uasset_name_ref* out_name,
-                                                uasset_error* error);
+UASSET_API uasset_status
+uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor, uint32_t index,
+                                   uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies one deprecated/discarded Layers FName reference by index. */
-UASSET_API uasset_status
-uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_actor_descriptor* descriptor,
-                                            uint32_t index, uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_deprecated_layer(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uasset_name_ref* out_name,
+    uasset_error* error);
 
 /** Copies one delta DataLayers FName reference by index. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_descriptor* descriptor,
-                                                       uint32_t index, uasset_name_ref* out_name,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_data_layer(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uasset_name_ref* out_name,
+    uasset_error* error);
 
 /**
  * Copies one component descriptor init entry.
  */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_component_init(const uasset_wp_actor_descriptor* descriptor,
-                                                           uint32_t index,
-                                                           uasset_name_ref* out_type_package,
-                                                           uasset_name_ref* out_type_asset,
-                                                           uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_component_init(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uasset_name_ref* out_type_package,
+    uasset_name_ref* out_type_asset, uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies one soft-path UTF-8 subpath for field 0=actor path 1=HLOD 2=external EDL. */
 UASSET_API uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(
@@ -448,13 +448,13 @@ UASSET_API uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(
     uasset_error* error);
 
 /** Copies stop reason/diagnostic text for opaque tail. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_descriptor* descriptor,
-                                                        uasset_string* out_reason, uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_tail_reason(
+    const uasset_wp_actor_descriptor* descriptor, uasset_string* out_reason, uasset_error* error);
 
 /** Borrows the opaque tail bytes inside the original handle-owned copy. */
-UASSET_API uasset_status uasset_wp_actor_descriptor_get_opaque_tail(const uasset_wp_actor_descriptor* descriptor,
-                                                        const uint8_t** out_data, size_t* out_size,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_wp_actor_descriptor_get_opaque_tail(
+    const uasset_wp_actor_descriptor* descriptor, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Releases a decoded descriptor. NULL is accepted. */
 UASSET_API void uasset_wp_actor_descriptor_release(uasset_wp_actor_descriptor* descriptor);

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/tagged.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/tagged.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -122,7 +122,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
@@ -161,7 +161,8 @@ bool test_modern_type_tree(bool swapped) {
     CHECK(package != nullptr);
     const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
     uasset_tagged_property_list* list = nullptr;
-    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) ==
+          UASSET_OK);
     CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;
@@ -190,7 +191,8 @@ bool test_modern_type_tree(bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         uasset_tagged_type_node_info node;
         std::memset(&node, 0, sizeof(node));
-        CHECK(uasset_tagged_property_list_get_type_node(list, 0U, index, &node, nullptr) == UASSET_OK);
+        CHECK(uasset_tagged_property_list_get_type_node(list, 0U, index, &node, nullptr) ==
+              UASSET_OK);
         CHECK(node.struct_size == sizeof(node) &&
               node.name.index == static_cast<std::int32_t>(expected[index].name) &&
               node.inner_count == expected[index].inner_count &&
@@ -224,7 +226,8 @@ bool test_legacy_type_tree(bool swapped) {
     CHECK(package != nullptr);
     const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
     uasset_tagged_property_list* list = nullptr;
-    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) ==
+          UASSET_OK);
     CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;

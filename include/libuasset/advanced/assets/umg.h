@@ -51,10 +51,9 @@ typedef struct uasset_umg_widget_tree_ref_info {
  * may be NULL. No legacy post-load fixup or animation duplication state is
  * applied.
  */
-UASSET_API uasset_status uasset_package_decode_umg_widget_tree_ref(const uasset_package* package,
-                                                       uint32_t export_index,
-                                                       uasset_umg_widget_tree_ref_info* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_umg_widget_tree_ref(
+    const uasset_package* package, uint32_t export_index, uasset_umg_widget_tree_ref_info* out,
+    uasset_error* error);
 
 /** Fixed decoded metadata for a UWidgetTree export. */
 typedef struct uasset_umg_widget_tree_info {
@@ -87,16 +86,20 @@ typedef struct uasset_umg_widget_tree uasset_umg_widget_tree;
  * uasset_umg_widget_tree_release. No instanced widget graph traversal, slot
  * layout, class-template duplication or legacy fixup is inferred.
  */
-UASSET_API uasset_status uasset_package_decode_umg_widget_tree(const uasset_package* package, uint32_t export_index,
-                                                   uasset_umg_widget_tree** out, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_umg_widget_tree(const uasset_package* package,
+                                                               uint32_t export_index,
+                                                               uasset_umg_widget_tree** out,
+                                                               uasset_error* error);
 
 /** Copies fixed widget-tree metadata and counts. */
 UASSET_API uasset_status uasset_umg_widget_tree_get_info(const uasset_umg_widget_tree* tree,
-                                             uasset_umg_widget_tree_info* out, uasset_error* error);
+                                                         uasset_umg_widget_tree_info* out,
+                                                         uasset_error* error);
 
 /** Copies one AllWidgets package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_umg_widget_tree_get_all_widget(const uasset_umg_widget_tree* tree, uint32_t index,
-                                                   int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_umg_widget_tree_get_all_widget(const uasset_umg_widget_tree* tree,
+                                                               uint32_t index, int32_t* out_ref,
+                                                               uasset_error* error);
 
 /** Releases a decoded widget-tree handle. NULL is accepted. */
 UASSET_API void uasset_umg_widget_tree_release(uasset_umg_widget_tree* tree);

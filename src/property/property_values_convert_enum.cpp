@@ -100,44 +100,44 @@ Status extract_integer_bits(const DecodedValueNode& node, std::uint64_t& raw_bit
                             bool& stored_negative) {
     stored_unsigned = false;
     stored_negative = false;
-    if (node.kind == UASSET_VALUE_UINT8) {
+    if (node.kind == GValueKindUint8) {
         raw_bits = node.byte_value;
         stored_value = static_cast<std::int64_t>(node.byte_value);
         stored_unsigned = true;
         return {};
     }
     switch (node.numeric.kind) {
-    case UASSET_NUMERIC_INT8:
+    case NumericKind::int8:
         stored_value = node.numeric.value.i8;
         raw_bits = static_cast<std::uint8_t>(node.numeric.value.i8);
         stored_negative = node.numeric.value.i8 < 0;
         return {};
-    case UASSET_NUMERIC_INT16:
+    case NumericKind::int16:
         stored_value = node.numeric.value.i16;
         raw_bits = static_cast<std::uint16_t>(node.numeric.value.i16);
         stored_negative = node.numeric.value.i16 < 0;
         return {};
-    case UASSET_NUMERIC_INT32:
+    case NumericKind::int32:
         stored_value = node.numeric.value.i32;
         raw_bits = static_cast<std::uint32_t>(node.numeric.value.i32);
         stored_negative = node.numeric.value.i32 < 0;
         return {};
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int64:
         stored_value = node.numeric.value.i64;
         raw_bits = static_cast<std::uint64_t>(node.numeric.value.i64);
         stored_negative = node.numeric.value.i64 < 0;
         return {};
-    case UASSET_NUMERIC_UINT16:
+    case NumericKind::uint16:
         raw_bits = node.numeric.value.u16;
         stored_value = static_cast<std::int64_t>(raw_bits);
         stored_unsigned = true;
         return {};
-    case UASSET_NUMERIC_UINT32:
+    case NumericKind::uint32:
         raw_bits = node.numeric.value.u32;
         stored_value = static_cast<std::int64_t>(raw_bits);
         stored_unsigned = true;
         return {};
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint64:
         raw_bits = node.numeric.value.u64;
         std::memcpy(&stored_value, &raw_bits, sizeof(stored_value));
         stored_unsigned = true;
@@ -190,7 +190,7 @@ Status convert_enum_to_numeric(ConvertContext const& context, DecodedValueNode& 
                                const PropertyTypeSpec& stored, const PropertyTypeSpec& destination,
                                bool& changed) {
     changed = false;
-    if (node.kind != UASSET_VALUE_ENUM) {
+    if (node.kind != GValueKindEnum) {
         return std::unexpected(
             enum_unresolved("Stored node is not an enum name value", node.value_offset));
     }
@@ -205,15 +205,15 @@ Status convert_enum_to_numeric(ConvertContext const& context, DecodedValueNode& 
         return text_status;
     }
     const bool is_none = node.has_name_ref && context.package.names.is_none(node.name_ref);
-    uasset_enum_resolved_value resolved{};
+    EnumResolvedValue resolved{};
     resolve_enum_text(text, is_none, index, resolved);
-    if (resolved.resolution == UASSET_ENUM_RESOLUTION_FALLBACK) {
+    if (resolved.resolution == EnumResolution::fallback) {
         context.warn_lossy("Enum name conversion resolved to the schema fallback value",
                            node.value_offset);
     }
-    node.numeric.kind = UASSET_NUMERIC_INT64;
+    node.numeric.kind = NumericKind::int64;
     node.numeric.value.i64 = resolved.value;
-    node.kind = UASSET_VALUE_INT64;
+    node.kind = GValueKindInt64;
     bool target_changed = false;
     NumericSpec target;
     if (numeric_spec_for_name(destination.name, target)) {
@@ -232,8 +232,8 @@ Status convert_enum_to_numeric(ConvertContext const& context, DecodedValueNode& 
     }
     node.has_name_ref = false;
     node.name_ref = {};
-    node.flags |= UASSET_VALUE_FLAG_CONVERTED;
-    node.flags &= ~static_cast<std::uint32_t>(UASSET_VALUE_FLAG_ENUM_RESOLVED);
+    node.flags |= GValueFlagConverted;
+    node.flags &= ~static_cast<std::uint32_t>(GValueFlagEnumResolved);
     changed = true;
     return {};
 }
@@ -255,10 +255,10 @@ Status convert_numeric_to_enum(ConvertContext const& context, DecodedValueNode& 
     if (!extracted) {
         return extracted;
     }
-    const uasset_enum_numeric_conversion_result result =
+    const EnumNumericConversionResult result =
         convert_numeric_value(index, raw_bits, stored_value, stored_unsigned, stored_negative);
-    if (result.resolution == UASSET_ENUM_RESOLUTION_FALLBACK) {
-        if (result.warning == UASSET_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO) {
+    if (result.resolution == EnumResolution::fallback) {
+        if (result.warning == EnumConversionWarning::invalid_flag_zero) {
             context.warn_lossy("Flag enum conversion used the zero fallback for an invalid value",
                                node.value_offset);
         } else {
@@ -267,14 +267,14 @@ Status convert_numeric_to_enum(ConvertContext const& context, DecodedValueNode& 
                 node.value_offset);
         }
     }
-    node.kind = UASSET_VALUE_ENUM;
-    node.numeric.kind = UASSET_NUMERIC_INT64;
+    node.kind = GValueKindEnum;
+    node.numeric.kind = NumericKind::int64;
     node.numeric.value.i64 = result.value;
     node.has_name_ref = false;
     node.name_ref = {};
     node.name_text = {};
-    node.flags |= UASSET_VALUE_FLAG_ENUM_RESOLVED;
-    node.flags |= UASSET_VALUE_FLAG_CONVERTED;
+    node.flags |= GValueFlagEnumResolved;
+    node.flags |= GValueFlagConverted;
     changed = true;
     return {};
 }

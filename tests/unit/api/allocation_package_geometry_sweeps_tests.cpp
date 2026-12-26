@@ -1,6 +1,6 @@
 #include "support/property/frame_time_stream_fixture.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #undef CHECK
 
@@ -93,7 +93,7 @@ RawStreamFixture make_raw_stream_package(const char* const* names, std::size_t n
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(fixture.package.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
+                                    fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
     fixture.range = uasset_tagged_stream_range{0U, script_end, export_index, 0U};
     return fixture;
 }
@@ -334,7 +334,7 @@ NativeFixture make_native_fixture(const char* struct_name, const std::vector<std
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
+                                    fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
     fixture.range = uasset_tagged_stream_range{0U, stream_length, export_index, 0U};
     return fixture;
 }
@@ -352,7 +352,8 @@ void sweep_frame_time() {
         sweep_package_case<FrameOutput>(
             "uasset_package_get_frame_time_property", frame_fixture.owner.get(),
             [&frame_fixture](uasset_package* p, FrameOutput& o, uasset_error* e) {
-                return uasset_package_get_frame_time_property(p, &frame_fixture.range, 0U, &o.value, e);
+                return uasset_package_get_frame_time_property(p, &frame_fixture.range, 0U, &o.value,
+                                                              e);
             },
             [](const FrameOutput&, const SweepResult&) {}, [](FrameOutput&) {});
     }
@@ -368,7 +369,8 @@ void sweep_frame_time() {
         sweep_package_case<RateOutput>(
             "uasset_package_get_frame_rate_property", rate_fixture.owner.get(),
             [&rate_fixture](uasset_package* p, RateOutput& o, uasset_error* e) {
-                return uasset_package_get_frame_rate_property(p, &rate_fixture.range, 0U, &o.value, e);
+                return uasset_package_get_frame_rate_property(p, &rate_fixture.range, 0U, &o.value,
+                                                              e);
             },
             [](const RateOutput&, const SweepResult&) {}, [](RateOutput&) {});
     }
@@ -384,8 +386,8 @@ void sweep_frame_time() {
         sweep_package_case<QualifiedOutput>(
             "uasset_package_get_qualified_frame_time_property", qualified_fixture.owner.get(),
             [&qualified_fixture](uasset_package* p, QualifiedOutput& o, uasset_error* e) {
-                return uasset_package_get_qualified_frame_time_property(p, &qualified_fixture.range, 0U,
-                                                                    &o.value, e);
+                return uasset_package_get_qualified_frame_time_property(p, &qualified_fixture.range,
+                                                                        0U, &o.value, e);
             },
             [](const QualifiedOutput&, const SweepResult&) {}, [](QualifiedOutput&) {});
     }
@@ -401,8 +403,8 @@ void sweep_frame_time() {
         sweep_package_case<TimecodeOutput>(
             "uasset_package_get_timecode_property", timecode_fixture.owner.get(),
             [&timecode_fixture](uasset_package* p, TimecodeOutput& o, uasset_error* e) {
-                return uasset_package_get_timecode_property(p, &timecode_fixture.range, 0U, &o.value,
-                                                        e);
+                return uasset_package_get_timecode_property(p, &timecode_fixture.range, 0U,
+                                                            &o.value, e);
             },
             [](const TimecodeOutput&, const SweepResult&) {}, [](TimecodeOutput&) {});
     }
@@ -428,13 +430,13 @@ void sweep_transform_and_native() {
             [](TransformOutput&) {});
         uasset_tagged_transform_value decoded{};
         CHECK(uasset_package_get_tagged_transform(transform.package.get(), &transform.range, 0U,
-                                              &decoded, nullptr) == UASSET_OK);
+                                                  &decoded, nullptr) == UASSET_OK);
         uasset_float_struct_value rotation = decoded.rotation;
         sweep_package_case<NoOutputs>(
             "uasset_package_set_tagged_transform_member", transform.package.get(),
             [&transform, &rotation](uasset_package* p, NoOutputs&, uasset_error* e) {
-                return uasset_package_set_tagged_transform_member(p, &transform.range, 0U,
-                                                              UASSET_TRANSFORM_ROTATION, &rotation, e);
+                return uasset_package_set_tagged_transform_member(
+                    p, &transform.range, 0U, UASSET_TRANSFORM_ROTATION, &rotation, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -449,20 +451,21 @@ void sweep_transform_and_native() {
             uasset_float_struct_value value{};
         };
         uasset_float_struct_value decoded{};
-        CHECK(uasset_package_get_native_float_struct_property(
-                  float_fixture.owner.get(), &float_fixture.range, 0U, &decoded, nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_native_float_struct_property(float_fixture.owner.get(),
+                                                              &float_fixture.range, 0U, &decoded,
+                                                              nullptr) == UASSET_OK);
         sweep_package_case<FloatOutput>(
             "uasset_package_get_native_float_struct_property", float_fixture.owner.get(),
             [&float_fixture](uasset_package* p, FloatOutput& o, uasset_error* e) {
                 return uasset_package_get_native_float_struct_property(p, &float_fixture.range, 0U,
-                                                                   &o.value, e);
+                                                                       &o.value, e);
             },
             [](const FloatOutput&, const SweepResult&) {}, [](FloatOutput&) {});
         sweep_package_case<NoOutputs>(
             "uasset_package_set_native_float_struct_property", float_fixture.owner.get(),
             [&float_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
                 return uasset_package_set_native_float_struct_property(p, &float_fixture.range, 0U,
-                                                                   &decoded, e);
+                                                                       &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -476,20 +479,20 @@ void sweep_transform_and_native() {
         };
         uasset_native_geometry_value decoded{};
         CHECK(uasset_package_get_native_geometry_property(geometry_fixture.owner.get(),
-                                                      &geometry_fixture.range, 0U, &decoded,
-                                                      nullptr) == UASSET_OK);
+                                                          &geometry_fixture.range, 0U, &decoded,
+                                                          nullptr) == UASSET_OK);
         sweep_package_case<GeometryOutput>(
             "uasset_package_get_native_geometry_property", geometry_fixture.owner.get(),
             [&geometry_fixture](uasset_package* p, GeometryOutput& o, uasset_error* e) {
                 return uasset_package_get_native_geometry_property(p, &geometry_fixture.range, 0U,
-                                                               &o.value, e);
+                                                                   &o.value, e);
             },
             [](const GeometryOutput&, const SweepResult&) {}, [](GeometryOutput&) {});
         sweep_package_case<NoOutputs>(
             "uasset_package_set_native_geometry_property", geometry_fixture.owner.get(),
             [&geometry_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
                 return uasset_package_set_native_geometry_property(p, &geometry_fixture.range, 0U,
-                                                               &decoded, e);
+                                                                   &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -504,20 +507,21 @@ void sweep_transform_and_native() {
             uasset_core_struct_value value{};
         };
         uasset_core_struct_value decoded{};
-        CHECK(uasset_package_get_native_core_struct_property(
-                  core_fixture.owner.get(), &core_fixture.range, 0U, &decoded, nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_native_core_struct_property(core_fixture.owner.get(),
+                                                             &core_fixture.range, 0U, &decoded,
+                                                             nullptr) == UASSET_OK);
         sweep_package_case<CoreOutput>(
             "uasset_package_get_native_core_struct_property", core_fixture.owner.get(),
             [&core_fixture](uasset_package* p, CoreOutput& o, uasset_error* e) {
                 return uasset_package_get_native_core_struct_property(p, &core_fixture.range, 0U,
-                                                                  &o.value, e);
+                                                                      &o.value, e);
             },
             [](const CoreOutput&, const SweepResult&) {}, [](CoreOutput&) {});
         sweep_package_case<NoOutputs>(
             "uasset_package_set_native_core_struct_property", core_fixture.owner.get(),
             [&core_fixture, &decoded](uasset_package* p, NoOutputs&, uasset_error* e) {
                 return uasset_package_set_native_core_struct_property(p, &core_fixture.range, 0U,
-                                                                  &decoded, e);
+                                                                      &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -552,7 +556,7 @@ void sweep_bounds_and_paths() {
             "uasset_package_get_tagged_box_sphere_bounds_property", bounds.package.get(),
             [&bounds](uasset_package* p, BoundsOutput& o, uasset_error* e) {
                 return uasset_package_get_tagged_box_sphere_bounds_property(p, &bounds.range, 0U,
-                                                                        &o.value, e);
+                                                                            &o.value, e);
             },
             [](const BoundsOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -570,7 +574,8 @@ void sweep_bounds_and_paths() {
         sweep_package_case<TopOutput>(
             "uasset_package_get_top_level_asset_path_property", top.package.get(),
             [&top](uasset_package* p, TopOutput& o, uasset_error* e) {
-                return uasset_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value, e);
+                return uasset_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value,
+                                                                        e);
             },
             [](const TopOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {

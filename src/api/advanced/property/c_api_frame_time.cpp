@@ -5,21 +5,23 @@ using namespace libuasset::c_api_detail;
 using namespace libuasset::c_api_detail::frame_time_detail;
 
 uasset_status uasset_package_get_frame_time_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* outer, uint32_t ordinal,
-                                             uasset_frame_time_value* out, uasset_error* error) {
+                                                     const uasset_tagged_stream_range* outer,
+                                                     uint32_t ordinal, uasset_frame_time_value* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
             LocatedStream property;
             uasset_status status = open_stock_property(package->package, *outer, ordinal,
-                                                   GFrameTimeName, property, error);
+                                                       GFrameTimeName, property, error);
             if (status != UASSET_OK)
                 return status;
             const TaggedPropertyTag& tag = *property.tag;
             const uasset_tagged_stream_range range{outer->offset + tag.value_offset, tag.value_size,
-                                               outer->export_index, 0};
+                                                   outer->export_index, 0};
             LocatedStream nested;
             status = open_stream(package->package, range, nested, error);
             if (status != UASSET_OK)
@@ -34,21 +36,23 @@ uasset_status uasset_package_get_frame_time_property(uasset_package* package,
 }
 
 uasset_status uasset_package_get_frame_rate_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* outer, uint32_t ordinal,
-                                             uasset_frame_rate_value* out, uasset_error* error) {
+                                                     const uasset_tagged_stream_range* outer,
+                                                     uint32_t ordinal, uasset_frame_rate_value* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
             LocatedStream property;
             uasset_status status = open_stock_property(package->package, *outer, ordinal,
-                                                   GFrameRateName, property, error);
+                                                       GFrameRateName, property, error);
             if (status != UASSET_OK)
                 return status;
             const TaggedPropertyTag& tag = *property.tag;
             const uasset_tagged_stream_range range{outer->offset + tag.value_offset, tag.value_size,
-                                               outer->export_index, 0};
+                                                   outer->export_index, 0};
             LocatedStream nested;
             status = open_stream(package->package, range, nested, error);
             if (status != UASSET_OK)
@@ -62,24 +66,23 @@ uasset_status uasset_package_get_frame_rate_property(uasset_package* package,
         GSection, "Unexpected tagged FrameRate read failure");
 }
 
-uasset_status uasset_package_get_qualified_frame_time_property(uasset_package* package,
-                                                       const uasset_tagged_stream_range* outer,
-                                                       uint32_t ordinal,
-                                                       uasset_qualified_frame_time_value* out,
-                                                       uasset_error* error) {
+uasset_status uasset_package_get_qualified_frame_time_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    uasset_qualified_frame_time_value* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
             LocatedStream property;
             uasset_status status = open_stock_property(package->package, *outer, ordinal,
-                                                   GQualifiedFrameTimeName, property, error);
+                                                       GQualifiedFrameTimeName, property, error);
             if (status != UASSET_OK)
                 return status;
             const TaggedPropertyTag& tag = *property.tag;
             const uasset_tagged_stream_range range{outer->offset + tag.value_offset, tag.value_size,
-                                               outer->export_index, 0};
+                                                   outer->export_index, 0};
             LocatedStream nested;
             status = open_stream(package->package, range, nested, error);
             if (status != UASSET_OK)
@@ -93,22 +96,24 @@ uasset_status uasset_package_get_qualified_frame_time_property(uasset_package* p
         GSection, "Unexpected tagged QualifiedFrameTime read failure");
 }
 
-uasset_status uasset_package_get_timecode_property(uasset_package* package, const uasset_tagged_stream_range* outer,
-                                           uint32_t ordinal, uasset_timecode_value* out,
-                                           uasset_error* error) {
+uasset_status uasset_package_get_timecode_property(uasset_package* package,
+                                                   const uasset_tagged_stream_range* outer,
+                                                   uint32_t ordinal, uasset_timecode_value* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
             LocatedStream property;
-            uasset_status status = open_stock_property(package->package, *outer, ordinal, GTimecodeName,
-                                                   property, error);
+            uasset_status status = open_stock_property(package->package, *outer, ordinal,
+                                                       GTimecodeName, property, error);
             if (status != UASSET_OK)
                 return status;
             const TaggedPropertyTag& tag = *property.tag;
             const uasset_tagged_stream_range range{outer->offset + tag.value_offset, tag.value_size,
-                                               outer->export_index, 0};
+                                                   outer->export_index, 0};
             LocatedStream nested;
             status = open_stream(package->package, range, nested, error);
             if (status != UASSET_OK)

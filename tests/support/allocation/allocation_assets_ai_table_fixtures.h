@@ -10,10 +10,10 @@
  */
 
 #include <cstddef>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <cstdint>
 #include <cstring>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <string>
 #include <vector>
 
@@ -254,9 +254,10 @@ inline Bytes make_valid_row_stream() {
 }
 
 /** Adds one import record with explicit optional package-name spelling. */
-inline bool add_import(uasset_package* package, std::uint32_t class_package, std::uint32_t class_name,
-                       std::uint32_t object_name, std::int32_t outer_index,
-                       std::uint32_t package_name, bool has_package_name) {
+inline bool add_import(uasset_package* package, std::uint32_t class_package,
+                       std::uint32_t class_name, std::uint32_t object_name,
+                       std::int32_t outer_index, std::uint32_t package_name,
+                       bool has_package_name) {
     uasset_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(class_package);
@@ -285,7 +286,7 @@ inline bool add_export(uasset_package* package, std::int32_t class_index, std::u
         entry.script_serialization_end_offset = script_end;
     }
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 /** Builds a resolved DataTable package with inline row schema and values. */
@@ -298,13 +299,14 @@ inline PackageOwner make_resolved_data_table_package() {
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = false;
     package->package.summary.byte_swapped = false;
-    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != UASSET_OK) {
+    if (uasset_package_declare_custom_version(
+            package.get(), GCoreKey, GCurrentCorePropertiesVersion, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < RT_COUNT; ++index) {
         std::uint32_t added = 0U;
-        if (uasset_package_add_name(package.get(), resolved_name(index), &added, nullptr) != UASSET_OK ||
+        if (uasset_package_add_name(package.get(), resolved_name(index), &added, nullptr) !=
+                UASSET_OK ||
             added != index) {
             return PackageOwner(nullptr, uasset_package_release);
         }

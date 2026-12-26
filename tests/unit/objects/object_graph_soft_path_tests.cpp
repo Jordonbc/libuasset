@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -110,12 +110,13 @@ void test_table_indexed_soft_edges() {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index,
+                                    nullptr) == UASSET_OK &&
           index == 0U);
 
     uasset_object_graph* graph = nullptr;
-    CHECK(uasset_package_build_object_graph(p.get(), &graph, nullptr) == UASSET_OK && graph != nullptr);
+    CHECK(uasset_package_build_object_graph(p.get(), &graph, nullptr) == UASSET_OK &&
+          graph != nullptr);
     if (!graph)
         return;
     CHECK(uasset_object_graph_edge_count(graph) == 2U);
@@ -137,7 +138,8 @@ void test_table_indexed_soft_edges() {
           edge.target_is_valid == 1U && edge.soft_path_table_index == 1 &&
           edge.has_soft_path_table_index == 1U && edge.has_soft_path_names == 0U);
     text = {};
-    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, nullptr) == UASSET_OK &&
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, nullptr) ==
+              UASSET_OK &&
           text.length == std::strlen("LegacyPath:LegacySub") &&
           std::memcmp(text.data, "LegacyPath:LegacySub", text.length) == 0);
     uasset_string_release(&text);

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/tagged.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/world/data_layers.h>
 #include <libuasset/advanced/world/level_fields.h>
 
@@ -173,7 +173,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
         return fixture;
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != UASSET_OK)
+        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK)
             return Fixture{};
     }
     uasset_import_info imported;
@@ -205,8 +206,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
-                              nullptr) != UASSET_OK)
+    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(),
+                                  &index, nullptr) != UASSET_OK)
         return Fixture{};
 
     const std::vector<std::uint8_t> dummy(1U, 0U);
@@ -216,8 +217,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
         entry.class_index = -2;
         entry.object_name.index = static_cast<std::int32_t>(extra_names[extra]);
         entry.first_export_dependency = -1;
-        if (uasset_package_add_export(fixture.package.get(), &entry, dummy.data(), dummy.size(), &index,
-                                  nullptr) != UASSET_OK)
+        if (uasset_package_add_export(fixture.package.get(), &entry, dummy.data(), dummy.size(),
+                                      &index, nullptr) != UASSET_OK)
             return Fixture{};
     }
     return fixture;
@@ -251,9 +252,11 @@ void test_world_data_layers_positive(bool swapped) {
               info.has_data_layer_instances == 1U && info.data_layer_instance_count == 2U &&
               info.has_root_external_data_layer == 1U && info.root_external_data_layer_ref == 1);
         std::int32_t ref = 0;
-        CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) == UASSET_OK &&
+        CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) ==
+                  UASSET_OK &&
               ref == 1);
-        CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) == UASSET_OK &&
+        CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) ==
+                  UASSET_OK &&
               ref == 2);
         CHECK(uasset_world_data_layers_get_data_layer_instance(fields, 2U, &ref, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
@@ -263,7 +266,7 @@ void test_world_data_layers_positive(bool swapped) {
     uasset_world_data_layers_validation report;
     std::memset(&report, 0x5A, sizeof(report));
     CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U, &report,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
     CHECK(report.struct_size == sizeof(report) && report.issue_flags == 0U);
     CHECK(report.instance_count == 2U && report.unique_instance_count == 2U &&
           report.export_instance_ref_count == 2U && report.import_instance_ref_count == 0U &&
@@ -287,8 +290,8 @@ void test_world_data_layers_issues(bool swapped) {
         if (fixture.package != nullptr) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) == UASSET_OK);
+            CHECK(uasset_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
             CHECK(report.issue_flags == UASSET_WORLD_DATA_LAYERS_ISSUE_DUPLICATE_INSTANCE_REF &&
                   report.instance_count == 2U && report.unique_instance_count == 1U &&
                   report.duplicate_instance_ref_count == 1U && report.root_in_instances == 1U);
@@ -307,8 +310,9 @@ void test_world_data_layers_issues(bool swapped) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0x5A, sizeof(report));
             const uasset_world_data_layers_validation sentinel = report;
-            CHECK(uasset_package_validate_world_data_layers_membership(
-                      fixture.package.get(), 0U, &report, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
+                                                                       &report, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
         }
     }
@@ -324,11 +328,11 @@ void test_world_data_layers_issues(bool swapped) {
         if (fixture.package != nullptr) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) == UASSET_OK);
+            CHECK(uasset_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
             CHECK(report.issue_flags == UASSET_WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES &&
-                  report.root_reference_kind == UASSET_REFERENCE_EXPORT && report.root_is_valid == 1U &&
-                  report.root_in_instances == 0U);
+                  report.root_reference_kind == UASSET_REFERENCE_EXPORT &&
+                  report.root_is_valid == 1U && report.root_in_instances == 0U);
         }
     }
     // Invalid root reference is rejected by reflected value decoding.
@@ -344,8 +348,9 @@ void test_world_data_layers_issues(bool swapped) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0x5A, sizeof(report));
             const uasset_world_data_layers_validation sentinel = report;
-            CHECK(uasset_package_validate_world_data_layers_membership(
-                      fixture.package.get(), 0U, &report, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
+                                                                       &report, nullptr) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
         }
     }
@@ -361,11 +366,12 @@ void test_world_data_layers_issues(bool swapped) {
         if (fixture.package != nullptr) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0, sizeof(report));
-            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) == UASSET_OK);
+            CHECK(uasset_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
             CHECK(report.issue_flags == 0U && report.null_instance_ref_count == 1U &&
-                  report.root_reference_kind == UASSET_REFERENCE_NULL && report.root_is_valid == 1U &&
-                  report.root_is_null == 1U && report.root_in_instances == 1U);
+                  report.root_reference_kind == UASSET_REFERENCE_NULL &&
+                  report.root_is_valid == 1U && report.root_is_null == 1U &&
+                  report.root_in_instances == 1U);
         }
     }
     // Missing fields and class/argument failure invariants.
@@ -377,11 +383,12 @@ void test_world_data_layers_issues(bool swapped) {
         if (fixture.package != nullptr) {
             uasset_world_data_layers_validation report;
             std::memset(&report, 0x5A, sizeof(report));
-            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) == UASSET_OK);
+            CHECK(uasset_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
             CHECK(report.has_data_layer_instances == 0U &&
                   report.has_root_external_data_layer == 0U && report.issue_flags == 0U &&
-                  report.instance_count == 0U && report.root_reference_kind == UASSET_REFERENCE_NULL);
+                  report.instance_count == 0U &&
+                  report.root_reference_kind == UASSET_REFERENCE_NULL);
         }
     }
     {
@@ -394,15 +401,16 @@ void test_world_data_layers_issues(bool swapped) {
             std::memset(&report, 0x5A, sizeof(report));
             const uasset_world_data_layers_validation sentinel = report;
             CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) ==
+                                                                       &report, nullptr) ==
                   UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
-            CHECK(uasset_package_validate_world_data_layers_membership(NULL, 0U, &report, nullptr) ==
-                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_validate_world_data_layers_membership(
+                      NULL, 0U, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(uasset_package_validate_world_data_layers_membership(
                       fixture.package.get(), 0U, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-            CHECK(uasset_package_validate_world_data_layers_membership(
-                      fixture.package.get(), 9U, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_validate_world_data_layers_membership(fixture.package.get(), 9U,
+                                                                       &report, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
 }
@@ -422,7 +430,7 @@ void test_data_layer_instance_decode(bool swapped) {
     uasset_string state = {nullptr, 0U};
     uasset_string cvar = {nullptr, 0U};
     CHECK(uasset_package_decode_data_layer_instance(fixture.package.get(), 0U, &info, &state, &cvar,
-                                                nullptr) == UASSET_OK);
+                                                    nullptr) == UASSET_OK);
     CHECK(info.has_initial_runtime_state == 1U && info.has_state_numeric == 0U &&
           info.initial_runtime_state_name.index == static_cast<std::int32_t>(N_ELOADED) &&
           info.initial_runtime_state_name.number == 0);
@@ -445,7 +453,7 @@ void test_data_layer_instance_decode(bool swapped) {
         state = {nullptr, 0U};
         cvar = {nullptr, 0U};
         CHECK(uasset_package_decode_data_layer_instance(numeric_fixture.package.get(), 0U, &info,
-                                                    &state, &cvar, nullptr) == UASSET_OK);
+                                                        &state, &cvar, nullptr) == UASSET_OK);
         CHECK(info.has_initial_runtime_state == 1U && info.has_state_numeric == 1U &&
               info.state_numeric == 1 && info.has_override_cvar_name == 0U);
         CHECK(state.data != nullptr && state.length == 0U);
@@ -464,11 +472,14 @@ void test_cvar_mapping() {
     CHECK(uasset_data_layer_runtime_state_from_cvar(2, &state, nullptr) == UASSET_OK &&
           state == UASSET_DATA_LAYER_RUNTIME_ACTIVATED);
     state = 77U;
-    CHECK(uasset_data_layer_runtime_state_from_cvar(3, &state, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_data_layer_runtime_state_from_cvar(3, &state, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           state == 77U);
-    CHECK(uasset_data_layer_runtime_state_from_cvar(-1, &state, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_data_layer_runtime_state_from_cvar(-1, &state, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           state == 77U);
-    CHECK(uasset_data_layer_runtime_state_from_cvar(0, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_layer_runtime_state_from_cvar(0, NULL, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 /** Parses ASCII text into one internal FString value. */
@@ -665,12 +676,13 @@ void test_descriptor_version_skip() {
     set_actor_metadata(package.get(), metadata);
     uasset_world_data_layers_consistency_report* report = nullptr;
     CHECK(uasset_package_validate_data_layer_membership_consistency(package.get(), nullptr, &report,
-                                                                nullptr) == UASSET_OK);
+                                                                    nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         uasset_world_data_layers_consistency_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_world_data_layers_consistency_report_get_info(report, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_world_data_layers_consistency_report_get_info(report, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.actor_registry_match_count == 1U && info.descriptor_decoded_count == 0U &&
               info.descriptor_skipped_count == 1U && info.entry_count == 0U);
         uasset_world_data_layers_consistency_report_release(report);

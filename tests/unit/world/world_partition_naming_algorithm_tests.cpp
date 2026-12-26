@@ -41,8 +41,8 @@ void test_actor_path_md5_guid_and_base36() {
         const std::uint32_t expected_words[4] = {0x5DEDD828U, 0xD1CB7C43U, 0x1403E2D0U,
                                                  0xA58CB0EBU};
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-        CHECK(uasset_ofpa_actor_path_guid("/Game/Map.Map:PersistentLevel.Actor_1", words, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_ofpa_actor_path_guid("/Game/Map.Map:PersistentLevel.Actor_1", words,
+                                          nullptr) == UASSET_OK);
         CHECK(words[0] == expected_words[0] && words[1] == expected_words[1] &&
               words[2] == expected_words[2] && words[3] == expected_words[3]);
 
@@ -93,16 +93,16 @@ void test_actor_package_path_splits() {
 
     uasset_string path = {nullptr, 0U};
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "Map", UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
-                                     nullptr) == UASSET_OK);
+                                         "Map", UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
+                                         nullptr) == UASSET_OK);
     CHECK(path.data != nullptr &&
           std::string(path.data, path.length) ==
               "/Game/__ExternalActors__/Maps/Map/5K/6U/13DYS1L4SFVIB861F35D7");
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "Map", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
-                                     nullptr) == UASSET_OK);
+                                         "Map", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+                                         nullptr) == UASSET_OK);
     CHECK(path.data != nullptr &&
           std::string(path.data, path.length) ==
               "/Game/__ExternalActors__/Maps/Map/5/K6/U13DYS1L4SFVIB861F35D7");
@@ -114,7 +114,8 @@ void test_packaging_scheme_policy() {
     // Default Reduced when gate >= 16 and no stored property.
     CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, &scheme, nullptr) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
-    CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 100, 0U, &scheme, nullptr) == UASSET_OK &&
+    CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 100, 0U, &scheme, nullptr) ==
+              UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     // Older or absent gate loads Original.
     CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 15, 0U, &scheme, nullptr) == UASSET_OK &&
@@ -122,15 +123,15 @@ void test_packaging_scheme_policy() {
     CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 0U, 0, 0U, &scheme, nullptr) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL);
     // Stored value wins when present (new packages may persist either scheme).
-    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 20, 0U,
-                                           &scheme, nullptr) == UASSET_OK &&
+    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 20,
+                                               0U, &scheme, nullptr) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL);
-    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, 0, 0U, &scheme,
-                                           nullptr) == UASSET_OK &&
+    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, 0, 0U,
+                                               &scheme, nullptr) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     // Conversion forces Reduced regardless of stored/old gate.
-    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 10, 1U,
-                                           &scheme, nullptr) == UASSET_OK &&
+    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 10,
+                                               1U, &scheme, nullptr) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     // Invalid stored value or output fails closed.
     const std::uint32_t sentinel = scheme;
@@ -145,17 +146,18 @@ void test_spatial_cell_name_and_guid() {
     {
         uasset_string name = {nullptr, 0U};
         CHECK(uasset_world_partition_format_cell_name("World", "Grid", -1, 0, -3, 1U, 0xAU, 1U,
-                                                  0xFFFFFFFFU, &name, nullptr) == UASSET_OK);
+                                                      0xFFFFFFFFU, &name, nullptr) == UASSET_OK);
         CHECK(name.data != nullptr &&
               std::string(name.data, name.length) == "World_Grid_L-3_X-1_Y0_DLA_CBFFFFFFFF");
         uasset_string_release(&name);
-        CHECK(uasset_world_partition_format_cell_name("Map", "MainGrid", 1, -2, 3, 1U, 0xAABBCCDDU, 1U,
-                                                  0x11223344U, &name, nullptr) == UASSET_OK);
+        CHECK(uasset_world_partition_format_cell_name("Map", "MainGrid", 1, -2, 3, 1U, 0xAABBCCDDU,
+                                                      1U, 0x11223344U, &name,
+                                                      nullptr) == UASSET_OK);
         CHECK(name.data != nullptr && std::string(name.data, name.length) ==
                                           "Map_MainGrid_L3_X1_Y-2_DLAABBCCDD_CB11223344");
         uasset_string_release(&name);
         CHECK(uasset_world_partition_format_cell_name("Map", "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
-                                                  nullptr) == UASSET_OK);
+                                                      nullptr) == UASSET_OK);
         CHECK(name.data != nullptr && std::string(name.data, name.length) == "Map_Grid_L0_X0_Y0");
         uasset_string_release(&name);
     }
@@ -164,14 +166,14 @@ void test_spatial_cell_name_and_guid() {
                                                  0x7AF2ADEEU};
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(uasset_world_partition_spatial_cell_guid("Grid", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
-                                                   25600, words, nullptr) == UASSET_OK);
+                                                       25600, words, nullptr) == UASSET_OK);
         CHECK(words[0] == expected_words[0] && words[1] == expected_words[1] &&
               words[2] == expected_words[2] && words[3] == expected_words[3]);
         CHECK(uasset_world_partition_spatial_cell_guid("GRID", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
-                                                   25600, words, nullptr) == UASSET_OK);
+                                                       25600, words, nullptr) == UASSET_OK);
         CHECK(words[0] == expected_words[0] && words[3] == expected_words[3]);
         CHECK(uasset_world_partition_spatial_cell_guid("MainGrid", 0, 0, 0, 0U, 0U, 0, words,
-                                                   nullptr) == UASSET_OK);
+                                                       nullptr) == UASSET_OK);
         CHECK(words[0] == 0x00FD0F2AU && words[1] == 0xE821EF74U && words[2] == 0x768D2D68U &&
               words[3] == 0xA0C3DF5AU);
     }
@@ -194,11 +196,11 @@ void test_cityhash64_vectors() {
     CHECK(content_bundle_hash == 0x3A7AFCFCU);
 
     const std::uint8_t seeded_input[] = {'A', 'c', 't', 'o', 'r'};
-    CHECK(uasset_world_partition_cityhash64_with_seeds(seeded_input, sizeof(seeded_input), 123U, 456U,
-                                                   &hash, nullptr) == UASSET_OK);
+    CHECK(uasset_world_partition_cityhash64_with_seeds(seeded_input, sizeof(seeded_input), 123U,
+                                                       456U, &hash, nullptr) == UASSET_OK);
     CHECK(hash == 0xEBDF6640BBCC264DULL);
-    CHECK(uasset_world_partition_cityhash64_with_seed(guid_bytes, sizeof(guid_bytes),
-                                                  0x07FE25948822802AULL, &hash, nullptr) == UASSET_OK);
+    CHECK(uasset_world_partition_cityhash64_with_seed(
+              guid_bytes, sizeof(guid_bytes), 0x07FE25948822802AULL, &hash, nullptr) == UASSET_OK);
     CHECK(hash == 0xD23D1291516935DEULL);
 }
 
@@ -206,7 +208,8 @@ void test_argument_fail_closed_outputs() {
     {
         std::uint32_t words[4] = {0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U};
         const std::uint32_t sentinel[4] = {words[0], words[1], words[2], words[3]};
-        CHECK(uasset_ofpa_actor_path_guid(nullptr, words, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_ofpa_actor_path_guid(nullptr, words, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(words, sentinel, sizeof(words)) == 0);
         CHECK(uasset_ofpa_actor_path_guid("", words, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(words, sentinel, sizeof(words)) == 0);
@@ -222,19 +225,21 @@ void test_argument_fail_closed_outputs() {
         CHECK(uasset_world_partition_guid_base36(nullptr, buffer, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(buffer[0] == 'x');
-        CHECK(uasset_world_partition_guid_base36(words, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_world_partition_guid_base36(words, nullptr, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_world_partition_guid_base36(words, buffer, nullptr) == UASSET_OK);
         CHECK(base36_text(buffer).size() == kBase36Characters);
     }
     {
         char sentinel_text[] = "keep";
         uasset_string name = {sentinel_text, 4U};
-        CHECK(uasset_world_partition_format_cell_name(nullptr, "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
-                                                  nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_world_partition_format_cell_name(nullptr, "Grid", 0, 0, 0, 0U, 0U, 0U, 0U,
+                                                      &name,
+                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(name.data == sentinel_text && name.length == 4U);
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-        CHECK(uasset_world_partition_spatial_cell_guid(nullptr, 0, 0, 0, 0U, 0U, 0, words, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_world_partition_spatial_cell_guid(nullptr, 0, 0, 0, 0U, 0U, 0, words,
+                                                       nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 

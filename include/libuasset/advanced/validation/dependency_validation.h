@@ -62,12 +62,12 @@ typedef struct uasset_soft_dependency_report uasset_soft_dependency_report;
  * uasset_soft_dependency_report_release. On failure *out_report is unchanged.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_validate_soft_dependencies(const uasset_package* package,
-                                                       uasset_soft_dependency_report** out_report,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_soft_dependencies(
+    const uasset_package* package, uasset_soft_dependency_report** out_report, uasset_error* error);
 
 /** Returns the number of findings, or 0 for NULL report. */
-UASSET_API uint32_t uasset_soft_dependency_report_count(const uasset_soft_dependency_report* report);
+UASSET_API uint32_t
+uasset_soft_dependency_report_count(const uasset_soft_dependency_report* report);
 
 /**
  * Copies one soft dependency finding.
@@ -76,11 +76,10 @@ UASSET_API uint32_t uasset_soft_dependency_report_count(const uasset_soft_depend
  * declaration; detail is a concise technical explanation. Both strings are
  * released with uasset_string_release. Invalid arguments leave outputs unchanged.
  */
-UASSET_API uasset_status uasset_soft_dependency_report_get(const uasset_soft_dependency_report* report,
-                                               uint32_t index,
-                                               uasset_soft_dependency_finding_info* out_info,
-                                               uasset_string* out_package_name, uasset_string* out_detail,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_soft_dependency_report_get(
+    const uasset_soft_dependency_report* report, uint32_t index,
+    uasset_soft_dependency_finding_info* out_info, uasset_string* out_package_name,
+    uasset_string* out_detail, uasset_error* error);
 
 /** Releases a soft dependency report. NULL is accepted. */
 UASSET_API void uasset_soft_dependency_report_release(uasset_soft_dependency_report* report);

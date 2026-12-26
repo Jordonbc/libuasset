@@ -269,10 +269,9 @@ typedef struct uasset_schema_node_info {
  * @param error Optional error output.
  * @return UASSET_OK or a public status code.
  */
-UASSET_API uasset_status uasset_package_decode_schema_list(const uasset_package* package, const uint8_t* data,
-                                               size_t size, uint8_t editor_metadata,
-                                               uasset_schema_list** out_list, size_t* out_consumed,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_schema_list(
+    const uasset_package* package, const uint8_t* data, size_t size, uint8_t editor_metadata,
+    uasset_schema_list** out_list, size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes a decoded schema property list back to the package wire format.
@@ -297,9 +296,10 @@ UASSET_API uasset_status uasset_package_decode_schema_list(const uasset_package*
  * @return UASSET_OK or a public status code.
  */
 UASSET_API uasset_status uasset_package_encode_schema_list(const uasset_package* package,
-                                               const uasset_schema_list* list, uint8_t editor_metadata,
-                                               uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+                                                           const uasset_schema_list* list,
+                                                           uint8_t editor_metadata,
+                                                           uint8_t** out_data, size_t* out_size,
+                                                           uasset_error* error);
 
 /**
  * Returns the total number of schema nodes including the root, or zero for NULL.
@@ -310,7 +310,8 @@ UASSET_API uint32_t uasset_schema_list_node_count(const uasset_schema_list* list
  * Copies one node descriptor by index. Output is unchanged on error.
  */
 UASSET_API uasset_status uasset_schema_list_get_node(const uasset_schema_list* list, uint32_t index,
-                                         uasset_schema_node_info* out, uasset_error* error);
+                                                     uasset_schema_node_info* out,
+                                                     uasset_error* error);
 
 /**
  * Returns an owned string copy of a metadata node's FString value.
@@ -320,8 +321,9 @@ UASSET_API uasset_status uasset_schema_list_get_node(const uasset_schema_list* l
  * converted to UTF-8. The output is unchanged on error; release success with
  * uasset_string_release.
  */
-UASSET_API uasset_status uasset_schema_list_get_metadata_value(const uasset_schema_list* list, uint32_t index,
-                                                   uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_schema_list_get_metadata_value(const uasset_schema_list* list,
+                                                               uint32_t index, uasset_string* out,
+                                                               uasset_error* error);
 
 /**
  * Releases a schema list. NULL is accepted.

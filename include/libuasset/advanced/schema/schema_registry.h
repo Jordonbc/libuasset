@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_SCHEMA_SCHEMA_REGISTRY_H
 #define LIBUASSET_ADVANCED_SCHEMA_SCHEMA_REGISTRY_H
 
-#include <libuasset/advanced/schema/schema.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/schema/schema.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -121,9 +121,9 @@ UASSET_API uasset_schema_registry* uasset_schema_registry_create(uasset_error* e
  * type or an existing registration. The extra list is copied. Invalid kinds,
  * roles, slots or oversized layouts return UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_status uasset_schema_registry_register_field(uasset_schema_registry* registry,
-                                                   const uasset_schema_field_registration* registration,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_schema_registry_register_field(
+    uasset_schema_registry* registry, const uasset_schema_field_registration* registration,
+    uasset_error* error);
 
 /** Releases a schema registry. NULL is accepted. */
 UASSET_API void uasset_schema_registry_release(uasset_schema_registry* registry);
@@ -137,16 +137,20 @@ UASSET_API void uasset_schema_registry_release(uasset_schema_registry* registry)
  * and uasset_schema_list_get_node_extra. registry may be NULL for built-in only.
  */
 UASSET_API uasset_status uasset_package_decode_schema_list_with_registry(
-    const uasset_package* package, const uasset_schema_registry* registry, const uint8_t* data, size_t size,
-    uint8_t editor_metadata, uasset_schema_list** out_list, size_t* out_consumed, uasset_error* error);
+    const uasset_package* package, const uasset_schema_registry* registry, const uint8_t* data,
+    size_t size, uint8_t editor_metadata, uasset_schema_list** out_list, size_t* out_consumed,
+    uasset_error* error);
 
 /** Returns the number of external extras decoded for one schema node. */
-UASSET_API uint32_t uasset_schema_list_node_extra_count(const uasset_schema_list* list, uint32_t node_index);
+UASSET_API uint32_t uasset_schema_list_node_extra_count(const uasset_schema_list* list,
+                                                        uint32_t node_index);
 
 /** Copies one decoded external extra. Out is unchanged on error. */
-UASSET_API uasset_status uasset_schema_list_get_node_extra(const uasset_schema_list* list, uint32_t node_index,
-                                               uint32_t extra_index, uasset_schema_extra_info* out,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_schema_list_get_node_extra(const uasset_schema_list* list,
+                                                           uint32_t node_index,
+                                                           uint32_t extra_index,
+                                                           uasset_schema_extra_info* out,
+                                                           uasset_error* error);
 
 #ifdef __cplusplus
 }

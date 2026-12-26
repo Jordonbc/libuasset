@@ -60,11 +60,10 @@ typedef struct uasset_container_write_node {
  * UNSUPPORTED_OPERATION. No output is changed on failure. Release a successful
  * out_data with uasset_buffer_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_encode_container_value(const uasset_container_write_schema_step* schema,
-                                           size_t schema_count,
-                                           const uasset_container_write_node* nodes, size_t node_count,
-                                           uint8_t swapped, const uasset_package* name_package,
-                                           uint8_t** out_data, size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_encode_container_value(
+    const uasset_container_write_schema_step* schema, size_t schema_count,
+    const uasset_container_write_node* nodes, size_t node_count, uint8_t swapped,
+    const uasset_package* name_package, uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

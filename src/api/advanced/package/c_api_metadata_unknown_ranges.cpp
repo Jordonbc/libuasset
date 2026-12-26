@@ -26,18 +26,21 @@ uint32_t uasset_package_unknown_range_count(const uasset_package* package) try {
 }
 
 uasset_status uasset_package_get_unknown_range(const uasset_package* package, uint32_t index,
-                                       uasset_unknown_range_info* out_info, uasset_error* error) try {
+                                               uasset_unknown_range_info* out_info,
+                                               uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Package and output info must be non-NULL");
     }
     const std::vector<libuasset::UnknownByteRange> ranges =
         libuasset::collect_unknown_ranges(package->package);
     if (index >= ranges.size()) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Unknown range index is out of range");
     }
     const libuasset::UnknownByteRange& range = ranges[index];
@@ -58,11 +61,11 @@ uasset_status uasset_package_get_unknown_range(const uasset_package* package, ui
     out_info->size = range.size;
     return UASSET_OK;
 } catch (const std::bad_alloc&) {
-    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate unknown range result",
-                             "unknown-ranges");
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                             "Failed to allocate unknown range result", "unknown-ranges");
 } catch (...) {
-    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected failure reading unknown ranges",
-                             "unknown-ranges");
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                             "Unexpected failure reading unknown ranges", "unknown-ranges");
 }
 
 } // extern "C"

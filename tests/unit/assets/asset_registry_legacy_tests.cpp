@@ -123,11 +123,13 @@ void check_effective_defaults(const libuasset::AssetRegistrySection& section) {
     std::memset(&error, 0, sizeof(error));
     std::uint8_t used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(
-              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == UASSET_OK &&
+              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
+              UASSET_OK &&
           used == 1U);
     used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(
-              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == UASSET_OK &&
+              &handle, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) ==
+              UASSET_OK &&
           used == 1U);
     used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(

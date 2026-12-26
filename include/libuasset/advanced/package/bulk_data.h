@@ -183,9 +183,9 @@ typedef struct uasset_editor_bulk_data_info {
  *         arguments, or UASSET_ERROR_MALFORMED_STRUCTURE for truncation or
  *         negative ElementCount/SizeOnDisk.
  */
-UASSET_API uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                       uasset_bulk_record_info* out, size_t* out_consumed,
-                                       uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, uasset_bulk_record_info* out,
+                                                   size_t* out_consumed, uasset_error* error);
 
 /**
  * Checks whether payload decoding/validation is supported for a bulk record.
@@ -202,8 +202,8 @@ UASSET_API uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_
  *         set, or UASSET_ERROR_MALFORMED_STRUCTURE when persisted flags contain
  *         documented runtime-only bits.
  */
-UASSET_API uasset_status uasset_bulk_record_validate_payload_support(const uasset_bulk_record_info* record,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_validate_payload_support(
+    const uasset_bulk_record_info* record, uasset_error* error);
 
 /** Legacy compressed bulk stream framing version. */
 typedef enum uasset_bulk_compressed_format {
@@ -262,10 +262,9 @@ typedef struct uasset_bulk_compressed_framing_info {
  * @param error Optional structured error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data,
-                                                   size_t size,
-                                                   uasset_bulk_compressed_framing_info* out,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_bulk_compressed_framing_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uasset_bulk_compressed_framing_info* out,
+    uasset_error* error);
 
 /**
  * Decodes one persistent FEditorBulkData prefix from raw bytes.
@@ -284,9 +283,10 @@ UASSET_API uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, 
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_MALFORMED_STRUCTURE
  *         for truncation or negative PayloadSize.
  */
-UASSET_API uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uasset_editor_bulk_data_info* out, size_t* out_consumed,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data,
+                                                        size_t size,
+                                                        uasset_editor_bulk_data_info* out,
+                                                        size_t* out_consumed, uasset_error* error);
 
 /**
  * Resolves and range-validates a record's payload file offset.
@@ -308,9 +308,9 @@ UASSET_API uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const u
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT,
  *         UASSET_ERROR_UNSUPPORTED_OPERATION, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_package_resolve_bulk_payload_offset(const uasset_package* package,
-                                                        const uasset_bulk_record_info* record,
-                                                        uint64_t* out_file_offset, uasset_error* error);
+UASSET_API uasset_status uasset_package_resolve_bulk_payload_offset(
+    const uasset_package* package, const uasset_bulk_record_info* record, uint64_t* out_file_offset,
+    uasset_error* error);
 
 /**
  * Replaces the package's end-of-package bulk data region bytes on the next write.
@@ -330,8 +330,9 @@ UASSET_API uasset_status uasset_package_resolve_bulk_payload_offset(const uasset
  * @param error Optional structured error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for invalid arguments.
  */
-UASSET_API uasset_status uasset_package_replace_bulk_region(uasset_package* package, const uint8_t* data,
-                                                size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_package_replace_bulk_region(uasset_package* package,
+                                                            const uint8_t* data, size_t size,
+                                                            uasset_error* error);
 
 /**
  * Normalizes stored flags for ordinary uncooked record emission.
@@ -345,8 +346,10 @@ UASSET_API uasset_status uasset_package_replace_bulk_region(uasset_package* pack
  * UASSET_BULK_PLACEMENT_INLINE or UASSET_BULK_PLACEMENT_END_OF_PACKAGE.
  * out_flags is unchanged on failure.
  */
-UASSET_API uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags, uint32_t placement,
-                                                         uint32_t* out_flags, uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags,
+                                                                     uint32_t placement,
+                                                                     uint32_t* out_flags,
+                                                                     uasset_error* error);
 
 /**
  * Encodes one ordinary uncooked FBulkData record with placement normalization.
@@ -361,11 +364,10 @@ UASSET_API uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t st
  * memory-mapped, duplicate, compressed and runtime-only forms are refused.
  * Output bytes are written only on success; outputs are unchanged on failure.
  */
-UASSET_API uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_record_info* record, uint8_t swapped,
-                                                uint32_t placement, const uint8_t* payload,
-                                                size_t payload_size, uint8_t* out,
-                                                size_t out_capacity, size_t* out_consumed,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_encode_uncooked(
+    const uasset_bulk_record_info* record, uint8_t swapped, uint32_t placement,
+    const uint8_t* payload, size_t payload_size, uint8_t* out, size_t out_capacity,
+    size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes one FBulkData/FBulkMetaResource metadata record.
@@ -387,9 +389,10 @@ UASSET_API uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_re
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for invalid args/buffer/capacity,
  *         UASSET_ERROR_UNSUPPORTED_COMPRESSION, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record, uint8_t swapped,
-                                       uint8_t* out, size_t out_capacity, size_t* out_consumed,
-                                       uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record,
+                                                   uint8_t swapped, uint8_t* out,
+                                                   size_t out_capacity, size_t* out_consumed,
+                                                   uasset_error* error);
 
 #ifdef __cplusplus
 }

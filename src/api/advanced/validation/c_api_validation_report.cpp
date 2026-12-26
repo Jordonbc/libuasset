@@ -7,13 +7,13 @@
 #include <string>
 #include <string_view>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 
 #include "core/error.h"
 #include "package/package.h"
-#include "property/values_internal.h"
 #include "validation/validation_report.h"
 
 struct uasset_validation_report {
@@ -39,13 +39,14 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "validation-report";
 
-bool parse_report_options(const uasset_validation_report_options* options, ValidationReportOptions& out,
-                          std::string& error_message) {
+bool parse_report_options(const uasset_validation_report_options* options,
+                          ValidationReportOptions& out, std::string& error_message) {
     if (options == nullptr) {
         out.validation_mode = ValidationMode::lenient;
         return true;
     }
-    if (options->struct_size != 0U && options->struct_size < sizeof(uasset_validation_report_options)) {
+    if (options->struct_size != 0U &&
+        options->struct_size < sizeof(uasset_validation_report_options)) {
         error_message = "uasset_validation_report_options.struct_size is too small";
         return false;
     }
@@ -98,7 +99,8 @@ std::uint32_t to_uasset_saved_hash_state(SavedHashReportState state) noexcept {
     return UASSET_SAVED_HASH_UNSUPPORTED;
 }
 
-uasset_validation_saved_hash_info to_uasset_saved_hash_info(const ValidationReportSavedHash& source) {
+uasset_validation_saved_hash_info
+to_uasset_saved_hash_info(const ValidationReportSavedHash& source) {
     uasset_validation_saved_hash_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.state = to_uasset_saved_hash_state(source.state);
@@ -120,35 +122,35 @@ void uasset_validation_report_options_init(uasset_validation_report_options* opt
     options->struct_size = static_cast<std::uint32_t>(sizeof(uasset_validation_report_options));
 }
 
-uasset_status uasset_package_validate_layers(const uasset_package* package, uasset_validation_report** out_report,
-                                     uasset_error* error) {
+uasset_status uasset_package_validate_layers(const uasset_package* package,
+                                             uasset_validation_report** out_report,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            return uasset_package_validate_layers_with_options(package, nullptr, nullptr, out_report,
-                                                           error);
+            return uasset_package_validate_layers_with_options(package, nullptr, nullptr,
+                                                               out_report, error);
         },
         GSection, "Unexpected layered validation failure");
 }
 
 uasset_status uasset_package_validate_layers_with_value(const uasset_package* package,
-                                                const uasset_property_value* value,
-                                                uasset_validation_report** out_report,
-                                                uasset_error* error) {
+                                                        const uasset_property_value* value,
+                                                        uasset_validation_report** out_report,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             return uasset_package_validate_layers_with_options(package, value, nullptr, out_report,
-                                                           error);
+                                                               error);
         },
         GSection, "Unexpected layered validation failure");
 }
 
-uasset_status uasset_package_validate_layers_with_options(const uasset_package* package,
-                                                  const uasset_property_value* value,
-                                                  const uasset_validation_report_options* options,
-                                                  uasset_validation_report** out_report,
-                                                  uasset_error* error) {
+uasset_status uasset_package_validate_layers_with_options(
+    const uasset_package* package, const uasset_property_value* value,
+    const uasset_validation_report_options* options, uasset_validation_report** out_report,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -166,7 +168,8 @@ uasset_status uasset_package_validate_layers_with_options(const uasset_package* 
             if (value != nullptr) {
                 value_diagnostics = value->document.diagnostics;
             }
-            std::unique_ptr<uasset_validation_report> report = std::make_unique<uasset_validation_report>();
+            std::unique_ptr<uasset_validation_report> report =
+                std::make_unique<uasset_validation_report>();
             report->report =
                 libuasset::build_validation_report(package->package, value_diagnostics, parsed);
             *out_report = report.release();
@@ -179,8 +182,10 @@ std::uint32_t uasset_validation_report_count(const uasset_validation_report* rep
     return report == nullptr ? 0U : static_cast<std::uint32_t>(report->report.entries.size());
 }
 
-uasset_status uasset_validation_report_layer_info(const uasset_validation_report* report, std::uint32_t layer,
-                                          uasset_validation_layer_info* out_info, uasset_error* error) {
+uasset_status uasset_validation_report_layer_info(const uasset_validation_report* report,
+                                                  std::uint32_t layer,
+                                                  uasset_validation_layer_info* out_info,
+                                                  uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected validation layer info failure", [&]() -> uasset_status {
             if (report == nullptr || out_info == nullptr || layer >= GLayerCount) {
@@ -215,8 +220,8 @@ uasset_status uasset_validation_report_layer_info(const uasset_validation_report
 }
 
 uasset_status uasset_validation_report_saved_hash_info(const uasset_validation_report* report,
-                                               uasset_validation_saved_hash_info* out_info,
-                                               uasset_error* error) {
+                                                       uasset_validation_saved_hash_info* out_info,
+                                                       uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected validation saved hash info failure", [&]() -> uasset_status {
             if (report == nullptr || out_info == nullptr) {
@@ -229,9 +234,10 @@ uasset_status uasset_validation_report_saved_hash_info(const uasset_validation_r
         });
 }
 
-uasset_status uasset_validation_report_get(const uasset_validation_report* report, std::uint32_t index,
-                                   uasset_validation_finding_info* out_info, uasset_string* out_message,
-                                   uasset_error* error) {
+uasset_status uasset_validation_report_get(const uasset_validation_report* report,
+                                           std::uint32_t index,
+                                           uasset_validation_finding_info* out_info,
+                                           uasset_string* out_message, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

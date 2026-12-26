@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_ADVANCED_OBJECTS_NATIVE_OBJECT_H
 #define LIBUASSET_ADVANCED_OBJECTS_NATIVE_OBJECT_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/schema/schema.h>
 #include <libuasset/advanced/schema/schema_registry.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -181,8 +181,10 @@ typedef struct uasset_native_object_info {
  * class paths return UASSET_ERROR_UNSUPPORTED_OPERATION; malformed known fields
  * return UASSET_ERROR_MALFORMED_PROPERTY. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_native_object(uasset_package* package, uint32_t export_index,
-                                                 uasset_native_object** out_object, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_native_object(uasset_package* package,
+                                                             uint32_t export_index,
+                                                             uasset_native_object** out_object,
+                                                             uasset_error* error);
 
 /**
  * Same as uasset_package_decode_native_object, additionally using caller-declared
@@ -190,11 +192,9 @@ UASSET_API uasset_status uasset_package_decode_native_object(uasset_package* pac
  * schema property list and its nested fields. Unknown field types absent from
  * both built-ins and registry remain fatal. registry may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_native_object_with_registry(const uasset_package* package,
-                                                               uint32_t export_index,
-                                                               const uasset_schema_registry* registry,
-                                                               uasset_native_object** out_object,
-                                                               uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_native_object_with_registry(
+    const uasset_package* package, uint32_t export_index, const uasset_schema_registry* registry,
+    uasset_native_object** out_object, uasset_error* error);
 
 /**
  * Same as uasset_package_decode_native_object_with_registry, additionally taking
@@ -209,45 +209,49 @@ UASSET_API uasset_status uasset_package_decode_native_object_with_registry(const
  */
 UASSET_API uasset_status uasset_package_decode_native_object_with_options(
     const uasset_package* package, uint32_t export_index, const uasset_schema_registry* registry,
-    const uasset_native_object_decode_options* options, uasset_native_object** out_object, uasset_error* error);
+    const uasset_native_object_decode_options* options, uasset_native_object** out_object,
+    uasset_error* error);
 
 /** Copies the snapshot's native object information. */
 UASSET_API uasset_status uasset_native_object_get_info(const uasset_native_object* object,
-                                           uasset_native_object_info* out_info, uasset_error* error);
+                                                       uasset_native_object_info* out_info,
+                                                       uasset_error* error);
 
 /** Returns the number of decoded schema tree nodes (0 when absent). */
 UASSET_API uint32_t uasset_native_object_schema_node_count(const uasset_native_object* object);
 
 /** Copies one decoded schema node. out is unchanged on error. */
 UASSET_API uasset_status uasset_native_object_get_schema_node(const uasset_native_object* object,
-                                                  uint32_t node_index, uasset_schema_node_info* out,
-                                                  uasset_error* error);
+                                                              uint32_t node_index,
+                                                              uasset_schema_node_info* out,
+                                                              uasset_error* error);
 
 /**
  * Copies one schema metadata node's value text. Returns UNSUPPORTED_OPERATION
  * for non-metadata nodes and INVALID_ARGUMENT for invalid nodes/outputs.
  */
-UASSET_API uasset_status uasset_native_object_get_schema_metadata_value(const uasset_native_object* object,
-                                                            uint32_t node_index, uasset_string* out,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_native_object_get_schema_metadata_value(
+    const uasset_native_object* object, uint32_t node_index, uasset_string* out,
+    uasset_error* error);
 
 /** Copies one decoded UStruct Children package-index reference. */
-UASSET_API uasset_status uasset_native_object_get_child(const uasset_native_object* object, uint32_t index,
-                                            int32_t* out_package_index, uasset_error* error);
+UASSET_API uasset_status uasset_native_object_get_child(const uasset_native_object* object,
+                                                        uint32_t index, int32_t* out_package_index,
+                                                        uasset_error* error);
 
 /** Returns the number of external extras decoded for one schema node. */
 UASSET_API uint32_t uasset_native_object_schema_node_extra_count(const uasset_native_object* object,
-                                                         uint32_t node_index);
+                                                                 uint32_t node_index);
 
 /** Copies one decoded external schema extra for a native object schema node. */
-UASSET_API uasset_status uasset_native_object_get_schema_node_extra(const uasset_native_object* object,
-                                                        uint32_t node_index, uint32_t extra_index,
-                                                        uasset_schema_extra_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_native_object_get_schema_node_extra(
+    const uasset_native_object* object, uint32_t node_index, uint32_t extra_index,
+    uasset_schema_extra_info* out, uasset_error* error);
 
 /** Borrows the stored script bytecode bytes until the snapshot is released. */
 UASSET_API uasset_status uasset_native_object_get_bytecode(const uasset_native_object* object,
-                                               const uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+                                                           const uint8_t** out_data,
+                                                           size_t* out_size, uasset_error* error);
 
 /**
  * Borrows opaque trailing bytes after decoded native fields until release.
@@ -257,19 +261,19 @@ UASSET_API uasset_status uasset_native_object_get_bytecode(const uasset_native_o
  * Outputs are unchanged on failure.
  */
 UASSET_API uasset_status uasset_native_object_get_trailing_bytes(const uasset_native_object* object,
-                                                     const uint8_t** out_data, size_t* out_size,
-                                                     uasset_error* error);
+                                                                 const uint8_t** out_data,
+                                                                 size_t* out_size,
+                                                                 uasset_error* error);
 
 /** Copies one UClass FuncMap entry. */
-UASSET_API uasset_status uasset_native_object_get_func_map_entry(const uasset_native_object* object, uint32_t index,
-                                                     uasset_native_object_func_map_entry* out_entry,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_native_object_get_func_map_entry(
+    const uasset_native_object* object, uint32_t index,
+    uasset_native_object_func_map_entry* out_entry, uasset_error* error);
 
 /** Copies one UClass interface entry. */
-UASSET_API uasset_status uasset_native_object_get_interface_entry(const uasset_native_object* object,
-                                                      uint32_t index,
-                                                      uasset_native_object_interface_entry* out_entry,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_native_object_get_interface_entry(
+    const uasset_native_object* object, uint32_t index,
+    uasset_native_object_interface_entry* out_entry, uasset_error* error);
 
 /**
  * Borrows the decoded script-property stream bytes for a non-exact-UClass
@@ -277,8 +281,9 @@ UASSET_API uasset_status uasset_native_object_get_interface_entry(const uasset_n
  * NULL and zero. Output pointers are unchanged on error.
  */
 UASSET_API uasset_status uasset_native_object_get_script_stream(const uasset_native_object* object,
-                                                    const uint8_t** out_data, size_t* out_size,
-                                                    uasset_error* error);
+                                                                const uint8_t** out_data,
+                                                                size_t* out_size,
+                                                                uasset_error* error);
 
 /**
  * Encodes one supported UField/UStruct/UClass/UFunction export payload.
@@ -293,11 +298,9 @@ UASSET_API uasset_status uasset_native_object_get_script_stream(const uasset_nat
  * On success out_data/out_size receive an allocated payload (release with
  * uasset_buffer_release); outputs are unchanged on failure. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_native_object_payload(const uasset_package* package,
-                                                         const uasset_native_object* object,
-                                                         const uint8_t* script_stream,
-                                                         size_t script_size, uint8_t** out_data,
-                                                         size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_native_object_payload(
+    const uasset_package* package, const uasset_native_object* object, const uint8_t* script_stream,
+    size_t script_size, uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /** Releases a native object snapshot. NULL is accepted. */
 UASSET_API void uasset_native_object_release(uasset_native_object* object);

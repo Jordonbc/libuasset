@@ -2,8 +2,8 @@
 #define LIBUASSET_ADVANCED_PROPERTY_ENUM_OBJECT_H
 
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/property/property_lookup.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/property_lookup.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -115,41 +115,45 @@ typedef struct uasset_enum_object_property_info {
  * On failure *out_object is unchanged. Release success with
  * uasset_enum_object_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_enum_object(const uasset_package* package, uint32_t export_index,
-                                               uasset_enum_object** out_object, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_enum_object(const uasset_package* package,
+                                                           uint32_t export_index,
+                                                           uasset_enum_object** out_object,
+                                                           uasset_error* error);
 
 /** Copies the enum object summary. out is unchanged on error. */
 UASSET_API uasset_status uasset_enum_object_get_info(const uasset_enum_object* object,
-                                         uasset_enum_object_info* out_info, uasset_error* error);
+                                                     uasset_enum_object_info* out_info,
+                                                     uasset_error* error);
 
 /** Copies the resolved class path text (UTF-8). */
-UASSET_API uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object, uasset_string* out,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object,
+                                                           uasset_string* out, uasset_error* error);
 
 /** Returns the number of reflected tagged properties. */
 UASSET_API uint32_t uasset_enum_object_property_count(const uasset_enum_object* object);
 
 /** Copies one reflected property descriptor by ordinal. */
-UASSET_API uasset_status uasset_enum_object_get_property(const uasset_enum_object* object, uint32_t ordinal,
-                                             uasset_enum_object_property_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_enum_object_get_property(const uasset_enum_object* object,
+                                                         uint32_t ordinal,
+                                                         uasset_enum_object_property_info* out,
+                                                         uasset_error* error);
 
 /**
  * Looks up a reflected tagged property by identity (name/PropertyGuid/type
  * root/ArrayIndex) using the generic lookup helper. The lookup result can be
  * decoded with uasset_property_lookup_result_decode_value.
  */
-UASSET_API uasset_status uasset_enum_object_lookup_properties(const uasset_package* package,
-                                                  const uasset_enum_object* object,
-                                                  const uasset_property_lookup_key* key,
-                                                  uasset_property_lookup_result** out_result,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_enum_object_lookup_properties(
+    const uasset_package* package, const uasset_enum_object* object,
+    const uasset_property_lookup_key* key, uasset_property_lookup_result** out_result,
+    uasset_error* error);
 
 /** Decodes one reflected property's semantic value by property ordinal. */
 UASSET_API uasset_status uasset_enum_object_decode_property_value(const uasset_package* package,
-                                                      const uasset_enum_object* object,
-                                                      uint32_t property_ordinal,
-                                                      uasset_property_value** out_value,
-                                                      uasset_error* error);
+                                                                  const uasset_enum_object* object,
+                                                                  uint32_t property_ordinal,
+                                                                  uasset_property_value** out_value,
+                                                                  uasset_error* error);
 
 /** Releases an enum object snapshot. NULL is accepted. */
 UASSET_API void uasset_enum_object_release(uasset_enum_object* object);

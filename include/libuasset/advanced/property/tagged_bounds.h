@@ -74,10 +74,9 @@ typedef struct uasset_tagged_box_sphere_bounds_value {
  * members have no presence bit and no value default is invented. Outputs are
  * unchanged on failure; error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_tagged_box2d_property(uasset_package* package,
-                                                      const uasset_tagged_stream_range* outer,
-                                                      uint32_t ordinal, uasset_tagged_box2d_value* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_get_tagged_box2d_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    uasset_tagged_box2d_value* out, uasset_error* error);
 
 /**
  * Decodes one stock BoxSphereBounds or BoxSphereBounds3f StructProperty.
@@ -106,11 +105,9 @@ UASSET_API uasset_status uasset_package_get_tagged_box_sphere_bounds_property(
  * sibling or export offset changes; unrelated bytes are preserved. On failure
  * the package is unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_set_tagged_box2d_property(uasset_package* package,
-                                                      const uasset_tagged_stream_range* outer,
-                                                      uint32_t ordinal,
-                                                      const uasset_tagged_box2d_value* value,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_set_tagged_box2d_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    const uasset_tagged_box2d_value* value, uasset_error* error);
 
 /**
  * Replace one or more existing decoded BoxSphereBounds/BoxSphereBounds3f

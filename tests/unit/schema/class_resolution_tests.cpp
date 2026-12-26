@@ -37,8 +37,8 @@ struct SchemaOwner {
     }
 };
 
-std::string get_string(uasset_status (*getter)(const uasset_resolved_class_schema*, uint32_t, uasset_string*,
-                                           uasset_error*),
+std::string get_string(uasset_status (*getter)(const uasset_resolved_class_schema*, uint32_t,
+                                               uasset_string*, uasset_error*),
                        const uasset_resolved_class_schema* schema, uint32_t field) {
     uasset_string text{};
     uasset_error error{};
@@ -51,7 +51,7 @@ std::string get_string(uasset_status (*getter)(const uasset_resolved_class_schem
 }
 
 std::string get_schema_string(uasset_status (*getter)(const uasset_resolved_class_schema*, uint32_t,
-                                                  uasset_string*, uasset_error*),
+                                                      uasset_string*, uasset_error*),
                               const uasset_resolved_class_schema* schema, uint32_t node) {
     return get_string(getter, schema, node);
 }
@@ -75,8 +75,8 @@ void test_local_inheritance(bool swapped) {
     SchemaOwner schema;
     uasset_error error{};
     CHECK(uasset_package_resolve_class_schema(package.get(),
-                                          static_cast<std::int32_t>(derived_index + 1U), nullptr,
-                                          &schema.schema, &error) == UASSET_OK);
+                                              static_cast<std::int32_t>(derived_index + 1U),
+                                              nullptr, &schema.schema, &error) == UASSET_OK);
     CHECK(schema.schema != nullptr);
     if (!schema.schema) {
         return;
@@ -90,8 +90,10 @@ void test_local_inheritance(bool swapped) {
     CHECK(uasset_resolved_class_schema_field_count(schema.schema) == 2U);
     uasset_resolved_class_field_info base_field{};
     uasset_resolved_class_field_info child_field{};
-    CHECK(uasset_resolved_class_schema_get_field(schema.schema, 0U, &base_field, &error) == UASSET_OK);
-    CHECK(uasset_resolved_class_schema_get_field(schema.schema, 1U, &child_field, &error) == UASSET_OK);
+    CHECK(uasset_resolved_class_schema_get_field(schema.schema, 0U, &base_field, &error) ==
+          UASSET_OK);
+    CHECK(uasset_resolved_class_schema_get_field(schema.schema, 1U, &child_field, &error) ==
+          UASSET_OK);
     CHECK(base_field.field_index == 0U &&
           base_field.provenance == UASSET_CLASS_SCHEMA_FIELD_PROVENANCE_INHERITED &&
           base_field.inheritance_depth == 1U && base_field.source_export_index == 0U &&
@@ -113,7 +115,8 @@ void test_local_inheritance(bool swapped) {
     CHECK(uasset_resolved_class_schema_get_package_path(schema.schema, &path, &error) == UASSET_OK);
     uasset_string_release(&path);
     uasset_string object_path{};
-    CHECK(uasset_resolved_class_schema_get_object_path(schema.schema, &object_path, &error) == UASSET_OK);
+    CHECK(uasset_resolved_class_schema_get_object_path(schema.schema, &object_path, &error) ==
+          UASSET_OK);
     uasset_string_release(&object_path);
 }
 
@@ -133,9 +136,10 @@ void test_external_inheritance(bool swapped) {
     uasset_external_schema_context_limits limits{};
     limits.struct_size = sizeof(limits);
     uasset_error error{};
-    CHECK(uasset_external_schema_context_create(&limits, &context_owner.context, &error) == UASSET_OK);
-    CHECK(uasset_external_schema_context_add_package(context_owner.context, "/Game/Ext", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_create(&limits, &context_owner.context, &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context_owner.context, "/Game/Ext",
+                                                     external.get(), &error) == UASSET_OK);
 
     NameMap local_names;
     PackageOwner local = create_package(swapped, local_names);
@@ -157,14 +161,16 @@ void test_external_inheritance(bool swapped) {
     CHECK(with_context.schema != nullptr);
     if (with_context.schema) {
         uasset_resolved_class_schema_info info{};
-        CHECK(uasset_resolved_class_schema_get_info(with_context.schema, &info, &error) == UASSET_OK);
+        CHECK(uasset_resolved_class_schema_get_info(with_context.schema, &info, &error) ==
+              UASSET_OK);
         CHECK(info.field_count == 2U && info.package_id == 0U &&
               info.source_package == local.get());
         uasset_resolved_class_field_info inherited{};
         uasset_resolved_class_field_info child{};
         CHECK(uasset_resolved_class_schema_get_field(with_context.schema, 0U, &inherited, &error) ==
               UASSET_OK);
-        CHECK(uasset_resolved_class_schema_get_field(with_context.schema, 1U, &child, &error) == UASSET_OK);
+        CHECK(uasset_resolved_class_schema_get_field(with_context.schema, 1U, &child, &error) ==
+              UASSET_OK);
         CHECK(inherited.provenance == UASSET_CLASS_SCHEMA_FIELD_PROVENANCE_INHERITED &&
               inherited.source_package_id != 0U && inherited.source_package == external.get() &&
               inherited.inheritance_depth == 1U &&
@@ -182,16 +188,16 @@ void test_external_inheritance(bool swapped) {
 
     uasset_resolved_class_schema* unchanged =
         reinterpret_cast<uasset_resolved_class_schema*>(static_cast<std::uintptr_t>(1U));
-    CHECK(uasset_package_resolve_class_schema(local.get(),
-                                          static_cast<std::int32_t>(derived_index + 1U), nullptr,
-                                          &unchanged, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_resolve_class_schema(
+              local.get(), static_cast<std::int32_t>(derived_index + 1U), nullptr, &unchanged,
+              &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(unchanged ==
           reinterpret_cast<uasset_resolved_class_schema*>(static_cast<std::uintptr_t>(1U)));
     CHECK(error.code == UASSET_ERROR_SCHEMA_UNRESOLVED && error.no_output == 1U);
 
     SchemaOwner external_root;
     CHECK(uasset_package_resolve_class_schema(local.get(), imported_base, context_owner.context,
-                                          &external_root.schema, &error) == UASSET_OK);
+                                              &external_root.schema, &error) == UASSET_OK);
     if (external_root.schema) {
         uasset_resolved_class_field_info field{};
         CHECK(uasset_resolved_class_schema_get_field(external_root.schema, 0U, &field, &error) ==
@@ -201,7 +207,7 @@ void test_external_inheritance(bool swapped) {
               field.source_package_id != 0U);
         uasset_string object_path{};
         CHECK(uasset_resolved_class_schema_get_object_path(external_root.schema, &object_path,
-                                                       &error) == UASSET_OK);
+                                                           &error) == UASSET_OK);
         CHECK(object_path.data != nullptr &&
               std::strcmp(object_path.data, "/Game/Ext.BaseClass") == 0);
         uasset_string_release(&object_path);
@@ -230,8 +236,8 @@ void test_nested_struct_resolution(bool swapped) {
     SchemaOwner schema;
     uasset_error error{};
     CHECK(uasset_package_resolve_class_schema(package.get(),
-                                          static_cast<std::int32_t>(class_index + 1U), nullptr,
-                                          &schema.schema, &error) == UASSET_OK);
+                                              static_cast<std::int32_t>(class_index + 1U), nullptr,
+                                              &schema.schema, &error) == UASSET_OK);
     if (!schema.schema) {
         return;
     }
@@ -245,18 +251,18 @@ void test_nested_struct_resolution(bool swapped) {
           field.nested_struct_target_package_id == 0U);
     uasset_resolved_class_nested_struct_info nested_info{};
     CHECK(uasset_resolved_class_schema_get_nested_struct_info(schema.schema, 0U, &nested_info,
-                                                          &error) == UASSET_OK);
+                                                              &error) == UASSET_OK);
     CHECK(nested_info.export_index == 0U && nested_info.field_count == 1U &&
           nested_info.schema_node_count == 2U && nested_info.binding_count == 0U);
     CHECK(uasset_resolved_class_schema_nested_struct_field_count(schema.schema, 0U) == 1U);
     uasset_string nested_name{};
-    CHECK(uasset_resolved_class_schema_get_nested_struct_field_name(schema.schema, 0U, 0U, &nested_name,
-                                                                &error) == UASSET_OK);
+    CHECK(uasset_resolved_class_schema_get_nested_struct_field_name(
+              schema.schema, 0U, 0U, &nested_name, &error) == UASSET_OK);
     CHECK(nested_name.data != nullptr && std::strcmp(nested_name.data, "StructInt") == 0);
     uasset_string_release(&nested_name);
     uasset_resolved_class_field_info nested_field{};
     CHECK(uasset_resolved_class_schema_get_nested_struct_field(schema.schema, 0U, 0U, &nested_field,
-                                                           &error) == UASSET_OK);
+                                                               &error) == UASSET_OK);
     CHECK(nested_field.provenance == UASSET_CLASS_SCHEMA_FIELD_PROVENANCE_LOCAL_EXPORT);
 }
 
@@ -275,9 +281,10 @@ void test_external_nested_struct(bool swapped) {
                            false));
     ContextOwner context_owner;
     uasset_error error{};
-    CHECK(uasset_external_schema_context_create(nullptr, &context_owner.context, &error) == UASSET_OK);
-    CHECK(uasset_external_schema_context_add_package(context_owner.context, "/Game/Ext", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_create(nullptr, &context_owner.context, &error) ==
+          UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context_owner.context, "/Game/Ext",
+                                                     external.get(), &error) == UASSET_OK);
     std::int32_t imported_struct = 0;
     CHECK(add_object_import(local.get(), local_names, "/Game/Ext", "ExtStruct", true,
                             imported_struct));
@@ -290,25 +297,26 @@ void test_external_nested_struct(bool swapped) {
     std::uint32_t class_index = 0U;
     CHECK(add_class_export(local.get(), local_names, "ExtOwner", 0, {struct_field}, class_index));
     SchemaOwner schema;
-    CHECK(uasset_package_resolve_class_schema(local.get(), static_cast<std::int32_t>(class_index + 1U),
-                                          context_owner.context, &schema.schema, &error) == UASSET_OK);
+    CHECK(uasset_package_resolve_class_schema(
+              local.get(), static_cast<std::int32_t>(class_index + 1U), context_owner.context,
+              &schema.schema, &error) == UASSET_OK);
     if (schema.schema) {
         CHECK(uasset_resolved_class_schema_nested_struct_count(schema.schema) == 1U);
         uasset_resolved_class_nested_struct_info nested_info{};
         CHECK(uasset_resolved_class_schema_get_nested_struct_info(schema.schema, 0U, &nested_info,
-                                                              &error) == UASSET_OK);
+                                                                  &error) == UASSET_OK);
         CHECK(nested_info.package_id != 0U && nested_info.source_package == external.get() &&
               nested_info.export_index == external_struct_index && nested_info.field_count == 1U);
         uasset_string nested_name{};
-        CHECK(uasset_resolved_class_schema_get_nested_struct_field_name(schema.schema, 0U, 0U,
-                                                                    &nested_name, &error) == UASSET_OK);
+        CHECK(uasset_resolved_class_schema_get_nested_struct_field_name(
+                  schema.schema, 0U, 0U, &nested_name, &error) == UASSET_OK);
         CHECK(nested_name.data != nullptr && std::strcmp(nested_name.data, "ExtStructInt") == 0);
         uasset_string_release(&nested_name);
     }
     SchemaOwner local_only;
-    CHECK(uasset_package_resolve_class_schema(local.get(), static_cast<std::int32_t>(class_index + 1U),
-                                          nullptr, &local_only.schema,
-                                          &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_resolve_class_schema(
+              local.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &local_only.schema,
+              &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
 }
 
 void test_cycles_and_budgets(bool swapped) {
@@ -356,23 +364,24 @@ void test_depth_and_node_budgets(bool swapped) {
     limits.struct_size = sizeof(limits);
     limits.max_inheritance_depth = 1U;
     uasset_error error{};
-    CHECK(uasset_external_schema_context_create(&limits, &context_owner.context, &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_create(&limits, &context_owner.context, &error) ==
+          UASSET_OK);
     SchemaOwner depth;
-    CHECK(uasset_package_resolve_class_schema(package.get(), static_cast<std::int32_t>(top_index + 1U),
-                                          context_owner.context, &depth.schema,
-                                          &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_resolve_class_schema(
+              package.get(), static_cast<std::int32_t>(top_index + 1U), context_owner.context,
+              &depth.schema, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(depth.schema == nullptr && std::strcmp(error.limit, "1") == 0 && error.no_output == 1U);
 
     ContextOwner node_context_owner;
     uasset_external_schema_context_limits node_limits{};
     node_limits.struct_size = sizeof(node_limits);
     node_limits.max_schema_nodes = 1U;
-    CHECK(uasset_external_schema_context_create(&node_limits, &node_context_owner.context, &error) ==
-          UASSET_OK);
+    CHECK(uasset_external_schema_context_create(&node_limits, &node_context_owner.context,
+                                                &error) == UASSET_OK);
     SchemaOwner nodes;
-    CHECK(uasset_package_resolve_class_schema(package.get(), static_cast<std::int32_t>(base_index + 1U),
-                                          node_context_owner.context, &nodes.schema,
-                                          &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_resolve_class_schema(
+              package.get(), static_cast<std::int32_t>(base_index + 1U), node_context_owner.context,
+              &nodes.schema, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(nodes.schema == nullptr && std::strcmp(error.limit, "1") == 0);
 }
 
@@ -393,9 +402,9 @@ void test_object_path_failure(bool swapped) {
     CHECK(class_index == 0U);
     SchemaOwner schema;
     uasset_error error{};
-    CHECK(uasset_package_resolve_class_schema(package.get(),
-                                          static_cast<std::int32_t>(class_index + 1U), nullptr,
-                                          &schema.schema, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_resolve_class_schema(
+              package.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &schema.schema,
+              &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(schema.schema == nullptr && error.no_output == 1U);
     CHECK(std::strstr(error.message, "outer") != nullptr);
 }
@@ -421,16 +430,17 @@ void test_malformed_and_wrong_kind(bool swapped) {
         package.get(), static_cast<std::int32_t>(malformed_index + 1U), nullptr, &malformed.schema,
         &error);
     CHECK(malformed_status != UASSET_OK && malformed.schema == nullptr && error.no_output == 1U);
-    CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY || error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY ||
+          error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     std::uint32_t wrong_index = 0U;
     CHECK(class_res_fixture::add_export_with_flags(package.get(), names, -1, "WrongKind", payload,
                                                    static_cast<std::int64_t>(payload.size()), 0U,
                                                    &wrong_index));
     SchemaOwner wrong;
-    CHECK(uasset_package_resolve_class_schema(package.get(),
-                                          static_cast<std::int32_t>(wrong_index + 1U), nullptr,
-                                          &wrong.schema, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_resolve_class_schema(
+              package.get(), static_cast<std::int32_t>(wrong_index + 1U), nullptr, &wrong.schema,
+              &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(wrong.schema == nullptr && error.no_output == 1U);
 
     uasset_resolved_class_schema* unchanged =

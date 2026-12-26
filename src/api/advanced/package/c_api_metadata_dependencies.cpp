@@ -55,7 +55,8 @@ uasset_status dependency_allocation_error(uasset_error* error) {
 
 extern "C" {
 
-uint32_t uasset_package_dependency_count(const uasset_package* package, uasset_dependency_class kind) try {
+uint32_t uasset_package_dependency_count(const uasset_package* package,
+                                         uasset_dependency_class kind) try {
     if (package == nullptr) {
         return 0U;
     }
@@ -71,14 +72,16 @@ uint32_t uasset_package_dependency_count(const uasset_package* package, uasset_d
     return 0U;
 }
 
-uasset_status uasset_package_get_dependency(const uasset_package* package, uasset_dependency_class kind,
-                                    uint32_t index, uasset_string* out_package_name,
-                                    uasset_error* error) try {
+uasset_status uasset_package_get_dependency(const uasset_package* package,
+                                            uasset_dependency_class kind, uint32_t index,
+                                            uasset_string* out_package_name,
+                                            uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
     if (package == nullptr || out_package_name == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     const libuasset::ValueResult<libuasset::PackageDependencySet> set =
@@ -90,11 +93,12 @@ uasset_status uasset_package_get_dependency(const uasset_package* package, uasse
     const std::underlying_type_t<uasset_dependency_class> kind_bits = enum_storage_bits(kind);
     const std::vector<std::string>* names = select_dependency_names(*set, kind_bits);
     if (names == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Dependency class is invalid");
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument, "Dependency class is invalid");
     }
     if (index >= names->size()) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Dependency index is out of range");
     }
     return make_uasset_string((*names)[index], out_package_name, error);
@@ -117,13 +121,15 @@ uint32_t uasset_package_dependency_edge_count(const uasset_package* package) try
 }
 
 uasset_status uasset_package_get_dependency_edge(const uasset_package* package, uint32_t index,
-                                         uasset_dependency_edge_info* out_info,
-                                         uasset_string* out_target_package_name, uasset_error* error) try {
+                                                 uasset_dependency_edge_info* out_info,
+                                                 uasset_string* out_target_package_name,
+                                                 uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr || out_target_package_name == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
     const libuasset::ValueResult<libuasset::PackageDependencySet> set =
@@ -133,7 +139,8 @@ uasset_status uasset_package_get_dependency_edge(const uasset_package* package, 
         return status_from_category(set.error().category);
     }
     if (index >= set->preload_edges.size()) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Dependency edge index is out of range");
     }
     const libuasset::PackagePreloadDependencyEdge& edge = set->preload_edges[index];
@@ -152,8 +159,8 @@ uasset_status uasset_package_get_dependency_edge(const uasset_package* package, 
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {
-    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected failure reading dependency edge",
-                             "dependencies");
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                             "Unexpected failure reading dependency edge", "dependencies");
 }
 
 } // extern "C"

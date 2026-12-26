@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/container_write.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/container_write.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <stdio.h>
@@ -57,7 +57,8 @@ static void check_target(uasset_package* p, const recon_bytes* expected) {
           raw != NULL && size == expected->size && memcmp(raw, expected->data, size) == 0);
     uasset_object_property_frame frame = {0};
     uasset_tagged_property_list* tags = NULL;
-    CHECK(uasset_package_read_export_properties(p, TARGET_EXPORT, &frame, &tags, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_export_properties(p, TARGET_EXPORT, &frame, &tags, NULL) ==
+          UASSET_OK);
     CHECK(frame.stream.offset == 0 && frame.stream.length == expected->script_end &&
           frame.has_lazy_guid_marker && frame.has_lazy_guid &&
           frame.native_tail_offset == expected->size &&
@@ -77,7 +78,7 @@ static void check_origin(uasset_tagged_value_edit* edit, const recon_bytes* old_
     if (different == NULL)
         return;
     CHECK(uasset_package_apply_tagged_value_edit(different, edit, new_value->data, new_value->size,
-                                             NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     check_target(different, old_body);
     uasset_package_release(different);
 }
@@ -98,7 +99,7 @@ static void roundtrip(const char* path) {
         return;
     uasset_tagged_value_edit* stale = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &stale,
-                                               NULL) == UASSET_OK &&
+                                                   NULL) == UASSET_OK &&
           stale != NULL);
     const uint8_t* actual = NULL;
     size_t size = 0;
@@ -106,27 +107,27 @@ static void roundtrip(const char* path) {
           actual != NULL && size == old_value.size && memcmp(actual, old_value.data, size) == 0);
     check_origin(stale, &old_body, &large_value);
 
-    CHECK(uasset_package_set_export_payload(package, TARGET_EXPORT, replacement_body.data,
-                                        replacement_body.size, 0,
-                                        (int64_t)replacement_body.script_end, NULL) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(
+              package, TARGET_EXPORT, replacement_body.data, replacement_body.size, 0,
+              (int64_t)replacement_body.script_end, NULL) == UASSET_OK);
     uasset_error error = {0};
     CHECK(uasset_package_apply_tagged_value_edit(package, stale, large_value.data, large_value.size,
-                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(strstr(error.message, "original tag and value") != NULL);
     check_target(package, &replacement_body);
     uasset_tagged_value_edit_release(stale);
 
     uasset_tagged_value_edit* current = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &current,
-                                               &error) == UASSET_OK &&
+                                                   &error) == UASSET_OK &&
           current != NULL);
     recon_bytes malformed = large_value;
     malformed.data[malformed.size++] = 0x4a;
     CHECK(uasset_package_apply_tagged_value_edit(package, current, malformed.data, malformed.size,
-                                             &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                 &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     check_target(package, &replacement_body);
-    CHECK(uasset_package_apply_tagged_value_edit(package, current, large_value.data, large_value.size,
-                                             &error) == UASSET_OK);
+    CHECK(uasset_package_apply_tagged_value_edit(package, current, large_value.data,
+                                                 large_value.size, &error) == UASSET_OK);
     check_target(package, &large_body);
     CHECK(uasset_package_write_file(package, path, NULL, &error) == UASSET_OK);
     uasset_package_release(package);
@@ -142,10 +143,10 @@ static void roundtrip(const char* path) {
     uasset_tagged_value_edit_release(current);
     current = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &current,
-                                               &error) == UASSET_OK &&
+                                                   &error) == UASSET_OK &&
           current != NULL);
-    CHECK(uasset_package_apply_tagged_value_edit(package, current, small_value.data, small_value.size,
-                                             &error) == UASSET_OK);
+    CHECK(uasset_package_apply_tagged_value_edit(package, current, small_value.data,
+                                                 small_value.size, &error) == UASSET_OK);
     check_target(package, &small_body);
     CHECK(uasset_package_write_file(package, path, NULL, &error) == UASSET_OK);
     uasset_tagged_value_edit_release(current);
@@ -199,7 +200,7 @@ static void check_geometry(const char* path) {
     CHECK(uasset_package_write_memory(package, NULL, &baseline, &baseline_size, NULL) == UASSET_OK);
     uasset_tagged_value_edit* edit = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == UASSET_OK &&
+                                                   NULL) == UASSET_OK &&
           edit != NULL);
     CHECK(uasset_package_apply_tagged_value_edit(package, edit, large.data, large.size, NULL) ==
           UASSET_ERROR_PRESERVATION);
@@ -211,7 +212,8 @@ static void check_geometry(const char* path) {
     check_disk_bytes(path, baseline, baseline_size);
     uasset_buffer_release(memory);
     uasset_buffer_release(baseline);
-    CHECK(uasset_package_apply_tagged_value_edit(package, edit, small.data, small.size, NULL) == UASSET_OK);
+    CHECK(uasset_package_apply_tagged_value_edit(package, edit, small.data, small.size, NULL) ==
+          UASSET_OK);
     CHECK(uasset_package_write_file(package, path, NULL, NULL) == UASSET_OK);
     uasset_tagged_value_edit_release(edit);
     uasset_package_release(package);
@@ -224,7 +226,8 @@ static void check_geometry(const char* path) {
           after.serial_offset == before.serial_offset && after.serial_size == before.serial_size);
     const uint8_t* raw = NULL;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(package, LATER_EXPORT, &raw, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(package, LATER_EXPORT, &raw, &size, NULL) ==
+              UASSET_OK &&
           size == sizeof GLaterBytes && raw != NULL && memcmp(raw, GLaterBytes, size) == 0);
     uasset_package_release(package);
 }
@@ -241,9 +244,9 @@ static void check_detached_encoder(const char* path) {
     if (package == NULL)
         return;
     const uasset_container_write_schema_step schema[] = {{UASSET_FIXED_CONTAINER_ARRAY, 0},
-                                                     {UASSET_FIXED_CONTAINER_OPTIONAL, 0},
-                                                     {UASSET_FIXED_CONTAINER_ARRAY, 0},
-                                                     {UASSET_STRING_CONTAINER_FSTRING, 0}};
+                                                         {UASSET_FIXED_CONTAINER_OPTIONAL, 0},
+                                                         {UASSET_FIXED_CONTAINER_ARRAY, 0},
+                                                         {UASSET_STRING_CONTAINER_FSTRING, 0}};
     const uasset_fstring_view in = {UASSET_FSTRING_ANSI, sizeof(text) - 1U, text, NULL};
     uasset_fstring_value* leaf = NULL;
     CHECK(uasset_fstring_create(&in, &leaf, NULL) == UASSET_OK);
@@ -256,14 +259,15 @@ static void check_detached_encoder(const char* path) {
     uint8_t* encoded = NULL;
     size_t length = 0;
     CHECK(uasset_encode_container_value(schema, sizeof schema / sizeof *schema, nodes,
-                                    sizeof nodes / sizeof *nodes, 0, NULL, &encoded, &length,
-                                    NULL) == UASSET_OK &&
+                                        sizeof nodes / sizeof *nodes, 0, NULL, &encoded, &length,
+                                        NULL) == UASSET_OK &&
           encoded != NULL && length == expected.size &&
           memcmp(encoded, expected.data, length) == 0);
     uasset_tagged_value_edit* edit = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == UASSET_OK);
-    CHECK(uasset_package_apply_tagged_value_edit(package, edit, encoded, length, NULL) == UASSET_OK);
+                                                   NULL) == UASSET_OK);
+    CHECK(uasset_package_apply_tagged_value_edit(package, edit, encoded, length, NULL) ==
+          UASSET_OK);
     CHECK(uasset_package_write_file(package, path, NULL, NULL) == UASSET_OK);
     uasset_tagged_value_edit_release(edit);
     uasset_buffer_release(encoded);
@@ -286,19 +290,21 @@ static void check_reopened_owner(const char* path) {
     CHECK(uasset_package_write_file(owner, path, NULL, NULL) == UASSET_OK);
     uasset_tagged_value_edit* old_edit = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(owner, TARGET_EXPORT, TARGET_ORDINAL, &old_edit,
-                                               NULL) == UASSET_OK);
+                                                   NULL) == UASSET_OK);
     uasset_package_release(owner);
     const uint8_t* retained = NULL;
     size_t length = 0;
-    CHECK(uasset_tagged_value_edit_get_original_value(old_edit, &retained, &length, NULL) == UASSET_OK &&
+    CHECK(uasset_tagged_value_edit_get_original_value(old_edit, &retained, &length, NULL) ==
+              UASSET_OK &&
           retained != NULL && length == old.size && memcmp(retained, old.data, length) == 0);
     uasset_package* reopened = reopen(path);
     if (reopened != NULL) {
         uasset_tagged_value_edit* new_edit = NULL;
         CHECK(uasset_package_prepare_tagged_value_edit(reopened, TARGET_EXPORT, TARGET_ORDINAL,
-                                                   &new_edit, NULL) == UASSET_OK);
-        CHECK(uasset_package_apply_tagged_value_edit(reopened, old_edit, new_value.data, new_value.size,
-                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       &new_edit, NULL) == UASSET_OK);
+        CHECK(uasset_package_apply_tagged_value_edit(reopened, old_edit, new_value.data,
+                                                     new_value.size,
+                                                     NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         check_target(reopened, &body);
         uasset_tagged_value_edit_release(new_edit);
     }
@@ -317,9 +323,9 @@ static void check_retyped_tag(void) {
         return;
     uasset_tagged_value_edit* edit = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == UASSET_OK);
+                                                   NULL) == UASSET_OK);
     CHECK(uasset_package_set_export_payload(package, TARGET_EXPORT, changed.data, changed.size, 0,
-                                        (int64_t)changed.script_end, NULL) == UASSET_OK);
+                                            (int64_t)changed.script_end, NULL) == UASSET_OK);
     CHECK(uasset_package_apply_tagged_value_edit(package, edit, old.data, old.size, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     check_target(package, &changed);
@@ -337,7 +343,7 @@ static void refusals(void) {
         return;
     uasset_tagged_value_edit* edit = NULL;
     CHECK(uasset_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == UASSET_OK &&
+                                                   NULL) == UASSET_OK &&
           edit != NULL);
     CHECK(uasset_package_apply_tagged_value_edit(package, edit, wrong.data, wrong.size, NULL) ==
           UASSET_ERROR_MALFORMED_PROPERTY);
@@ -353,8 +359,9 @@ static void refusals(void) {
         uasset_tagged_value_edit* untouched = edit;
         const uasset_status status = uasset_package_prepare_tagged_value_edit(
             unsupported, TARGET_EXPORT, TARGET_ORDINAL, &untouched, NULL);
-        CHECK((status == UASSET_ERROR_UNSUPPORTED_OPERATION || status == UASSET_ERROR_PRESERVATION) &&
-              untouched == edit);
+        CHECK(
+            (status == UASSET_ERROR_UNSUPPORTED_OPERATION || status == UASSET_ERROR_PRESERVATION) &&
+            untouched == edit);
         const uint8_t* bytes = NULL;
         size_t size = 0;
         CHECK(uasset_package_get_export_payload(unsupported, TARGET_EXPORT, &bytes, &size, NULL) ==

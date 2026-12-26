@@ -87,32 +87,34 @@ typedef struct uasset_actor_member_arrays uasset_actor_member_arrays;
  * ownership validation or data layer asset resolution is performed.
  */
 UASSET_API uasset_status uasset_package_decode_actor_member_arrays(const uasset_package* package,
-                                                       uint32_t export_index,
-                                                       uasset_actor_member_arrays** out,
-                                                       uasset_error* error);
+                                                                   uint32_t export_index,
+                                                                   uasset_actor_member_arrays** out,
+                                                                   uasset_error* error);
 
 /** Copies fixed actor member presence bits and counts. */
-UASSET_API uasset_status uasset_actor_member_arrays_get_info(const uasset_actor_member_arrays* arrays,
-                                                 uasset_actor_member_arrays_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_actor_member_arrays_get_info(const uasset_actor_member_arrays* arrays,
+                                    uasset_actor_member_arrays_info* out, uasset_error* error);
 
 /** Copies one Children package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_actor_member_arrays_get_child(const uasset_actor_member_arrays* arrays,
-                                                  uint32_t index, int32_t* out_ref,
-                                                  uasset_error* error);
+UASSET_API uasset_status
+uasset_actor_member_arrays_get_child(const uasset_actor_member_arrays* arrays, uint32_t index,
+                                     int32_t* out_ref, uasset_error* error);
 
 /** Copies one InstanceComponents package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_actor_member_arrays_get_instance_component(const uasset_actor_member_arrays* arrays,
-                                                               uint32_t index, int32_t* out_ref,
-                                                               uasset_error* error);
+UASSET_API uasset_status uasset_actor_member_arrays_get_instance_component(
+    const uasset_actor_member_arrays* arrays, uint32_t index, int32_t* out_ref,
+    uasset_error* error);
 
 /** Copies one BlueprintCreatedComponents package index. Out unchanged on error. */
 UASSET_API uasset_status uasset_actor_member_arrays_get_blueprint_created_component(
-    const uasset_actor_member_arrays* arrays, uint32_t index, int32_t* out_ref, uasset_error* error);
+    const uasset_actor_member_arrays* arrays, uint32_t index, int32_t* out_ref,
+    uasset_error* error);
 
 /** Copies one editor Layers FName reference. Out unchanged on error. */
-UASSET_API uasset_status uasset_actor_member_arrays_get_layer(const uasset_actor_member_arrays* arrays,
-                                                  uint32_t index, uasset_name_ref* out_name,
-                                                  uasset_error* error);
+UASSET_API uasset_status
+uasset_actor_member_arrays_get_layer(const uasset_actor_member_arrays* arrays, uint32_t index,
+                                     uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies metadata for one DataLayerAssets soft object reference. */
 UASSET_API uasset_status uasset_actor_member_arrays_get_data_layer_asset_info(
@@ -121,7 +123,8 @@ UASSET_API uasset_status uasset_actor_member_arrays_get_data_layer_asset_info(
 
 /** Copies the rendered path of one DataLayerAssets soft object reference. */
 UASSET_API uasset_status uasset_actor_member_arrays_get_data_layer_asset_path(
-    const uasset_actor_member_arrays* arrays, uint32_t index, uasset_string* out_path, uasset_error* error);
+    const uasset_actor_member_arrays* arrays, uint32_t index, uasset_string* out_path,
+    uasset_error* error);
 
 /** Releases an actor member arrays handle. NULL is accepted. */
 UASSET_API void uasset_actor_member_arrays_release(uasset_actor_member_arrays* arrays);
@@ -153,13 +156,13 @@ typedef struct uasset_actor_component_member_arrays uasset_actor_component_membe
  * not traversed or decoded.
  */
 UASSET_API uasset_status uasset_package_decode_actor_component_member_arrays(
-    const uasset_package* package, uint32_t export_index, uasset_actor_component_member_arrays** out,
-    uasset_error* error);
+    const uasset_package* package, uint32_t export_index,
+    uasset_actor_component_member_arrays** out, uasset_error* error);
 
 /** Copies fixed component member presence bit and count. */
 UASSET_API uasset_status uasset_actor_component_member_arrays_get_info(
-    const uasset_actor_component_member_arrays* arrays, uasset_actor_component_member_arrays_info* out,
-    uasset_error* error);
+    const uasset_actor_component_member_arrays* arrays,
+    uasset_actor_component_member_arrays_info* out, uasset_error* error);
 
 /** Copies one AssetUserData package index. Out unchanged on error. */
 UASSET_API uasset_status uasset_actor_component_member_arrays_get_asset_user_data(
@@ -167,7 +170,8 @@ UASSET_API uasset_status uasset_actor_component_member_arrays_get_asset_user_dat
     uasset_error* error);
 
 /** Releases a component member arrays handle. NULL is accepted. */
-UASSET_API void uasset_actor_component_member_arrays_release(uasset_actor_component_member_arrays* arrays);
+UASSET_API void
+uasset_actor_component_member_arrays_release(uasset_actor_component_member_arrays* arrays);
 
 #ifdef __cplusplus
 }

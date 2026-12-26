@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_serialization.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_serialization.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -139,9 +139,9 @@ static void test_composition_tiles_full_vector(void) {
 
         uint8_t* encoded = NULL;
         size_t encoded_size = 0U;
-        CHECK(uasset_world_composition_tile_encode((uint8_t)swapped, 3U, tile.package_name, &tile.info,
-                                               layer, parent, &lod, 1U, lod_names, 2U, &encoded,
-                                               &encoded_size, NULL) == UASSET_OK);
+        CHECK(uasset_world_composition_tile_encode((uint8_t)swapped, 3U, tile.package_name,
+                                                   &tile.info, layer, parent, &lod, 1U, lod_names,
+                                                   2U, &encoded, &encoded_size, NULL) == UASSET_OK);
         check_vector(encoded, encoded_size, expected, expected_size, __LINE__);
         uasset_buffer_release(encoded);
         uasset_fstring_release(layer);
@@ -167,7 +167,7 @@ static void test_tiles_array_full_vector(void) {
         uint8_t* encoded = NULL;
         size_t encoded_size = 0U;
         CHECK(uasset_world_composition_tiles_encode((uint8_t)swapped, 0U, &tile, 1U, &encoded,
-                                                &encoded_size, NULL) == UASSET_OK);
+                                                    &encoded_size, NULL) == UASSET_OK);
         uint8_t expected[256];
         size_t expected_size = 0U;
         append_u32(expected, &expected_size, 1U, swapped);
@@ -201,8 +201,8 @@ static void test_level_and_reference_vectors(void) {
         append_i32(expected_actors, &size, 2, swapped);
         uint8_t* encoded = NULL;
         size_t encoded_size = 0U;
-        CHECK(uasset_level_native_actors_encode((uint8_t)swapped, refs, 2U, 0U, &encoded, &encoded_size,
-                                            NULL) == UASSET_OK);
+        CHECK(uasset_level_native_actors_encode((uint8_t)swapped, refs, 2U, 0U, &encoded,
+                                                &encoded_size, NULL) == UASSET_OK);
         CHECK(encoded != NULL && encoded_size == sizeof expected_actors &&
               memcmp(encoded, expected_actors, sizeof expected_actors) == 0);
         uasset_buffer_release(encoded);
@@ -216,15 +216,15 @@ static void test_level_and_reference_vectors(void) {
         encoded = NULL;
         encoded_size = 0U;
         CHECK(uasset_actor_instance_guid_encode((uint8_t)swapped, words, &encoded, &encoded_size,
-                                            NULL) == UASSET_OK);
+                                                NULL) == UASSET_OK);
         CHECK(encoded != NULL && encoded_size == sizeof expected_pair &&
               memcmp(encoded, expected_pair, sizeof expected_pair) == 0);
         uasset_buffer_release(encoded);
 
         encoded = NULL;
         encoded_size = 0U;
-        CHECK(uasset_level_instance_actor_guid_encode((uint8_t)swapped, words, &encoded, &encoded_size,
-                                                  NULL) == UASSET_OK);
+        CHECK(uasset_level_instance_actor_guid_encode((uint8_t)swapped, words, &encoded,
+                                                      &encoded_size, NULL) == UASSET_OK);
         CHECK(encoded != NULL && encoded_size == 16U && memcmp(encoded, expected_pair, 16U) == 0);
         uasset_buffer_release(encoded);
 
@@ -239,7 +239,7 @@ static void test_level_and_reference_vectors(void) {
         encoded = NULL;
         encoded_size = 0U;
         CHECK(uasset_wp_data_layer_names_encode((uint8_t)swapped, 1U, names, 2U, &encoded,
-                                            &encoded_size, NULL) == UASSET_OK);
+                                                &encoded_size, NULL) == UASSET_OK);
         CHECK(encoded != NULL && encoded_size == size &&
               memcmp(encoded, expected_names, size) == 0);
         uasset_buffer_release(encoded);
@@ -256,8 +256,8 @@ int main(void) {
         info.struct_size = sizeof info;
         uint8_t* data = NULL;
         size_t size = 0;
-        CHECK(uasset_package_encode_world_tile_info(package, &info, NULL, NULL, NULL, 0U, &data, &size,
-                                                NULL) == UASSET_OK);
+        CHECK(uasset_package_encode_world_tile_info(package, &info, NULL, NULL, NULL, 0U, &data,
+                                                    &size, NULL) == UASSET_OK);
         CHECK(data != NULL && size == sizeof world_tile_min &&
               memcmp(data, world_tile_min, sizeof world_tile_min) == 0);
         uasset_buffer_release(data);
@@ -268,7 +268,8 @@ int main(void) {
         uint8_t* sentinel = (uint8_t*)&GFailures;
         size_t sentinel_size = 9U;
         CHECK(uasset_package_encode_world_tile_info(package, &info, NULL, NULL, NULL, 0U, &sentinel,
-                                                &sentinel_size, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    &sentinel_size,
+                                                    NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(sentinel == (uint8_t*)&GFailures && sentinel_size == 9U);
         uasset_package_release(package);
     }

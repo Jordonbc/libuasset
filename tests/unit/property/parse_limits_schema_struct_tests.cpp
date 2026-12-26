@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/struct_decode.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/property/struct_decode.h>
 #include <libuasset/advanced/property/tagged_struct_writer.h>
 #include <libuasset/advanced/property/value_convert.h>
 #include <libuasset/advanced/schema/class_schema.h>
@@ -74,14 +74,15 @@ void test_class_schema_limits() {
         return;
     }
     const uasset_class_layout_field fields[2] = {{"A", UASSET_CLASS_FIELD_UINT32, 1U, nullptr},
-                                             {"B", UASSET_CLASS_FIELD_UINT32, 1U, nullptr}};
-    CHECK(uasset_class_schema_registry_register_layout(registry, "two-fields", fields, 2U, nullptr) ==
-          UASSET_OK);
+                                                 {"B", UASSET_CLASS_FIELD_UINT32, 1U, nullptr}};
+    CHECK(uasset_class_schema_registry_register_layout(registry, "two-fields", fields, 2U,
+                                                       nullptr) == UASSET_OK);
     uasset_class_layout_registration registration{};
     registration.struct_size = sizeof(registration);
     registration.class_path = "/Script/MyGame.MyClass";
     registration.layout_name = "two-fields";
-    CHECK(uasset_class_schema_registry_register_class(registry, &registration, nullptr) == UASSET_OK);
+    CHECK(uasset_class_schema_registry_register_class(registry, &registration, nullptr) ==
+          UASSET_OK);
 
     package->package.limits.max_value_nodes = 1U;
     uasset_class_object_decode* decoded = reinterpret_cast<uasset_class_object_decode*>(0x1);
@@ -93,7 +94,8 @@ void test_class_schema_limits() {
     CHECK(std::strcmp(error.section, "class-schema") == 0);
 
     package->package.limits.max_value_nodes = 2U;
-    CHECK(uasset_package_decode_class_layout(package.get(), registry, 0U, &decoded, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_class_layout(package.get(), registry, 0U, &decoded, &error) ==
+          UASSET_OK);
     CHECK(decoded != nullptr && decoded != sentinel);
     if (decoded != nullptr && decoded != sentinel) {
         uasset_class_object_decode_info info{};
@@ -115,7 +117,8 @@ void test_tagged_struct_writer_limits() {
     const char* const names[4] = {"None", "A", "B", "IntProperty"};
     std::uint32_t name_index = 0U;
     for (std::uint32_t index = 0U; index < 4U; ++index) {
-        CHECK(uasset_package_add_name(owner.get(), names[index], &name_index, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_add_name(owner.get(), names[index], &name_index, nullptr) ==
+                  UASSET_OK &&
               name_index == index);
     }
     owner->package.summary.versions.ue5 = kUe5Version;
@@ -137,12 +140,12 @@ void test_tagged_struct_writer_limits() {
     std::uint8_t* const data_sentinel = data;
     const std::size_t size_sentinel = size;
     CHECK(uasset_package_encode_tagged_struct_value(owner.get(), {0, 0}, fields, 2U, &data, &size,
-                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == data_sentinel && size == size_sentinel);
 
     owner->package.limits.max_value_nodes = 2U;
     CHECK(uasset_package_encode_tagged_struct_value(owner.get(), {0, 0}, fields, 2U, &data, &size,
-                                                nullptr) == UASSET_OK);
+                                                    nullptr) == UASSET_OK);
     CHECK(data != nullptr && size > 0U);
     if (data != nullptr) {
         uasset_buffer_release(data);
@@ -184,14 +187,15 @@ void test_immutable_struct_limits() {
     uasset_property_value* value = reinterpret_cast<uasset_property_value*>(0x1);
     uasset_property_value* const sentinel = value;
     uasset_error error{};
-    CHECK(uasset_package_decode_immutable_struct_value(package.get(), &range, 0U, fields, 2U, &value,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_immutable_struct_value(package.get(), &range, 0U, fields, 2U,
+                                                       &value,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(value == sentinel);
     CHECK(std::strcmp(error.section, "struct-decode") == 0);
 
     package->package.limits.max_type_tree_nodes = 2U;
-    CHECK(uasset_package_decode_immutable_struct_value(package.get(), &range, 0U, fields, 2U, &value,
-                                                   &error) == UASSET_OK);
+    CHECK(uasset_package_decode_immutable_struct_value(package.get(), &range, 0U, fields, 2U,
+                                                       &value, &error) == UASSET_OK);
     CHECK(value != nullptr && value != sentinel);
     if (value != nullptr && value != sentinel) {
         uasset_property_value_release(value);
@@ -216,8 +220,8 @@ void test_schema_match_struct_map_limits() {
     uasset_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
     uasset_error error{};
-    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(), 1U,
-                                        &schema, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(),
+                                            1U, &schema, &consumed, &error) == UASSET_OK);
     CHECK(schema != nullptr);
     if (schema == nullptr) {
         return;
@@ -236,9 +240,9 @@ void test_schema_match_struct_map_limits() {
     package->package.limits.max_section_entries = 1U;
     report = sentinel;
     const uasset_schema_match_struct_map_entry entries[kMapEntryCount] = {};
-    CHECK(uasset_package_match_schema_properties_with_struct_map(package.get(), schema, &range, entries,
-                                                             kMapEntryCount, &report,
-                                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_match_schema_properties_with_struct_map(
+              package.get(), schema, &range, entries, kMapEntryCount, &report, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel);
     CHECK(std::strcmp(error.section, "schema-match") == 0);
     uasset_schema_list_release(schema);

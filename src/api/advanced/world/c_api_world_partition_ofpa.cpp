@@ -45,8 +45,9 @@ std::size_t find_segment(std::string_view path, std::string_view segment) {
 
 } // namespace
 
-uasset_status uasset_ofpa_should_level_keep_ref_if_external(const char* class_path, uint8_t* out_keep,
-                                                    uasset_error* error) {
+uasset_status uasset_ofpa_should_level_keep_ref_if_external(const char* class_path,
+                                                            uint8_t* out_keep,
+                                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -61,9 +62,10 @@ uasset_status uasset_ofpa_should_level_keep_ref_if_external(const char* class_pa
 }
 
 uasset_status uasset_ofpa_classify_package_path(const char* package_path, uint32_t* out_kind,
-                                        uint32_t* out_scheme, uint8_t* out_has_scheme,
-                                        uasset_string* out_prefix, uasset_string* out_base_filename,
-                                        uasset_error* error) {
+                                                uint32_t* out_scheme, uint8_t* out_has_scheme,
+                                                uasset_string* out_prefix,
+                                                uasset_string* out_base_filename,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -136,8 +138,10 @@ uasset_status uasset_ofpa_classify_package_path(const char* package_path, uint32
         GSection, "Unexpected OFPA package path classification failure");
 }
 
-uasset_status uasset_ofpa_validate_external_package_name(const char* package_path, const char* actor_path,
-                                                 uint8_t* out_matches, uasset_error* error) {
+uasset_status uasset_ofpa_validate_external_package_name(const char* package_path,
+                                                         const char* actor_path,
+                                                         uint8_t* out_matches,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -204,9 +208,9 @@ uasset_status uasset_ofpa_validate_external_package_name(const char* package_pat
 }
 
 uasset_status uasset_ofpa_loading_tags_allow_external(const char* const* tags, uint32_t count,
-                                              uint8_t* out_allow_external_objects,
-                                              uint8_t* out_allow_external_folders,
-                                              uasset_error* error) {
+                                                      uint8_t* out_allow_external_objects,
+                                                      uint8_t* out_allow_external_folders,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -33,8 +33,8 @@ libuasset::c_api_detail::parse_tagged_export(const Package& package,
 }
 
 uasset_status libuasset::c_api_detail::tagged_error(uasset_error* error, uasset_status code,
-                                                const char* description,
-                                                const char* section) noexcept {
+                                                    const char* description,
+                                                    const char* section) noexcept {
     const std::string_view message =
         description == nullptr ? std::string_view{} : std::string_view(description);
     const std::string_view section_name =
@@ -163,10 +163,9 @@ std::uint32_t append_type_node(const TypeNameNode& node, std::uint32_t parent, s
 }
 } // namespace
 
-uasset_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedPropertyStream& stream,
-                                                              std::uint64_t base,
-                                                              uasset_tagged_property_list** out_list,
-                                                              uasset_error* error) {
+uasset_status libuasset::c_api_detail::snapshot_tagged_properties(
+    const TaggedPropertyStream& stream, std::uint64_t base, uasset_tagged_property_list** out_list,
+    uasset_error* error) {
     const std::vector<TaggedPropertyTag>& tags = stream.properties;
     // The parser includes a validated None tag at the end.
     if (tags.empty() || tags.size() - 1 > std::numeric_limits<std::uint32_t>::max()) {
@@ -174,7 +173,8 @@ uasset_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedPr
                             "Invalid number of parsed property tags");
     }
     const std::size_t count = tags.size() - 1;
-    std::unique_ptr<uasset_tagged_property_list> list = std::make_unique<uasset_tagged_property_list>();
+    std::unique_ptr<uasset_tagged_property_list> list =
+        std::make_unique<uasset_tagged_property_list>();
     list->has_root_class_control = stream.has_root_class_control;
     list->root_control_mask = stream.root_control_mask;
     list->root_has_overridden_operation = stream.root_has_overridden_operation;
@@ -275,8 +275,9 @@ uasset_status libuasset::c_api_detail::snapshot_tagged_properties(const TaggedPr
 }
 
 uasset_status uasset_package_read_tagged_properties(uasset_package* package,
-                                            const uasset_tagged_stream_range* range,
-                                            uasset_tagged_property_list** out_list, uasset_error* error) {
+                                                    const uasset_tagged_stream_range* range,
+                                                    uasset_tagged_property_list** out_list,
+                                                    uasset_error* error) {
     return guard_tagged_operation(error, [&]() -> uasset_status {
         if (!package || !range || !out_list)
             return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -293,8 +294,9 @@ uint32_t uasset_tagged_property_list_count(const uasset_tagged_property_list* li
     return list ? static_cast<uint32_t>(list->entries.size()) : 0U;
 }
 
-uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list, uint32_t ordinal,
-                                      uasset_tagged_property_info* out, uasset_error* error) {
+uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list,
+                                              uint32_t ordinal, uasset_tagged_property_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -308,8 +310,8 @@ uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list*
 }
 
 uasset_status uasset_tagged_property_list_get_root_control(const uasset_tagged_property_list* list,
-                                                   uasset_tagged_root_control_info* out,
-                                                   uasset_error* error) {
+                                                           uasset_tagged_root_control_info* out,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -332,7 +334,7 @@ uasset_status uasset_tagged_property_list_get_root_control(const uasset_tagged_p
 }
 
 uint32_t uasset_tagged_property_list_type_node_count(const uasset_tagged_property_list* list,
-                                                 uint32_t ordinal) {
+                                                     uint32_t ordinal) {
     if (list == nullptr || ordinal >= list->type_trees.size() ||
         list->type_trees[ordinal].size() > UINT32_MAX) {
         return 0U;
@@ -341,8 +343,9 @@ uint32_t uasset_tagged_property_list_type_node_count(const uasset_tagged_propert
 }
 
 uasset_status uasset_tagged_property_list_get_type_node(const uasset_tagged_property_list* list,
-                                                uint32_t ordinal, uint32_t node_index,
-                                                uasset_tagged_type_node_info* out, uasset_error* error) {
+                                                        uint32_t ordinal, uint32_t node_index,
+                                                        uasset_tagged_type_node_info* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -366,8 +369,10 @@ uint32_t uasset_tagged_property_list_diagnostic_count(const uasset_tagged_proper
 }
 
 uasset_status uasset_tagged_property_list_get_diagnostic(const uasset_tagged_property_list* list,
-                                                 uint32_t index, uasset_severity* out_severity,
-                                                 uasset_string* out_message, uasset_error* error) {
+                                                         uint32_t index,
+                                                         uasset_severity* out_severity,
+                                                         uasset_string* out_message,
+                                                         uasset_error* error) {
     if (list == nullptr || out_severity == nullptr || out_message == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Invalid property list diagnostic arguments");

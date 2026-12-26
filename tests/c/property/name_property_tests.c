@@ -1,8 +1,8 @@
-#include <libuasset/advanced/property/name_property.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/name_property.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -28,7 +28,8 @@ static const char* GNames[] = {
     "None",      "/Script/CoreUObject", "Package", "Class",   "Object",         "Asset",
     "Selection", "NameProperty",        "Initial", "Changed", "UnknownProperty"};
 
-static uasset_package* fixture(const uint8_t* bytes, size_t size, const uasset_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* bytes, size_t size,
+                               const uasset_tagged_stream_range* range) {
     uasset_package* p = uasset_package_create(NULL);
     CHECK(p);
     if (!p)
@@ -95,8 +96,8 @@ static size_t tag(uint8_t* bytes, uint8_t type, uint8_t flags, uint8_t width, ui
 static void exact_bytes(uasset_package* p, const uint8_t* want, size_t n) {
     const uint8_t* got = NULL;
     size_t length = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &got, &length, NULL) == UASSET_OK && got && length == n &&
-          memcmp(got, want, n) == 0);
+    CHECK(uasset_package_get_export_payload(p, 0, &got, &length, NULL) == UASSET_OK && got &&
+          length == n && memcmp(got, want, n) == 0);
 }
 
 static uint32_t selection(uasset_package* p, const uasset_tagged_stream_range* range) {
@@ -125,8 +126,8 @@ static uint32_t selection(uasset_package* p, const uasset_tagged_stream_range* r
 static void direct(uasset_package* p) {
     uint8_t raw[12] = {0};
     uasset_name_ref value = {99, 99};
-    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) == UASSET_OK && value.index == 0 &&
-          value.number == 0);
+    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) == UASSET_OK &&
+          value.index == 0 && value.number == 0);
     word(raw, BASE_NEW);
     word(raw + 4, UINT32_C(0x80000000));
     CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) == UASSET_OK &&
@@ -147,10 +148,12 @@ static void direct(uasset_package* p) {
                       UASSET_ERROR_MALFORMED_PROPERTY &&
                   value.index == 99 && value.number == 99);
     word(raw, (uint32_t)(sizeof(GNames) / sizeof(GNames[0])));
-    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           value.index == 99 && value.number == 99);
     word(raw, UINT32_MAX);
-    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_name_value(p, raw, 8, &value, NULL) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           value.index == 99 && value.number == 99);
 }
 
@@ -173,7 +176,8 @@ static void roundtrip(void) {
     uasset_name_ref v = {99, 99};
     CHECK(uasset_package_get_name_property(p, &range, ordinal, &v, NULL) == UASSET_OK &&
           v.index == BASE_OLD && v.number == 4);
-    CHECK(uasset_package_get_name_property(p, &range, 0, &v, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(uasset_package_get_name_property(p, &range, 0, &v, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           v.index == BASE_OLD && v.number == 4);
     direct(p);
     const uint32_t before_names = uasset_package_name_count(p);
@@ -182,29 +186,31 @@ static void roundtrip(void) {
     CHECK(uasset_package_set_name_property(p, &range, 0, (uasset_name_ref){BASE_NEW, 0}, NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     exact_bytes(p, raw, n);
-    CHECK(uasset_package_set_name_property(p, &range, ordinal, (uasset_name_ref){BASE_NEW, 19}, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_package_set_name_property(p, &range, ordinal, (uasset_name_ref){BASE_NEW, 19},
+                                           NULL) == UASSET_OK);
     p = reopen(p);
     if (!p)
         return;
     word(raw + value_offset, BASE_NEW);
     word(raw + value_offset + 4, 19);
     exact_bytes(p, raw, n);
-    CHECK(uasset_package_get_name_property(p, &range, selection(p, &range), &v, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_name_property(p, &range, selection(p, &range), &v, NULL) ==
+              UASSET_OK &&
           v.index == BASE_NEW && v.number == 19);
     uasset_string text = {0};
     CHECK(uasset_package_resolve_name(p, v, &text, NULL) == UASSET_OK && text.data &&
           strcmp(text.data, "Changed_19") == 0);
     uasset_string_release(&text);
-    CHECK(uasset_package_set_name_property(p, &range, ordinal, (uasset_name_ref){0, 0}, NULL) == UASSET_OK);
+    CHECK(uasset_package_set_name_property(p, &range, ordinal, (uasset_name_ref){0, 0}, NULL) ==
+          UASSET_OK);
     p = reopen(p);
     if (!p)
         return;
     memset(raw + value_offset, 0, 8);
     exact_bytes(p, raw, n);
     CHECK(uasset_package_name_count(p) == before_names);
-    CHECK(uasset_package_get_name_property(p, &range, ordinal, &v, NULL) == UASSET_OK && v.index == 0 &&
-          v.number == 0);
+    CHECK(uasset_package_get_name_property(p, &range, ordinal, &v, NULL) == UASSET_OK &&
+          v.index == 0 && v.number == 0);
     CHECK(uasset_package_resolve_name(p, v, &text, NULL) == UASSET_OK && text.data &&
           strcmp(text.data, "None") == 0);
     uasset_string_release(&text);
@@ -225,7 +231,8 @@ static void reject(uint8_t flags, uint8_t width, uint32_t index, uasset_status e
     uasset_name_ref v = {99, 99};
     CHECK(uasset_package_get_name_property(p, &range, 0, &v, NULL) == expected && v.index == 99 &&
           v.number == 99);
-    CHECK(uasset_package_set_name_property(p, &range, 0, (uasset_name_ref){BASE_OLD, 0}, NULL) == expected);
+    CHECK(uasset_package_set_name_property(p, &range, 0, (uasset_name_ref){BASE_OLD, 0}, NULL) ==
+          expected);
     exact_bytes(p, raw, n);
     uasset_package_release(p);
 }

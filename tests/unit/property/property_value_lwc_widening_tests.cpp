@@ -171,7 +171,7 @@ bool test_prelwc_widens_double_variants() {
             CHECK(nodes.size() == 4U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
                 CHECK(nodes[index]->kind == UASSET_VALUE_DOUBLE &&
-                      nodes[index]->numeric.kind == UASSET_NUMERIC_DOUBLE &&
+                      nodes[index]->numeric.kind == libuasset::NumericKind::float64 &&
                       nodes[index]->value_size == 4U &&
                       (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) != 0U);
                 const float narrow = std::bit_cast<float>(GFloatValues[(index - 1U) % 4U]);
@@ -296,7 +296,7 @@ bool test_prelwc_explicit_float_variants_unchanged() {
             CHECK(nodes.size() == 4U);
             for (std::size_t index = 1U; index < nodes.size(); ++index) {
                 CHECK(nodes[index]->kind == UASSET_VALUE_FLOAT &&
-                      nodes[index]->numeric.kind == UASSET_NUMERIC_FLOAT &&
+                      nodes[index]->numeric.kind == libuasset::NumericKind::float32 &&
                       nodes[index]->value_size == 4U &&
                       (nodes[index]->flags & UASSET_VALUE_FLAG_CONVERTED) == 0U);
             }

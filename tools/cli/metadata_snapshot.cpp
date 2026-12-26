@@ -1,9 +1,9 @@
 #include "metadata_snapshot.h"
 #include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 
 #include <algorithm>
 #include <cctype>
@@ -39,8 +39,8 @@ bool resolve_name_required(uasset_package* package, uasset_name_ref name, std::s
     return true;
 }
 
-void resolve_reference_optional(uasset_package* package, std::int32_t package_index, std::string& out,
-                                std::uint8_t& state) {
+void resolve_reference_optional(uasset_package* package, std::int32_t package_index,
+                                std::string& out, std::uint8_t& state) {
     out.clear();
     if (package_index == 0) {
         state = static_cast<std::uint8_t>(UASSET_METADATA_ABSENT);
@@ -78,8 +78,9 @@ bool collect_engine_version(uasset_package* package, uasset_engine_version_kind 
     return true;
 }
 
-bool collect_export(uasset_package* package, std::uint32_t export_index, const uasset_export_info& info,
-                    bool include_dependencies, ExportMetadata& out, uasset_error& error) {
+bool collect_export(uasset_package* package, std::uint32_t export_index,
+                    const uasset_export_info& info, bool include_dependencies, ExportMetadata& out,
+                    uasset_error& error) {
     out.index = export_index;
     out.object_flags = info.object_flags;
     out.package_flags = info.package_flags;
@@ -120,7 +121,7 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
             uasset_error local;
             uasset_error_clear(&local);
             if (uasset_package_get_export(package, static_cast<std::uint32_t>(info.class_index - 1),
-                                      &class_export, &local) == UASSET_OK) {
+                                          &class_export, &local) == UASSET_OK) {
                 class_object_name = class_export.object_name;
                 have_class_name = true;
             }
@@ -128,8 +129,9 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
             uasset_import_info class_import{};
             uasset_error local;
             uasset_error_clear(&local);
-            if (uasset_package_get_import(package, static_cast<std::uint32_t>(-info.class_index - 1),
-                                      &class_import, &local) == UASSET_OK) {
+            if (uasset_package_get_import(package,
+                                          static_cast<std::uint32_t>(-info.class_index - 1),
+                                          &class_import, &local) == UASSET_OK) {
                 class_object_name = class_import.object_name;
                 have_class_name = true;
             }
@@ -138,7 +140,8 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
             uasset_error local;
             uasset_error_clear(&local);
             uasset_string class_name{};
-            if (uasset_package_resolve_name(package, class_object_name, &class_name, &local) == UASSET_OK) {
+            if (uasset_package_resolve_name(package, class_object_name, &class_name, &local) ==
+                UASSET_OK) {
                 out.class_name = take_string(class_name);
             }
         }
@@ -152,7 +155,7 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
     uasset_error derived_error;
     uasset_error_clear(&derived_error);
     if (uasset_package_get_export_metadata(package, export_index, &derived, &parent_class,
-                                       &generated_class, &derived_error) != UASSET_OK) {
+                                           &generated_class, &derived_error) != UASSET_OK) {
         error = derived_error;
         return false;
     }
@@ -164,7 +167,8 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
     if (include_dependencies) {
         uasset_error depends_error;
         uasset_error_clear(&depends_error);
-        const std::uint32_t count = uasset_package_depends_count(package, export_index, &depends_error);
+        const std::uint32_t count =
+            uasset_package_depends_count(package, export_index, &depends_error);
         if (depends_error.code != UASSET_OK) {
             error = depends_error;
             return false;
@@ -175,7 +179,7 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
             uasset_error dependency_error;
             uasset_error_clear(&dependency_error);
             if (uasset_package_get_depends(package, export_index, dependency_index, &raw_index,
-                                       &dependency_error) != UASSET_OK) {
+                                           &dependency_error) != UASSET_OK) {
                 error = dependency_error;
                 return false;
             }
@@ -189,7 +193,8 @@ bool collect_export(uasset_package* package, std::uint32_t export_index, const u
     return true;
 }
 
-bool collect_names(uasset_package* package, std::vector<NameEntryMetadata>& out, uasset_error& error) {
+bool collect_names(uasset_package* package, std::vector<NameEntryMetadata>& out,
+                   uasset_error& error) {
     const std::uint32_t count = uasset_package_name_count(package);
     out.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -208,7 +213,8 @@ bool collect_names(uasset_package* package, std::vector<NameEntryMetadata>& out,
     return true;
 }
 
-bool collect_imports(uasset_package* package, std::vector<ImportMetadata>& out, uasset_error& error) {
+bool collect_imports(uasset_package* package, std::vector<ImportMetadata>& out,
+                     uasset_error& error) {
     const std::uint32_t count = uasset_package_import_count(package);
     out.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -271,7 +277,8 @@ bool collect_soft_references(uasset_package* package, PackageSnapshot& out, uass
     return true;
 }
 
-bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out, uasset_error& error) {
+bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out,
+                      uasset_error& error) {
     const std::uint32_t object_count = uasset_package_asset_registry_object_count(package);
     out.registry_objects.reserve(object_count);
     for (std::uint32_t object_index = 0U; object_index < object_count; ++object_index) {
@@ -281,7 +288,7 @@ bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out, 
         uasset_error local;
         uasset_error_clear(&local);
         if (uasset_package_get_asset_registry_object(package, object_index, &path, &class_name,
-                                                 &tag_count, &local) != UASSET_OK) {
+                                                     &tag_count, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -296,7 +303,7 @@ bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out, 
                 uasset_error tag_error;
                 uasset_error_clear(&tag_error);
                 if (uasset_package_get_asset_registry_tag(package, object_index, tag_index, &key,
-                                                      &value, &tag_error) != UASSET_OK) {
+                                                          &value, &tag_error) != UASSET_OK) {
                     error = tag_error;
                     return false;
                 }
@@ -318,8 +325,8 @@ bool collect_registry(uasset_package* package, bool full, PackageSnapshot& out, 
         std::uint32_t flags = 0U;
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_asset_registry_extra_dependency(package, index, &name, &flags, &local) !=
-            UASSET_OK) {
+        if (uasset_package_get_asset_registry_extra_dependency(package, index, &name, &flags,
+                                                               &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -354,8 +361,8 @@ bool collect_metadata_entries(uasset_package* package, PackageSnapshot& out, uas
             uasset_string value{};
             uasset_error tag_error;
             uasset_error_clear(&tag_error);
-            if (uasset_package_get_metadata_object_tag(package, object_index, tag_index, &key, &value,
-                                                   &tag_error) != UASSET_OK) {
+            if (uasset_package_get_metadata_object_tag(package, object_index, tag_index, &key,
+                                                       &value, &tag_error) != UASSET_OK) {
                 error = tag_error;
                 return false;
             }
@@ -393,8 +400,8 @@ bool collect_searchable_names(uasset_package* package, PackageSnapshot& out, uas
         std::uint32_t name_count = 0U;
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_searchable_name_entry(package, entry_index, &package_index, &name_count,
-                                                 &local) != UASSET_OK) {
+        if (uasset_package_get_searchable_name_entry(package, entry_index, &package_index,
+                                                     &name_count, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -408,7 +415,7 @@ bool collect_searchable_names(uasset_package* package, PackageSnapshot& out, uas
             uasset_error name_error;
             uasset_error_clear(&name_error);
             if (uasset_package_get_searchable_name(package, entry_index, name_index, &name,
-                                               &name_error) != UASSET_OK) {
+                                                   &name_error) != UASSET_OK) {
                 error = name_error;
                 return false;
             }
@@ -428,8 +435,8 @@ bool collect_thumbnails(uasset_package* package, PackageSnapshot& out, uasset_er
         uasset_string object_path{};
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_thumbnail(package, index, &info, &class_name, &object_path, &local) !=
-            UASSET_OK) {
+        if (uasset_package_get_thumbnail(package, index, &info, &class_name, &object_path,
+                                         &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -493,7 +500,7 @@ bool collect_trailer(uasset_package* package, PackageSnapshot& out, uasset_error
         uasset_error entry_error;
         uasset_error_clear(&entry_error);
         if (uasset_package_get_trailer_entry(package, index, &entry_info, &access_mode_name,
-                                         &entry_error) != UASSET_OK) {
+                                             &entry_error) != UASSET_OK) {
             error = entry_error;
             return false;
         }
@@ -532,7 +539,7 @@ bool collect_details_extra(uasset_package* package, PackageSnapshot& out, uasset
         uasset_error local;
         uasset_error_clear(&local);
         if (uasset_package_get_custom_version(package, index, &info, &key, &friendly_name,
-                                          &registered_name, &local) != UASSET_OK) {
+                                              &registered_name, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -605,7 +612,8 @@ bool collect_string_details(uasset_package* package, PackageSnapshot& out, uasse
     }
     out.localization_id = take_string(value);
     uasset_error_clear(&local);
-    if (uasset_package_describe_flags(package, out.info.package_flags, &value, &local) != UASSET_OK) {
+    if (uasset_package_describe_flags(package, out.info.package_flags, &value, &local) !=
+        UASSET_OK) {
         error = local;
         return false;
     }
@@ -621,14 +629,16 @@ bool collect_string_details(uasset_package* package, PackageSnapshot& out, uasse
 }
 
 bool collect_guids(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
-    const uasset_guid_kind kinds[3] = {UASSET_GUID_LEGACY, UASSET_GUID_PERSISTENT, UASSET_GUID_OWNER};
+    const uasset_guid_kind kinds[3] = {UASSET_GUID_LEGACY, UASSET_GUID_PERSISTENT,
+                                       UASSET_GUID_OWNER};
     GuidMetadata* targets[3] = {&out.legacy_guid, &out.persistent_guid, &out.owner_guid};
     for (std::size_t index = 0U; index < 3U; ++index) {
         uasset_guid_info info{};
         uasset_string formatted{};
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_guid(package, kinds[index], &info, &formatted, &local) != UASSET_OK) {
+        if (uasset_package_get_guid(package, kinds[index], &info, &formatted, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -651,8 +661,8 @@ bool collect_diagnostics(uasset_package* package, PackageSnapshot& out, uasset_e
         uasset_string message{};
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
-                                             &local) != UASSET_OK) {
+        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section,
+                                                 &message, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -738,7 +748,8 @@ bool collect_package_metadata(uasset_package* package, const std::string& path, 
         uasset_export_info export_info{};
         uasset_error export_error;
         uasset_error_clear(&export_error);
-        if (uasset_package_get_export(package, export_index, &export_info, &export_error) != UASSET_OK) {
+        if (uasset_package_get_export(package, export_index, &export_info, &export_error) !=
+            UASSET_OK) {
             error = export_error;
             return false;
         }

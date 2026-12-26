@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#include "property/values_internal.h"
+#include "api/advanced/property/c_api_values_internal.h"
 #include "support/allocation/allocation_failure_support.h"
 #include "support/allocation/allocation_sweep_case.h"
 #include "support/package/golden_packages.h"
@@ -33,25 +33,28 @@ void sweep_property_value_creation(const std::vector<std::uint8_t>& bytes, uasse
         return;
     }
     const long baseline = live_allocations();
-    sweep_allocation_failures("uasset_package_decode_export_property_value", [&](long failure_index) {
-        uasset_property_value* decoded = nullptr;
-        uasset_error error{};
-        std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
-            return uasset_package_decode_export_property_value(package, 0U, 0U, &decoded, &error);
+    sweep_allocation_failures(
+        "uasset_package_decode_export_property_value", [&](long failure_index) {
+            uasset_property_value* decoded = nullptr;
+            uasset_error error{};
+            std::memset(&error, 0x5A, sizeof(error));
+            SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
+                return uasset_package_decode_export_property_value(package, 0U, 0U, &decoded,
+                                                                   &error);
+            });
+            if (result.status == UASSET_OK) {
+                CHECK(decoded != nullptr);
+                uasset_property_value_release(decoded);
+            } else if (!result.escaped_exception) {
+                CHECK(decoded == nullptr);
+                check_structured_internal(error);
+            }
+            CHECK(live_allocations() == baseline);
+            return result;
         });
-        if (result.status == UASSET_OK) {
-            CHECK(decoded != nullptr);
-            uasset_property_value_release(decoded);
-        } else if (!result.escaped_exception) {
-            CHECK(decoded == nullptr);
-            check_structured_internal(error);
-        }
-        CHECK(live_allocations() == baseline);
-        return result;
-    });
     uasset_error decode_error{};
-    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &decode_error) == UASSET_OK);
+    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &decode_error) ==
+          UASSET_OK);
     CHECK(value != nullptr);
     if (value != nullptr) {
         const std::string long_text(kLongPropertyText);
@@ -77,8 +80,8 @@ void sweep_property_value_getters(uasset_property_value* value) {
     sweep_package_case<NodeOutputs>(
         "uasset_property_value_get_node", value,
         [](const void* context, NodeOutputs& o, uasset_error* e) {
-            return uasset_property_value_get_node(static_cast<const uasset_property_value*>(context), 0U,
-                                              &o.info, e);
+            return uasset_property_value_get_node(
+                static_cast<const uasset_property_value*>(context), 0U, &o.info, e);
         },
         [](const NodeOutputs&, const SweepResult&) {}, [](NodeOutputs&) {});
 
@@ -88,8 +91,8 @@ void sweep_property_value_getters(uasset_property_value* value) {
     sweep_package_case<WireOutputs>(
         "uasset_property_value_get_wire", value,
         [](const void* context, WireOutputs& o, uasset_error* e) {
-            return uasset_property_value_get_wire(static_cast<const uasset_property_value*>(context), 0U,
-                                              &o.view, e);
+            return uasset_property_value_get_wire(
+                static_cast<const uasset_property_value*>(context), 0U, &o.view, e);
         },
         [](const WireOutputs&, const SweepResult&) {}, [](WireOutputs&) {});
 
@@ -104,24 +107,24 @@ void sweep_property_value_getters(uasset_property_value* value) {
     sweep_package_case<OneString>(
         "uasset_property_value_get_type_name", value,
         [](const void* context, OneString& o, uasset_error* e) {
-            return uasset_property_value_get_type_name(static_cast<const uasset_property_value*>(context),
-                                                   0U, &o.value, e);
+            return uasset_property_value_get_type_name(
+                static_cast<const uasset_property_value*>(context), 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     sweep_package_case<OneString>(
         "uasset_property_value_get_name_text", value,
         [](const void* context, OneString& o, uasset_error* e) {
-            return uasset_property_value_get_name_text(static_cast<const uasset_property_value*>(context),
-                                                   0U, &o.value, e);
+            return uasset_property_value_get_name_text(
+                static_cast<const uasset_property_value*>(context), 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     sweep_package_case<OneString>(
         "uasset_property_value_get_string", value,
         [](const void* context, OneString& o, uasset_error* e) {
-            return uasset_property_value_get_string(static_cast<const uasset_property_value*>(context), 0U,
-                                                &o.value, e);
+            return uasset_property_value_get_string(
+                static_cast<const uasset_property_value*>(context), 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
@@ -147,7 +150,8 @@ void sweep_property_value_getters(uasset_property_value* value) {
 
 void sweep_tagged_property_list(const std::vector<std::uint8_t>& bytes) {
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -155,7 +159,8 @@ void sweep_tagged_property_list(const std::vector<std::uint8_t>& bytes) {
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* list = nullptr;
     uasset_error read_error{};
-    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) == UASSET_OK);
+    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) ==
+          UASSET_OK);
     CHECK(list != nullptr);
     if (list != nullptr) {
         struct InfoOutputs {
@@ -188,7 +193,8 @@ void sweep_tagged_property_list(const std::vector<std::uint8_t>& bytes) {
                 "uasset_tagged_property_list_get_type_node", list,
                 [](const void* context, TypeNodeOutputs& o, uasset_error* e) {
                     return uasset_tagged_property_list_get_type_node(
-                        static_cast<const uasset_tagged_property_list*>(context), 0U, 0U, &o.info, e);
+                        static_cast<const uasset_tagged_property_list*>(context), 0U, 0U, &o.info,
+                        e);
                 },
                 [](const TypeNodeOutputs&, const SweepResult&) {}, [](TypeNodeOutputs&) {});
         }
@@ -199,7 +205,8 @@ void sweep_tagged_property_list(const std::vector<std::uint8_t>& bytes) {
 
 void sweep_object_graph(const std::vector<std::uint8_t>& bytes) {
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -233,15 +240,15 @@ void sweep_object_graph(const std::vector<std::uint8_t>& bytes) {
         sweep_package_case<NodeOutputs>(
             "uasset_object_graph_get_export_node", graph,
             [](const void* context, NodeOutputs& o, uasset_error* e) {
-                return uasset_object_graph_get_export_node(static_cast<const uasset_object_graph*>(context),
-                                                       0U, &o.info, e);
+                return uasset_object_graph_get_export_node(
+                    static_cast<const uasset_object_graph*>(context), 0U, &o.info, e);
             },
             [](const NodeOutputs&, const SweepResult&) {}, [](NodeOutputs&) {});
         sweep_package_case<NodeOutputs>(
             "uasset_object_graph_get_import_node", graph,
             [](const void* context, NodeOutputs& o, uasset_error* e) {
-                return uasset_object_graph_get_import_node(static_cast<const uasset_object_graph*>(context),
-                                                       0U, &o.info, e);
+                return uasset_object_graph_get_import_node(
+                    static_cast<const uasset_object_graph*>(context), 0U, &o.info, e);
             },
             [](const NodeOutputs&, const SweepResult&) {}, [](NodeOutputs&) {});
 
@@ -264,16 +271,16 @@ void sweep_object_graph(const std::vector<std::uint8_t>& bytes) {
         sweep_package_case<ChainOutputs>(
             "uasset_object_graph_get_outer_chain", graph,
             [](const void* context, ChainOutputs& o, uasset_error* e) {
-                return uasset_object_graph_get_outer_chain(static_cast<const uasset_object_graph*>(context),
-                                                       -1, &o.link, 1U, &o.count, e);
+                return uasset_object_graph_get_outer_chain(
+                    static_cast<const uasset_object_graph*>(context), -1, &o.link, 1U, &o.count, e);
             },
             [](const ChainOutputs&, const SweepResult&) {}, [](ChainOutputs&) {});
 
         sweep_package_case<OneString>(
             "uasset_object_graph_get_object_path", graph,
             [](const void* context, OneString& o, uasset_error* e) {
-                return uasset_object_graph_get_object_path(static_cast<const uasset_object_graph*>(context),
-                                                       -2, &o.value, e);
+                return uasset_object_graph_get_object_path(
+                    static_cast<const uasset_object_graph*>(context), -2, &o.value, e);
             },
             [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
             cleanup_one);

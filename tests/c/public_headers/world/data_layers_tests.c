@@ -14,10 +14,10 @@ int main(void) {
     uasset_package* package = uasset_package_create(NULL);
     uasset_world_data_layers_consistency_report* success_report = NULL;
     uasset_world_data_layers_consistency_info success_info = {0};
-    const uasset_status success_status = package == NULL
-                                         ? UASSET_ERROR_INTERNAL
-                                         : uasset_package_validate_data_layer_membership_consistency(
-                                               package, NULL, &success_report, NULL);
+    const uasset_status success_status =
+        package == NULL ? UASSET_ERROR_INTERNAL
+                        : uasset_package_validate_data_layer_membership_consistency(
+                              package, NULL, &success_report, NULL);
     const uasset_status success_info_status =
         uasset_world_data_layers_consistency_report_get_info(success_report, &success_info, NULL);
     const uint32_t success_entries =

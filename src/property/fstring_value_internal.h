@@ -2,29 +2,28 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #include "core/parse_limits.h"
-#include <libuasset/advanced/property/fstring.h>
-#include <libuasset/libuasset.h>
+#include "format/binary_types.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset::fstring_detail {
 
 /**
- * Decodes one exact FString wire region into a newly owned public value.
+ * Decodes one exact FString wire region with the shared binary reader.
  *
- * The caller must already have verified the region bounds. Parsing uses the
- * supplied package limits and rejects trailing bytes.
+ * Trailing wire bytes are rejected; parsing uses the supplied package limits.
  *
  * @param byte_swapped True when the wire uses byte-swapped encoding.
- * @param data FString wire bytes.
- * @param size Wire byte count.
- * @param limits Package parsing limits applied to the FString.
- * @param out Receives the newly allocated owned value on success.
- * @param error Optional public error output.
- * @return UASSET_OK or the decoding/allocation failure status.
+ * @param wire FString wire bytes.
+ * @param limits Parsing limits applied to the FString.
+ * @return Decoded stored FString or the decoding error.
  */
-uasset_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
-                                           std::size_t size, const ParseLimits& limits,
-                                           uasset_fstring_value** out, uasset_error* error);
+ValueResult<FString> decode_fstring_wire(bool byte_swapped, std::span<const std::uint8_t> wire,
+                                         const ParseLimits& limits);
 
-} // namespace libuasset::c_api_detail
+/** Encodes one internal FString to its exact standard wire representation. */
+ValueResult<std::vector<std::uint8_t>> encode_fstring_wire(const FString& value, bool byte_swapped);
+
+} // namespace libuasset::fstring_detail

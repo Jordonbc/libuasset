@@ -53,9 +53,9 @@ typedef struct uasset_texture_native_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                          uasset_texture_native_info* out, size_t* out_consumed,
-                                          uasset_error* error);
+UASSET_API uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data,
+                                                      size_t size, uasset_texture_native_info* out,
+                                                      size_t* out_consumed, uasset_error* error);
 
 /**
  * Decoded UTexture2D native branch and opaque platform-block boundary.
@@ -121,10 +121,10 @@ typedef struct uasset_texture2d_native_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uint8_t exposed_to_cooked_path,
-                                            uasset_texture2d_native_info* out, size_t* out_consumed,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data,
+                                                        size_t size, uint8_t exposed_to_cooked_path,
+                                                        uasset_texture2d_native_info* out,
+                                                        size_t* out_consumed, uasset_error* error);
 
 /**
  * Rejects any cooked UTexture2D branch for uncooked-scope processing.
@@ -134,8 +134,8 @@ UASSET_API uasset_status uasset_texture2d_native_decode(uint8_t swapped, const u
  * @return UASSET_OK when bCooked is clear and no cooked branch was taken, or
  *         UASSET_ERROR_UNSUPPORTED_COOKED.
  */
-UASSET_API uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_native_info* info,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_texture2d_native_validate_uncooked(
+    const uasset_texture2d_native_info* info, uasset_error* error);
 
 /** Package-bound UTexture/UTexture2D export inspection result. */
 typedef struct uasset_texture_export_inspection {
@@ -271,10 +271,9 @@ typedef struct uasset_texture_export_inspection {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-UASSET_API uasset_status uasset_package_inspect_texture_export(const uasset_package* package, uint32_t export_index,
-                                                   uint8_t exposed_to_cooked_path,
-                                                   uasset_texture_export_inspection* out,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_inspect_texture_export(
+    const uasset_package* package, uint32_t export_index, uint8_t exposed_to_cooked_path,
+    uasset_texture_export_inspection* out, uasset_error* error);
 
 /**
  * Description of one uncooked UTexture/UTexture2D export payload to encode.
@@ -323,10 +322,9 @@ typedef struct uasset_texture_export_write_desc {
  * exposed cooked-path input, forbidden package states and inconsistent flags
  * fail closed with outputs unchanged. Release out_data with uasset_buffer_release.
  */
-UASSET_API uasset_status uasset_package_encode_texture_export_payload(const uasset_package* package,
-                                                          const uasset_texture_export_write_desc* desc,
-                                                          uint8_t** out_data, size_t* out_size,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_texture_export_payload(
+    const uasset_package* package, const uasset_texture_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,10 +1,10 @@
 #include <libuasset/advanced/assets/ai_input_assets.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/assets/data_asset.h>
 #include <libuasset/advanced/assets/data_table_inspection.h>
 #include <libuasset/advanced/blueprint/animation_blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -51,10 +51,10 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_error_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
-          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
-          error.no_output == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.path[0] == '\0' && error.limit[0] == '\0' && error.offset == 0U &&
+          error.has_offset == 0U && error.no_output == 0U);
 }
 
 void check_structured_failure(const uasset_error& error, uasset_status expected) {
@@ -133,7 +133,7 @@ PackageOwner make_data_asset_package() {
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -181,8 +181,8 @@ void test_data_asset_invariants() {
     std::uint8_t present = 1U;
     std::uint32_t ordinal = 7U;
     set_stale_error(error);
-    CHECK(uasset_data_asset_find_property(asset, "Missing", &present, &ordinal, &property, &error) ==
-          UASSET_OK);
+    CHECK(uasset_data_asset_find_property(asset, "Missing", &present, &ordinal, &property,
+                                          &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && ordinal == 7U &&
           std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
@@ -192,8 +192,8 @@ void test_data_asset_invariants() {
     present = 1U;
     ordinal = 7U;
     set_stale_error(error);
-    CHECK(uasset_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &property, &data, &size,
-                                              &error) == UASSET_OK);
+    CHECK(uasset_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &property, &data,
+                                                  &size, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && ordinal == 7U &&
           data == reinterpret_cast<const std::uint8_t*>(0x1234U) && size == 5U &&
@@ -266,14 +266,15 @@ void test_animation_blueprint_invariants() {
     set_stale_error(error);
     CHECK(uasset_animation_blueprint_get_info(object, &info, &error) == UASSET_OK);
     check_error_cleared(error);
-    CHECK(info.struct_size == sizeof(info) && info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_NONE);
+    CHECK(info.struct_size == sizeof(info) &&
+          info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_NONE);
 
     std::uint8_t present = 1U;
     std::int32_t reference = 7;
     uasset_string path{};
     set_stale_error(error);
-    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, object, &present, &reference,
-                                                     &path, &error) == UASSET_OK);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, object, &present,
+                                                         &reference, &path, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(present == 0U && reference == 0 && path.data == nullptr && path.length == 0U);
 
@@ -285,15 +286,16 @@ void test_animation_blueprint_invariants() {
     std::memset(&info, kStaleByte, sizeof(info));
     const uasset_animation_blueprint_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(uasset_animation_blueprint_get_info(nullptr, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_info(nullptr, &info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
     uasset_string sentinel_path{reinterpret_cast<char*>(0x1234U), 5U};
     set_stale_error(error);
-    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present, &reference,
-                                                     &sentinel_path,
-                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present,
+                                                         &reference, &sentinel_path,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(present == 0U && reference == 0 &&
           sentinel_path.data == reinterpret_cast<char*>(0x1234U) && sentinel_path.length == 5U);
@@ -336,7 +338,8 @@ PackageOwner make_ai_input_package() {
         imported.package_name.index = static_cast<std::int32_t>(module_indices[index]);
         imported.has_package_name = 1U;
         std::uint32_t import_index = 0U;
-        CHECK(uasset_package_add_import(package.get(), &imported, &import_index, nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_import(package.get(), &imported, &import_index, nullptr) ==
+              UASSET_OK);
         std::vector<std::uint8_t> payload;
         payload.push_back(0U);
         put_name(payload, 0U);
@@ -350,7 +353,7 @@ PackageOwner make_ai_input_package() {
         entry.script_serialization_end_offset = 9;
         std::uint32_t export_index = 0U;
         CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                    &export_index, nullptr) == UASSET_OK);
+                                        &export_index, nullptr) == UASSET_OK);
     }
     return package;
 }
@@ -364,13 +367,15 @@ void test_ai_input_invariants() {
     uasset_error error{};
     uasset_behavior_tree_fields_info tree{};
     set_stale_error(error);
-    CHECK(uasset_package_decode_behavior_tree_fields(package.get(), 0U, &tree, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_behavior_tree_fields(package.get(), 0U, &tree, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(tree.struct_size == sizeof(tree) && tree.has_root_node == 0U);
 
     uasset_blackboard_data_fields_info board{};
     set_stale_error(error);
-    CHECK(uasset_package_decode_blackboard_data_fields(package.get(), 1U, &board, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_blackboard_data_fields(package.get(), 1U, &board, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(board.struct_size == sizeof(board));
 
@@ -396,7 +401,8 @@ void test_ai_input_invariants() {
 
     uasset_input_mapping_context_info context{};
     set_stale_error(error);
-    CHECK(uasset_package_decode_input_mapping_context(package.get(), 3U, &context, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_input_mapping_context(package.get(), 3U, &context, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(context.struct_size == sizeof(context));
 
@@ -488,7 +494,7 @@ PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -526,7 +532,8 @@ void test_data_table_invariants() {
     check_error_cleared(error);
     uasset_string_release(&text);
     set_stale_error(error);
-    CHECK(uasset_data_table_inspection_get_property_type_name(report, 0U, &text, &error) == UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_property_type_name(report, 0U, &text, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&text);
 
@@ -534,7 +541,7 @@ void test_data_table_invariants() {
     size_t bytes_size = 0U;
     set_stale_error(error);
     CHECK(uasset_data_table_inspection_get_property_raw_value(report, 0U, &bytes, &bytes_size,
-                                                          &error) == UASSET_OK);
+                                                              &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(bytes != nullptr && bytes_size == 4U);
 
@@ -565,14 +572,16 @@ void test_data_table_invariants() {
     std::memset(&info, kStaleByte, sizeof(info));
     const uasset_data_table_inspection_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(uasset_data_table_inspection_get_info(nullptr, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_table_inspection_get_info(nullptr, &info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
     std::memset(&row, kStaleByte, sizeof(row));
     const uasset_data_table_row_info sentinel_row = row;
     set_stale_error(error);
-    CHECK(uasset_data_table_inspection_get_row(report, 99U, &row, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_table_inspection_get_row(report, 99U, &row, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&row, &sentinel_row, sizeof(row)) == 0);
     uasset_data_table_inspection_release(report);

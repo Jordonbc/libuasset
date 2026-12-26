@@ -41,7 +41,8 @@ constexpr std::uint32_t GMaxUmgWidgets = 1U << 20;
 
 using PropertyListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Owns a tagged-property list for the duration of one export read. */
 PropertyListOwner own_property_list(uasset_tagged_property_list* list) noexcept {
@@ -59,8 +60,8 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 
 /** Resolves the class path of one export and classifies supported UMG kinds. */
 uasset_status classify_export_class(const libuasset::Package& package, std::uint32_t export_index,
-                                std::uint32_t& holder_kind, std::string& class_path,
-                                uasset_error* error) {
+                                    std::uint32_t& holder_kind, std::string& class_path,
+                                    uasset_error* error) {
     if (export_index >= package.exports.entries().size())
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
     const libuasset::ExportEntry& entry = package.exports.entries()[export_index];
@@ -81,9 +82,10 @@ uasset_status classify_export_class(const libuasset::Package& package, std::uint
 }
 
 /** Finds one unique top-level reflected field by exact resolved name. */
-uasset_status find_named_field(const libuasset::Package& package, const uasset_tagged_property_list* list,
-                           const char* wanted, bool& found, std::uint32_t& ordinal,
-                           uasset_tagged_property_info& out, uasset_error* error) {
+uasset_status find_named_field(const libuasset::Package& package,
+                               const uasset_tagged_property_list* list, const char* wanted,
+                               bool& found, std::uint32_t& ordinal,
+                               uasset_tagged_property_info& out, uasset_error* error) {
     found = false;
     ordinal = 0U;
     std::memset(&out, 0, sizeof(out));
@@ -91,7 +93,8 @@ uasset_status find_named_field(const libuasset::Package& package, const uasset_t
     for (std::uint32_t index = 0U; index < count; ++index) {
         uasset_tagged_property_info candidate;
         std::memset(&candidate, 0, sizeof(candidate));
-        const uasset_status status = uasset_tagged_property_list_get(list, index, &candidate, error);
+        const uasset_status status =
+            uasset_tagged_property_list_get(list, index, &candidate, error);
         if (status != UASSET_OK)
             return status;
         const ValueResult<std::string> name =
@@ -101,7 +104,8 @@ uasset_status find_named_field(const libuasset::Package& package, const uasset_t
         if (*name != wanted)
             continue;
         if (found)
-            return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Duplicate UMG tagged field identity");
+            return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                        "Duplicate UMG tagged field identity");
         if (candidate.has_array_index != 0U && candidate.array_index != 0)
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "Array-indexed UMG tagged field is unsupported");
@@ -113,8 +117,9 @@ uasset_status find_named_field(const libuasset::Package& package, const uasset_t
 }
 
 /** Validates that a selected field tag is a reflected property of one type. */
-uasset_status validate_field_tag(const libuasset::Package& package, const uasset_tagged_property_info& tag,
-                             const char* expected_type, bool& skipped, uasset_error* error) {
+uasset_status validate_field_tag(const libuasset::Package& package,
+                                 const uasset_tagged_property_info& tag, const char* expected_type,
+                                 bool& skipped, uasset_error* error) {
     skipped = false;
     if (tag.has_unknown_flags != 0U || tag.binary_or_native_serialize != 0U)
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -131,16 +136,18 @@ uasset_status validate_field_tag(const libuasset::Package& package, const uasset
         return UASSET_OK;
     }
     if (tag.has_value_bytes == 0U)
-        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "UMG field has no serialized value bytes");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                    "UMG field has no serialized value bytes");
     return UASSET_OK;
 }
 
 /** Checks that a stored package index is classified by the package tables. */
-uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref, uasset_error* error) {
+uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref,
+                                         uasset_error* error) {
     uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    const uasset_status status = uasset_package_classify_reference(const_cast<uasset_package*>(package), ref,
-                                                           &kind, &resolved_index, error);
+    const uasset_status status = uasset_package_classify_reference(
+        const_cast<uasset_package*>(package), ref, &kind, &resolved_index, error);
     if (status != UASSET_OK)
         return status;
     if (kind == UASSET_REFERENCE_INVALID)
@@ -151,8 +158,9 @@ uasset_status validate_package_reference(const uasset_package* package, std::int
 
 /** Decodes one object-reference property value into its stored package index. */
 uasset_status decode_object_reference_value(const uasset_package* package,
-                                        const uasset_tagged_stream_range& stream, std::uint32_t ordinal,
-                                        std::int32_t& out_ref, uasset_error* error) {
+                                            const uasset_tagged_stream_range& stream,
+                                            std::uint32_t ordinal, std::int32_t& out_ref,
+                                            uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -176,10 +184,10 @@ uasset_status decode_object_reference_value(const uasset_package* package,
 
 /** Decodes one ArrayProperty of object references in stored element order. */
 uasset_status decode_object_reference_array_value(const uasset_package* package,
-                                              const uasset_tagged_stream_range& stream,
-                                              std::uint32_t ordinal,
-                                              std::vector<std::int32_t>& out_refs,
-                                              uasset_error* error) {
+                                                  const uasset_tagged_stream_range& stream,
+                                                  std::uint32_t ordinal,
+                                                  std::vector<std::int32_t>& out_refs,
+                                                  uasset_error* error) {
     out_refs.clear();
     uasset_property_value* raw = nullptr;
     const uasset_status status =
@@ -193,7 +201,8 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
     if (root_status != UASSET_OK)
         return root_status;
     if (root.kind != UASSET_VALUE_ARRAY)
-        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "UMG field value is not an ArrayProperty");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                    "UMG field value is not an ArrayProperty");
     const std::size_t max_entries = libuasset::bounded_limit(
         libuasset::effective_max_entries(package->package.limits), GMaxUmgWidgets);
     if (root.element_count > max_entries)
@@ -213,7 +222,8 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
                         "UMG object-reference array framing is inconsistent");
         uasset_value_node_info child;
         std::memset(&child, 0, sizeof(child));
-        const uasset_status child_status = uasset_property_value_get_node(raw, child_index, &child, error);
+        const uasset_status child_status =
+            uasset_property_value_get_node(raw, child_index, &child, error);
         if (child_status != UASSET_OK)
             return child_status;
         if (child.role != UASSET_VALUE_ROLE_ELEMENT || child.kind != UASSET_VALUE_OBJECT_REF ||
@@ -237,32 +247,36 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
 
 /** Opens the reflected top-level properties of one export. */
 uasset_status open_export_properties(const uasset_package* package, std::uint32_t export_index,
-                                 uasset_object_property_frame& frame, PropertyListOwner& list,
-                                 uasset_error* error) {
+                                     uasset_object_property_frame& frame, PropertyListOwner& list,
+                                     uasset_error* error) {
     uasset_tagged_property_list* raw = nullptr;
-    const uasset_status status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                               export_index, &frame, &raw, error);
+    const uasset_status status = uasset_package_read_export_properties(
+        const_cast<uasset_package*>(package), export_index, &frame, &raw, error);
     if (status != UASSET_OK)
         return status;
     list = own_property_list(raw);
     if (list == nullptr)
-        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "UMG export property list is unavailable");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                    "UMG export property list is unavailable");
     return UASSET_OK;
 }
 
 } // namespace
 
-uasset_status uasset_package_decode_umg_widget_tree_ref(const uasset_package* package, uint32_t export_index,
-                                                uasset_umg_widget_tree_ref_info* out, uasset_error* error) {
+uasset_status uasset_package_decode_umg_widget_tree_ref(const uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uasset_umg_widget_tree_ref_info* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             std::uint32_t holder_kind = UASSET_UMG_WIDGET_HOLDER_UNKNOWN;
             std::string class_path;
-            uasset_status status = classify_export_class(package->package, export_index, holder_kind,
-                                                     class_path, error);
+            uasset_status status = classify_export_class(package->package, export_index,
+                                                         holder_kind, class_path, error);
             if (status != UASSET_OK)
                 return status;
             if (holder_kind == UASSET_UMG_WIDGET_HOLDER_UNKNOWN)
@@ -307,17 +321,20 @@ uasset_status uasset_package_decode_umg_widget_tree_ref(const uasset_package* pa
         GSection, "Unexpected UMG widget-tree reference decode failure");
 }
 
-uasset_status uasset_package_decode_umg_widget_tree(const uasset_package* package, uint32_t export_index,
-                                            uasset_umg_widget_tree** out, uasset_error* error) {
+uasset_status uasset_package_decode_umg_widget_tree(const uasset_package* package,
+                                                    uint32_t export_index,
+                                                    uasset_umg_widget_tree** out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             std::uint32_t holder_kind = UASSET_UMG_WIDGET_HOLDER_UNKNOWN;
             std::string class_path;
-            uasset_status status = classify_export_class(package->package, export_index, holder_kind,
-                                                     class_path, error);
+            uasset_status status = classify_export_class(package->package, export_index,
+                                                         holder_kind, class_path, error);
             if (status != UASSET_OK)
                 return status;
             if (class_path != GWidgetTreeClass)
@@ -390,8 +407,9 @@ uasset_status uasset_package_decode_umg_widget_tree(const uasset_package* packag
         GSection, "Unexpected UMG widget-tree decode failure");
 }
 
-uasset_status uasset_umg_widget_tree_get_info(const uasset_umg_widget_tree* tree, uasset_umg_widget_tree_info* out,
-                                      uasset_error* error) {
+uasset_status uasset_umg_widget_tree_get_info(const uasset_umg_widget_tree* tree,
+                                              uasset_umg_widget_tree_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -405,8 +423,9 @@ uasset_status uasset_umg_widget_tree_get_info(const uasset_umg_widget_tree* tree
         GSection, "Unexpected UMG widget-tree info read failure");
 }
 
-uasset_status uasset_umg_widget_tree_get_all_widget(const uasset_umg_widget_tree* tree, uint32_t index,
-                                            int32_t* out_ref, uasset_error* error) {
+uasset_status uasset_umg_widget_tree_get_all_widget(const uasset_umg_widget_tree* tree,
+                                                    uint32_t index, int32_t* out_ref,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -649,6 +649,17 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
 ValueResult<std::string> resolve_export_object_path(const Package& package,
                                                     std::uint32_t export_index);
 /**
+ * Formats a soft object path as a display string using the package name table.
+ *
+ * Modern paths render as Package.Asset:SubPath; legacy variants render their
+ * stored field forms.
+ *
+ * @param package Package supplying the name table.
+ * @param path Soft object path to format.
+ * @return Formatted path string (may be empty for a null path).
+ */
+std::string format_soft_object_path(const Package& package, const SoftObjectPath& path);
+/**
  * Finds the first local export whose canonical path equals a path under ASCII
  * case folding.
  *

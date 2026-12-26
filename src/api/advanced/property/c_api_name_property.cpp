@@ -1,47 +1,11 @@
-#include <libuasset/advanced/property/name_property.h>
 #include <libuasset/advanced/package/name_types.h>
-
-#include <cstring>
+#include <libuasset/advanced/property/name_property.h>
 
 #include "api/common/c_api_tagged_internal.h"
 #include "property/name_property_codec.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-
-namespace libuasset::c_api_detail {
-
-bool name_property_index_exists(const Package& package, std::int32_t index) noexcept {
-    return package.names.get(index) != nullptr;
-}
-
-ValueResult<NameRef> read_bare_name_property(const Package& package,
-                                             std::span<const uint8_t> wire) {
-    if (wire.size() != GNamePropertyWireBytes)
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "A NameProperty value must be exactly eight bytes",
-                                          "name-property"));
-    BinaryReader reader(wire, package.byte_swapped);
-    NameRef value{};
-    const auto status = reader.read_name_ref(value);
-    if (!status)
-        return std::unexpected(status.error());
-    if (!name_property_index_exists(package, value.index))
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "NameProperty index is outside the package name table",
-                                          "name-property"));
-    return value;
-}
-
-/** The archive's NameRef writer preserves both signed fields and package order. */
-void write_validated_bare_name_property(const Package& package, NameRef value,
-                                        std::span<uint8_t> wire) {
-    BinaryWriter writer(package.byte_swapped);
-    writer.write_name_ref(value);
-    std::memcpy(wire.data(), writer.bytes().data(), GNamePropertyWireBytes);
-}
-
-} // namespace libuasset::c_api_detail
 
 namespace {
 
@@ -91,13 +55,15 @@ ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_ran
 
 } // namespace
 
-uasset_status uasset_package_decode_name_value(uasset_package* package, const uint8_t* data, size_t size,
-                                       uasset_name_ref* out, uasset_error* error) {
+uasset_status uasset_package_decode_name_value(uasset_package* package, const uint8_t* data,
+                                               size_t size, uasset_name_ref* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !data || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, input or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, input or output");
             const auto value = read_bare_name_property(package->package, {data, size});
             if (!value)
                 return set_error(error, value.error());
@@ -107,8 +73,8 @@ uasset_status uasset_package_decode_name_value(uasset_package* package, const ui
         kSection);
 }
 
-uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_name_ref value, uint8_t* out,
-                                       size_t size, uasset_error* error) {
+uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_name_ref value,
+                                               uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -125,13 +91,16 @@ uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_n
         kSection);
 }
 
-uasset_status uasset_package_get_name_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uasset_name_ref* out, uasset_error* error) {
+uasset_status uasset_package_get_name_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_name_ref* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
@@ -144,8 +113,10 @@ uasset_status uasset_package_get_name_property(uasset_package* package, const ua
         kSection);
 }
 
-uasset_status uasset_package_set_name_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uasset_name_ref value, uasset_error* error) {
+uasset_status uasset_package_set_name_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_name_ref value,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

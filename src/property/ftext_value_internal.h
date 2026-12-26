@@ -1,15 +1,36 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
+#include "core/error.h"
 #include "format/binary_io.h"
 #include "property/property_values_detail.h"
-#include <libuasset/advanced/property/ftext.h>
 
 namespace libuasset::ftext_detail {
 
 using DecodeState = value_detail::DecodeState;
+
+/** C-neutral NamedFormat argument-key decoder; adapters translate public hooks. */
+using NamedFormatKeyDecoderCallback = Status (*)(void* user_data,
+                                                 std::span<const std::uint8_t> wire,
+                                                 std::string& key_text, std::size_t& consumed,
+                                                 const char* section, std::uint64_t offset);
+
+/** Caller-supplied NamedFormat key decoding context used by the FText decoder. */
+struct NamedFormatKeyDecoder {
+    /** Opaque caller pointer passed unchanged to the callback. */
+    void* user_data = nullptr;
+    /** Required callback when NamedFormat arguments are decoded. */
+    NamedFormatKeyDecoderCallback callback = nullptr;
+
+    /** True when a key decoder has been configured. */
+    bool present() const noexcept {
+        return callback != nullptr;
+    }
+};
 
 /** Tri-state choice for an FText layout gate that the specification names
  * without a usable numeric/version value. Zero resolves only when specified
@@ -27,7 +48,7 @@ struct DecodeGates {
     std::uint8_t options_always_sign = kGateAuto;
     std::uint8_t currency_code_present = kGateAuto;
     std::uint8_t argument_data_uint64_support = kGateAuto;
-    const uasset_ftext_named_format_hook* named_format_hook = nullptr;
+    NamedFormatKeyDecoder named_format_key_decoder{};
 };
 
 /** Builds a leaf property type descriptor by type name. */

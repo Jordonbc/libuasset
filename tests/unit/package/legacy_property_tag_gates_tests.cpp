@@ -145,7 +145,8 @@ bool tag_info(const uasset_tagged_property_list* list, std::uint32_t ordinal,
 }
 
 /** Fetches one decoded node's information. */
-bool node_info(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& out) {
+bool node_info(const uasset_property_value* value, std::uint32_t index,
+               uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
     return uasset_property_value_get_node(value, index, &out, nullptr) == UASSET_OK;
@@ -155,7 +156,7 @@ bool node_info(const uasset_property_value* value, std::uint32_t index, uasset_v
 void expect_int_value(const Fixture& fixture, std::uint32_t ordinal, std::uint32_t expected) {
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, &value,
-                                           nullptr) == UASSET_OK &&
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     if (value == nullptr) {
         return;
@@ -173,7 +174,7 @@ void expect_unknown_container(const Fixture& fixture, std::uint32_t ordinal,
                               std::uint64_t expected_value_size) {
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, &value,
-                                           nullptr) == UASSET_OK &&
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     if (value == nullptr) {
         return;
@@ -242,8 +243,8 @@ void test_array_inner_type_gate(bool swapped) {
             uasset_tagged_property_list_release(list);
         }
         uasset_property_value* value = nullptr;
-        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value, nullptr) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value,
+                                                   nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             uasset_value_node_info root{};
@@ -296,7 +297,7 @@ std::vector<std::uint8_t> make_struct_guid_stream(bool include_guid, const std::
 void expect_tagged_vector(const Fixture& fixture) {
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == UASSET_OK &&
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     if (value == nullptr) {
         return;
@@ -582,16 +583,18 @@ void test_set_tag_support_gate(bool swapped) {
             uasset_tagged_property_list_release(list);
         }
         uasset_property_value* value = nullptr;
-        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value, nullptr) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value,
+                                                   nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             uasset_value_node_info root{};
             CHECK(node_info(value, 0U, root));
-            CHECK(root.kind == UASSET_VALUE_SET && root.element_count == 1U && root.child_count == 1U);
+            CHECK(root.kind == UASSET_VALUE_SET && root.element_count == 1U &&
+                  root.child_count == 1U);
             uasset_value_node_info element{};
             CHECK(node_info(value, root.first_child, element));
-            CHECK(element.kind == UASSET_VALUE_INT32 && element.role == UASSET_VALUE_ROLE_SET_ELEMENT &&
+            CHECK(element.kind == UASSET_VALUE_INT32 &&
+                  element.role == UASSET_VALUE_ROLE_SET_ELEMENT &&
                   element.numeric.value.i32 == static_cast<std::int32_t>(kFirstValue));
             uasset_property_value_release(value);
         }
@@ -647,13 +650,14 @@ void test_map_tag_support_gate(bool swapped) {
             uasset_tagged_property_list_release(list);
         }
         uasset_property_value* value = nullptr;
-        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value, nullptr) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_decode_property_value(at.owner.get(), &at.range, 0U, &value,
+                                                   nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             uasset_value_node_info root{};
             CHECK(node_info(value, 0U, root));
-            CHECK(root.kind == UASSET_VALUE_MAP && root.element_count == 1U && root.child_count == 1U);
+            CHECK(root.kind == UASSET_VALUE_MAP && root.element_count == 1U &&
+                  root.child_count == 1U);
             uasset_value_node_info pair{};
             CHECK(node_info(value, root.first_child, pair));
             CHECK(pair.kind == UASSET_VALUE_MAP_PAIR && pair.role == UASSET_VALUE_ROLE_MAP_ENTRY);
@@ -716,7 +720,7 @@ void test_modern_tag_layout_disables_legacy_extras(bool swapped) {
     }
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value(modern.owner.get(), &modern.range, 0U, &value,
-                                           nullptr) == UASSET_OK &&
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
         uasset_value_node_info root{};

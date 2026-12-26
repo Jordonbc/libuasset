@@ -34,21 +34,21 @@ const NestedStructBinding* find_nested_binding(const std::vector<NestedStructBin
 }
 
 Status prepare_nested_target(const NestedValidationContext& context,
-                                std::uint64_t target_package_id, std::uint32_t target_export,
-                                std::vector<SchemaNodeRecord>& owned_nodes, SchemaNodeView& out_schema,
-                                const std::vector<const Package*>*& out_node_packages,
-                                const std::vector<NestedStructBinding>*& out_bindings) {
+                             std::uint64_t target_package_id, std::uint32_t target_export,
+                             std::vector<SchemaNodeRecord>& owned_nodes, SchemaNodeView& out_schema,
+                             const std::vector<const Package*>*& out_node_packages,
+                             const std::vector<NestedStructBinding>*& out_bindings) {
     if (context.resolution == nullptr) {
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                            "Resolved schema context is required for nested struct validation",
-                            GSection));
+        return std::unexpected(make_error(
+            ErrorCategory::schema_unresolved,
+            "Resolved schema context is required for nested struct validation", GSection));
     }
     if (target_package_id == context.root_package_id &&
         target_export == context.root_export_index) {
         if (context.root_schema == nullptr) {
-            return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                "Resolved root schema is required for nested struct validation",
-                                GSection));
+            return std::unexpected(make_error(
+                ErrorCategory::schema_unresolved,
+                "Resolved root schema is required for nested struct validation", GSection));
         }
         out_schema = *context.root_schema;
         out_node_packages = context.root_node_packages;
@@ -58,9 +58,9 @@ Status prepare_nested_target(const NestedValidationContext& context,
     const ResolvedNestedStructSchema* found =
         find_nested_struct_schema(*context.resolution, target_package_id, target_export);
     if (found == nullptr) {
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                            "Resolved RowStruct schema is missing a nested struct schema target",
-                            GSection));
+        return std::unexpected(make_error(
+            ErrorCategory::schema_unresolved,
+            "Resolved RowStruct schema is missing a nested struct schema target", GSection));
     }
     owned_nodes = found->schema.nodes;
     out_schema = SchemaNodeView{owned_nodes};

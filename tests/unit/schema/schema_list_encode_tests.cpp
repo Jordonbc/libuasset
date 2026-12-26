@@ -1,6 +1,6 @@
-#include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/schema.h>
 #include <libuasset/advanced/schema/schema_registry.h>
 
 #include <array>
@@ -11,9 +11,10 @@
 #include <vector>
 
 #include "schema/schema_list.h"
+#include "schema/schema_registry.h"
 
-#include "api/common/c_api_internal.h"
 #include "api/advanced/schema/c_api_schema_internal.h"
+#include "api/common/c_api_internal.h"
 
 namespace {
 
@@ -203,7 +204,8 @@ std::vector<uint8_t> encode_ok(const uasset_package* package, const uasset_schem
     uint8_t* data = nullptr;
     size_t size = 0U;
     uasset_error error{};
-    const uasset_status status = uasset_package_encode_schema_list(package, list, 1U, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_encode_schema_list(package, list, 1U, &data, &size, &error);
     CHECK(status == UASSET_OK);
     CHECK(error.code == UASSET_OK);
     CHECK(data != nullptr);
@@ -256,8 +258,9 @@ void basic_and_metadata(bool swapped) {
     trailing.u8(0xAAU);
     uasset_schema_list* list = nullptr;
     size_t consumed = 0U;
-    CHECK(uasset_package_decode_schema_list(package.get(), trailing.bytes.data(), trailing.bytes.size(),
-                                        1U, &list, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), trailing.bytes.data(),
+                                            trailing.bytes.size(), 1U, &list, &consumed,
+                                            nullptr) == UASSET_OK);
     CHECK(list != nullptr && consumed == wire.bytes.size());
     if (list != nullptr) {
         const std::vector<uint8_t> encoded = encode_ok(package.get(), list);
@@ -324,18 +327,48 @@ void verse_and_enum(bool swapped) {
     round_trip(package.get(), wire);
 }
 
+void private_extra_storage_and_projection() {
+    libuasset::SchemaExtraRecord semantic{};
+    semantic.kind = libuasset::SchemaExtraKind::nested_field;
+    semantic.role = libuasset::GSchemaRoleInner;
+    semantic.child_node_index = 17U;
+    semantic.name = {3, 2};
+    semantic.package_ref = -4;
+    semantic.unsigned_value = 0x1234U;
+    semantic.signed_value = -7;
+    semantic.floating_value = 2.5;
+    semantic.bool_value = true;
+    semantic.has_name = true;
+    semantic.has_package_ref = true;
+    const uasset_schema_extra_info projected = libuasset::project_schema_extra(semantic);
+    CHECK(projected.struct_size == sizeof(projected));
+    CHECK(projected.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_NESTED_FIELD));
+    CHECK(projected.role == libuasset::GSchemaRoleInner && projected.child_node_index == 17U);
+    CHECK(projected.name.index == 3 && projected.name.number == 2);
+    CHECK(projected.package_ref == -4 && projected.unsigned_value == 0x1234U);
+    CHECK(projected.signed_value == -7 && projected.floating_value == 2.5);
+    CHECK(projected.bool_value == 1U && projected.has_name == 1U &&
+          projected.has_package_ref == 1U);
+}
+
 void external_field_round_trip() {
     NamesOwner package = make_package(false);
     uasset_schema_registry* registry = uasset_schema_registry_create(nullptr);
     CHECK(registry != nullptr);
     const uasset_schema_extra_descriptor extras[] = {
-        {UASSET_SCHEMA_EXTRA_UINT8, 0U, 0U},           {UASSET_SCHEMA_EXTRA_INT16, 0U, 0U},
-        {UASSET_SCHEMA_EXTRA_UINT16, 0U, 0U},          {UASSET_SCHEMA_EXTRA_INT32, 0U, 0U},
-        {UASSET_SCHEMA_EXTRA_UINT32, 0U, 0U},          {UASSET_SCHEMA_EXTRA_INT64, 0U, 0U},
-        {UASSET_SCHEMA_EXTRA_UINT64, 0U, 0U},          {UASSET_SCHEMA_EXTRA_FLOAT32, 0U, 0U},
-        {UASSET_SCHEMA_EXTRA_FLOAT64, 0U, 0U},         {UASSET_SCHEMA_EXTRA_BOOL32, 0U, 0U},
-        {UASSET_SCHEMA_EXTRA_FNAME, 0U, 0U},           {UASSET_SCHEMA_EXTRA_PACKAGE_REF, 0U, 1U},
-        {UASSET_SCHEMA_EXTRA_NESTED_FIELD, INNER, 0U},
+        {UASSET_SCHEMA_EXTRA_UINT8, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_INT16, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_UINT16, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_INT32, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_UINT32, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_INT64, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_UINT64, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_FLOAT32, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_FLOAT64, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_BOOL32, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_FNAME, 0U, 0U},
+        {UASSET_SCHEMA_EXTRA_PACKAGE_REF, 0U, 1U},
+        {UASSET_SCHEMA_EXTRA_NESTED_FIELD, libuasset::GSchemaRoleInner, 0U},
     };
     uasset_schema_field_registration registration{};
     registration.struct_size = sizeof(registration);
@@ -368,9 +401,9 @@ void external_field_round_trip() {
     uasset_schema_list* list = nullptr;
     size_t consumed = 0U;
     uasset_error error{};
-    CHECK(uasset_package_decode_schema_list_with_registry(package.get(), registry, wire.bytes.data(),
-                                                      wire.bytes.size(), 1U, &list, &consumed,
-                                                      &error) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list_with_registry(package.get(), registry,
+                                                          wire.bytes.data(), wire.bytes.size(), 1U,
+                                                          &list, &consumed, &error) == UASSET_OK);
     CHECK(list != nullptr && consumed == wire.bytes.size());
     if (list != nullptr) {
         const std::vector<uint8_t> encoded = encode_ok(package.get(), list);
@@ -386,8 +419,8 @@ void rejections() {
     size_t consumed = 0U;
     Wire empty;
     empty.u32(0U);
-    CHECK(uasset_package_decode_schema_list(package.get(), empty.bytes.data(), empty.bytes.size(), 1U,
-                                        &list, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), empty.bytes.data(), empty.bytes.size(),
+                                            1U, &list, &consumed, nullptr) == UASSET_OK);
     CHECK(list != nullptr);
     uint8_t* data = nullptr;
     size_t size = 99U;
@@ -415,7 +448,7 @@ void rejections() {
     wire.ffield(N_FIELD_A, 0U, 0U);
     wire.fproperty(1, 4, 0U, 0U, N_NONE, 0U);
     CHECK(uasset_package_decode_schema_list(package.get(), wire.bytes.data(), wire.bytes.size(), 1U,
-                                        &list, &consumed, nullptr) == UASSET_OK);
+                                            &list, &consumed, nullptr) == UASSET_OK);
     CHECK(list != nullptr);
     if (list != nullptr) {
         list->nodes[1].info.property_kind = 999U;
@@ -432,8 +465,8 @@ void rejections() {
     const auto expect_malformed = [&](void (*mutate)(uasset_schema_list*)) {
         list = nullptr;
         consumed = 0U;
-        CHECK(uasset_package_decode_schema_list(package.get(), wire.bytes.data(), wire.bytes.size(), 1U,
-                                            &list, &consumed, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_schema_list(package.get(), wire.bytes.data(), wire.bytes.size(),
+                                                1U, &list, &consumed, nullptr) == UASSET_OK);
         CHECK(list != nullptr);
         if (list == nullptr) {
             return;
@@ -451,7 +484,8 @@ void rejections() {
     expect_malformed([](uasset_schema_list* target) { target->nodes[1].info.kind = 77U; });
     expect_malformed([](uasset_schema_list* target) { target->nodes[0].info.kind = 5U; });
     expect_malformed([](uasset_schema_list* target) { target->nodes[1].info.role = 99U; });
-    expect_malformed([](uasset_schema_list* target) { target->nodes[1].info.property_kind = 999U; });
+    expect_malformed(
+        [](uasset_schema_list* target) { target->nodes[1].info.property_kind = 999U; });
 
     // Out-of-range package index in a captured snapshot is rejected.
     Wire struct_wire;
@@ -461,8 +495,8 @@ void rejections() {
     struct_wire.fproperty(1, 4, 0U, 0U, N_NONE, 0U);
     struct_wire.u32(1U);
     CHECK(uasset_package_decode_schema_list(package.get(), struct_wire.bytes.data(),
-                                        struct_wire.bytes.size(), 1U, &list, &consumed,
-                                        nullptr) == UASSET_OK);
+                                            struct_wire.bytes.size(), 1U, &list, &consumed,
+                                            nullptr) == UASSET_OK);
     if (list != nullptr) {
         list->nodes[1].info.object_ref = 5;
         data = nullptr;
@@ -475,8 +509,8 @@ void rejections() {
 
     // Filtered packages reject schema list encoding.
     list = nullptr;
-    CHECK(uasset_package_decode_schema_list(package.get(), empty.bytes.data(), empty.bytes.size(), 1U,
-                                        &list, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), empty.bytes.data(), empty.bytes.size(),
+                                            1U, &list, &consumed, nullptr) == UASSET_OK);
     if (list != nullptr) {
         package->package.summary.package_flags |= libuasset::package_flags::kFilterEditorOnly;
         data = nullptr;
@@ -491,6 +525,7 @@ void rejections() {
 } // namespace
 
 int main() {
+    private_extra_storage_and_projection();
     basic_and_metadata(false);
     basic_and_metadata(true);
     containers_and_extras(false);

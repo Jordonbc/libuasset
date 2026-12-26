@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -104,8 +104,8 @@ static int build_seed(uint8_t** out_bytes, size_t* out_size, uint64_t* out_summa
     export_info.class_index = class_index;
     export_info.object_name.index = (int32_t)name_index;
     export_info.first_export_dependency = -1;
-    const int added =
-        uasset_package_add_export(package, &export_info, NULL, 0, &export_index, &error) == UASSET_OK;
+    const int added = uasset_package_add_export(package, &export_info, NULL, 0, &export_index,
+                                                &error) == UASSET_OK;
     if (!added) {
         uasset_package_release(package);
         return 0;
@@ -158,8 +158,8 @@ static int run_case(const uint8_t* seed, size_t seed_size, uint64_t summary_end,
             uint8_t* written = NULL;
             size_t written_size = 0;
             uasset_error write_error = {0};
-            ok = uasset_package_write_memory(package, NULL, &written, &written_size, &write_error) ==
-                     UASSET_OK &&
+            ok = uasset_package_write_memory(package, NULL, &written, &written_size,
+                                             &write_error) == UASSET_OK &&
                  written_size == seed_size &&
                  load_i32_le(written + offset_field) == test_case->offset;
             if (ok) {
@@ -170,7 +170,8 @@ static int run_case(const uint8_t* seed, size_t seed_size, uint64_t summary_end,
                     uasset_package_open_memory(written, written_size, &verify, &write_error);
                 uasset_package_details reopened_details = {0};
                 ok = reopened != NULL &&
-                     uasset_package_get_details(reopened, &reopened_details, &write_error) == UASSET_OK &&
+                     uasset_package_get_details(reopened, &reopened_details, &write_error) ==
+                         UASSET_OK &&
                      reopened_details.preload_dependency_count == test_case->count &&
                      reopened_details.preload_dependency_loaded_count == 0U &&
                      uasset_package_preload_dependency_count(reopened) == 0U;

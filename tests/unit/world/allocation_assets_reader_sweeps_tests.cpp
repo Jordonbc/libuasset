@@ -16,7 +16,7 @@ void test_anim_accessors() {
     uasset_anim_compressed_header_info ddc_header{};
     uasset_anim_compressed_data* ddc_data = nullptr;
     CHECK(uasset_anim_compressed_data_decode(0U, ddc_block.data(), ddc_block.size(), 1U, 0U,
-                                         &ddc_header, &ddc_data, nullptr) == UASSET_OK);
+                                             &ddc_header, &ddc_data, nullptr) == UASSET_OK);
     CHECK(ddc_data != nullptr);
     if (ddc_data == nullptr) {
         return;
@@ -71,7 +71,7 @@ void test_anim_accessors() {
     uasset_anim_compressed_header_info indexed_header{};
     uasset_anim_compressed_data* indexed_data = nullptr;
     CHECK(uasset_anim_compressed_data_decode(0U, indexed_block.data(), indexed_block.size(), 0U, 0U,
-                                         &indexed_header, &indexed_data, nullptr) == UASSET_OK);
+                                             &indexed_header, &indexed_data, nullptr) == UASSET_OK);
     CHECK(indexed_data != nullptr);
     if (indexed_data == nullptr) {
         return;
@@ -82,7 +82,8 @@ void test_anim_accessors() {
     sweep_assets_case<CurveRefOutputs>(
         "uasset_anim_compressed_data_get_curve_name_ref", CurveRefOutputs{},
         [indexed_data](CurveRefOutputs& out, uasset_error* error) {
-            return uasset_anim_compressed_data_get_curve_name_ref(indexed_data, 0U, &out.name, error);
+            return uasset_anim_compressed_data_get_curve_name_ref(indexed_data, 0U, &out.name,
+                                                                  error);
         },
         [](const CurveRefOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.name.index == static_cast<std::int32_t>(GCurveNameIndexA));
@@ -102,7 +103,7 @@ void test_anim_framing_sweeps() {
         "uasset_anim_compressed_header_decode", HeaderOutputs{},
         [&block](HeaderOutputs& out, uasset_error* error) {
             return uasset_anim_compressed_header_decode(0U, block.data(), block.size(), 1U, 0U,
-                                                    &out.header, &out.consumed, error);
+                                                        &out.header, &out.consumed, error);
         },
         [](const HeaderOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.header.track_map_count == 1U && out.header.curve_count == 2U);
@@ -118,7 +119,7 @@ void test_anim_framing_sweeps() {
         "uasset_anim_compressed_data_decode", DataOutputs{},
         [&block](DataOutputs& out, uasset_error* error) {
             return uasset_anim_compressed_data_decode(0U, block.data(), block.size(), 1U, 0U,
-                                                  &out.header, &out.data, error);
+                                                      &out.header, &out.data, error);
         },
         [](const DataOutputs& out, const allocation_test::SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -134,7 +135,7 @@ void test_anim_framing_sweeps() {
         "uasset_anim_compressed_inspect_bounds", BoundsOutputs{},
         [&block](BoundsOutputs& out, uasset_error* error) {
             return uasset_anim_compressed_inspect_bounds(0U, block.data(), block.size(), 1U, 0U,
-                                                     &out.bounds, error);
+                                                         &out.bounds, error);
         },
         [](const BoundsOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.bounds.header.track_map_count == 1U);
@@ -163,7 +164,8 @@ void test_asset_classification_sweeps() {
     sweep_assets_case<UserDataOutputs>(
         "uasset_asset_user_data_classify", UserDataOutputs{},
         [](UserDataOutputs& out, uasset_error* error) {
-            return uasset_asset_user_data_classify("/Script/Engine.AssetUserData", &out.info, error);
+            return uasset_asset_user_data_classify("/Script/Engine.AssetUserData", &out.info,
+                                                   error);
         },
         [](const UserDataOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.family == UASSET_ASSET_FAMILY_ASSET_USER_DATA);
@@ -205,7 +207,7 @@ void test_asset_validation_and_import_sweeps() {
         "uasset_asset_import_data_decode", ImportOutputs{},
         [&json](ImportOutputs& out, uasset_error* error) {
             return uasset_asset_import_data_decode(0U, json.data(), json.size(), 1U, &out.text,
-                                               &out.consumed, error);
+                                                   &out.consumed, error);
         },
         [&json](const ImportOutputs& out, const allocation_test::SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -223,8 +225,8 @@ void test_asset_validation_and_import_sweeps() {
     sweep_assets_case<RecordOutputs>(
         "uasset_asset_import_data_record_decode", RecordOutputs{},
         [&json](RecordOutputs& out, uasset_error* error) {
-            return uasset_asset_import_data_record_decode(0U, json.data(), json.size(), 1U, &out.info,
-                                                      &out.text, error);
+            return uasset_asset_import_data_record_decode(0U, json.data(), json.size(), 1U,
+                                                          &out.info, &out.text, error);
         },
         [](const RecordOutputs& out, const allocation_test::SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -261,8 +263,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<NaniteOutputs>(
         "uasset_material_force_nanite_usage_decode", NaniteOutputs{},
         [&bool_bytes](NaniteOutputs& out, uasset_error* error) {
-            return uasset_material_force_nanite_usage_decode(0U, bool_bytes.data(), bool_bytes.size(),
-                                                         1U, &out.info, &out.consumed, error);
+            return uasset_material_force_nanite_usage_decode(
+                0U, bool_bytes.data(), bool_bytes.size(), 1U, &out.info, &out.consumed, error);
         },
         [](const NaniteOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.has_field == 1U && out.info.force_nanite_usage == 1U);
@@ -277,8 +279,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<InterfaceOutputs>(
         "uasset_material_interface_prefix_decode", InterfaceOutputs{},
         [&bool_bytes](InterfaceOutputs& out, uasset_error* error) {
-            return uasset_material_interface_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(), 1U,
-                                                       &out.info, &out.consumed, error);
+            return uasset_material_interface_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(),
+                                                           1U, &out.info, &out.consumed, error);
         },
         [](const InterfaceOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.has_saved_cached_expression_data == 1U);
@@ -293,8 +295,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<InstanceOutputs>(
         "uasset_material_instance_prefix_decode", InstanceOutputs{},
         [&bool_bytes](InstanceOutputs& out, uasset_error* error) {
-            return uasset_material_instance_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(), 1U,
-                                                      &out.info, &out.consumed, error);
+            return uasset_material_instance_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(),
+                                                          1U, &out.info, &out.consumed, error);
         },
         [](const InstanceOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.saved_cached_data == 1U && out.consumed == 4U);
@@ -311,7 +313,8 @@ void test_material_decoder_sweeps() {
         "uasset_material_shader_maps_decode", ShaderMapsOutputs{},
         [&shader_maps](ShaderMapsOutputs& out, uasset_error* error) {
             return uasset_material_shader_maps_decode(0U, shader_maps.data(), shader_maps.size(),
-                                                  out.blocks, 2U, &out.count, &out.consumed, error);
+                                                      out.blocks, 2U, &out.count, &out.consumed,
+                                                      error);
         },
         [&shader_maps](const ShaderMapsOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.count == GShaderMapBlockCount);
@@ -330,8 +333,8 @@ void test_bulk_sweeps() {
     sweep_assets_case<FramingOutputs>(
         "uasset_bulk_compressed_framing_decode", FramingOutputs{},
         [&framing](FramingOutputs& out, uasset_error* error) {
-            return uasset_bulk_compressed_framing_decode(0U, framing.data(), framing.size(), &out.info,
-                                                     error);
+            return uasset_bulk_compressed_framing_decode(0U, framing.data(), framing.size(),
+                                                         &out.info, error);
         },
         [](const FramingOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1);
@@ -348,8 +351,8 @@ void test_bulk_sweeps() {
     sweep_assets_case<RecordOutputs>(
         "uasset_bulk_record_decode", RecordOutputs{},
         [&record_bytes](RecordOutputs& out, uasset_error* error) {
-            return uasset_bulk_record_decode(0U, record_bytes.data(), record_bytes.size(), &out.info,
-                                         &out.consumed, error);
+            return uasset_bulk_record_decode(0U, record_bytes.data(), record_bytes.size(),
+                                             &out.info, &out.consumed, error);
         },
         [&record_bytes](const RecordOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.flags == 0U && out.info.element_count == 1);
@@ -360,7 +363,7 @@ void test_bulk_sweeps() {
     uasset_bulk_record_info record{};
     record.struct_size = sizeof(record);
     CHECK(uasset_bulk_record_decode(0U, record_bytes.data(), record_bytes.size(), &record,
-                                &decoded.consumed, nullptr) == UASSET_OK);
+                                    &decoded.consumed, nullptr) == UASSET_OK);
     sweep_no_outputs(
         "uasset_bulk_record_validate_payload_support",
         [&record](uasset_error* error) {
@@ -385,7 +388,7 @@ void test_compressed_buffer_sweeps() {
         "uasset_compressed_buffer_decode", DecodeOutputs{},
         [&buffer](DecodeOutputs& out, uasset_error* error) {
             return uasset_compressed_buffer_decode(buffer.data(), buffer.size(), &out.info,
-                                               &out.consumed, error);
+                                                   &out.consumed, error);
         },
         [&buffer](const DecodeOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.method == UASSET_COMPRESSED_METHOD_NONE);
@@ -401,7 +404,7 @@ void test_compressed_buffer_sweeps() {
         "uasset_compressed_buffer_get_block", BlockOutputs{},
         [&buffer](BlockOutputs& out, uasset_error* error) {
             return uasset_compressed_buffer_get_block(buffer.data(), buffer.size(), 0U, &out.offset,
-                                                  &out.size, error);
+                                                      &out.size, error);
         },
         [](const BlockOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.offset == 64U && out.size == 2U);
@@ -415,8 +418,8 @@ void test_compressed_buffer_sweeps() {
     sweep_assets_case<HashOutputs>(
         "uasset_compressed_buffer_verify_raw_hash", HashOutputs{},
         [&buffer](HashOutputs& out, uasset_error* error) {
-            return uasset_compressed_buffer_verify_raw_hash(buffer.data(), buffer.size(), &out.consumed,
-                                                        &out.matches, error);
+            return uasset_compressed_buffer_verify_raw_hash(buffer.data(), buffer.size(),
+                                                            &out.consumed, &out.matches, error);
         },
         [&buffer](const HashOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.matches == 1U && out.consumed == buffer.size());
@@ -434,7 +437,7 @@ void test_editor_bulk_sweeps() {
         "uasset_editor_bulk_data_decode", DecodeOutputs{},
         [&prefix](DecodeOutputs& out, uasset_error* error) {
             return uasset_editor_bulk_data_decode(0U, prefix.data(), prefix.size(), &out.info,
-                                              &out.consumed, error);
+                                                  &out.consumed, error);
         },
         [](const DecodeOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.flags == 0U && out.info.has_offset_in_file == 1U);
@@ -451,8 +454,8 @@ void test_editor_bulk_sweeps() {
         "uasset_editor_bulk_classify", ClassifyOutputs{},
         [&prefix](ClassifyOutputs& out, uasset_error* error) {
             return uasset_editor_bulk_classify(0U, prefix.data(), prefix.size(),
-                                           GEditorBulkStreamPosition, &out.info, &out.consumed,
-                                           error);
+                                               GEditorBulkStreamPosition, &out.info, &out.consumed,
+                                               error);
         },
         [](const ClassifyOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.offset_in_file == GEditorBulkOffset);
@@ -466,8 +469,8 @@ void test_editor_bulk_sweeps() {
     sweep_assets_case<FlagsOutputs>(
         "uasset_editor_bulk_legacy_conversion_flags", FlagsOutputs{},
         [](FlagsOutputs& out, uasset_error* error) {
-            return uasset_editor_bulk_legacy_conversion_flags(UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB,
-                                                          1U, &out.flags, error);
+            return uasset_editor_bulk_legacy_conversion_flags(
+                UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB, 1U, &out.flags, error);
         },
         [](const FlagsOutputs& out, const allocation_test::SweepResult&) {
             CHECK((out.flags & UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0U);
@@ -488,7 +491,7 @@ void test_packed_sweeps() {
         "uasset_packed_u32_decode", U32Outputs{},
         [&packed](U32Outputs& out, uasset_error* error) {
             return uasset_packed_u32_decode(packed.data(), packed.size(), &out.value, &out.consumed,
-                                        error);
+                                            error);
         },
         [](const U32Outputs& out, const allocation_test::SweepResult&) {
             CHECK(out.value == 1U && out.consumed == 1U);
@@ -503,7 +506,7 @@ void test_packed_sweeps() {
         "uasset_packed_u64_decode", U64Outputs{},
         [&packed](U64Outputs& out, uasset_error* error) {
             return uasset_packed_u64_decode(packed.data(), packed.size(), &out.value, &out.consumed,
-                                        error);
+                                            error);
         },
         [](const U64Outputs& out, const allocation_test::SweepResult&) {
             CHECK(out.value == 1U && out.consumed == 1U);
@@ -552,8 +555,8 @@ void test_ftext_sweeps() {
     CHECK(base_fixture.package != nullptr);
     if (base_fixture.package != nullptr) {
         uasset_ftext_base_value* base = nullptr;
-        CHECK(uasset_package_get_ftext_base(base_fixture.package.get(), &base_fixture.range, 0U, &base,
-                                        nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_ftext_base(base_fixture.package.get(), &base_fixture.range, 0U,
+                                            &base, nullptr) == UASSET_OK);
         if (base != nullptr) {
             struct BaseViewOutputs {
                 uasset_ftext_base_view view{};
@@ -577,8 +580,8 @@ void test_ftext_sweeps() {
     CHECK(none_fixture.package != nullptr);
     if (none_fixture.package != nullptr) {
         uasset_ftext_none_value* none = nullptr;
-        CHECK(uasset_package_get_ftext_none(none_fixture.package.get(), &none_fixture.range, 0U, &none,
-                                        nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_ftext_none(none_fixture.package.get(), &none_fixture.range, 0U,
+                                            &none, nullptr) == UASSET_OK);
         if (none != nullptr) {
             struct NoneViewOutputs {
                 uasset_ftext_none_view view{};
@@ -602,7 +605,7 @@ void test_ftext_sweeps() {
     if (table_fixture.package != nullptr) {
         uasset_ftext_table_value* table = nullptr;
         CHECK(uasset_package_get_ftext_table(table_fixture.package.get(), &table_fixture.range, 0U,
-                                         &table, nullptr) == UASSET_OK);
+                                             &table, nullptr) == UASSET_OK);
         if (table != nullptr) {
             struct TableViewOutputs {
                 uasset_ftext_table_view view{};

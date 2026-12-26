@@ -264,8 +264,8 @@ void fill_names_and_package(uasset_package* package, bool swapped) {
 }
 
 uasset_blueprint_variable_desc make_desc(const std::vector<std::uint32_t>& unused,
-                                     const std::uint8_t ftext[5],
-                                     const uasset_blueprint_variable_metadata_desc* metadata) {
+                                         const std::uint8_t ftext[5],
+                                         const uasset_blueprint_variable_metadata_desc* metadata) {
     (void)unused;
     uasset_blueprint_pin_type_desc pin_type{};
     pin_type.struct_size = sizeof(pin_type);
@@ -334,7 +334,7 @@ void test_both_endian_vectors() {
                          static_cast<int>(status), error.message);
         }
         if (status == UASSET_OK && (encoded == nullptr || encoded_size != expected.size() ||
-                                std::memcmp(encoded, expected.data(), expected.size()) != 0)) {
+                                    std::memcmp(encoded, expected.data(), expected.size()) != 0)) {
             std::fprintf(stderr, "encode mismatch swapped=%d status=%d size=%zu expected=%zu\n",
                          swapped, static_cast<int>(status), encoded_size, expected.size());
             const std::size_t limit =
@@ -353,7 +353,7 @@ void test_both_endian_vectors() {
             uasset_blueprint_variable* variable = nullptr;
             std::size_t consumed = 0U;
             CHECK(uasset_blueprint_decode_variable(package.get(), encoded, encoded_size, &format,
-                                               &variable, &consumed, &error) == UASSET_OK &&
+                                                   &variable, &consumed, &error) == UASSET_OK &&
                   variable != nullptr && consumed == encoded_size);
             if (variable != nullptr) {
                 uasset_blueprint_variable_info info{};
@@ -413,7 +413,7 @@ void test_replication_condition_enum_tree() {
         std::size_t encoded_size = 0U;
         uasset_error error{};
         CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &desc, &encoded,
-                                                       &encoded_size, &error) == UASSET_OK &&
+                                                           &encoded_size, &error) == UASSET_OK &&
               encoded != nullptr && encoded_size == expected.size() &&
               std::memcmp(encoded, expected.data(), expected.size()) == 0);
         if (encoded == nullptr)
@@ -421,8 +421,8 @@ void test_replication_condition_enum_tree() {
 
         uasset_blueprint_variable* variable = nullptr;
         std::size_t consumed = 0U;
-        CHECK(uasset_blueprint_decode_variable(package.get(), encoded, encoded_size, &format, &variable,
-                                           &consumed, &error) == UASSET_OK &&
+        CHECK(uasset_blueprint_decode_variable(package.get(), encoded, encoded_size, &format,
+                                               &variable, &consumed, &error) == UASSET_OK &&
               variable != nullptr && consumed == encoded_size);
         if (variable != nullptr) {
             uasset_blueprint_variable_info info{};
@@ -430,9 +430,9 @@ void test_replication_condition_enum_tree() {
                   info.has_replication_condition_name != 0U &&
                   info.has_replication_condition == 0U);
             uasset_string condition{};
-            CHECK(uasset_blueprint_variable_get_string(variable,
-                                                   UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
-                                                   &condition, &error) == UASSET_OK &&
+            CHECK(uasset_blueprint_variable_get_string(
+                      variable, UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION, &condition,
+                      &error) == UASSET_OK &&
                   condition.data != nullptr &&
                   std::strcmp(condition.data, "ELifetimeCondition") == 0);
             uasset_string_release(&condition);
@@ -441,8 +441,9 @@ void test_replication_condition_enum_tree() {
 
         std::uint8_t* reencoded = nullptr;
         std::size_t reencoded_size = 0U;
-        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &desc, &reencoded,
-                                                       &reencoded_size, &error) == UASSET_OK &&
+        CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &desc,
+                                                           &reencoded, &reencoded_size,
+                                                           &error) == UASSET_OK &&
               reencoded != nullptr && reencoded_size == expected.size() &&
               std::memcmp(reencoded, expected.data(), expected.size()) == 0);
         uasset_buffer_release(reencoded);
@@ -455,26 +456,26 @@ void test_replication_condition_enum_tree() {
         std::size_t bad_size = 13U;
         uasset_error bad_error{};
         CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
-                                                       &bad_size,
-                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                                           &bad_size, &bad_error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               std::strstr(bad_error.message, "enum path") != nullptr && bad_out == &sentinel &&
               bad_size == 13U);
         bad.replication_condition_enum_type_path = {999, 0};
         CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
-                                                       &bad_size,
-                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                                           &bad_size, &bad_error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
         bad = desc;
         bad.replication_condition_enum_type_path = {-1, 0};
         CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
-                                                       &bad_size,
-                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                                           &bad_size, &bad_error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
         bad = desc;
         bad.replication_condition_enum = {999, 0};
         CHECK(uasset_blueprint_encode_variable_description(package.get(), &format, &bad, &bad_out,
-                                                       &bad_size,
-                                                       &bad_error) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                                           &bad_size, &bad_error) ==
+                  UASSET_ERROR_INVALID_ARGUMENT &&
               bad_out == &sentinel && bad_size == 13U);
     }
 }

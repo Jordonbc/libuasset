@@ -48,7 +48,8 @@ typedef struct uasset_write_callbacks {
  * uasset_package_release. error may be NULL.
  */
 UASSET_API uasset_package* uasset_package_open_stream(const uasset_read_callbacks* callbacks,
-                                          const uasset_open_options* options, uasset_error* error);
+                                                      const uasset_open_options* options,
+                                                      uasset_error* error);
 /**
  * Maps a package file read-only and parses it without copying the whole file.
  *
@@ -69,7 +70,8 @@ UASSET_API uasset_package* uasset_package_open_stream(const uasset_read_callback
  * @return New mapped package handle owned by the caller, or NULL on failure.
  */
 UASSET_API uasset_package* uasset_package_open_file_mapped(const char* path_utf8,
-                                               const uasset_open_options* options, uasset_error* error);
+                                                           const uasset_open_options* options,
+                                                           uasset_error* error);
 /**
  * Returns nonzero when a live package's source bytes are memory-mapped.
  *
@@ -86,8 +88,10 @@ UASSET_API uint8_t uasset_package_is_memory_mapped(const uasset_package* package
  * status is non-OK. options is parsed as in uasset_package_write_memory. error may
  * be NULL.
  */
-UASSET_API uasset_status uasset_package_write_stream(uasset_package* package, const uasset_write_callbacks* callbacks,
-                                         const uasset_write_options* options, uasset_error* error);
+UASSET_API uasset_status uasset_package_write_stream(uasset_package* package,
+                                                     const uasset_write_callbacks* callbacks,
+                                                     const uasset_write_options* options,
+                                                     uasset_error* error);
 
 #ifdef __cplusplus
 }

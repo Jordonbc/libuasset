@@ -19,7 +19,6 @@
 #include "property/properties.h"
 #include "property/property_values.h"
 #include "validation/semantic_consistency_validation.h"
-#include <libuasset/advanced/property/values.h>
 
 namespace libuasset {
 
@@ -500,7 +499,7 @@ std::string value_node_key(const DecodedPropertyValue& decoded, const DecodedVal
     for (std::size_t byte = 0; byte < 4U; ++byte) {
         key[byte] = static_cast<char>((node.kind >> (byte * 8U)) & 0xFFU);
     }
-    if (node.kind == UASSET_VALUE_BOOL) {
+    if (node.kind == GValueKindBool) {
         key.push_back(static_cast<char>(node.boolean));
         return key;
     }
@@ -542,11 +541,11 @@ Status check_container_duplicates(Package& package, ValidationMode mode,
     const std::uint64_t wire_offset = script_start + tag.value_offset;
     for (std::uint32_t node_index = 0U; node_index < decoded.nodes.size(); ++node_index) {
         const DecodedValueNode& node = decoded.nodes[node_index];
-        if (node.kind == UASSET_VALUE_SET) {
+        if (node.kind == GValueKindSet) {
             std::set<std::string> seen_set;
             for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
                 const DecodedValueNode& element = decoded.nodes[child];
-                if (element.role == UASSET_VALUE_ROLE_SET_ELEMENT) {
+                if (element.role == GValueRoleSetElement) {
                     const std::string key = value_node_key(decoded, element);
                     if (!seen_set.insert(key).second) {
                         const Status status = record_property_anomaly(
@@ -560,11 +559,11 @@ Status check_container_duplicates(Package& package, ValidationMode mode,
                 }
                 child = element.next_sibling;
             }
-        } else if (node.kind == UASSET_VALUE_MAP) {
+        } else if (node.kind == GValueKindMap) {
             std::set<std::string> seen_keys;
             for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
                 const DecodedValueNode& pair = decoded.nodes[child];
-                if (pair.kind == UASSET_VALUE_MAP_PAIR && pair.role == UASSET_VALUE_ROLE_MAP_ENTRY &&
+                if (pair.kind == GValueKindMapPair && pair.role == GValueRoleMapEntry &&
                     pair.first_child != UINT32_MAX) {
                     const DecodedValueNode& key_node = decoded.nodes[pair.first_child];
                     const std::string key = value_node_key(decoded, key_node);

@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -93,8 +93,8 @@ static void append_marker(uint8_t* payload, size_t* pos) {
 }
 
 static uasset_package* open_fixture(const uint8_t* payload_a, size_t size_a, int64_t start_a,
-                                int64_t end_a, const uint8_t* payload_b, size_t size_b,
-                                int64_t start_b, int64_t end_b, int include_a) {
+                                    int64_t end_a, const uint8_t* payload_b, size_t size_b,
+                                    int64_t start_b, int64_t end_b, int include_a) {
     static const char* const names[N_COUNT] = {
         "None",  "/Script/CoreUObject", "Package",     "Class",   "Object", "Asset", "Health",
         "Label", "IntProperty",         "StrProperty", "ExportA", "ExportB"};
@@ -145,7 +145,8 @@ static uasset_package* open_fixture(const uint8_t* payload_a, size_t size_a, int
         entry.script_serialization_start_offset = include_a ? start_a : start_b;
         entry.script_serialization_end_offset = include_a ? end_a : end_b;
         if (uasset_package_add_export(source, &entry, include_a ? payload_a : payload_b,
-                                  include_a ? size_a : size_b, &export_index, NULL) != UASSET_OK ||
+                                      include_a ? size_a : size_b, &export_index,
+                                      NULL) != UASSET_OK ||
             export_index != 0U) {
             uasset_package_release(source);
             return NULL;
@@ -253,8 +254,8 @@ static void test_single_export_semantic_access(void) {
     if (object != NULL) {
         memset(&object_info, 0, sizeof(object_info));
         CHECK(uasset_object_payload_get_info(object, &object_info, NULL) == UASSET_OK);
-        CHECK(object_info.family == UASSET_OBJECT_PAYLOAD_OBJECT && object_info.payload_size == pos_b &&
-              object_info.prefix_size == PREFIX_B &&
+        CHECK(object_info.family == UASSET_OBJECT_PAYLOAD_OBJECT &&
+              object_info.payload_size == pos_b && object_info.prefix_size == PREFIX_B &&
               object_info.script_offset == (uint64_t)start_b && object_info.script_size == in_b &&
               object_info.marker_offset == (uint64_t)end_b &&
               object_info.marker_size == MARKER_BYTES &&
@@ -267,7 +268,8 @@ static void test_single_export_semantic_access(void) {
         uasset_string_release(&class_path);
         uasset_object_payload_release(object);
     }
-    CHECK(uasset_package_read_export_properties(package, 1U, &frame_b, &list_b, &error) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, 1U, &frame_b, &list_b, &error) ==
+              UASSET_OK &&
           list_b != NULL);
     CHECK(frame_b.stream.export_index == 1U && frame_b.stream.class_stream == 1U &&
           frame_b.stream.offset == object_info.script_offset &&
@@ -275,34 +277,41 @@ static void test_single_export_semantic_access(void) {
           frame_b.native_tail_offset == object_info.native_tail_offset &&
           frame_b.has_lazy_guid_marker == 1U && frame_b.has_lazy_guid == 0U);
     CHECK(uasset_tagged_property_list_count(list_b) == 2U);
-    CHECK(uasset_package_decode_property_value(package, &frame_b.stream, 0U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_property_value(package, &frame_b.stream, 0U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_int(value, 7));
     uasset_property_value_release(value);
     value = NULL;
-    CHECK(uasset_package_decode_property_value(package, &frame_b.stream, 1U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_property_value(package, &frame_b.stream, 1U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_string(value, "Beta"));
     uasset_property_value_release(value);
     value = NULL;
-    CHECK(uasset_package_decode_export_property_value(package, 1U, 0U, &auto_value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 1U, 0U, &auto_value, &error) ==
+              UASSET_OK &&
           auto_value != NULL && value_is_int(auto_value, 7));
     uasset_property_value_release(auto_value);
     auto_value = NULL;
-    CHECK(uasset_package_decode_export_property_value(package, 1U, 1U, &auto_value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 1U, 1U, &auto_value, &error) ==
+              UASSET_OK &&
           auto_value != NULL && value_is_string(auto_value, "Beta"));
     uasset_property_value_release(auto_value);
     auto_value = NULL;
 
     /* Export 0 remains independently accessible with its own offsets and values. */
-    CHECK(uasset_package_read_export_properties(package, 0U, &frame_a, &list_a, &error) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, 0U, &frame_a, &list_a, &error) ==
+              UASSET_OK &&
           list_a != NULL && uasset_tagged_property_list_count(list_a) == 2U);
     CHECK(frame_a.stream.export_index == 0U && frame_a.stream.offset == (uint64_t)start_a &&
           frame_a.stream.length == in_a &&
           frame_a.native_tail_offset == (uint64_t)(end_a + MARKER_BYTES));
-    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_int(value, 42));
     uasset_property_value_release(value);
     value = NULL;
-    CHECK(uasset_package_decode_export_property_value(package, 0U, 1U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 0U, 1U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_string(value, "Alpha"));
     uasset_property_value_release(value);
     value = NULL;
@@ -379,8 +388,8 @@ static void test_malformed_sibling_selective_access(void) {
         uasset_property_value* value_sentinel = (uasset_property_value*)(uintptr_t)1U;
         CHECK(uasset_package_decode_object_payload(package, 0U, &sentinel, &error) != UASSET_OK &&
               sentinel == (uasset_object_payload*)(uintptr_t)1U);
-        CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value_sentinel, &error) !=
-                  UASSET_OK &&
+        CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value_sentinel,
+                                                          &error) != UASSET_OK &&
               value_sentinel == (uasset_property_value*)(uintptr_t)1U);
     }
     CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &error) != UASSET_OK &&
@@ -395,11 +404,13 @@ static void test_malformed_sibling_selective_access(void) {
     object = NULL;
     CHECK(uasset_package_read_export_properties(package, 1U, &frame, &list, &error) == UASSET_OK &&
           list != NULL && uasset_tagged_property_list_count(list) == 2U);
-    CHECK(uasset_package_decode_export_property_value(package, 1U, 0U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 1U, 0U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_int(value, 9));
     uasset_property_value_release(value);
     value = NULL;
-    CHECK(uasset_package_decode_export_property_value(package, 1U, 1U, &value, &error) == UASSET_OK &&
+    CHECK(uasset_package_decode_export_property_value(package, 1U, 1U, &value, &error) ==
+              UASSET_OK &&
           value != NULL && value_is_string(value, "Gamma"));
     uasset_property_value_release(value);
     uasset_tagged_property_list_release(list);

@@ -77,8 +77,8 @@ static void check_layout(uasset_float_struct_format f, uint32_t width, size_t la
             for (size_t i = 0; i < width; ++i)
                 data[1 + lane * width + i] = little[lane * width + (f.swapped ? width - 1 - i : i)];
 
-        CHECK(uasset_float_struct_wire_size(&f, &reported, &error) == UASSET_OK && reported == size &&
-              error.code == UASSET_OK);
+        CHECK(uasset_float_struct_wire_size(&f, &reported, &error) == UASSET_OK &&
+              reported == size && error.code == UASSET_OK);
         CHECK(uasset_float_struct_decode(&f, data + 1, size, &v, &error) == UASSET_OK &&
               v.component_width == width && v.kind == f.kind);
         for (size_t i = 0; i < QUAT_LANES; ++i)
@@ -155,12 +155,13 @@ static void additional_layouts(void) {
         const uint64_t* words32;
         const uint64_t* words64;
     };
-    const struct pair pairs[] = {{UASSET_FLOAT_STRUCT_VECTOR2D, UASSET_FLOAT_STRUCT_VECTOR2F, VECTOR2_LANES,
-                                  GLittle32, GLittle64, GWords32, GWords64},
-                                 {UASSET_FLOAT_STRUCT_VECTOR4, UASSET_FLOAT_STRUCT_VECTOR4F, QUAT_LANES,
-                                  GLittle32, GLittle64, GWords32, GWords64},
-                                 {UASSET_FLOAT_STRUCT_ROTATOR, UASSET_FLOAT_STRUCT_ROTATOR3F, VECTOR_LANES,
-                                  GRotator32, GRotator64, GRotatorWords32, GRotatorWords64}};
+    const struct pair pairs[] = {{UASSET_FLOAT_STRUCT_VECTOR2D, UASSET_FLOAT_STRUCT_VECTOR2F,
+                                  VECTOR2_LANES, GLittle32, GLittle64, GWords32, GWords64},
+                                 {UASSET_FLOAT_STRUCT_VECTOR4, UASSET_FLOAT_STRUCT_VECTOR4F,
+                                  QUAT_LANES, GLittle32, GLittle64, GWords32, GWords64},
+                                 {UASSET_FLOAT_STRUCT_ROTATOR, UASSET_FLOAT_STRUCT_ROTATOR3F,
+                                  VECTOR_LANES, GRotator32, GRotator64, GRotatorWords32,
+                                  GRotatorWords64}};
     for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); ++i) {
         const struct pair* const p = &pairs[i];
         uasset_float_struct_format f = {p->lwc_kind, UE4_CURRENT, UE5_PRE_LWC, 0};
@@ -179,8 +180,8 @@ static void additional_layouts(void) {
 
     /* Linear color and a float4 vector have identical sizes but different kinds. */
     const uasset_float_struct_value v = {UASSET_FLOAT_STRUCT_LINEAR_COLOR,
-                                     UASSET_FLOAT_STRUCT_BINARY32,
-                                     {UINT64_C(0x3f800000), 0, 0, UINT64_C(0x3f800000)}};
+                                         UASSET_FLOAT_STRUCT_BINARY32,
+                                         {UINT64_C(0x3f800000), 0, 0, UINT64_C(0x3f800000)}};
     uint8_t unchanged[sizeof(GColor32)] = {0};
     f.kind = UASSET_FLOAT_STRUCT_VECTOR4F;
     CHECK(uasset_float_struct_encode(&f, &v, unchanged, sizeof(unchanged), NULL) ==
@@ -191,7 +192,8 @@ static void additional_layouts(void) {
 
 /** A failure must never change a caller's value, length or wire bytes. */
 static void rejects(const uasset_float_struct_format* f, uasset_status expected) {
-    uasset_float_struct_value value = {UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY32, {1, 2, 3, 4}};
+    uasset_float_struct_value value = {
+        UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY32, {1, 2, 3, 4}};
     uasset_float_struct_value before;
     uint8_t wire[BUFFER_SIZE] = {0}, sentinel[BUFFER_SIZE];
     size_t size = BUFFER_SIZE;
@@ -243,8 +245,8 @@ static void rejects_conversions(void) {
     CHECK(uasset_float_struct_encode(&f, &v, wire, size, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     v.kind = UASSET_FLOAT_STRUCT_VECTOR;
     f.file_version_ue5 = UE5_LWC;
-    CHECK(uasset_float_struct_encode(&f, &v, wire, VECTOR_LANES * UASSET_FLOAT_STRUCT_BINARY64, NULL) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_float_struct_encode(&f, &v, wire, VECTOR_LANES * UASSET_FLOAT_STRUCT_BINARY64,
+                                     NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     for (size_t i = 0; i < sizeof(wire); ++i)
         CHECK(wire[i] == 0);
 }

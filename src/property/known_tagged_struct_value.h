@@ -11,7 +11,7 @@
 #include "package/package.h"
 #include "property/properties.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset::property_detail {
 
 /** Exact serialized identity atoms of the already framed outer StructProperty. */
 struct TaggedStructTypeAtom {
@@ -81,4 +81,4 @@ inspect_known_tagged_struct_value(const Package& package,
                                   const TaggedPropertyTag& authoritative_outer,
                                   std::span<const std::uint8_t> body);
 
-} // namespace libuasset::c_api_detail
+} // namespace libuasset::property_detail

@@ -25,11 +25,30 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "soft-dependencies";
 
+/** Maps one private finding kind to its stable public enumeration value. */
+std::uint32_t public_finding_kind(libuasset::SoftDependencyFindingKind kind) noexcept {
+    switch (kind) {
+    case libuasset::SoftDependencyFindingKind::empty_declaration:
+        return UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION;
+    case libuasset::SoftDependencyFindingKind::duplicate_declaration:
+        return UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION;
+    case libuasset::SoftDependencyFindingKind::self_reference:
+        return UASSET_SOFT_DEPENDENCY_SELF_REFERENCE;
+    case libuasset::SoftDependencyFindingKind::path_without_package:
+        return UASSET_SOFT_DEPENDENCY_PATH_WITHOUT_PACKAGE;
+    case libuasset::SoftDependencyFindingKind::undeclared_path_package:
+        return UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE;
+    case libuasset::SoftDependencyFindingKind::unresolved_target:
+        return UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET;
+    }
+    return UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION;
+}
+
 } // namespace
 
 uasset_status uasset_package_validate_soft_dependencies(const uasset_package* package,
-                                                uasset_soft_dependency_report** out_report,
-                                                uasset_error* error) {
+                                                        uasset_soft_dependency_report** out_report,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -55,10 +74,11 @@ uint32_t uasset_soft_dependency_report_count(const uasset_soft_dependency_report
     return report == nullptr ? 0U : static_cast<uint32_t>(report->findings.size());
 }
 
-uasset_status uasset_soft_dependency_report_get(const uasset_soft_dependency_report* report, uint32_t index,
-                                        uasset_soft_dependency_finding_info* out_info,
-                                        uasset_string* out_package_name, uasset_string* out_detail,
-                                        uasset_error* error) {
+uasset_status uasset_soft_dependency_report_get(const uasset_soft_dependency_report* report,
+                                                uint32_t index,
+                                                uasset_soft_dependency_finding_info* out_info,
+                                                uasset_string* out_package_name,
+                                                uasset_string* out_detail, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -74,14 +94,14 @@ uasset_status uasset_soft_dependency_report_get(const uasset_soft_dependency_rep
             const SoftDependencyFinding& finding = report->findings[index];
             std::string package_name = finding.package_name;
             std::string detail = finding.detail;
-            const uasset_status status =
-                make_uasset_strings({{&package_name, out_package_name}, {&detail, out_detail}}, error);
+            const uasset_status status = make_uasset_strings(
+                {{&package_name, out_package_name}, {&detail, out_detail}}, error);
             if (status != UASSET_OK) {
                 return status;
             }
             std::memset(out_info, 0, sizeof(*out_info));
             out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
-            out_info->kind = static_cast<std::uint32_t>(finding.kind);
+            out_info->kind = public_finding_kind(finding.kind);
             out_info->source_flags = finding.source_flags;
             out_info->entry_index = finding.entry_index;
             return UASSET_OK;

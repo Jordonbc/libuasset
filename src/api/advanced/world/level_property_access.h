@@ -75,15 +75,15 @@ class PropertyAccessor {
     }
 
     uasset_status decode(const std::string& name, uasset_property_value** out, bool& found,
-                     uasset_error* error) const {
+                         uasset_error* error) const {
         found = false;
         *out = nullptr;
         const std::optional<std::uint32_t> ordinal = find(name);
         if (!ordinal) {
             return UASSET_OK;
         }
-        const uasset_status status =
-            uasset_package_decode_property_value(source_package_, &frame_.stream, *ordinal, out, error);
+        const uasset_status status = uasset_package_decode_property_value(
+            source_package_, &frame_.stream, *ordinal, out, error);
         if (status != UASSET_OK) {
             return status;
         }
@@ -129,8 +129,8 @@ libuasset::Status node_info(const uasset_property_value* value, std::uint32_t in
 }
 
 /** Extracts a numeric/double value from a node. */
-libuasset::Status node_number(const uasset_property_value* value, const uasset_value_node_info& info,
-                              double& out) {
+libuasset::Status node_number(const uasset_property_value* value,
+                              const uasset_value_node_info& info, double& out) {
     (void)value;
     if (info.kind < UASSET_VALUE_INT8 || info.kind > UASSET_VALUE_DOUBLE) {
         return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_property,
@@ -270,7 +270,8 @@ libuasset::Status node_number(const uasset_property_value* value, const uasset_v
                                                const uasset_value_node_info& info, double out[3]) {
     uasset_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (uasset_property_value_get_wire(value, 0U, &wire, nullptr) == UASSET_OK && wire.data != nullptr) {
+    if (uasset_property_value_get_wire(value, 0U, &wire, nullptr) == UASSET_OK &&
+        wire.data != nullptr) {
         const bool wide =
             package.summary.versions.ue5_at_least(libuasset::ue5_version::kLargeWorldCoordinates);
         const std::size_t needed = wide ? 24U : 12U;
@@ -386,8 +387,8 @@ libuasset::Status node_number(const uasset_property_value* value, const uasset_v
 
 /** Iterates children and extracts name refs/object refs. */
 template <typename Callback>
-libuasset::Status for_each_child(const uasset_property_value* value, const uasset_value_node_info& info,
-                                 Callback callback) {
+libuasset::Status for_each_child(const uasset_property_value* value,
+                                 const uasset_value_node_info& info, Callback callback) {
     std::uint32_t child = info.first_child;
     while (child != UASSET_VALUE_NO_INDEX) {
         uasset_value_node_info child_info;

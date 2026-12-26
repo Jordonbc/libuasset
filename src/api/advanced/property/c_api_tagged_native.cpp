@@ -10,6 +10,7 @@
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 namespace {
 
@@ -158,7 +159,7 @@ template <> CoreFormat format_for<CoreFormat>(const Package& package, uint32_t k
 }
 
 uasset_status core_decode(const CoreFormat* format, const uint8_t* data, size_t size,
-                      uasset_core_struct_value* out, uasset_error* error) {
+                          uasset_core_struct_value* out, uasset_error* error) {
     return uasset_core_struct_decode(format->kind, format->swapped, data, size, out, error);
 }
 
@@ -171,20 +172,21 @@ uasset_status core_wire_size(const CoreFormat* format, size_t* out, uasset_error
     return UASSET_OK;
 }
 
-uasset_status core_encode(const CoreFormat* format, const uasset_core_struct_value* value, uint8_t* bytes,
-                      size_t size, uasset_error* error) {
+uasset_status core_encode(const CoreFormat* format, const uasset_core_struct_value* value,
+                          uint8_t* bytes, size_t size, uasset_error* error) {
     if (format->kind != value->kind)
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Core value kind does not match tag",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Core value kind does not match tag", GSection);
     return uasset_core_struct_encode(value, format->swapped, bytes, size, error);
 }
 
 /** The raw native decoder enforces the selected codec's exact width. */
 template <typename Format, typename Value>
-uasset_status
-read_property(uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
-              Value* out, uasset_error* error, std::span<const NativeType> types, bool allow_legacy,
-              uasset_status (*decode)(const Format*, const uint8_t*, size_t, Value*, uasset_error*)) {
+uasset_status read_property(uasset_package* package, const uasset_tagged_stream_range* range,
+                            uint32_t ordinal, Value* out, uasset_error* error,
+                            std::span<const NativeType> types, bool allow_legacy,
+                            uasset_status (*decode)(const Format*, const uint8_t*, size_t, Value*,
+                                                    uasset_error*)) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -204,11 +206,12 @@ read_property(uasset_package* package, const uasset_tagged_stream_range* range, 
 /** Check exact source width and stage the replacement before any package
  * mutation. */
 template <typename Format, typename Value>
-uasset_status
-write_property(uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
-               const Value* value, uasset_error* error, std::span<const NativeType> types,
-               bool allow_legacy, uasset_status (*wire_size)(const Format*, size_t*, uasset_error*),
-               uasset_status (*encode)(const Format*, const Value*, uint8_t*, size_t, uasset_error*)) {
+uasset_status write_property(uasset_package* package, const uasset_tagged_stream_range* range,
+                             uint32_t ordinal, const Value* value, uasset_error* error,
+                             std::span<const NativeType> types, bool allow_legacy,
+                             uasset_status (*wire_size)(const Format*, size_t*, uasset_error*),
+                             uasset_status (*encode)(const Format*, const Value*, uint8_t*, size_t,
+                                                     uasset_error*)) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -248,68 +251,65 @@ write_property(uasset_package* package, const uasset_tagged_stream_range* range,
 
 } // namespace
 
-uasset_status uasset_package_get_native_float_struct_property(uasset_package* package,
-                                                      const uasset_tagged_stream_range* range,
-                                                      uint32_t ordinal, uasset_float_struct_value* out,
-                                                      uasset_error* error) {
+uasset_status uasset_package_get_native_float_struct_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_float_struct_value* out, uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GFloatTypes, true,
                          uasset_float_struct_decode);
 }
 
-uasset_status uasset_package_set_native_float_struct_property(uasset_package* package,
-                                                      const uasset_tagged_stream_range* range,
-                                                      uint32_t ordinal,
-                                                      const uasset_float_struct_value* value,
-                                                      uasset_error* error) {
+uasset_status uasset_package_set_native_float_struct_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_float_struct_value* value, uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GFloatTypes, true,
                           uasset_float_struct_wire_size, uasset_float_struct_encode);
 }
 
 uasset_status uasset_package_get_native_geometry_property(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal, uasset_native_geometry_value* out,
-                                                  uasset_error* error) {
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          uasset_native_geometry_value* out,
+                                                          uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GGeometryTypes, false,
                          uasset_native_geometry_decode);
 }
 
 uasset_status uasset_package_set_native_geometry_property(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal,
-                                                  const uasset_native_geometry_value* value,
-                                                  uasset_error* error) {
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          const uasset_native_geometry_value* value,
+                                                          uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GGeometryTypes, false,
                           uasset_native_geometry_wire_size, uasset_native_geometry_encode);
 }
 
 uasset_status uasset_package_get_native_shape_property(uasset_package* package,
-                                               const uasset_tagged_stream_range* range,
-                                               uint32_t ordinal, uasset_native_shape_value* out,
-                                               uasset_error* error) {
+                                                       const uasset_tagged_stream_range* range,
+                                                       uint32_t ordinal,
+                                                       uasset_native_shape_value* out,
+                                                       uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GShapeTypes, true,
                          uasset_native_shape_decode);
 }
 
 uasset_status uasset_package_set_native_shape_property(uasset_package* package,
-                                               const uasset_tagged_stream_range* range,
-                                               uint32_t ordinal, const uasset_native_shape_value* value,
-                                               uasset_error* error) {
+                                                       const uasset_tagged_stream_range* range,
+                                                       uint32_t ordinal,
+                                                       const uasset_native_shape_value* value,
+                                                       uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GShapeTypes, true,
                           uasset_native_shape_wire_size, uasset_native_shape_encode);
 }
 
-uasset_status uasset_package_get_native_core_struct_property(uasset_package* package,
-                                                     const uasset_tagged_stream_range* range,
-                                                     uint32_t ordinal, uasset_core_struct_value* out,
-                                                     uasset_error* error) {
+uasset_status uasset_package_get_native_core_struct_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_core_struct_value* out, uasset_error* error) {
     return read_property(package, range, ordinal, out, error, GCoreTypes, true, core_decode);
 }
 
-uasset_status uasset_package_set_native_core_struct_property(uasset_package* package,
-                                                     const uasset_tagged_stream_range* range,
-                                                     uint32_t ordinal,
-                                                     const uasset_core_struct_value* value,
-                                                     uasset_error* error) {
+uasset_status uasset_package_set_native_core_struct_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_core_struct_value* value, uasset_error* error) {
     return write_property(package, range, ordinal, value, error, GCoreTypes, true, core_wire_size,
                           core_encode);
 }

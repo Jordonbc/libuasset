@@ -117,12 +117,13 @@ const ReflectedFieldSpec* find_reflected_field(const std::string& name) {
 
 using PropertyListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Opens the export's reflected tagged property list. */
 uasset_status open_properties(const uasset_package* package, uint32_t export_index,
-                          uasset_object_property_frame& frame, PropertyListOwner& list,
-                          uasset_error* error) {
+                              uasset_object_property_frame& frame, PropertyListOwner& list,
+                              uasset_error* error) {
     if (export_index >= package->package.exports.entries().size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range",
                             GWpReflectedSection);
@@ -153,8 +154,8 @@ uasset_status open_properties(const uasset_package* package, uint32_t export_ind
 
 /** Decodes the root value node of one top-level property ordinal. */
 uasset_status decode_root(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                      uint32_t ordinal, PropertyValueOwner& value, uasset_value_node_info& root,
-                      uasset_error* error) {
+                          uint32_t ordinal, PropertyValueOwner& value, uasset_value_node_info& root,
+                          uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -172,8 +173,8 @@ uasset_status decode_root(const uasset_package* package, const uasset_tagged_str
 
 /** Decodes one boolean top-level property. */
 uasset_status decode_bool(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                      uint32_t ordinal, const char* field, uint8_t& value, bool& skipped,
-                      uasset_error* error) {
+                          uint32_t ordinal, const char* field, uint8_t& value, bool& skipped,
+                          uasset_error* error) {
     skipped = false;
     PropertyValueOwner owner(nullptr, &uasset_property_value_release);
     uasset_value_node_info root;
@@ -197,9 +198,9 @@ uasset_status decode_bool(const uasset_package* package, const uasset_tagged_str
 }
 
 /** Decodes RuntimeHash and validates its stored package index. */
-uasset_status decode_runtime_hash(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                              uint32_t ordinal, std::int32_t& out_ref, bool& skipped,
-                              uasset_error* error) {
+uasset_status decode_runtime_hash(const uasset_package* package,
+                                  const uasset_tagged_stream_range& stream, uint32_t ordinal,
+                                  std::int32_t& out_ref, bool& skipped, uasset_error* error) {
     skipped = false;
     PropertyValueOwner owner(nullptr, &uasset_property_value_release);
     uasset_value_node_info root;
@@ -236,9 +237,10 @@ uasset_status decode_runtime_hash(const uasset_package* package, const uasset_ta
 }
 
 /** Decodes DataLayersLogicOperator stored as enum/FName or numeric scalar. */
-uasset_status decode_logic_operator(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                                uint32_t ordinal, uasset_world_partition_reflected_info& out,
-                                bool& skipped, uasset_error* error) {
+uasset_status decode_logic_operator(const uasset_package* package,
+                                    const uasset_tagged_stream_range& stream, uint32_t ordinal,
+                                    uasset_world_partition_reflected_info& out, bool& skipped,
+                                    uasset_error* error) {
     skipped = false;
     PropertyValueOwner owner(nullptr, &uasset_property_value_release);
     uasset_value_node_info root;
@@ -251,7 +253,8 @@ uasset_status decode_logic_operator(const uasset_package* package, const uasset_
         return UASSET_OK;
     }
     libuasset::NameRef name;
-    if ((root.kind == UASSET_VALUE_ENUM || root.kind == UASSET_VALUE_NAME) && node_name_ref(root, name)) {
+    if ((root.kind == UASSET_VALUE_ENUM || root.kind == UASSET_VALUE_NAME) &&
+        node_name_ref(root, name)) {
         out.has_data_layers_logic_operator = 1U;
         out.has_data_layers_logic_operator_name = 1U;
         out.data_layers_logic_operator_name.index = name.index;
@@ -282,10 +285,9 @@ uasset_status decode_logic_operator(const uasset_package* package, const uasset_
 
 } // namespace
 
-uasset_status uasset_package_decode_world_partition_reflected(const uasset_package* package,
-                                                      uint32_t export_index,
-                                                      uasset_world_partition_reflected_info* out,
-                                                      uasset_error* error) {
+uasset_status uasset_package_decode_world_partition_reflected(
+    const uasset_package* package, uint32_t export_index,
+    uasset_world_partition_reflected_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -327,8 +329,8 @@ uasset_status uasset_package_decode_world_partition_reflected(const uasset_packa
                 const std::size_t field_index =
                     static_cast<std::size_t>(spec - &GReflectedFields[0]);
                 if (seen_fields[field_index]) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, spec->duplicate_error,
-                                        GWpReflectedSection);
+                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                                        spec->duplicate_error, GWpReflectedSection);
                 }
                 seen_fields[field_index] = true;
                 if (property.array_index != 0) {

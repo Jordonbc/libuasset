@@ -48,9 +48,10 @@ uasset_trailer_payload_entry_info to_public_entry(const TrailerLookupEntry& entr
 
 } // namespace
 
-uasset_status uasset_package_get_trailer_payload_entry(const uasset_package* package, uint32_t entry_index,
-                                               uasset_trailer_payload_entry_info* out,
-                                               uasset_error* error) {
+uasset_status uasset_package_get_trailer_payload_entry(const uasset_package* package,
+                                                       uint32_t entry_index,
+                                                       uasset_trailer_payload_entry_info* out,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -71,8 +72,9 @@ uasset_status uasset_package_get_trailer_payload_entry(const uasset_package* pac
 }
 
 uasset_status uasset_package_find_trailer_payload_by_id(const uasset_package* package,
-                                                const uint8_t* identifier, uint8_t* out_found,
-                                                uint32_t* out_index, uasset_error* error) {
+                                                        const uint8_t* identifier,
+                                                        uint8_t* out_found, uint32_t* out_index,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -96,10 +98,10 @@ uasset_status uasset_package_find_trailer_payload_by_id(const uasset_package* pa
         GSection, "Unexpected trailer identifier lookup failure");
 }
 
-uasset_status uasset_package_validate_trailer_payloads(const uasset_package* package, uint32_t* out_entry_count,
-                                               uint32_t* out_local_count,
-                                               uint32_t* out_referenced_count,
-                                               uint32_t* out_virtualized_count, uasset_error* error) {
+uasset_status
+uasset_package_validate_trailer_payloads(const uasset_package* package, uint32_t* out_entry_count,
+                                         uint32_t* out_local_count, uint32_t* out_referenced_count,
+                                         uint32_t* out_virtualized_count, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

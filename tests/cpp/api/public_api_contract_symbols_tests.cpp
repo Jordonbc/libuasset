@@ -1,9 +1,9 @@
-#include <libuasset/libuasset.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/libuasset.h>
 
 #include <libuasset/advanced/blueprint/blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
@@ -252,7 +252,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_decode_ftext_argument_value),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_ftext_value),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_immutable_struct_value),
-    reinterpret_cast<PublicFunction>(&uasset_package_decode_immutable_struct_value_from_native_schema),
+    reinterpret_cast<PublicFunction>(
+        &uasset_package_decode_immutable_struct_value_from_native_schema),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_immutable_struct_value_from_schema),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_lazy_guid_annotation),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected),
@@ -349,7 +350,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_read_export_properties),
     reinterpret_cast<PublicFunction>(&uasset_package_read_export_scalar),
     reinterpret_cast<PublicFunction>(&uasset_package_read_fixed_container),
-        reinterpret_cast<PublicFunction>(&uasset_package_read_string_container),
+    reinterpret_cast<PublicFunction>(&uasset_package_read_string_container),
     reinterpret_cast<PublicFunction>(&uasset_package_read_tagged_properties),
     reinterpret_cast<PublicFunction>(&uasset_package_release),
     reinterpret_cast<PublicFunction>(&uasset_package_resize_fstring_property),
@@ -370,7 +371,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_set_native_float_struct_property),
     reinterpret_cast<PublicFunction>(&uasset_package_set_native_geometry_property),
     reinterpret_cast<PublicFunction>(&uasset_package_set_numeric_array),
-        reinterpret_cast<PublicFunction>(&uasset_package_set_numeric_property),
+    reinterpret_cast<PublicFunction>(&uasset_package_set_numeric_property),
     reinterpret_cast<PublicFunction>(&uasset_package_set_object_ref_property),
     reinterpret_cast<PublicFunction>(&uasset_package_set_package_flags),
     reinterpret_cast<PublicFunction>(&uasset_package_set_primary_offset_table),

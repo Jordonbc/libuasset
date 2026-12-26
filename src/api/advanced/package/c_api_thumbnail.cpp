@@ -10,9 +10,11 @@ constexpr const char* GSection = "thumbnails";
 
 } // namespace
 
-extern "C" uasset_status uasset_package_get_thumbnail_payload(const uasset_package* package, uint32_t index,
-                                                      const uint8_t** out_data, size_t* out_size,
-                                                      uasset_error* error) {
+extern "C" uasset_status uasset_package_get_thumbnail_payload(const uasset_package* package,
+                                                              uint32_t index,
+                                                              const uint8_t** out_data,
+                                                              size_t* out_size,
+                                                              uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected thumbnail payload read failure", [&]() -> uasset_status {
             if (out_data != nullptr) {

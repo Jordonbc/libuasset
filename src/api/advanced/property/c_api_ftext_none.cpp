@@ -1,7 +1,7 @@
 #include <libuasset/advanced/property/ftext.h>
 
-#include "api/common/c_api_tagged_internal.h"
 #include "api/advanced/property/ftext_history_wire.h"
+#include "api/common/c_api_tagged_internal.h"
 #include "property/ftext_layout_wire.h"
 
 using namespace libuasset;
@@ -22,8 +22,10 @@ constexpr const char* GSection = "ftext-none";
 
 } // namespace
 
-uasset_status uasset_package_get_ftext_none(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, uasset_ftext_none_value** out, uasset_error* error) {
+uasset_status uasset_package_get_ftext_none(uasset_package* package,
+                                            const uasset_tagged_stream_range* range,
+                                            uint32_t ordinal, uasset_ftext_none_value** out,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -38,7 +40,8 @@ uasset_status uasset_package_get_ftext_none(uasset_package* package, const uasse
             const ValueResult<NoneLayout> parsed = parse_none_layout(package->package, wire);
             if (!parsed)
                 return set_error(error, parsed.error());
-            std::unique_ptr<uasset_ftext_none_value> value = std::make_unique<uasset_ftext_none_value>();
+            std::unique_ptr<uasset_ftext_none_value> value =
+                std::make_unique<uasset_ftext_none_value>();
             value->flags = parsed->flags;
             value->marker_serialized = parsed->marker_serialized;
             if (parsed->invariant_string) {
@@ -54,8 +57,8 @@ uasset_status uasset_package_get_ftext_none(uasset_package* package, const uasse
         GSection);
 }
 
-uasset_status uasset_ftext_none_get_view(const uasset_ftext_none_value* value, uasset_ftext_none_view* out,
-    uasset_error* error) {
+uasset_status uasset_ftext_none_get_view(const uasset_ftext_none_value* value,
+                                         uasset_ftext_none_view* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -73,9 +76,11 @@ void uasset_ftext_none_release(uasset_ftext_none_value* value) {
     delete value;
 }
 
-uasset_status uasset_package_set_ftext_none_string(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, const uasset_fstring_value* text,
-    uasset_error* error) {
+uasset_status uasset_package_set_ftext_none_string(uasset_package* package,
+                                                   const uasset_tagged_stream_range* range,
+                                                   uint32_t ordinal,
+                                                   const uasset_fstring_value* text,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -86,7 +91,8 @@ uasset_status uasset_package_set_ftext_none_string(uasset_package* package, cons
                 locate(package->package, translate_tagged_range(*range), ordinal, false, GSection);
             if (!field)
                 return set_error(error, field.error());
-            const ValueResult<NoneLayout> parsed = parse_none_layout(package->package, field->wire());
+            const ValueResult<NoneLayout> parsed =
+                parse_none_layout(package->package, field->wire());
             if (!parsed)
                 return set_error(error, parsed.error());
             if (!parsed->invariant_string)

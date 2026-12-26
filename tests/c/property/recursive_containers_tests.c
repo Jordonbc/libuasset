@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/string_containers.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/string_containers.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -144,7 +144,8 @@ static test_package make_package(const test_schema_node* schema, size_t count, c
     export_info.class_index = -2;
     export_info.object_name.index = ASSET;
     export_info.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(result.package, &export_info, p, total, &index, NULL) == UASSET_OK);
+    CHECK(uasset_package_add_export(result.package, &export_info, p, total, &index, NULL) ==
+          UASSET_OK);
     CHECK(index == EXP);
     return result;
 }
@@ -157,7 +158,8 @@ static void release_package(test_package* test) {
 
 /** Looks up one node and checks structural kind/role. */
 static uasset_fixed_container_node_info node(const uasset_fixed_container* tree, uint32_t index,
-                                   uasset_container_node_kind kind, uasset_container_node_role role) {
+                                             uasset_container_node_kind kind,
+                                             uasset_container_node_role role) {
     uasset_fixed_container_node_info out = {0};
     CHECK(uasset_fixed_container_get(tree, index, &out, NULL) == UASSET_OK);
     CHECK(out.kind == (uint32_t)kind && out.role == (uint32_t)role);
@@ -166,13 +168,14 @@ static uasset_fixed_container_node_info node(const uasset_fixed_container* tree,
 
 /** Replaces one numeric leaf through the retained fixed-container edit entry point. */
 static uasset_status set_numeric_leaf(uasset_package* package,
-const uasset_tagged_stream_range* range,
-uint32_t ordinal, uint32_t node_index,
-const uasset_numeric_value* replacement, uasset_error* error) {
-uasset_fixed_container_leaf value = {0};
-value.kind = UASSET_FIXED_CONTAINER_NUMERIC;
-value.value.numeric = *replacement;
-return uasset_package_set_fixed_container_leaf(package, range, ordinal, node_index, &value, error);
+                                      const uasset_tagged_stream_range* range, uint32_t ordinal,
+                                      uint32_t node_index, const uasset_numeric_value* replacement,
+                                      uasset_error* error) {
+    uasset_fixed_container_leaf value = {0};
+    value.kind = UASSET_FIXED_CONTAINER_NUMERIC;
+    value.value.numeric = *replacement;
+    return uasset_package_set_fixed_container_leaf(package, range, ordinal, node_index, &value,
+                                                   error);
 }
 
 /** Verifies a failed edit/read has not changed one byte of the export. */
@@ -191,7 +194,8 @@ static uint8_t* write_package(uasset_package* package, size_t* size) {
     options.verify_saved_hash = 1U;
     options.verify_after_write = 1U;
     uasset_error error = {0};
-    const uasset_status status = uasset_package_write_memory(package, &options, &output, size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, &options, &output, size, &error);
     if (status != UASSET_OK)
         fprintf(stderr, "write: %s\n", error.message);
     CHECK(status == UASSET_OK);
@@ -219,12 +223,14 @@ static void nested_map_update(void) {
     uasset_fixed_container* tree = NULL;
     CHECK(uasset_package_read_fixed_container(reopened, &test.range, 0U, &tree, NULL) == UASSET_OK);
     CHECK(uasset_fixed_container_count(tree) == 15U);
-    const uasset_fixed_container_node_info root = node(tree, 0U, UASSET_CONTAINER_MAP, UASSET_CONTAINER_ROOT);
+    const uasset_fixed_container_node_info root =
+        node(tree, 0U, UASSET_CONTAINER_MAP, UASSET_CONTAINER_ROOT);
     CHECK(root.flags == 0U && root.child_count == 4U && root.first_child == 1U &&
           root.parent_index == UASSET_CONTAINER_NO_INDEX && root.value_size == sizeof value);
     const uasset_fixed_container_node_info removal =
         node(tree, 1U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_MAP_REMOVAL);
-    CHECK(removal.leaf.value.numeric.value.i32 == 99 && removal.flags == 0U && removal.next_sibling == 2U);
+    CHECK(removal.leaf.value.numeric.value.i32 == 99 && removal.flags == 0U &&
+          removal.next_sibling == 2U);
     const uasset_fixed_container_node_info pair =
         node(tree, 2U, UASSET_CONTAINER_MAP_PAIR, UASSET_CONTAINER_MAP_ENTRY);
     CHECK(pair.first_child == 3U && pair.next_sibling == 5U && pair.child_count == 2U);
@@ -235,21 +241,23 @@ static void nested_map_update(void) {
         node(tree, 7U, UASSET_CONTAINER_OPTIONAL, UASSET_CONTAINER_MAP_VALUE);
     CHECK(empty.flags == UASSET_CONTAINER_OPTIONAL_PRESENT && empty.first_child == 8U &&
           empty.value_size == 8U);
-    CHECK(node(tree, 8U, UASSET_CONTAINER_ARRAY, UASSET_CONTAINER_OPTIONAL_VALUE).child_count == 0U);
+    CHECK(node(tree, 8U, UASSET_CONTAINER_ARRAY, UASSET_CONTAINER_OPTIONAL_VALUE).child_count ==
+          0U);
     const uasset_fixed_container_node_info leaf =
         node(tree, 13U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_ARRAY_ELEMENT);
-    CHECK(leaf.flags == UASSET_CONTAINER_NUMERIC_EDITABLE && leaf.leaf.value.numeric.kind == UASSET_NUMERIC_FLOAT &&
+    CHECK(leaf.flags == UASSET_CONTAINER_NUMERIC_EDITABLE &&
+          leaf.leaf.value.numeric.kind == UASSET_NUMERIC_FLOAT &&
           leaf.leaf.value.numeric.value.f32 == 3.5F && leaf.next_sibling == 14U);
 
     uasset_numeric_value replacement = {0};
     replacement.kind = UASSET_NUMERIC_INT32;
     replacement.value.i32 = 42;
-    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 1U, &replacement,
-                                                NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 3U, &replacement,
-                                                NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 13U, &replacement,
-                                                NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 1U, &replacement, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 3U, &replacement, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 13U, &replacement, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     size_t refused_size = 0U;
     uint8_t* refused = write_package(reopened, &refused_size);
     CHECK(refused && before && refused_size == before_size &&
@@ -258,21 +266,20 @@ static void nested_map_update(void) {
 
     replacement.kind = UASSET_NUMERIC_FLOAT;
     replacement.value.f32 = 2.0F;
-    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 13U, &replacement,
-                                                NULL) == UASSET_OK);
+    CHECK(set_numeric_leaf(reopened, &test.range, 0U, 13U, &replacement, NULL) == UASSET_OK);
     size_t after_size = 0U;
     uint8_t* after = write_package(reopened, &after_size);
     uasset_package_release(reopened);
-    CHECK(node(tree, 13U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_ARRAY_ELEMENT).leaf.value.numeric.value.f32 ==
-          3.5F);
+    CHECK(node(tree, 13U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_ARRAY_ELEMENT)
+              .leaf.value.numeric.value.f32 == 3.5F);
     uasset_fixed_container_release(tree);
     tree = NULL;
 
     uasset_package* edited = uasset_package_open_memory(after, after_size, &open, NULL);
     CHECK(edited);
     CHECK(uasset_package_read_fixed_container(edited, &test.range, 0U, &tree, NULL) == UASSET_OK);
-    CHECK(node(tree, 13U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_ARRAY_ELEMENT).leaf.value.numeric.value.f32 ==
-          2.0F);
+    CHECK(node(tree, 13U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_ARRAY_ELEMENT)
+              .leaf.value.numeric.value.f32 == 2.0F);
     uasset_fixed_container_release(tree);
     uasset_export_info entry = {0};
     CHECK(uasset_package_get_export(edited, EXP, &entry, NULL) == UASSET_OK);
@@ -307,16 +314,20 @@ static void set_and_replace_map(void) {
     test_package set =
         make_package(sets, sizeof sets / sizeof sets[0], records, sizeof records, 0U);
     uasset_fixed_container* tree = NULL;
-    CHECK(uasset_package_read_fixed_container(set.package, &set.range, 0U, &tree, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_fixed_container(set.package, &set.range, 0U, &tree, NULL) ==
+          UASSET_OK);
     CHECK(uasset_fixed_container_count(tree) == 5U);
-    CHECK(node(tree, 2U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_REMOVAL).leaf.value.numeric.value.i32 == 2);
-    CHECK(node(tree, 3U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_ELEMENT).leaf.value.numeric.value.i32 == 4);
-    CHECK(node(tree, 4U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_ELEMENT).leaf.value.numeric.value.i32 == 9);
+    CHECK(node(tree, 2U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_REMOVAL)
+              .leaf.value.numeric.value.i32 == 2);
+    CHECK(node(tree, 3U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_ELEMENT)
+              .leaf.value.numeric.value.i32 == 4);
+    CHECK(node(tree, 4U, UASSET_CONTAINER_NUMERIC, UASSET_CONTAINER_SET_ELEMENT)
+              .leaf.value.numeric.value.i32 == 9);
     uasset_numeric_value replacement = {0};
     replacement.kind = UASSET_NUMERIC_INT32;
     replacement.value.i32 = 77;
-    CHECK(set_numeric_leaf(set.package, &set.range, 0U, 3U, &replacement,
-                                                NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(set_numeric_leaf(set.package, &set.range, 0U, 3U, &replacement, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     unchanged(&set);
     uasset_fixed_container_release(tree);
     release_package(&set);
@@ -329,7 +340,8 @@ static void set_and_replace_map(void) {
     CHECK(uasset_package_read_fixed_container(replace.package, &replace.range, 0U, &tree, NULL) ==
           UASSET_OK);
     CHECK(uasset_fixed_container_count(tree) == 1U);
-    const uasset_fixed_container_node_info empty = node(tree, 0U, UASSET_CONTAINER_MAP, UASSET_CONTAINER_ROOT);
+    const uasset_fixed_container_node_info empty =
+        node(tree, 0U, UASSET_CONTAINER_MAP, UASSET_CONTAINER_ROOT);
     CHECK(empty.flags == UASSET_CONTAINER_MAP_REPLACES_DEFAULTS && empty.child_count == 0U &&
           empty.first_child == UASSET_CONTAINER_NO_INDEX);
     uasset_fixed_container_release(tree);
@@ -349,8 +361,7 @@ static void reject_field(const test_schema_node* schema, size_t count, const uin
 
     uasset_numeric_value replacement = {0};
     replacement.kind = UASSET_NUMERIC_INT32;
-    CHECK(set_numeric_leaf(test.package, &test.range, 0U, 0U, &replacement,
-                                                &error) == expected);
+    CHECK(set_numeric_leaf(test.package, &test.range, 0U, 0U, &replacement, &error) == expected);
     unchanged(&test);
     release_package(&test);
 }
@@ -395,8 +406,10 @@ static void reject_values(void) {
 }
 
 /** Looks up one fixed node with its actual contained leaf kind and wire width. */
-static uasset_fixed_container_node_info fixed_node(const uasset_fixed_container* tree, uint32_t index,
-                                               uasset_fixed_container_node_kind kind, uint64_t width) {
+static uasset_fixed_container_node_info fixed_node(const uasset_fixed_container* tree,
+                                                   uint32_t index,
+                                                   uasset_fixed_container_node_kind kind,
+                                                   uint64_t width) {
     uasset_fixed_container_node_info info = {0};
     CHECK(uasset_fixed_container_get(tree, index, &info, NULL) == UASSET_OK);
     CHECK(info.kind == (uint32_t)kind && info.value_size == width);
@@ -416,13 +429,14 @@ static void verify_fixed_edit(const test_package* test, uint32_t leaf_index,
     CHECK(reopened);
 
     uasset_fixed_container* tree = NULL;
-    CHECK(uasset_package_read_fixed_container(reopened, &test->range, 0U, &tree, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_fixed_container(reopened, &test->range, 0U, &tree, NULL) ==
+          UASSET_OK);
     const uasset_fixed_container_node_info old_leaf =
         fixed_node(tree, leaf_index, (uasset_fixed_container_node_kind)value.kind, expected_size);
     CHECK((old_leaf.flags & UASSET_FIXED_CONTAINER_LEAF_EDITABLE) != 0U);
     uasset_fixed_container_release(tree);
     CHECK(uasset_package_set_fixed_container_leaf(reopened, &test->range, 0U, leaf_index, &value,
-                                              NULL) == UASSET_OK);
+                                                  NULL) == UASSET_OK);
     size_t after_size = 0U;
     uint8_t* after = write_package(reopened, &after_size);
     uasset_package_release(reopened);
@@ -471,10 +485,13 @@ static void fixed_bool_containers(void) {
     const size_t n = sizeof schema / sizeof schema[0];
     test_package test = make_package(schema, n, input, sizeof input, 0U);
     uasset_fixed_container* tree = NULL;
-    CHECK(uasset_package_read_fixed_container(test.package, &test.range, 0U, &tree, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_fixed_container(test.package, &test.range, 0U, &tree, NULL) ==
+          UASSET_OK);
     CHECK(uasset_fixed_container_count(tree) == 5U);
-    const uasset_fixed_container_node_info first = fixed_node(tree, 2U, UASSET_FIXED_CONTAINER_BOOL, 1U);
-    const uasset_fixed_container_node_info next = fixed_node(tree, 4U, UASSET_FIXED_CONTAINER_BOOL, 1U);
+    const uasset_fixed_container_node_info first =
+        fixed_node(tree, 2U, UASSET_FIXED_CONTAINER_BOOL, 1U);
+    const uasset_fixed_container_node_info next =
+        fixed_node(tree, 4U, UASSET_FIXED_CONTAINER_BOOL, 1U);
     CHECK(first.value_offset == 8U && first.leaf.value.boolean == 1U);
     CHECK(next.value_offset == 13U && next.leaf.value.boolean == 0U);
     CHECK(fixed_node(tree, 1U, UASSET_FIXED_CONTAINER_OPTIONAL, 5U).flags ==
@@ -484,12 +501,12 @@ static void fixed_bool_containers(void) {
     replacement.kind = UASSET_FIXED_CONTAINER_BOOL;
     replacement.value.boolean = 2U;
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 2U, &replacement,
-                                              NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     replacement.kind = UASSET_FIXED_CONTAINER_NUMERIC;
     replacement.value.numeric.kind = UASSET_NUMERIC_INT8;
     replacement.value.numeric.value.i8 = 0;
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 2U, &replacement,
-                                              NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     unchanged(&test);
     uasset_fixed_container_release(tree);
 
@@ -512,11 +529,15 @@ static void fixed_name_containers(void) {
     test_package test =
         make_package(schema, sizeof schema / sizeof schema[0], input, sizeof input, 0U);
     uasset_fixed_container* tree = NULL;
-    CHECK(uasset_package_read_fixed_container(test.package, &test.range, 0U, &tree, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_fixed_container(test.package, &test.range, 0U, &tree, NULL) ==
+          UASSET_OK);
     CHECK(uasset_fixed_container_count(tree) == 6U);
-    const uasset_fixed_container_node_info removal = fixed_node(tree, 1U, UASSET_FIXED_CONTAINER_NAME, 8U);
-    const uasset_fixed_container_node_info key = fixed_node(tree, 3U, UASSET_FIXED_CONTAINER_NAME, 8U);
-    const uasset_fixed_container_node_info leaf = fixed_node(tree, 5U, UASSET_FIXED_CONTAINER_NAME, 8U);
+    const uasset_fixed_container_node_info removal =
+        fixed_node(tree, 1U, UASSET_FIXED_CONTAINER_NAME, 8U);
+    const uasset_fixed_container_node_info key =
+        fixed_node(tree, 3U, UASSET_FIXED_CONTAINER_NAME, 8U);
+    const uasset_fixed_container_node_info leaf =
+        fixed_node(tree, 5U, UASSET_FIXED_CONTAINER_NAME, 8U);
     CHECK(removal.role == UASSET_CONTAINER_MAP_REMOVAL && removal.flags == 0U &&
           removal.leaf.value.name.index == CLASS && removal.leaf.value.name.number == -3);
     CHECK(key.role == UASSET_CONTAINER_MAP_KEY && key.flags == 0U &&
@@ -530,12 +551,12 @@ static void fixed_name_containers(void) {
     replacement.value.name.index = CORE;
     replacement.value.name.number = INT32_MIN + 1;
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 1U, &replacement,
-                                              NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                  NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 3U, &replacement,
-                                              NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                  NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     replacement.value.name.index = INT32_MAX;
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 5U, &replacement,
-                                              NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     unchanged(&test);
     replacement.value.name.index = CORE;
     const uint8_t expected[] = {CORE, 0U, 0U, 0U, 1U, 0U, 0U, 0x80U};
@@ -555,7 +576,7 @@ static void reject_fixed_leaf(uint32_t type, const uint8_t* bytes, size_t size, 
     uasset_fixed_container_release(result);
     const uasset_fixed_container_leaf replacement = {.kind = UASSET_FIXED_CONTAINER_BOOL};
     CHECK(uasset_package_set_fixed_container_leaf(test.package, &test.range, 0U, 1U, &replacement,
-                                              NULL) == expected);
+                                                  NULL) == expected);
     unchanged(&test);
     release_package(&test);
 }
@@ -572,12 +593,13 @@ static void reject_fixed_values(void) {
     reject_fixed_leaf(BOOL, good_boolean, sizeof good_boolean, 0x10U,
                       UASSET_ERROR_UNSUPPORTED_OPERATION);
     reject_fixed_leaf(NAME, unknown_name, sizeof unknown_name, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
-    reject_fixed_leaf(NAME, truncated_name, sizeof truncated_name, 0U, UASSET_ERROR_MALFORMED_PROPERTY);
+    reject_fixed_leaf(NAME, truncated_name, sizeof truncated_name, 0U,
+                      UASSET_ERROR_MALFORMED_PROPERTY);
 }
 
 /** Copies a caller-owned lossless raw string using the standalone scalar API. */
 static uasset_fstring_value* string_value(uint32_t form, size_t units, const uint8_t* ansi,
-                                      const uint16_t* utf16) {
+                                          const uint16_t* utf16) {
     const uasset_fstring_view view = {form, units, ansi, utf16};
     uasset_fstring_value* value = NULL;
     CHECK(uasset_fstring_create(&view, &value, NULL) == UASSET_OK && value != NULL);
@@ -585,8 +607,9 @@ static uasset_fstring_value* string_value(uint32_t form, size_t units, const uin
 }
 
 /** Checks String metadata via the new public API without using the library to build fixtures. */
-static uasset_string_container_node_info string_node(const uasset_string_container* tree, uint32_t index,
-                                                 uint32_t form, uint64_t units, uint64_t width) {
+static uasset_string_container_node_info string_node(const uasset_string_container* tree,
+                                                     uint32_t index, uint32_t form, uint64_t units,
+                                                     uint64_t width) {
     uasset_string_container_node_info info = {0};
     CHECK(uasset_string_container_get(tree, index, &info, NULL) == UASSET_OK);
     CHECK(info.layout.kind == UASSET_STRING_CONTAINER_FSTRING && info.layout.value_size == width &&
@@ -616,10 +639,13 @@ static void string_container_roundtrip(void) {
     CHECK(reopened);
 
     uasset_string_container* tree = NULL;
-    CHECK(uasset_package_read_string_container(reopened, &test.range, 0U, &tree, NULL) == UASSET_OK);
+    CHECK(uasset_package_read_string_container(reopened, &test.range, 0U, &tree, NULL) ==
+          UASSET_OK);
     CHECK(uasset_string_container_count(tree) == 11U);
-    const uasset_string_container_node_info ansi = string_node(tree, 2U, UASSET_FSTRING_ANSI, 2U, 7U);
-    const uasset_string_container_node_info wide = string_node(tree, 4U, UASSET_FSTRING_UTF16, 2U, 10U);
+    const uasset_string_container_node_info ansi =
+        string_node(tree, 2U, UASSET_FSTRING_ANSI, 2U, 7U);
+    const uasset_string_container_node_info wide =
+        string_node(tree, 4U, UASSET_FSTRING_UTF16, 2U, 10U);
     CHECK(ansi.layout.value_offset == 8U && wide.layout.value_offset == 19U);
     string_node(tree, 6U, UASSET_FSTRING_ANSI, 0U, 5U);
     string_node(tree, 8U, UASSET_FSTRING_EMPTY, 0U, 4U);
@@ -641,15 +667,15 @@ static void string_container_roundtrip(void) {
     const uint8_t short_ansi[] = {0xF1U};
     const uint8_t same_width_wrong_form[] = {0x41U, 0x42U, 0x43U, 0x44U, 0x45U};
     uasset_fstring_value* shorter = string_value(UASSET_FSTRING_ANSI, 1U, short_ansi, NULL);
-    uasset_fstring_value* convert =
-        string_value(UASSET_FSTRING_ANSI, sizeof same_width_wrong_form, same_width_wrong_form, NULL);
+    uasset_fstring_value* convert = string_value(UASSET_FSTRING_ANSI, sizeof same_width_wrong_form,
+                                                 same_width_wrong_form, NULL);
     uasset_fstring_value* canonical = string_value(UASSET_FSTRING_EMPTY, 0U, NULL, NULL);
-    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, shorter, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, convert, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 6U, canonical, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, shorter,
+                                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, convert,
+                                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 6U, canonical,
+                                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     uasset_fstring_release(shorter);
     uasset_fstring_release(convert);
     uasset_fstring_release(canonical);
@@ -664,9 +690,9 @@ static void string_container_roundtrip(void) {
     uasset_fstring_value* ansi_value = string_value(UASSET_FSTRING_ANSI, 2U, ansi_update, NULL);
     uasset_fstring_value* wide_value = string_value(UASSET_FSTRING_UTF16, 2U, NULL, utf16_update);
     CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, ansi_value,
-                                                  NULL) == UASSET_OK);
+                                                      NULL) == UASSET_OK);
     CHECK(uasset_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, wide_value,
-                                                  NULL) == UASSET_OK);
+                                                      NULL) == UASSET_OK);
     uasset_fstring_release(ansi_value);
     uasset_fstring_release(wide_value);
     size_t after_size = 0U;
@@ -694,7 +720,8 @@ static void string_container_roundtrip(void) {
     CHECK(uasset_string_container_get_fstring_wire(tree, 4U, &w, NULL) == UASSET_OK &&
           w.size == sizeof expected_w && w.data && memcmp(w.data, expected_w, w.size) == 0);
     uasset_export_info entry = {0};
-    CHECK(uasset_package_get_export(edited, EXP, &entry, NULL) == UASSET_OK && entry.serial_offset >= 0);
+    CHECK(uasset_package_get_export(edited, EXP, &entry, NULL) == UASSET_OK &&
+          entry.serial_offset >= 0);
     const size_t start = (size_t)entry.serial_offset + test.value_start;
     const size_t ansi_at = start + (size_t)ansi.layout.value_offset;
     const size_t wide_at = start + (size_t)wide.layout.value_offset;
@@ -724,19 +751,21 @@ static void string_key_and_fixed_value(void) {
     const uint8_t wire[] = {0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0x4B, 0, 1};
     test_package test = make_package(schema, 3U, wire, sizeof wire, 0U);
     uasset_string_container* tree = NULL;
-    CHECK(uasset_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) == UASSET_OK);
-    const uasset_string_container_node_info key = string_node(tree, 2U, UASSET_FSTRING_ANSI, 1U, 6U);
+    CHECK(uasset_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) ==
+          UASSET_OK);
+    const uasset_string_container_node_info key =
+        string_node(tree, 2U, UASSET_FSTRING_ANSI, 1U, 6U);
     CHECK(key.layout.flags == 0U && key.layout.role == UASSET_CONTAINER_MAP_KEY);
     const uint8_t change[] = {0x5AU};
     uasset_fstring_value* text = string_value(UASSET_FSTRING_ANSI, 1U, change, NULL);
-    CHECK(uasset_package_set_string_container_fstring(test.package, &test.range, 0U, 2U, text, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_string_container_fstring(test.package, &test.range, 0U, 2U, text,
+                                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     uasset_fstring_release(text);
     unchanged(&test);
     uasset_fixed_container_leaf flag = {0};
     flag.kind = UASSET_FIXED_CONTAINER_BOOL;
     CHECK(uasset_package_set_string_container_fixed_leaf(test.package, &test.range, 0U, 3U, &flag,
-                                                     NULL) == UASSET_OK);
+                                                         NULL) == UASSET_OK);
     test.export_data[test.value_start + sizeof wire - 1U] = 0U;
     unchanged(&test);
     uasset_string_container_release(tree);
@@ -748,12 +777,13 @@ static void reject_string_array(const uint8_t* wire, size_t size, uasset_status 
     const test_schema_node schema[] = {{ARRAY, 1U}, {STR, 0U}};
     test_package test = make_package(schema, 2U, wire, size, 0U);
     uasset_string_container* tree = NULL;
-    CHECK(uasset_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) == expected);
+    CHECK(uasset_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) ==
+          expected);
     CHECK(tree == NULL);
     uasset_string_container_release(tree);
     uasset_fstring_value* replacement = string_value(UASSET_FSTRING_EMPTY, 0U, NULL, NULL);
-    CHECK(uasset_package_set_string_container_fstring(test.package, &test.range, 0U, 1U, replacement,
-                                                  NULL) == expected);
+    CHECK(uasset_package_set_string_container_fstring(test.package, &test.range, 0U, 1U,
+                                                      replacement, NULL) == expected);
     uasset_fstring_release(replacement);
     unchanged(&test);
     release_package(&test);

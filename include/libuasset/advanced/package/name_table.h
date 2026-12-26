@@ -92,9 +92,9 @@ typedef struct uasset_name_table_entry_diagnostics_info {
  * Does not mutate the package, deduplicate names or load standalone name maps.
  * Outputs remain unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_name_table_diagnostics(const uasset_package* package,
-                                                       uasset_name_table_diagnostics_info* out_info,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_get_name_table_diagnostics(
+    const uasset_package* package, uasset_name_table_diagnostics_info* out_info,
+    uasset_error* error);
 
 /**
  * Computes diagnostics for one name-table entry including duplicate-group
@@ -103,34 +103,34 @@ UASSET_API uasset_status uasset_package_get_name_table_diagnostics(const uasset_
  * Outputs remain unchanged on error. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_get_name_table_entry_diagnostics(
-    const uasset_package* package, uint32_t index, uasset_name_table_entry_diagnostics_info* out_info,
-    uasset_error* error);
+    const uasset_package* package, uint32_t index,
+    uasset_name_table_entry_diagnostics_info* out_info, uasset_error* error);
 
 /**
-* Returns the name count, or 0 for NULL package.
-*/
+ * Returns the name count, or 0 for NULL package.
+ */
 UASSET_API uint32_t uasset_package_name_count(uasset_package* package);
 
 /**
-* Resolves a raw name table index to a UTF-8 string.
-*/
+ * Resolves a raw name table index to a UTF-8 string.
+ */
 UASSET_API uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_index,
-uasset_string* out_string, uasset_error* error);
+                                                 uasset_string* out_string, uasset_error* error);
 
 /**
-* Resolves an FName reference, appending "_<number>" when number is nonzero.
-*/
+ * Resolves an FName reference, appending "_<number>" when number is nonzero.
+ */
 UASSET_API uasset_status uasset_package_resolve_name(uasset_package* package, uasset_name_ref name,
-uasset_string* out_string,
-uasset_error* error);
+                                                     uasset_string* out_string,
+                                                     uasset_error* error);
 
 /**
-* Adds or reuses a UTF-8 name. Loaded packages append new entries at the end
-* of the name table so existing indices, slots and bytes stay valid; existing
-* names return their index unchanged.
-*/
+ * Adds or reuses a UTF-8 name. Loaded packages append new entries at the end
+ * of the name table so existing indices, slots and bytes stay valid; existing
+ * names return their index unchanged.
+ */
 UASSET_API uasset_status uasset_package_add_name(uasset_package* package, const char* utf8_name,
-uint32_t* out_name_index, uasset_error* error);
+                                                 uint32_t* out_name_index, uasset_error* error);
 
 #ifdef __cplusplus
 }

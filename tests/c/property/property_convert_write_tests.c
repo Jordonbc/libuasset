@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/property_convert_write.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -83,14 +83,16 @@ static void test_c_conversion_write(void) {
     destination.type_name = "Int64Property";
 
     uasset_property_value* converted = NULL;
-    CHECK(uasset_package_convert_property_value(package, &frame.stream, SIBLING_ORDINAL, &destination,
-                                            NULL, &converted, NULL) == UASSET_OK &&
+    CHECK(uasset_package_convert_property_value(package, &frame.stream, SIBLING_ORDINAL,
+                                                &destination, NULL, &converted,
+                                                NULL) == UASSET_OK &&
           converted != NULL);
     uasset_property_value_release(converted);
 
     const uint8_t* payload = NULL;
     size_t payload_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, NULL) == UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, NULL) ==
+          UASSET_OK);
     const recon_bytes want = expected_export(&value);
     if (payload_size != want.size || memcmp(payload, want.data, want.size) != 0) {
         fprintf(stderr, "actual=%zu expected=%zu\n", payload_size, want.size);

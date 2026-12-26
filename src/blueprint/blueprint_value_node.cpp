@@ -4,11 +4,10 @@
 #include <string_view>
 #include <utility>
 
-#include "api/common/c_api_hook_error.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "property/fstring_value_internal.h"
 #include "property/property_values_detail.h"
-#include <libuasset/advanced/property/fstring.h>
 
 namespace libuasset::blueprint_value {
 namespace {
@@ -22,23 +21,18 @@ Error malformed(const char* message) {
     return make_error(ErrorCategory::malformed_property, message, GValueSection);
 }
 
-/** Returns true when a public status describes genuinely malformed wire bytes. */
-bool is_malformed_string_status(uasset_status status) {
-    const ErrorCategory category =
-        c_api_detail::hook_error_category_bits(c_api_detail::enum_storage_bits(status));
-    return category == ErrorCategory::malformed_property ||
-           category == ErrorCategory::malformed_structure;
-}
-
-/** Converts one failed public FString operation into an internal Blueprint value error. */
-Error fstring_operation_error(uasset_status status, const uasset_error& public_error,
-                              const char* fallback_message) {
-    if (status == UASSET_OK) {
-        return make_error(ErrorCategory::internal_error, fallback_message, GValueSection);
+/** Maps one failed private FString decode into a Blueprint value error. */
+Error fstring_decode_error(const Error& error) {
+    if (error.category == ErrorCategory::malformed_property ||
+        error.category == ErrorCategory::malformed_structure) {
+        return malformed("Decoded FString node bytes are malformed");
     }
-    Error converted = c_api_detail::hook_error_from_status(status, public_error, GValueSection, 0U);
-    if (converted.message == "External callback failed") {
-        converted.message = fallback_message;
+    Error converted = error;
+    if (converted.section.empty()) {
+        converted.section = GValueSection;
+    }
+    if (converted.message.empty()) {
+        converted.message = "Decoded FString node bytes are unavailable";
     }
     return converted;
 }
@@ -50,47 +44,15 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
         node.value_size > document.value_bytes.size() - node.value_offset) {
         return std::unexpected(malformed("FString node wire range exceeds the value snapshot"));
     }
-    const std::uint8_t* data =
-        document.value_bytes.data() + static_cast<std::size_t>(node.value_offset);
-    uasset_fstring_value* decoded = nullptr;
-    uasset_error decode_error{};
-    const uasset_status status =
-        uasset_fstring_decode(document.byte_swapped ? 1U : 0U, data,
-                          static_cast<std::size_t>(node.value_size), &decoded, &decode_error);
-    if (status != UASSET_OK || decoded == nullptr) {
-        if (decoded != nullptr) {
-            uasset_fstring_release(decoded);
-        }
-        if (status != UASSET_OK && is_malformed_string_status(status)) {
-            return std::unexpected(malformed("Decoded FString node bytes are malformed"));
-        }
-        return std::unexpected(fstring_operation_error(
-            status, decode_error, "Decoded FString node bytes are unavailable"));
+    const std::span<const std::uint8_t> wire(document.value_bytes.data() +
+                                                 static_cast<std::size_t>(node.value_offset),
+                                             static_cast<std::size_t>(node.value_size));
+    const ValueResult<FString> decoded =
+        fstring_detail::decode_fstring_wire(document.byte_swapped, wire, ParseLimits{});
+    if (!decoded) {
+        return std::unexpected(fstring_decode_error(decoded.error()));
     }
-    uasset_fstring_view view{};
-    uasset_error view_error{};
-    const uasset_status view_status = uasset_fstring_get_view(decoded, &view, &view_error);
-    if (view_status != UASSET_OK) {
-        uasset_fstring_release(decoded);
-        if (is_malformed_string_status(view_status)) {
-            return std::unexpected(malformed("Decoded FString view is unavailable"));
-        }
-        return std::unexpected(fstring_operation_error(view_status, view_error,
-                                                       "Decoded FString view is unavailable"));
-    }
-    std::string text;
-    if (view.form == UASSET_FSTRING_ANSI) {
-        if (view.ansi != nullptr && view.units != 0U) {
-            text.assign(reinterpret_cast<const char*>(view.ansi), view.units);
-        }
-    } else if (view.form == UASSET_FSTRING_UTF16) {
-        if (view.utf16 != nullptr && view.units != 0U) {
-            text = utf16_to_utf8(
-                std::u16string_view(reinterpret_cast<const char16_t*>(view.utf16), view.units));
-        }
-    }
-    uasset_fstring_release(decoded);
-    return text;
+    return decoded->to_utf8();
 }
 
 /** Decodes an FText document from raw record bytes. */
@@ -103,8 +65,8 @@ decode_ftext_impl(const Package& package, std::span<const std::uint8_t> bytes, b
     PropertyTypeSpec type;
     type.name = "TextProperty";
     BinaryReader reader(bytes, swapped);
-    const ValueResult<std::uint32_t> root = value_detail::decode_text_value(
-        state, reader, 0U, type, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, 0U);
+    const ValueResult<std::uint32_t> root =
+        value_detail::decode_text_value(state, reader, 0U, type, GValueNoIndex, GValueRoleRoot, 0U);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -165,10 +127,10 @@ ValueResult<std::string> node_to_string(const DecodedPropertyValue& document,
     if (node == nullptr) {
         return std::unexpected(malformed("String node index is out of range"));
     }
-    if (node->kind == UASSET_VALUE_FSTRING) {
+    if (node->kind == GValueKindFstring) {
         return fstring_node_text(document, *node);
     }
-    if (node->kind == UASSET_VALUE_UTF8_STRING || node->kind == UASSET_VALUE_ANSI_STRING) {
+    if (node->kind == GValueKindUtf8String || node->kind == GValueKindAnsiString) {
         if (node->payload_offset > document.value_bytes.size() ||
             node->payload_size > document.value_bytes.size() - node->payload_offset) {
             return std::unexpected(malformed("Compact string node range exceeds the snapshot"));
@@ -177,7 +139,7 @@ ValueResult<std::string> node_to_string(const DecodedPropertyValue& document,
             document.value_bytes.data() + static_cast<std::size_t>(node->payload_offset));
         return std::string(start, static_cast<std::size_t>(node->payload_size));
     }
-    if (node->kind == UASSET_VALUE_NAME || node->kind == UASSET_VALUE_ENUM) {
+    if (node->kind == GValueKindName || node->kind == GValueKindEnum) {
         return text_from_span(document, node->name_text);
     }
     return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -187,7 +149,7 @@ ValueResult<std::string> node_to_string(const DecodedPropertyValue& document,
 ValueResult<NameRef> node_to_name(const DecodedPropertyValue& document, std::uint32_t node_index) {
     const DecodedValueNode* node = node_at(document, node_index);
     if (node == nullptr || !node->has_name_ref ||
-        (node->kind != UASSET_VALUE_NAME && node->kind != UASSET_VALUE_ENUM)) {
+        (node->kind != GValueKindName && node->kind != GValueKindEnum)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not a stored FName reference",
                                           GValueSection));
@@ -197,7 +159,7 @@ ValueResult<NameRef> node_to_name(const DecodedPropertyValue& document, std::uin
 
 ValueResult<bool> node_to_bool(const DecodedPropertyValue& document, std::uint32_t node_index) {
     const DecodedValueNode* node = node_at(document, node_index);
-    if (node == nullptr || node->kind != UASSET_VALUE_BOOL) {
+    if (node == nullptr || node->kind != GValueKindBool) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not a boolean", GValueSection));
     }
@@ -210,23 +172,23 @@ ValueResult<std::int64_t> node_to_i64(const DecodedPropertyValue& document,
     if (node == nullptr) {
         return std::unexpected(malformed("Integer node index is out of range"));
     }
-    if (node->kind == UASSET_VALUE_UINT8) {
+    if (node->kind == GValueKindUint8) {
         return static_cast<std::int64_t>(node->byte_value);
     }
     switch (node->numeric.kind) {
-    case UASSET_NUMERIC_INT8:
+    case NumericKind::int8:
         return node->numeric.value.i8;
-    case UASSET_NUMERIC_INT16:
+    case NumericKind::int16:
         return node->numeric.value.i16;
-    case UASSET_NUMERIC_INT32:
+    case NumericKind::int32:
         return node->numeric.value.i32;
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int64:
         return node->numeric.value.i64;
-    case UASSET_NUMERIC_UINT16:
+    case NumericKind::uint16:
         return node->numeric.value.u16;
-    case UASSET_NUMERIC_UINT32:
+    case NumericKind::uint32:
         return node->numeric.value.u32;
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint64:
         if (node->numeric.value.u64 >
             static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
             return std::unexpected(malformed("Unsigned integer node does not fit int64"));
@@ -244,37 +206,37 @@ ValueResult<std::uint64_t> node_to_u64(const DecodedPropertyValue& document,
     if (node == nullptr) {
         return std::unexpected(malformed("Unsigned node index is out of range"));
     }
-    if (node->kind == UASSET_VALUE_UINT8) {
+    if (node->kind == GValueKindUint8) {
         return static_cast<std::uint64_t>(node->byte_value);
     }
     switch (node->numeric.kind) {
-    case UASSET_NUMERIC_UINT16:
-    case UASSET_NUMERIC_UINT32:
-    case UASSET_NUMERIC_UINT64:
-    case UASSET_NUMERIC_INT8:
-    case UASSET_NUMERIC_INT16:
-    case UASSET_NUMERIC_INT32:
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::uint16:
+    case NumericKind::uint32:
+    case NumericKind::uint64:
+    case NumericKind::int8:
+    case NumericKind::int16:
+    case NumericKind::int32:
+    case NumericKind::int64:
         break;
     default:
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not an integer", GValueSection));
     }
-    if (node->numeric.kind == UASSET_NUMERIC_UINT16) {
+    if (node->numeric.kind == NumericKind::uint16) {
         return node->numeric.value.u16;
     }
-    if (node->numeric.kind == UASSET_NUMERIC_UINT32) {
+    if (node->numeric.kind == NumericKind::uint32) {
         return node->numeric.value.u32;
     }
-    if (node->numeric.kind == UASSET_NUMERIC_UINT64) {
+    if (node->numeric.kind == NumericKind::uint64) {
         return node->numeric.value.u64;
     }
     std::int64_t signed_value = 0;
-    if (node->numeric.kind == UASSET_NUMERIC_INT8) {
+    if (node->numeric.kind == NumericKind::int8) {
         signed_value = node->numeric.value.i8;
-    } else if (node->numeric.kind == UASSET_NUMERIC_INT16) {
+    } else if (node->numeric.kind == NumericKind::int16) {
         signed_value = node->numeric.value.i16;
-    } else if (node->numeric.kind == UASSET_NUMERIC_INT32) {
+    } else if (node->numeric.kind == NumericKind::int32) {
         signed_value = node->numeric.value.i32;
     } else {
         signed_value = node->numeric.value.i64;
@@ -291,7 +253,7 @@ ValueResult<std::uint8_t> node_to_u8(const DecodedPropertyValue& document,
     if (node == nullptr) {
         return std::unexpected(malformed("Byte node index is out of range"));
     }
-    if (node->kind == UASSET_VALUE_UINT8) {
+    if (node->kind == GValueKindUint8) {
         return node->byte_value;
     }
     const ValueResult<std::uint64_t> value = node_to_u64(document, node_index);
@@ -316,7 +278,7 @@ ValueResult<std::int32_t> node_to_package_index(const DecodedPropertyValue& docu
 
 ValueResult<Guid> node_to_guid(const DecodedPropertyValue& document, std::uint32_t node_index) {
     const DecodedValueNode* node = node_at(document, node_index);
-    if (node == nullptr || node->kind != UASSET_VALUE_STRUCT) {
+    if (node == nullptr || node->kind != GValueKindStruct) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not a native GUID struct", GValueSection));
     }
@@ -338,7 +300,7 @@ ValueResult<Guid> node_to_guid(const DecodedPropertyValue& document, std::uint32
 ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& document,
                                                std::uint32_t text_node_index) {
     const DecodedValueNode* root = node_at(document, text_node_index);
-    if (root == nullptr || root->kind != UASSET_VALUE_TEXT) {
+    if (root == nullptr || root->kind != GValueKindText) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not an FText", GValueSection));
     }

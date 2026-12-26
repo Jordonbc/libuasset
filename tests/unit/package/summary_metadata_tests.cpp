@@ -308,7 +308,8 @@ void check_getter_errors() {
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
     uasset_package handle{};
-    CHECK(uasset_package_get_summary_metadata(&handle, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_summary_metadata(&handle, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

@@ -119,9 +119,10 @@ inline void verify_sparse_package_views(uasset_package* package, const char* lab
     }
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
-    bool original_ok =
-        uasset_package_get_original_bytes(package, &original, &original_size, &error) == UASSET_OK &&
-        original != nullptr && static_cast<std::uint64_t>(original_size) == expected_size;
+    bool original_ok = uasset_package_get_original_bytes(package, &original, &original_size,
+                                                         &error) == UASSET_OK &&
+                       original != nullptr &&
+                       static_cast<std::uint64_t>(original_size) == expected_size;
     if (original_ok && check_original_contents) {
         original_ok =
             package_prefix.size() >= kSparseEndTagBytes && original_size >= package_prefix.size() &&
@@ -136,7 +137,8 @@ inline void verify_sparse_package_views(uasset_package* package, const char* lab
     }
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0U;
-    if (uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) != UASSET_OK ||
+    if (uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) !=
+            UASSET_OK ||
         payload == nullptr || payload_size != kF1PayloadSize ||
         std::memcmp(payload, package_prefix.data() + kF1PayloadOffset, kF1PayloadSize) != 0) {
         std::fprintf(stderr, "[FAIL] %s export payload mismatch for %s\n", label, target.c_str());

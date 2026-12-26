@@ -103,8 +103,8 @@ bool create_standard_package(std::uint32_t export_count, bool duplicate_names,
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 9;
         std::uint32_t export_index = 0;
-        const uasset_status status = uasset_package_add_export(package, &export_info, kBasePayload,
-                                                       sizeof(kBasePayload), &export_index, error);
+        const uasset_status status = uasset_package_add_export(
+            package, &export_info, kBasePayload, sizeof(kBasePayload), &export_index, error);
         if (status != UASSET_OK || export_index != index) {
             uasset_package_release(package);
             return false;
@@ -193,7 +193,8 @@ void test_creation_queries_and_references() {
 
     uasset_string resolved_name{};
     const uasset_name_ref test_asset_name{5, 0};
-    CHECK(uasset_package_resolve_name(package, test_asset_name, &resolved_name, &error) == UASSET_OK);
+    CHECK(uasset_package_resolve_name(package, test_asset_name, &resolved_name, &error) ==
+          UASSET_OK);
     CHECK(read_uasset_string(&resolved_name) == "TestAsset");
 
     uasset_import_info import_info{};
@@ -210,7 +211,8 @@ void test_creation_queries_and_references() {
     CHECK(import_info.class_name.index == 3);
     CHECK(import_info.outer_index == -1);
     CHECK(import_info.object_name.index == 4);
-    CHECK(uasset_package_get_import(package, 2U, &import_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_import(package, 2U, &import_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_export_info export_info{};
     CHECK(uasset_package_get_export(package, 0U, &export_info, &error) == UASSET_OK);
@@ -225,7 +227,8 @@ void test_creation_queries_and_references() {
     CHECK(uasset_package_get_export(package, 1U, &export_info, &error) == UASSET_OK);
     CHECK(export_info.outer_index == 1);
     CHECK(export_info.object_name.index == 6);
-    CHECK(uasset_package_get_export(package, 2U, &export_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export(package, 2U, &export_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     for (std::uint32_t index = 0; index < 2U; ++index) {
         const std::uint8_t* payload = nullptr;
@@ -240,12 +243,12 @@ void test_creation_queries_and_references() {
     uasset_reference_kind kind = UASSET_REFERENCE_NULL;
     std::int32_t resolved_index = -1;
     const std::int32_t indexes[6] = {0, 1, 2, -2, -3, 3};
-    const uasset_reference_kind expected_kinds[6] = {UASSET_REFERENCE_NULL,    UASSET_REFERENCE_EXPORT,
-                                                 UASSET_REFERENCE_EXPORT,  UASSET_REFERENCE_IMPORT,
-                                                 UASSET_REFERENCE_INVALID, UASSET_REFERENCE_INVALID};
+    const uasset_reference_kind expected_kinds[6] = {
+        UASSET_REFERENCE_NULL,   UASSET_REFERENCE_EXPORT,  UASSET_REFERENCE_EXPORT,
+        UASSET_REFERENCE_IMPORT, UASSET_REFERENCE_INVALID, UASSET_REFERENCE_INVALID};
     for (std::size_t index = 0; index < 6U; ++index) {
-        const uasset_status status =
-            uasset_package_classify_reference(package, indexes[index], &kind, &resolved_index, &error);
+        const uasset_status status = uasset_package_classify_reference(
+            package, indexes[index], &kind, &resolved_index, &error);
         CHECK(status == UASSET_OK);
         CHECK(kind == expected_kinds[index]);
         if (index == 1U) {
@@ -322,14 +325,14 @@ void test_creation_queries_and_references() {
     CHECK(uasset_package_get_info(package, &info, &error) == UASSET_OK);
     CHECK(info.package_flags == 0x00000080U);
 
-    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), 0,
-                                        9, &error) == UASSET_OK);
-    CHECK(uasset_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload), 2,
-                                        15, &error) == UASSET_OK);
-    CHECK(uasset_package_set_export_payload(package, 2U, kModifiedPayload, sizeof(kModifiedPayload), 0,
-                                        9, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), -1,
-                                        9, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload),
+                                            0, 9, &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload),
+                                            2, 15, &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, 2U, kModifiedPayload, sizeof(kModifiedPayload),
+                                            0, 9, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload),
+                                            -1, 9, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 
     CHECK(uasset_package_validate(package, 0U, &error) == UASSET_OK);
     CHECK(uasset_package_validate(package, 1U, &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
@@ -355,10 +358,10 @@ void test_roundtrip_and_file(const char* output_path) {
     }
 
     CHECK(uasset_package_set_package_flags(package, 0x00000080U, &error) == UASSET_OK);
-    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), 0,
-                                        9, &error) == UASSET_OK);
-    CHECK(uasset_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload), 2,
-                                        15, &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload),
+                                            0, 9, &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload),
+                                            2, 15, &error) == UASSET_OK);
 
     uasset_write_options write_options;
     uasset_write_options_init(&write_options);
@@ -377,7 +380,8 @@ void test_roundtrip_and_file(const char* output_path) {
         return;
     }
 
-    uasset_package* reopened = uasset_package_open_memory(first_bytes, first_size, &open_options, &error);
+    uasset_package* reopened =
+        uasset_package_open_memory(first_bytes, first_size, &open_options, &error);
     CHECK(reopened != nullptr);
     CHECK(error.code == UASSET_OK);
     if (reopened == nullptr) {
@@ -427,7 +431,8 @@ void test_roundtrip_and_file(const char* output_path) {
 
     uasset_reference_kind kind = UASSET_REFERENCE_NULL;
     std::int32_t resolved_index = -1;
-    CHECK(uasset_package_classify_reference(reopened, -2, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(reopened, -2, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     CHECK(kind == UASSET_REFERENCE_IMPORT);
     CHECK(resolved_index == 1);
 
@@ -438,8 +443,8 @@ void test_roundtrip_and_file(const char* output_path) {
     /* A reopened package serializes byte-identically. */
     std::uint8_t* second_bytes = nullptr;
     std::size_t second_size = 0;
-    CHECK(uasset_package_write_memory(reopened, &write_options, &second_bytes, &second_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_write_memory(reopened, &write_options, &second_bytes, &second_size,
+                                      &error) == UASSET_OK);
     if (second_bytes != nullptr) {
         bool identical =
             first_size == second_size && std::memcmp(first_bytes, second_bytes, first_size) == 0;
@@ -474,11 +479,12 @@ void test_roundtrip_and_file(const char* output_path) {
             const std::uint8_t* payload = nullptr;
             std::size_t payload_size = 0;
             CHECK(uasset_package_get_export_payload(from_file, index, &payload, &payload_size,
-                                                &error) == UASSET_OK);
+                                                    &error) == UASSET_OK);
             CHECK(payload_size == expected_sizes[index]);
             CHECK(std::memcmp(payload, expected_payloads[index], expected_sizes[index]) == 0);
         }
-        CHECK(uasset_package_write_file(from_file, output_path, &write_options, &error) == UASSET_OK);
+        CHECK(uasset_package_write_file(from_file, output_path, &write_options, &error) ==
+              UASSET_OK);
         uasset_package_release(from_file);
     }
 
@@ -488,7 +494,7 @@ void test_roundtrip_and_file(const char* output_path) {
         tampered[static_cast<std::size_t>(payload_offset)] ^= 0xFFU;
         uasset_error tampered_error;
         uasset_package* rejected = uasset_package_open_memory(tampered.data(), tampered.size(),
-                                                      &open_options, &tampered_error);
+                                                              &open_options, &tampered_error);
         CHECK(rejected == nullptr);
         CHECK(tampered_error.code == UASSET_ERROR_HASH_MISMATCH);
         CHECK(tampered_error.category[0] != '\0');
@@ -496,8 +502,8 @@ void test_roundtrip_and_file(const char* output_path) {
 
         uasset_open_options unchecked_options;
         uasset_open_options_init(&unchecked_options);
-        uasset_package* unchecked =
-            uasset_package_open_memory(tampered.data(), tampered.size(), &unchecked_options, &error);
+        uasset_package* unchecked = uasset_package_open_memory(tampered.data(), tampered.size(),
+                                                               &unchecked_options, &error);
         CHECK(unchecked != nullptr);
         if (unchecked != nullptr) {
             CHECK(uasset_package_validate(unchecked, 1U, &error) == UASSET_ERROR_HASH_MISMATCH);
@@ -545,7 +551,7 @@ void test_diagnostics() {
                 CHECK(text.find("Duplicate") != std::string::npos);
                 uasset_string out_of_range{};
                 CHECK(uasset_package_get_diagnostic(reopened, count, &severity, &out_of_range,
-                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
                 uasset_string_release(&out_of_range);
             }
             uasset_package_release(reopened);
@@ -617,19 +623,23 @@ void test_error_handling() {
     CHECK(uasset_package_resolve_name(nullptr, uasset_name_ref{0, 0}, &text, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_resolve_name(package, uasset_name_ref{99, 0}, &text, &error) != UASSET_OK);
-    CHECK(uasset_package_get_import(nullptr, 0U, &import_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_export(nullptr, 0U, &export_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_import(nullptr, 0U, &import_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export(nullptr, 0U, &export_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* payload = nullptr;
     CHECK(uasset_package_get_export_payload(nullptr, 0U, &payload, &out_size, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_classify_reference(nullptr, 0, &kind, &resolved_index, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_resolve_reference(nullptr, 0, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_reference(nullptr, 0, &text, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_get_depends(nullptr, 0U, 0U, &resolved_index, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_get_soft_package_reference(nullptr, 0U, &soft_name, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_soft_object_path(nullptr, 0U, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_soft_object_path(nullptr, 0U, &text, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_severity severity = UASSET_SEVERITY_INFO;
     CHECK(uasset_package_get_diagnostic(nullptr, 0U, &severity, &text, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -637,12 +647,14 @@ void test_error_handling() {
     CHECK(uasset_package_set_export_payload(nullptr, 0U, garbage, sizeof(garbage), 0, 0, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_set_package_flags(nullptr, 0U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_add_name(nullptr, "X", &name_index, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_add_name(package, nullptr, &name_index, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_add_name(nullptr, "X", &name_index, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_add_name(package, nullptr, &name_index, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_add_import(nullptr, &import_info, &name_index, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_add_export(nullptr, &export_info, garbage, sizeof(garbage), &name_index,
-                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_write_memory(nullptr, nullptr, &out_data, &out_size, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_write_memory(package, nullptr, nullptr, &out_size, &error) ==

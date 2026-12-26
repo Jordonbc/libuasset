@@ -42,8 +42,8 @@ PropertyValueOwner own_value(uasset_property_value* value) noexcept {
 
 /** Decodes one wire-backed FGuid property. */
 uasset_status decode_guid_property(const uasset_package* package, PropertyAccessor& accessor,
-                               const char* field, bool& found, std::uint32_t out_words[4],
-                               uasset_error* error) {
+                                   const char* field, bool& found, std::uint32_t out_words[4],
+                                   uasset_error* error) {
     found = false;
     uasset_property_value* raw = nullptr;
     const uasset_status status = accessor.decode(field, &raw, found, error);
@@ -53,8 +53,8 @@ uasset_status decode_guid_property(const uasset_package* package, PropertyAccess
     const PropertyValueOwner owner = own_value(raw);
     uasset_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK || wire.data == nullptr ||
-        wire.size != GGuidBytes) {
+    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK ||
+        wire.data == nullptr || wire.size != GGuidBytes) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "FGuid struct value is not sixteen wire bytes", GReflectedSection);
     }
@@ -73,8 +73,9 @@ uasset_status decode_guid_property(const uasset_package* package, PropertyAccess
 }
 
 uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_t export_index,
-                                      uasset_level_reflected_info* out,
-                                      uasset_level_reflected_extras* extras, uasset_error* error) {
+                                          uasset_level_reflected_info* out,
+                                          uasset_level_reflected_extras* extras,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -138,11 +139,12 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
             status = decode_ref("LevelScriptActor", result.has_level_script_actor,
                                 result.level_script_actor_ref);
             status = status == UASSET_OK ? decode_ref("WorldSettings", result.has_world_settings,
-                                                  result.world_settings_ref)
-                                     : status;
-            status = status == UASSET_OK ? decode_ref("WorldDataLayers", result.has_world_data_layers,
-                                                  result.world_data_layers_ref)
-                                     : status;
+                                                      result.world_settings_ref)
+                                         : status;
+            status = status == UASSET_OK
+                         ? decode_ref("WorldDataLayers", result.has_world_data_layers,
+                                      result.world_data_layers_ref)
+                         : status;
             if (status != UASSET_OK) {
                 return status;
             }
@@ -189,8 +191,8 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
                                          result.shadowmap_total_size)
                          : status;
             status = status == UASSET_OK ? decode_ref("MapBuildData", result.has_map_build_data,
-                                                  result.map_build_data_ref)
-                                     : status;
+                                                      result.map_build_data_ref)
+                                         : status;
             if (status != UASSET_OK) {
                 return status;
             }
@@ -216,8 +218,8 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
                     }
                     if (extras != nullptr) {
                         libuasset::c_api_detail::OwnedUassetString path;
-                        if (uasset_property_value_get_reference_path(raw, 0U, path.out(), nullptr) ==
-                                UASSET_OK &&
+                        if (uasset_property_value_get_reference_path(raw, 0U, path.out(),
+                                                                     nullptr) == UASSET_OK &&
                             path.value().data != nullptr) {
                             extras->world_partition_runtime_cell_path.assign(path.value().data,
                                                                              path.value().length);
@@ -271,7 +273,7 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
                                 uasset_value_wire_view child_wire;
                                 std::memset(&child_wire, 0, sizeof(child_wire));
                                 if (uasset_property_value_get_wire(raw, child_index, &child_wire,
-                                                               nullptr) == UASSET_OK &&
+                                                                   nullptr) == UASSET_OK &&
                                     child_wire.data != nullptr && child_wire.size == 1U) {
                                     bytes.push_back(child_wire.data[0]);
                                     return libuasset::Status{};
@@ -344,8 +346,10 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
 
 } // namespace
 
-uasset_status uasset_package_decode_level_reflected(const uasset_package* package, uint32_t export_index,
-                                            uasset_level_reflected_info* out, uasset_error* error) {
+uasset_status uasset_package_decode_level_reflected(const uasset_package* package,
+                                                    uint32_t export_index,
+                                                    uasset_level_reflected_info* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -354,9 +358,10 @@ uasset_status uasset_package_decode_level_reflected(const uasset_package* packag
         GReflectedSection, "Unexpected reflected level fields decode failure");
 }
 
-uasset_status uasset_package_decode_level_reflected_extras(const uasset_package* package, uint32_t export_index,
-                                                   uasset_level_reflected_extras** out_extras,
-                                                   uasset_error* error) {
+uasset_status
+uasset_package_decode_level_reflected_extras(const uasset_package* package, uint32_t export_index,
+                                             uasset_level_reflected_extras** out_extras,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -366,7 +371,8 @@ uasset_status uasset_package_decode_level_reflected_extras(const uasset_package*
             }
             uasset_level_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            std::unique_ptr<uasset_level_reflected_extras> extras(new uasset_level_reflected_extras());
+            std::unique_ptr<uasset_level_reflected_extras> extras(
+                new uasset_level_reflected_extras());
             const uasset_status status =
                 decode_level_reflected_impl(package, export_index, &info, extras.get(), error);
             if (status != UASSET_OK) {
@@ -378,9 +384,10 @@ uasset_status uasset_package_decode_level_reflected_extras(const uasset_package*
         GReflectedSection, "Unexpected level reflected extras decode failure");
 }
 
-uasset_status uasset_level_reflected_extras_get_nav_data_chunks_raw(const uasset_level_reflected_extras* extras,
-                                                            const uint8_t** out_data,
-                                                            size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_level_reflected_extras_get_nav_data_chunks_raw(const uasset_level_reflected_extras* extras,
+                                                      const uint8_t** out_data, size_t* out_size,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -396,10 +403,9 @@ uasset_status uasset_level_reflected_extras_get_nav_data_chunks_raw(const uasset
         GReflectedSection, "Unexpected NavDataChunks raw read failure");
 }
 
-uasset_status
-uasset_level_reflected_extras_get_static_navigable_geometry(const uasset_level_reflected_extras* extras,
-                                                        const uint8_t** out_data, size_t* out_size,
-                                                        uasset_error* error) {
+uasset_status uasset_level_reflected_extras_get_static_navigable_geometry(
+    const uasset_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

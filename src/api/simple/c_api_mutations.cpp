@@ -212,7 +212,8 @@ uasset_status write_staged_file(const std::filesystem::path& target,
 
 extern "C" {
 
-uasset_status uasset_package_validate(uasset_package* package, uint8_t verify_saved_hash, uasset_error* error) {
+uasset_status uasset_package_validate(uasset_package* package, uint8_t verify_saved_hash,
+                                      uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected package validation failure", [&]() -> uasset_status {
             if (package == nullptr) {
@@ -259,8 +260,9 @@ uasset_status uasset_package_validate(uasset_package* package, uint8_t verify_sa
         });
 }
 
-uasset_status uasset_package_write_memory(uasset_package* package, const uasset_write_options* options,
-                                          uint8_t** out_data, size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_write_memory(uasset_package* package,
+                                          const uasset_write_options* options, uint8_t** out_data,
+                                          size_t* out_size, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected package memory write failure", [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
@@ -285,7 +287,8 @@ uasset_status uasset_package_write_memory(uasset_package* package, const uasset_
             uint8_t* buffer =
                 static_cast<uint8_t*>(std::malloc(size == 0 ? kMinimumAllocationSize : size));
             if (buffer == nullptr) {
-                return make_error_status(error, UASSET_ERROR_INTERNAL, ErrorCategory::internal_error,
+                return make_error_status(error, UASSET_ERROR_INTERNAL,
+                                         ErrorCategory::internal_error,
                                          "Failed to allocate output buffer");
             }
             if (size != 0) {

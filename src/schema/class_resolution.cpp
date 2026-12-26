@@ -46,13 +46,13 @@ bool decode_root_metadata(const SchemaPackageRef& root_package, std::uint32_t ex
         }
         return false;
     }
-    if (decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_CLASS) &&
-        decoded->info.kind != static_cast<std::uint32_t>(UASSET_NATIVE_OBJECT_STRUCT)) {
+    if (decoded->info.kind != NativeObjectKind::class_type &&
+        decoded->info.kind != NativeObjectKind::struct_type) {
         out_error = make_error(ErrorCategory::schema_unresolved,
                                "Resolved root export is not a UClass or UScriptStruct", GSection);
         return false;
     }
-    out_kind = decoded->info.kind;
+    out_kind = static_cast<std::uint32_t>(decoded->info.kind);
     ValueResult<std::string> path = resolve_object_path(
         *root_package.package, static_cast<std::int32_t>(export_index + 1U), root_package.path);
     if (!path) {

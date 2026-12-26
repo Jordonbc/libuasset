@@ -1,8 +1,8 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/name_property.h>
 
 #include <algorithm>
@@ -56,7 +56,8 @@ Owner fixture(int32_t version, bool swapped, const std::vector<uint8_t>& payload
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -90,10 +91,10 @@ void roundtrip(int32_t version, bool swapped) {
     if (!p)
         return;
     uasset_name_ref v{};
-    CHECK(uasset_package_get_name_property(p.get(), &range, 0, &v, nullptr) == UASSET_OK && v.index == 8 &&
-          v.number == std::numeric_limits<int32_t>::min());
-    CHECK(uasset_package_decode_name_value(p.get(), payload.data() + value_offset, 8, &v, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_get_name_property(p.get(), &range, 0, &v, nullptr) == UASSET_OK &&
+          v.index == 8 && v.number == std::numeric_limits<int32_t>::min());
+    CHECK(uasset_package_decode_name_value(p.get(), payload.data() + value_offset, 8, &v,
+                                           nullptr) == UASSET_OK &&
           v.index == 8 && v.number == std::numeric_limits<int32_t>::min());
     const uasset_name_ref replacement{9, std::numeric_limits<int32_t>::max()};
     const std::array<uint8_t, 8> expected =
@@ -101,7 +102,7 @@ void roundtrip(int32_t version, bool swapped) {
                 : std::array<uint8_t, 8>{9, 0, 0, 0, 0xff, 0xff, 0xff, 0x7f};
     std::array<uint8_t, 8> direct{};
     CHECK(uasset_package_encode_name_value(p.get(), replacement, direct.data(), direct.size(),
-                                       nullptr) == UASSET_OK &&
+                                           nullptr) == UASSET_OK &&
           direct == expected);
     CHECK(uasset_package_set_name_property(p.get(), &range, 0, replacement, nullptr) == UASSET_OK);
     std::copy(expected.begin(), expected.end(),
@@ -109,7 +110,8 @@ void roundtrip(int32_t version, bool swapped) {
     uint8_t* bytes = nullptr;
     size_t count = 0;
     CHECK(uasset_package_write_memory(p.get(), nullptr, &bytes, &count, nullptr) == UASSET_OK);
-    Owner loaded(uasset_package_open_memory(bytes, count, nullptr, nullptr), uasset_package_release);
+    Owner loaded(uasset_package_open_memory(bytes, count, nullptr, nullptr),
+                 uasset_package_release);
     uasset_buffer_release(bytes);
     CHECK(loaded);
     if (!loaded)
@@ -118,7 +120,8 @@ void roundtrip(int32_t version, bool swapped) {
           v.index == replacement.index && v.number == replacement.number);
     const uint8_t* actual = nullptr;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) ==
+              UASSET_OK &&
           actual && size == payload.size() && std::equal(payload.begin(), payload.end(), actual));
 }
 } // namespace

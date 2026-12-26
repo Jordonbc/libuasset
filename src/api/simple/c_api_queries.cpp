@@ -23,8 +23,8 @@ constexpr const char* GSection = "package-queries";
 extern "C" {
 
 uasset_status uasset_package_classify_reference(uasset_package* package, int32_t package_index,
-                                                 uasset_reference_kind* out_kind, int32_t* out_resolved_index,
-                                                 uasset_error* error) {
+                                                uasset_reference_kind* out_kind,
+                                                int32_t* out_resolved_index, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected reference classification failure", [&]() -> uasset_status {
             if (package == nullptr || out_kind == nullptr || out_resolved_index == nullptr) {
@@ -108,8 +108,9 @@ uasset_status uasset_package_get_export_path(uasset_package* package, uint32_t e
         });
 }
 
-uasset_status uasset_package_find_export_by_path(uasset_package* package, const char* path, uint8_t* out_found,
-                                                 uint32_t* out_export_index, uasset_error* error) {
+uasset_status uasset_package_find_export_by_path(uasset_package* package, const char* path,
+                                                 uint8_t* out_found, uint32_t* out_export_index,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected export path lookup failure", [&]() -> uasset_status {
             if (package == nullptr || path == nullptr || out_found == nullptr ||
@@ -139,7 +140,8 @@ uint32_t uasset_package_diagnostic_count(uasset_package* package) {
                               : static_cast<uint32_t>(package->package.diagnostics.items().size());
 }
 
-uasset_status uasset_package_get_diagnostic(uasset_package* package, uint32_t index, uasset_severity* out_severity,
+uasset_status uasset_package_get_diagnostic(uasset_package* package, uint32_t index,
+                                            uasset_severity* out_severity,
                                             uasset_string* out_message, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected diagnostic query failure", [&]() -> uasset_status {

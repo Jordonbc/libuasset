@@ -1,16 +1,18 @@
-#include "core/public_parse_limits.h"
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 
-namespace libuasset {
+#include <libuasset/advanced/package/limits.h>
 
-namespace {
+#include "core/parse_limits.h"
+
+namespace libuasset::c_api_detail {
 
 /** Converts one public unsigned limit value, using the default for zero. */
-bool convert_public_limit(std::uint64_t value, std::size_t default_value,
-                          std::size_t& out) noexcept {
+inline bool convert_public_limit(std::uint64_t value, std::size_t default_value,
+                                 std::size_t& out) noexcept {
     if (value == 0U) {
         out = default_value;
         return true;
@@ -22,9 +24,20 @@ bool convert_public_limit(std::uint64_t value, std::size_t default_value,
     return true;
 }
 
-} // namespace
-
-bool parse_public_parse_limits(const uasset_parse_limits* limits, ParseLimits& out) noexcept {
+/**
+ * Validates and converts optional public parse limits into internal limits.
+ *
+ * A NULL pointer or zero struct_size selects compiled defaults; zero fields
+ * select each field's default. A nonzero struct_size smaller than the public
+ * structure or a nonzero reserved field is malformed. Values too large for a
+ * platform size_t are rejected.
+ *
+ * @param limits Optional public limit structure.
+ * @param out Receives validated internal limits.
+ * @return True when limits are valid or absent, false when malformed.
+ */
+inline bool parse_public_parse_limits(const uasset_parse_limits* limits,
+                                      ParseLimits& out) noexcept {
     const ParseLimits defaults{};
     out = defaults;
     if (limits == nullptr) {
@@ -64,4 +77,4 @@ bool parse_public_parse_limits(const uasset_parse_limits* limits, ParseLimits& o
            convert_public_limit(max_value_depth, defaults.max_value_depth, out.max_value_depth);
 }
 
-} // namespace libuasset
+} // namespace libuasset::c_api_detail

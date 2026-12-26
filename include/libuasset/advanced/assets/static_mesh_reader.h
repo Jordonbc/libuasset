@@ -70,9 +70,11 @@ typedef struct uasset_static_mesh_native_info {
  * tagged properties, source-model bulk payloads, section-info maps,
  * StaticMaterials entries or cooked render-data internals. error may be NULL.
  */
-UASSET_API uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                              uint8_t has_nav_collision_ref,
-                                              uasset_static_mesh_native_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* data,
+                                                          size_t size,
+                                                          uint8_t has_nav_collision_ref,
+                                                          uasset_static_mesh_native_info* out,
+                                                          uasset_error* error);
 
 /**
  * Rejects a UStaticMesh native report that requires cooked-scope handling.
@@ -83,8 +85,8 @@ UASSET_API uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const
  * UASSET_ERROR_INVALID_ARGUMENT for NULL input, and UASSET_OK otherwise. The reader
  * never rewrites or normalizes any flags.
  */
-UASSET_API uasset_status uasset_static_mesh_native_validate_uncooked(const uasset_static_mesh_native_info* info,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_static_mesh_native_validate_uncooked(
+    const uasset_static_mesh_native_info* info, uasset_error* error);
 
 /**
  * Package-bound UStaticMesh export inspection result.
@@ -172,11 +174,9 @@ typedef struct uasset_static_mesh_export_inspection {
  * @param error Optional error output.
  * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-UASSET_API uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* package,
-                                                       uint32_t export_index,
-                                                       uint8_t has_nav_collision_ref,
-                                                       uasset_static_mesh_export_inspection* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_inspect_static_mesh_export(
+    const uasset_package* package, uint32_t export_index, uint8_t has_nav_collision_ref,
+    uasset_static_mesh_export_inspection* out, uasset_error* error);
 
 /**
  * Description of one uncooked UStaticMesh export payload to encode.
@@ -229,8 +229,8 @@ typedef struct uasset_static_mesh_export_write_desc {
  * Release out_data with uasset_buffer_release. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_encode_static_mesh_export_payload(
-    const uasset_package* package, const uasset_static_mesh_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_static_mesh_export_write_desc* desc,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

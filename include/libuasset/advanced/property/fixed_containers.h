@@ -18,35 +18,35 @@ typedef struct uasset_fixed_container uasset_fixed_container;
 
 /** Structural or scalar node kind. */
 typedef enum uasset_container_node_kind {
-UASSET_CONTAINER_NUMERIC = 1,
-UASSET_CONTAINER_ARRAY = 2,
-UASSET_CONTAINER_SET = 3,
-UASSET_CONTAINER_MAP = 4,
-UASSET_CONTAINER_OPTIONAL = 5,
-UASSET_CONTAINER_MAP_PAIR = 6
+    UASSET_CONTAINER_NUMERIC = 1,
+    UASSET_CONTAINER_ARRAY = 2,
+    UASSET_CONTAINER_SET = 3,
+    UASSET_CONTAINER_MAP = 4,
+    UASSET_CONTAINER_OPTIONAL = 5,
+    UASSET_CONTAINER_MAP_PAIR = 6
 } uasset_container_node_kind;
 
 /** Serialized role of a node in its parent; delta records stay separate. */
 typedef enum uasset_container_node_role {
-UASSET_CONTAINER_ROOT = 0,
-UASSET_CONTAINER_ARRAY_ELEMENT = 1,
-UASSET_CONTAINER_SET_REMOVAL = 2,
-UASSET_CONTAINER_SET_ELEMENT = 3,
-UASSET_CONTAINER_MAP_REMOVAL = 4,
-UASSET_CONTAINER_MAP_ENTRY = 5,
-UASSET_CONTAINER_MAP_KEY = 6,
-UASSET_CONTAINER_MAP_VALUE = 7,
-UASSET_CONTAINER_OPTIONAL_VALUE = 8
+    UASSET_CONTAINER_ROOT = 0,
+    UASSET_CONTAINER_ARRAY_ELEMENT = 1,
+    UASSET_CONTAINER_SET_REMOVAL = 2,
+    UASSET_CONTAINER_SET_ELEMENT = 3,
+    UASSET_CONTAINER_MAP_REMOVAL = 4,
+    UASSET_CONTAINER_MAP_ENTRY = 5,
+    UASSET_CONTAINER_MAP_KEY = 6,
+    UASSET_CONTAINER_MAP_VALUE = 7,
+    UASSET_CONTAINER_OPTIONAL_VALUE = 8
 } uasset_container_node_role;
 
 /** Node flags; zero means none. */
 typedef enum uasset_container_node_flag {
-/** Optional's serialized presence is true, even if its child is empty. */
-UASSET_CONTAINER_OPTIONAL_PRESENT = 1U,
-/** Map's serialized key-removal count is the -1 replacement sentinel. */
-UASSET_CONTAINER_MAP_REPLACES_DEFAULTS = 2U,
-/** A numeric leaf that is not part of a key, removal, or set element. */
-UASSET_CONTAINER_NUMERIC_EDITABLE = 4U
+    /** Optional's serialized presence is true, even if its child is empty. */
+    UASSET_CONTAINER_OPTIONAL_PRESENT = 1U,
+    /** Map's serialized key-removal count is the -1 replacement sentinel. */
+    UASSET_CONTAINER_MAP_REPLACES_DEFAULTS = 2U,
+    /** A numeric leaf that is not part of a key, removal, or set element. */
+    UASSET_CONTAINER_NUMERIC_EDITABLE = 4U
 } uasset_container_node_flag;
 
 /** Structural and leaf kinds; existing numeric container kind values are retained. */
@@ -101,29 +101,28 @@ typedef struct uasset_fixed_container_node_info {
 
 /**
  * Reads a standard modern container using the validated tag type tree and
- * exact caller-framed range. Replaces the retired numeric-only container snapshot API with the same budgets,
- * wire order, removal and optional-presence semantics. Accepts numeric leaves plus bare Bool and FName,
- * so bool and name leaves are wider than the retired API.
- * Tagged Bool flags and an optional's four-byte archive presence flag are
- * distinct encodings. FName indexes are validated using the source package.
- * Legacy, experimental, opaque and other leaf types remain unsupported.
+ * exact caller-framed range. Replaces the retired numeric-only container snapshot API with the same
+ * budgets, wire order, removal and optional-presence semantics. Accepts numeric leaves plus bare
+ * Bool and FName, so bool and name leaves are wider than the retired API. Tagged Bool flags and an
+ * optional's four-byte archive presence flag are distinct encodings. FName indexes are validated
+ * using the source package. Legacy, experimental, opaque and other leaf types remain unsupported.
  *
  * The snapshot can outlive the package; name references require its name table.
  * Release the result with uasset_fixed_container_release. On error out_container
  * is unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_read_fixed_container(const uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t property_ordinal,
-                                                 uasset_fixed_container** out_container,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_read_fixed_container(
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, uasset_fixed_container** out_container, uasset_error* error);
 
 /** Counts snapshot nodes, including the root. Returns zero for NULL. */
 UASSET_API uint32_t uasset_fixed_container_count(const uasset_fixed_container* container);
 
 /** Copies one node and leaves out unchanged on failure. error may be NULL. */
-UASSET_API uasset_status uasset_fixed_container_get(const uasset_fixed_container* container, uint32_t node_index,
-                                        uasset_fixed_container_node_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_fixed_container_get(const uasset_fixed_container* container,
+                                                    uint32_t node_index,
+                                                    uasset_fixed_container_node_info* out,
+                                                    uasset_error* error);
 
 /** Releases an owned snapshot; NULL is accepted. */
 UASSET_API void uasset_fixed_container_release(uasset_fixed_container* container);
@@ -137,11 +136,9 @@ UASSET_API void uasset_fixed_container_release(uasset_fixed_container* container
  * leaf bytes change; they are saved through the normal package writer. Bounds
  * and failure guarantees match the numeric container API.
  */
-UASSET_API uasset_status uasset_package_set_fixed_container_leaf(uasset_package* package,
-                                                     const uasset_tagged_stream_range* range,
-                                                     uint32_t property_ordinal, uint32_t node_index,
-                                                     const uasset_fixed_container_leaf* replacement,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_set_fixed_container_leaf(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    uint32_t node_index, const uasset_fixed_container_leaf* replacement, uasset_error* error);
 
 #ifdef __cplusplus
 }

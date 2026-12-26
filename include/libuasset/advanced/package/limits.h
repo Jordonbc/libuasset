@@ -53,10 +53,10 @@ UASSET_API void uasset_parse_limits_init(uasset_parse_limits* limits);
  * Same ownership/error contract as uasset_package_open_memory. Invalid limits
  * struct_size or out-of-range values fail with UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_package* uasset_package_open_memory_with_limits(const uint8_t* data, size_t size,
-                                                      const uasset_open_options* options,
-                                                      const uasset_parse_limits* limits,
-                                                      uasset_error* error);
+UASSET_API uasset_package*
+uasset_package_open_memory_with_limits(const uint8_t* data, size_t size,
+                                       const uasset_open_options* options,
+                                       const uasset_parse_limits* limits, uasset_error* error);
 
 /**
  * Opens a file package with explicit parsing limits.
@@ -64,8 +64,9 @@ UASSET_API uasset_package* uasset_package_open_memory_with_limits(const uint8_t*
  * Same path classification/ownership/error contract as uasset_package_open_file.
  */
 UASSET_API uasset_package* uasset_package_open_file_with_limits(const char* path_utf8,
-                                                    const uasset_open_options* options,
-                                                    const uasset_parse_limits* limits, uasset_error* error);
+                                                                const uasset_open_options* options,
+                                                                const uasset_parse_limits* limits,
+                                                                uasset_error* error);
 
 #ifdef __cplusplus
 }

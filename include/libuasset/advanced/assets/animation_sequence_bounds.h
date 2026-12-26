@@ -68,11 +68,9 @@ typedef struct uasset_anim_compressed_bounds_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data,
-                                                   size_t size, uint8_t ddc_curve_names,
-                                                   uint8_t has_bulk_flag_gate,
-                                                   uasset_anim_compressed_bounds_info* out,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_inspect_bounds(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_compressed_bounds_info* out, uasset_error* error);
 
 /** UAnimSequence export compressed-data flag and framing boundaries. */
 typedef struct uasset_anim_sequence_compressed_bounds_info {
@@ -122,7 +120,8 @@ typedef struct uasset_anim_sequence_compressed_bounds_info {
  */
 UASSET_API uasset_status uasset_package_inspect_anim_sequence_compressed_bounds(
     const uasset_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_bounds_info* out, uasset_error* error);
+    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_bounds_info* out,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

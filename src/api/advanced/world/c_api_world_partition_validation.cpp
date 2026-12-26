@@ -1,8 +1,8 @@
-#include <libuasset/advanced/world/world_partition_validation.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition_validation.h>
 
 #include <cstdint>
 #include <cstring>
@@ -13,11 +13,11 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "schema/schema_match_struct_map.h"
-#include "api/advanced/world/world_partition_validation_internal.h"
 #include "world/world_partition_validation.h"
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
@@ -44,17 +44,18 @@ struct uasset_ofpa_external_package_report {
 
 namespace {
 
+using libuasset::package_component_from_path;
 using libuasset::c_api_detail::ActorDescriptorRecord;
 using libuasset::c_api_detail::ActorDescriptorScan;
 using libuasset::c_api_detail::copy_c_string;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::OwnedUassetString;
-using libuasset::package_component_from_path;
 using libuasset::c_api_detail::resolve_name_text;
 using libuasset::c_api_detail::scan_package_actor_descriptors;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::c_api_detail::translate_world_partition_versions;
 using libuasset::schema_match_detail::fold_ascii;
 
 constexpr const char* GSection = "ofpa-validation";
@@ -62,7 +63,143 @@ constexpr const char* GWorldClassPath = "/Script/Engine.World";
 constexpr const char* GWorldPartitionClassPath = "/Script/Engine.WorldPartition";
 constexpr const char* GNoneName = "None";
 
-/** Accumulates classified external package references during one validation scan. */
+/** Translates one public name reference into the private record. */
+libuasset::NameRef from_public_name(const uasset_name_ref& name) noexcept {
+    return libuasset::NameRef{name.index, name.number};
+}
+
+/** Translates one public asset-path reference into the private record. */
+libuasset::WpAssetPathRef from_public_asset_path(const uasset_wp_asset_path_ref& path) noexcept {
+    libuasset::WpAssetPathRef out;
+    out.package_name = from_public_name(path.package_name);
+    out.asset_name = from_public_name(path.asset_name);
+    out.has_package_name = path.has_package_name != 0U;
+    return out;
+}
+
+/** Translates one public soft-path reference into the private record. */
+libuasset::WpSoftPathRef from_public_soft_path(const uasset_wp_soft_path_ref& path) noexcept {
+    libuasset::WpSoftPathRef out;
+    out.package_name = from_public_name(path.package_name);
+    out.asset_name = from_public_name(path.asset_name);
+    out.present = path.present != 0U;
+    out.has_package_name = path.has_package_name != 0U;
+    out.has_asset_name = path.has_asset_name != 0U;
+    return out;
+}
+
+/** Translates one public relative-bounds record into the private record. */
+libuasset::WpRelativeBounds
+from_public_relative_bounds(const uasset_wp_relative_bounds& bounds) noexcept {
+    libuasset::WpRelativeBounds out;
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        out.center[index] = bounds.center[index];
+        out.extents[index] = bounds.extents[index];
+    }
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.rotation[index] = bounds.rotation[index];
+    }
+    out.is_valid = bounds.is_valid != 0U;
+    return out;
+}
+
+/** Translates the public actor descriptor snapshot into the private record. */
+libuasset::WpActorDescriptorInfo
+from_public_descriptor_info(const uasset_wp_actor_descriptor_info& info) noexcept {
+    libuasset::WpActorDescriptorInfo out;
+    out.has_default_actor_desc = info.has_default_actor_desc != 0U;
+    out.is_default_actor_desc = info.is_default_actor_desc != 0U;
+    out.has_base_class = info.has_base_class != 0U;
+    out.base_class_is_top_level_asset_path = info.base_class_is_top_level_asset_path != 0U;
+    out.has_native_class = info.has_native_class != 0U;
+    out.native_class_is_top_level_asset_path = info.native_class_is_top_level_asset_path != 0U;
+    out.has_guid = info.has_guid != 0U;
+    out.has_discarded_guid = info.has_discarded_guid != 0U;
+    out.base_class = from_public_asset_path(info.base_class);
+    out.native_class = from_public_asset_path(info.native_class);
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.guid_words[index] = info.guid_words[index];
+        out.discarded_guid_words[index] = info.discarded_guid_words[index];
+        out.parent_actor_words[index] = info.parent_actor_words[index];
+        out.folder_guid_words[index] = info.folder_guid_words[index];
+        out.content_bundle_guid_words[index] = info.content_bundle_guid_words[index];
+    }
+    out.has_transform = info.has_transform != 0U;
+    out.transform_is_relative = info.transform_is_relative != 0U;
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        out.transform.translation[index] = info.transform.translation[index];
+        out.transform.scale[index] = info.transform.scale[index];
+        out.bounds_runtime_location[index] = info.bounds_runtime_location[index];
+        out.bounds_runtime_extent[index] = info.bounds_runtime_extent[index];
+        out.bounds_editor_min[index] = info.bounds_editor_min[index];
+        out.bounds_editor_max[index] = info.bounds_editor_max[index];
+    }
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.transform.rotation[index] = info.transform.rotation[index];
+    }
+    out.has_spatially_loaded = info.has_spatially_loaded != 0U;
+    out.spatially_loaded_is_enum = info.spatially_loaded_is_enum != 0U;
+    out.spatially_loaded = info.spatially_loaded != 0U;
+    out.spatially_loaded_enum_raw = info.spatially_loaded_enum_raw;
+    out.has_actor_is_editor_only = info.has_actor_is_editor_only != 0U;
+    out.actor_is_editor_only = info.actor_is_editor_only != 0U;
+    out.has_actor_is_runtime_only = info.has_actor_is_runtime_only != 0U;
+    out.actor_is_runtime_only = info.actor_is_runtime_only != 0U;
+    out.has_discarded_level_bounds_relevant = info.has_discarded_level_bounds_relevant != 0U;
+    out.discarded_level_bounds_relevant = info.discarded_level_bounds_relevant != 0U;
+    out.has_uses_data_layer_asset = info.has_uses_data_layer_asset != 0U;
+    out.uses_data_layer_asset = info.uses_data_layer_asset != 0U;
+    out.has_hlod_relevant = info.has_hlod_relevant != 0U;
+    out.hlod_relevant = info.hlod_relevant != 0U;
+    out.has_hlod_layer = info.has_hlod_layer != 0U;
+    out.hlod_layer_is_soft_path = info.hlod_layer_is_soft_path != 0U;
+    out.has_actor_package = info.has_actor_package != 0U;
+    out.has_actor_path = info.has_actor_path != 0U;
+    out.actor_path_is_soft_path = info.actor_path_is_soft_path != 0U;
+    out.has_actor_label = info.has_actor_label != 0U;
+    out.has_folder_path = info.has_folder_path != 0U;
+    out.has_parent_actor = info.has_parent_actor != 0U;
+    out.has_absolute_flags = info.has_absolute_flags != 0U;
+    out.absolute_location = info.absolute_location != 0U;
+    out.absolute_rotation = info.absolute_rotation != 0U;
+    out.absolute_scale = info.absolute_scale != 0U;
+    out.has_folder_guid = info.has_folder_guid != 0U;
+    out.has_content_bundle_guid = info.has_content_bundle_guid != 0U;
+    out.content_bundle_guid_derived = info.content_bundle_guid_derived != 0U;
+    out.has_main_world_only = info.has_main_world_only != 0U;
+    out.main_world_only = info.main_world_only != 0U;
+    out.has_listed_in_scene_outliner = info.has_listed_in_scene_outliner != 0U;
+    out.listed_in_scene_outliner = info.listed_in_scene_outliner != 0U;
+    out.has_external_data_layer_asset = info.has_external_data_layer_asset != 0U;
+    out.has_runtime_grid = info.has_runtime_grid != 0U;
+    out.bounds_form = static_cast<libuasset::WpBoundsForm>(info.bounds_form);
+    out.runtime_grid = from_public_name(info.runtime_grid);
+    out.has_editor_bounds_valid_flag = info.has_editor_bounds_valid_flag != 0U;
+    out.editor_bounds_valid = info.editor_bounds_valid != 0U;
+    out.bounds_runtime_relative = from_public_relative_bounds(info.bounds_runtime_relative);
+    out.bounds_editor_relative = from_public_relative_bounds(info.bounds_editor_relative);
+    out.actor_package = from_public_name(info.actor_package);
+    out.actor_path_name = from_public_name(info.actor_path_name);
+    out.actor_path_soft = from_public_soft_path(info.actor_path_soft);
+    out.actor_label = from_public_name(info.actor_label);
+    out.hlod_layer_name = from_public_name(info.hlod_layer_name);
+    out.hlod_layer_soft = from_public_soft_path(info.hlod_layer_soft);
+    out.folder_path = from_public_name(info.folder_path);
+    out.external_data_layer_asset = from_public_soft_path(info.external_data_layer_asset);
+    out.reference_count = info.reference_count;
+    out.editor_only_reference_count = info.editor_only_reference_count;
+    out.tag_count = info.tag_count;
+    out.deprecated_layer_count = info.deprecated_layer_count;
+    out.data_layer_count = info.data_layer_count;
+    out.component_init_count = info.component_init_count;
+    out.consumed_offset = info.consumed_offset;
+    out.opaque_tail_offset = info.opaque_tail_offset;
+    out.opaque_tail_size = info.opaque_tail_size;
+    out.stopped_at = static_cast<libuasset::WpStopField>(info.stopped_at);
+    out.has_component_payload_tail = info.has_component_payload_tail != 0U;
+    return out;
+}
+
 struct ExternalReferenceCollector {
     /** Package whose tables and actor descriptors are scanned. */
     const uasset_package* package = nullptr;
@@ -84,9 +221,9 @@ bool is_empty_or_none(const std::string& path) noexcept {
 }
 
 /** Records one classified OFPA external actor package reference occurrence. */
-uasset_status record_external_reference(ExternalReferenceCollector& collector, const std::string& path,
-                                    std::uint32_t source_kind, std::uint32_t source_index,
-                                    uasset_error* error) {
+uasset_status record_external_reference(ExternalReferenceCollector& collector,
+                                        const std::string& path, std::uint32_t source_kind,
+                                        std::uint32_t source_index, uasset_error* error) {
     if (is_empty_or_none(path))
         return UASSET_OK;
     OwnedUassetString prefix;
@@ -96,7 +233,8 @@ uasset_status record_external_reference(ExternalReferenceCollector& collector, c
     std::uint8_t has_scheme = 0U;
     const uasset_status classified = uasset_ofpa_classify_package_path(
         path.c_str(), &kind, &scheme, &has_scheme, prefix.out(), base_filename.out(), error);
-    if (classified == UASSET_ERROR_INVALID_ARGUMENT || classified == UASSET_ERROR_MALFORMED_STRUCTURE) {
+    if (classified == UASSET_ERROR_INVALID_ARGUMENT ||
+        classified == UASSET_ERROR_MALFORMED_STRUCTURE) {
         if (error != nullptr)
             uasset_error_clear(error);
         return UASSET_OK;
@@ -127,8 +265,8 @@ uasset_status record_external_reference(ExternalReferenceCollector& collector, c
 
 /** Resolves an FName reference and records it as a candidate package path. */
 uasset_status record_name_reference(ExternalReferenceCollector& collector, uasset_name_ref name,
-                                std::uint32_t source_kind, std::uint32_t source_index,
-                                uasset_error* error) {
+                                    std::uint32_t source_kind, std::uint32_t source_index,
+                                    uasset_error* error) {
     std::string path;
     const uasset_status status = resolve_name_text(collector.package, name, path, error);
     if (status != UASSET_OK)
@@ -137,9 +275,9 @@ uasset_status record_name_reference(ExternalReferenceCollector& collector, uasse
 }
 
 /** Resolves an FName to its package component and records it as a candidate path. */
-uasset_status record_package_name_reference(ExternalReferenceCollector& collector, uasset_name_ref name,
-                                        std::uint32_t source_kind, std::uint32_t source_index,
-                                        uasset_error* error) {
+uasset_status record_package_name_reference(ExternalReferenceCollector& collector,
+                                            uasset_name_ref name, std::uint32_t source_kind,
+                                            std::uint32_t source_index, uasset_error* error) {
     std::string path;
     const uasset_status status = resolve_name_text(collector.package, name, path, error);
     if (status != UASSET_OK)
@@ -150,7 +288,7 @@ uasset_status record_package_name_reference(ExternalReferenceCollector& collecto
 
 /** Extracts the package component from one package-local soft object path. */
 uasset_status soft_object_path_package(const uasset_package* package, std::uint32_t index,
-                                   std::string& out_package, uasset_error* error) {
+                                       std::string& out_package, uasset_error* error) {
     out_package.clear();
     const libuasset::Package& internal = package->package;
     if (index >= internal.soft_object_paths.entries.size())
@@ -182,8 +320,8 @@ uasset_status soft_object_path_package(const uasset_package* package, std::uint3
 
 /** Resolves the containing package name for one import package index. */
 uasset_status resolve_import_containing_package(const libuasset::Package& package,
-                                            std::uint32_t import_index, std::string& out_package,
-                                            uasset_error* error) {
+                                                std::uint32_t import_index,
+                                                std::string& out_package, uasset_error* error) {
     out_package.clear();
     const std::size_t import_count = package.imports.entries().size();
     if (import_index >= import_count)
@@ -195,7 +333,8 @@ uasset_status resolve_import_containing_package(const libuasset::Package& packag
     while (current < 0) {
         const std::size_t index = static_cast<std::size_t>(-current - 1);
         if (index >= import_count)
-            return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE, "Import outer chain is out of range");
+            return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                        "Import outer chain is out of range");
         if (!visited.insert(current).second)
             return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE, "Import outer chain cycles");
         const libuasset::ImportEntry& entry = package.imports.entries()[index];
@@ -244,13 +383,15 @@ uasset_status scan_imports(ExternalReferenceCollector& collector, uasset_error* 
 }
 
 /** Scans soft package reference declaration names. */
-uasset_status scan_soft_package_references(ExternalReferenceCollector& collector, uasset_error* error) {
+uasset_status scan_soft_package_references(ExternalReferenceCollector& collector,
+                                           uasset_error* error) {
     uasset_package* package = const_cast<uasset_package*>(collector.package);
     const std::uint32_t count = static_cast<std::uint32_t>(
         collector.package->package.soft_package_references.references.size());
     for (std::uint32_t index = 0U; index < count; ++index) {
         uasset_name_ref name{0U, 0U};
-        uasset_status status = uasset_package_get_soft_package_reference(package, index, &name, error);
+        uasset_status status =
+            uasset_package_get_soft_package_reference(package, index, &name, error);
         if (status != UASSET_OK)
             return status;
         status = record_name_reference(
@@ -267,7 +408,8 @@ uasset_status scan_soft_object_paths(ExternalReferenceCollector& collector, uass
         static_cast<std::uint32_t>(collector.package->package.soft_object_paths.entries.size());
     for (std::uint32_t index = 0U; index < count; ++index) {
         std::string package_path;
-        uasset_status status = soft_object_path_package(collector.package, index, package_path, error);
+        uasset_status status =
+            soft_object_path_package(collector.package, index, package_path, error);
         if (status != UASSET_OK)
             return status;
         status = record_external_reference(
@@ -278,54 +420,61 @@ uasset_status scan_soft_object_paths(ExternalReferenceCollector& collector, uass
     return UASSET_OK;
 }
 
+/** Adapts one private FName reference to the C ABI name record. */
+uasset_name_ref to_public_name(libuasset::NameRef name) noexcept {
+    uasset_name_ref out{};
+    out.index = name.index;
+    out.number = name.number;
+    return out;
+}
+
 /** Records descriptor package fields for one decoded actor descriptor. */
 uasset_status record_descriptor_references(ExternalReferenceCollector& collector,
-                                       const uasset_wp_actor_descriptor_info& info,
-                                       std::uint32_t source_index, uasset_error* error) {
-    if (info.has_actor_package != 0U) {
-        const uasset_status status =
-            record_name_reference(collector, info.actor_package,
-                                  UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
+                                           const libuasset::WpActorDescriptorInfo& info,
+                                           std::uint32_t source_index, uasset_error* error) {
+    if (info.has_actor_package) {
+        const uasset_status status = record_name_reference(
+            collector, to_public_name(info.actor_package),
+            UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
         if (status != UASSET_OK)
             return status;
     }
-    if (info.has_actor_path != 0U) {
+    if (info.has_actor_path) {
         uasset_status status = UASSET_OK;
-        if (info.actor_path_is_soft_path != 0U) {
-            if (info.actor_path_soft.has_package_name != 0U) {
-                status = record_name_reference(collector, info.actor_path_soft.package_name,
-                                               UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
-                                               source_index, error);
+        if (info.actor_path_is_soft_path) {
+            if (info.actor_path_soft.has_package_name) {
+                status = record_name_reference(
+                    collector, to_public_name(info.actor_path_soft.package_name),
+                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
             }
         } else {
-            status = record_package_name_reference(collector, info.actor_path_name,
+            status = record_package_name_reference(collector, to_public_name(info.actor_path_name),
                                                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
                                                    source_index, error);
         }
         if (status != UASSET_OK)
             return status;
     }
-    if (info.has_hlod_layer != 0U) {
+    if (info.has_hlod_layer) {
         uasset_status status = UASSET_OK;
-        if (info.hlod_layer_is_soft_path != 0U) {
-            if (info.hlod_layer_soft.has_package_name != 0U) {
-                status = record_name_reference(collector, info.hlod_layer_soft.package_name,
-                                               UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
-                                               source_index, error);
+        if (info.hlod_layer_is_soft_path) {
+            if (info.hlod_layer_soft.has_package_name) {
+                status = record_name_reference(
+                    collector, to_public_name(info.hlod_layer_soft.package_name),
+                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
             }
         } else {
-            status = record_package_name_reference(collector, info.hlod_layer_name,
+            status = record_package_name_reference(collector, to_public_name(info.hlod_layer_name),
                                                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
                                                    source_index, error);
         }
         if (status != UASSET_OK)
             return status;
     }
-    if (info.has_external_data_layer_asset != 0U &&
-        info.external_data_layer_asset.has_package_name != 0U) {
-        const uasset_status status =
-            record_name_reference(collector, info.external_data_layer_asset.package_name,
-                                  UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
+    if (info.has_external_data_layer_asset && info.external_data_layer_asset.has_package_name) {
+        const uasset_status status = record_name_reference(
+            collector, to_public_name(info.external_data_layer_asset.package_name),
+            UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
         if (status != UASSET_OK)
             return status;
     }
@@ -334,10 +483,17 @@ uasset_status record_descriptor_references(ExternalReferenceCollector& collector
 
 /** Scans package-local actor metadata descriptors for OFPA references. */
 uasset_status scan_actor_descriptors(ExternalReferenceCollector& collector,
-                                 const uasset_world_partition_versions* versions, uasset_error* error) {
+                                     const uasset_world_partition_versions* versions,
+                                     uasset_error* error) {
     ActorDescriptorScan scan;
+    libuasset::WorldPartitionVersions private_versions;
+    const libuasset::WorldPartitionVersions* effective = nullptr;
+    if (versions != nullptr) {
+        private_versions = translate_world_partition_versions(*versions);
+        effective = &private_versions;
+    }
     uasset_status status =
-        scan_package_actor_descriptors(collector.package, versions, false, scan, error);
+        scan_package_actor_descriptors(collector.package, effective, false, scan, error);
     if (status != UASSET_OK)
         return status;
     for (const ActorDescriptorRecord& record : scan.decoded) {
@@ -377,7 +533,7 @@ bool output_ranges_overlap(const void* first, std::size_t first_size, const void
 
 /** True when an export resolves to the exact expected class path. */
 uasset_status export_matches_class(uasset_package* package, std::uint32_t export_index,
-                               const char* expected_path, bool& matches, uasset_error* error) {
+                                   const char* expected_path, bool& matches, uasset_error* error) {
     matches = false;
     uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
@@ -400,27 +556,30 @@ uasset_status export_matches_class(uasset_package* package, std::uint32_t export
 
 } // namespace
 
-uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package* package,
-                                                    const uasset_world_partition_versions* versions,
-                                                    uasset_ofpa_package_validation* out,
-                                                    uasset_error* error) {
+uasset_status uasset_package_validate_ofpa_package_metadata(
+    const uasset_package* package, const uasset_world_partition_versions* versions,
+    uasset_ofpa_package_validation* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             if (versions != nullptr && versions->struct_size != 0U &&
                 versions->struct_size < sizeof(uasset_world_partition_versions))
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Versions struct_size is too small");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Versions struct_size is too small");
 
             uasset_package_info info;
             std::memset(&info, 0, sizeof(info));
-            uasset_status status = uasset_package_get_info(const_cast<uasset_package*>(package), &info, error);
+            uasset_status status =
+                uasset_package_get_info(const_cast<uasset_package*>(package), &info, error);
             if (status != UASSET_OK)
                 return status;
             uasset_package_details details;
             std::memset(&details, 0, sizeof(details));
-            status = uasset_package_get_details(const_cast<uasset_package*>(package), &details, error);
+            status =
+                uasset_package_get_details(const_cast<uasset_package*>(package), &details, error);
             if (status != UASSET_OK)
                 return status;
 
@@ -455,7 +614,7 @@ uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package
 
             OwnedUassetString package_name;
             status = uasset_package_get_package_name(const_cast<uasset_package*>(package),
-                                                 package_name.out(), error);
+                                                     package_name.out(), error);
             if (status != UASSET_OK)
                 return status;
             std::string package_path;
@@ -490,9 +649,9 @@ uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package
             uasset_actor_metadata* metadata = nullptr;
             std::uint8_t metadata_found = 0U;
             std::uint32_t metadata_object_index = 0U;
-            status = uasset_package_find_actor_registry_metadata(package, &metadata_found,
-                                                             &metadata_object_index,
-                                                             class_path.out(), &metadata, error);
+            status = uasset_package_find_actor_registry_metadata(
+                package, &metadata_found, &metadata_object_index, class_path.out(), &metadata,
+                error);
             if (status != UASSET_OK) {
                 uasset_actor_metadata_release(metadata);
                 return status;
@@ -502,8 +661,8 @@ uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package
                 result.actor_registry_object_index = metadata_object_index;
                 uasset_actor_registry_metadata_validation validation;
                 std::memset(&validation, 0, sizeof(validation));
-                status = uasset_package_validate_actor_registry_metadata(package, metadata_object_index,
-                                                                     versions, &validation, error);
+                status = uasset_package_validate_actor_registry_metadata(
+                    package, metadata_object_index, versions, &validation, error);
                 if (status != UASSET_OK) {
                     uasset_actor_metadata_release(metadata);
                     return status;
@@ -533,12 +692,14 @@ uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package
                 result.issue_flags |= UASSET_OFPA_VALIDATION_ISSUE_WORLD_PARTITION_WITHOUT_MAP_FLAG;
             if (result.has_actor_registry_metadata != 0U && result.package_path_is_ofpa == 0U &&
                 !package_path_malformed)
-                result.issue_flags |= UASSET_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE;
+                result.issue_flags |=
+                    UASSET_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE;
             const bool ofpa_actor_kind =
                 result.package_path_is_ofpa != 0U &&
                 result.package_path_kind != UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS;
             if (ofpa_actor_kind && result.has_actor_registry_metadata == 0U)
-                result.issue_flags |= UASSET_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY;
+                result.issue_flags |=
+                    UASSET_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY;
             if (result.actor_registry_consistency_checked != 0U &&
                 result.actor_registry_has_class_fields != 0U &&
                 result.actor_registry_class_matches_base == 0U &&
@@ -551,12 +712,10 @@ uasset_status uasset_package_validate_ofpa_package_metadata(const uasset_package
         GSection, "Unexpected OFPA package metadata validation failure");
 }
 
-uasset_status uasset_package_validate_ofpa_external_packages(const uasset_package* package,
-                                                     const uasset_world_partition_versions* versions,
-                                                     uasset_ofpa_external_package_exists_fn exists,
-                                                     void* user_data,
-                                                     uasset_ofpa_external_package_report** out_report,
-                                                     uasset_error* error) {
+uasset_status uasset_package_validate_ofpa_external_packages(
+    const uasset_package* package, const uasset_world_partition_versions* versions,
+    uasset_ofpa_external_package_exists_fn exists, void* user_data,
+    uasset_ofpa_external_package_report** out_report, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -565,7 +724,8 @@ uasset_status uasset_package_validate_ofpa_external_packages(const uasset_packag
                             "Package, existence probe and report output are required");
             if (versions != nullptr && versions->struct_size != 0U &&
                 versions->struct_size < sizeof(uasset_world_partition_versions))
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Versions struct_size is too small");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Versions struct_size is too small");
 
             ExternalReferenceCollector collector;
             collector.package = package;
@@ -588,7 +748,8 @@ uasset_status uasset_package_validate_ofpa_external_packages(const uasset_packag
             report->info.total_reference_count = collector.total_reference_count;
             report->info.unique_package_count =
                 static_cast<std::uint32_t>(collector.references.size());
-            for (const uasset_ofpa_external_package_missing_entry& reference : collector.references) {
+            for (const uasset_ofpa_external_package_missing_entry& reference :
+                 collector.references) {
                 std::uint8_t exists_value = 0U;
                 status = exists(user_data, reference.path.c_str(), &exists_value, error);
                 if (status != UASSET_OK)
@@ -623,9 +784,9 @@ namespace libuasset::c_api_detail {
  * @return UASSET_OK or a validation error status.
  */
 uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
-                                             const uasset_wp_actor_descriptor_info* info,
-                                             uasset_ofpa_external_package_report** out_report,
-                                             uasset_error* error) {
+                                                 const uasset_wp_actor_descriptor_info* info,
+                                                 uasset_ofpa_external_package_report** out_report,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -634,7 +795,8 @@ uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
                             "Package, descriptor info and report output are required");
             ExternalReferenceCollector collector;
             collector.package = package;
-            const uasset_status status = record_descriptor_references(collector, *info, 0U, error);
+            const uasset_status status = record_descriptor_references(
+                collector, from_public_descriptor_info(*info), 0U, error);
             if (status != UASSET_OK)
                 return status;
             std::unique_ptr<uasset_ofpa_external_package_report> report =
@@ -655,8 +817,8 @@ uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
 
 uasset_status
 uasset_ofpa_external_package_report_get_info(const uasset_ofpa_external_package_report* report,
-                                         uasset_ofpa_external_package_validation_info* out_info,
-                                         uasset_error* error) {
+                                             uasset_ofpa_external_package_validation_info* out_info,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -670,14 +832,15 @@ uasset_ofpa_external_package_report_get_info(const uasset_ofpa_external_package_
         GSection, "Unexpected OFPA external package report info read failure");
 }
 
-uint32_t
-uasset_ofpa_external_package_report_missing_count(const uasset_ofpa_external_package_report* report) {
+uint32_t uasset_ofpa_external_package_report_missing_count(
+    const uasset_ofpa_external_package_report* report) {
     return report == nullptr ? 0U : static_cast<uint32_t>(report->missing.size());
 }
 
 uasset_status uasset_ofpa_external_package_report_get_missing(
     const uasset_ofpa_external_package_report* report, uint32_t index,
-    uasset_ofpa_external_package_missing_info* out_info, uasset_string* out_package_path, uasset_error* error) {
+    uasset_ofpa_external_package_missing_info* out_info, uasset_string* out_package_path,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

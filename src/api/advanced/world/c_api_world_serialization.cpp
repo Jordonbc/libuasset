@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_serialization.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_serialization.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -33,8 +33,8 @@ uasset_status report(uasset_error* error, const Error& source) {
 }
 
 /** Fills a public error using only fixed-size, allocation-free field copies. */
-uasset_status fixed_error(uasset_error* error, uasset_status status, const char* message, const char* path,
-                      const char* limit) noexcept {
+uasset_status fixed_error(uasset_error* error, uasset_status status, const char* message,
+                          const char* path, const char* limit) noexcept {
     set_bounded_error(error, status, message != nullptr ? message : "", GSection);
     if (error != nullptr && path != nullptr) {
         copy_c_string(error->path, sizeof(error->path), path);
@@ -46,12 +46,12 @@ uasset_status fixed_error(uasset_error* error, uasset_status status, const char*
 }
 
 uasset_status invalid(uasset_error* error, const char* message, const char* path = nullptr,
-                  const char* limit = nullptr) noexcept {
+                      const char* limit = nullptr) noexcept {
     return fixed_error(error, UASSET_ERROR_INVALID_ARGUMENT, message, path, limit);
 }
 
 uasset_status unsupported(uasset_error* error, const char* message, const char* path = nullptr,
-                      const char* limit = nullptr) noexcept {
+                          const char* limit = nullptr) noexcept {
     return fixed_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION, message, path, limit);
 }
 
@@ -64,9 +64,10 @@ Status from_public_fstring(const uasset_fstring_value* value, FString& out) {
     return {};
 }
 
-uasset_status copy_output(const std::vector<std::uint8_t>& bytes, uint8_t** out_data, size_t* out_size,
-                      uasset_error* error) {
-    return publish_uasset_bytes(bytes, out_data, out_size, "Output allocation failed", GSection, error);
+uasset_status copy_output(const std::vector<std::uint8_t>& bytes, uint8_t** out_data,
+                          size_t* out_size, uasset_error* error) {
+    return publish_uasset_bytes(bytes, out_data, out_size, "Output allocation failed", GSection,
+                                error);
 }
 
 size_t bounded_entries() noexcept {
@@ -79,12 +80,11 @@ bool valid_swapped(uint8_t swapped) noexcept {
 
 } // namespace
 
-uasset_status uasset_package_encode_world_tile_info(const uasset_package* package,
-                                            const uasset_world_tile_info* info,
-                                            const uasset_fstring_value* layer_name,
-                                            const uasset_fstring_value* parent_tile_package_name,
-                                            const uasset_world_tile_lod_info* lods, size_t lod_count,
-                                            uint8_t** out_data, size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_world_tile_info(
+    const uasset_package* package, const uasset_world_tile_info* info,
+    const uasset_fstring_value* layer_name, const uasset_fstring_value* parent_tile_package_name,
+    const uasset_world_tile_lod_info* lods, size_t lod_count, uint8_t** out_data, size_t* out_size,
+    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected world tile info encode failure", [&]() -> uasset_status {
             if (package == nullptr || info == nullptr || out_data == nullptr ||
@@ -92,7 +92,8 @@ uasset_status uasset_package_encode_world_tile_info(const uasset_package* packag
                 return invalid(error, "Package, info and outputs are required");
             }
             if (info->struct_size != sizeof(uasset_world_tile_info)) {
-                return invalid(error, "Invalid uasset_world_tile_info struct_size", "info.struct_size");
+                return invalid(error, "Invalid uasset_world_tile_info struct_size",
+                               "info.struct_size");
             }
             if (lod_count > package->package.limits.max_container_elements ||
                 lod_count > static_cast<size_t>(std::numeric_limits<std::int32_t>::max())) {
@@ -161,12 +162,14 @@ uasset_status uasset_package_encode_world_tile_info(const uasset_package* packag
 }
 
 uasset_status uasset_world_composition_tile_encode(
-    uint8_t swapped, uint32_t flags, uasset_name_ref package_name, const uasset_world_tile_info_data* info,
-    const uasset_fstring_value* layer_name, const uasset_fstring_value* parent_name,
-    const uasset_world_tile_lod_info* lods, size_t lod_count, const uasset_name_ref* lod_names,
-    size_t lod_name_count, uint8_t** out_data, size_t* out_size, uasset_error* error) {
+    uint8_t swapped, uint32_t flags, uasset_name_ref package_name,
+    const uasset_world_tile_info_data* info, const uasset_fstring_value* layer_name,
+    const uasset_fstring_value* parent_name, const uasset_world_tile_lod_info* lods,
+    size_t lod_count, const uasset_name_ref* lod_names, size_t lod_name_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected world composition tile encode failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected world composition tile encode failure",
+        [&]() -> uasset_status {
             if (!valid_swapped(swapped) || info == nullptr || out_data == nullptr ||
                 out_size == nullptr) {
                 return invalid(error, "Byte order, info and outputs are required");
@@ -288,7 +291,8 @@ namespace {
 
 /** Validates and appends one composition tile to the staged archive writer. */
 uasset_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uint32_t flags,
-                                  const uasset_world_composition_tile_desc& tile, uasset_error* error) {
+                                      const uasset_world_composition_tile_desc& tile,
+                                      uasset_error* error) {
     if (tile.struct_size != sizeof(uasset_world_composition_tile_desc) || tile.reserved != 0U) {
         return invalid(error, "Invalid uasset_world_composition_tile_desc struct_size", "tile");
     }
@@ -396,11 +400,12 @@ uasset_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uin
 } // namespace
 
 uasset_status uasset_world_composition_tiles_encode(uint8_t swapped, uint32_t flags,
-                                            const uasset_world_composition_tile_desc* tiles,
-                                            size_t tile_count, uint8_t** out_data, size_t* out_size,
-                                            uasset_error* error) {
+                                                    const uasset_world_composition_tile_desc* tiles,
+                                                    size_t tile_count, uint8_t** out_data,
+                                                    size_t* out_size, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected world composition tiles encode failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected world composition tiles encode failure",
+        [&]() -> uasset_status {
             if (!valid_swapped(swapped) || out_data == nullptr || out_size == nullptr) {
                 return invalid(error, "Byte order and outputs are required");
             }
@@ -434,8 +439,9 @@ uasset_status uasset_world_composition_tiles_encode(uint8_t swapped, uint32_t fl
 }
 
 uasset_status uasset_level_native_actors_encode(uint8_t swapped, const int32_t* actor_refs,
-                                        size_t actor_count, uint8_t legacy_trans_array,
-                                        uint8_t** out_data, size_t* out_size, uasset_error* error) {
+                                                size_t actor_count, uint8_t legacy_trans_array,
+                                                uint8_t** out_data, size_t* out_size,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected ULevel actors encode failure", [&]() -> uasset_status {
             if (!valid_swapped(swapped) || out_data == nullptr || out_size == nullptr) {
@@ -467,8 +473,8 @@ uasset_status uasset_level_native_actors_encode(uint8_t swapped, const int32_t* 
 namespace {
 
 uasset_status encode_guids(uint8_t swapped, const std::uint32_t* words, std::size_t count,
-                       uint8_t** out_data, std::size_t* out_size, uasset_error* error,
-                       const char* section) {
+                           uint8_t** out_data, std::size_t* out_size, uasset_error* error,
+                           const char* section) {
     return guard_c_api_operation(
         error, section, "Unexpected GUID encode failure", [&]() -> uasset_status {
             if (!valid_swapped(swapped) || words == nullptr || out_data == nullptr ||
@@ -488,22 +494,25 @@ uasset_status encode_guids(uint8_t swapped, const std::uint32_t* words, std::siz
 } // namespace
 
 uasset_status uasset_actor_instance_guid_encode(uint8_t swapped, const uint32_t* guid_words,
-                                        uint8_t** out_data, size_t* out_size, uasset_error* error) {
+                                                uint8_t** out_data, size_t* out_size,
+                                                uasset_error* error) {
     return encode_guids(swapped, guid_words, GActorInstanceGuidWords, out_data, out_size, error,
                         GSection);
 }
 
 uasset_status uasset_level_instance_actor_guid_encode(uint8_t swapped, const uint32_t* guid_words,
-                                              uint8_t** out_data, size_t* out_size,
-                                              uasset_error* error) {
+                                                      uint8_t** out_data, size_t* out_size,
+                                                      uasset_error* error) {
     return encode_guids(swapped, guid_words, GWordCount, out_data, out_size, error, GSection);
 }
 
-uasset_status uasset_wp_data_layer_names_encode(uint8_t swapped, uint8_t flag, const uasset_name_ref* names,
-                                        size_t count, uint8_t** out_data, size_t* out_size,
-                                        uasset_error* error) {
+uasset_status uasset_wp_data_layer_names_encode(uint8_t swapped, uint8_t flag,
+                                                const uasset_name_ref* names, size_t count,
+                                                uint8_t** out_data, size_t* out_size,
+                                                uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected FDataLayerInstanceNames encode failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected FDataLayerInstanceNames encode failure",
+        [&]() -> uasset_status {
             if (!valid_swapped(swapped) || out_data == nullptr || out_size == nullptr) {
                 return invalid(error, "Byte order and outputs are required");
             }

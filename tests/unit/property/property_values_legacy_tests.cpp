@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 
 #include <cstdio>
@@ -145,7 +145,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.byte_swapped = swapped;
@@ -158,14 +158,14 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
 
 uasset_status decode(const Fixture& fixture, std::uint32_t ordinal, uasset_property_value** out) {
     return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, out,
-                                            nullptr);
+                                                nullptr);
 }
 
 bool node_matches(const uasset_property_value* value, std::uint32_t index, std::uint32_t kind,
                   std::uint32_t role) {
     uasset_value_node_info info{};
-    return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK && info.kind == kind &&
-           info.role == role;
+    return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK &&
+           info.kind == kind && info.role == role;
 }
 
 bool test_legacy_scalars() {
@@ -265,8 +265,8 @@ bool test_legacy_optional_inner_conversion() {
     CHECK(decode(numeric, 0U, &value) == UASSET_OK && value != nullptr);
     uasset_value_node_info info{};
     CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
-          info.child_count == 1U);
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL &&
+          (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
     CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == kConvertedInt32Value &&
           info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE &&
@@ -299,7 +299,8 @@ bool test_legacy_optional_inner_conversion() {
     value = nullptr;
     CHECK(decode(unconverted, 0U, &value) == UASSET_OK && value != nullptr);
     CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL &&
+          (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
           (info.flags & UASSET_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
     CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == int_value.size());
@@ -381,8 +382,8 @@ bool test_override_records() {
     CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
     uasset_value_node_info info{};
     CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-          info.child_count == 4U);
+    CHECK(info.kind == UASSET_VALUE_ARRAY &&
+          (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 4U);
     CHECK(uasset_property_value_node_count(value) == 7U);
     CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REMOVED));
     CHECK(node_matches(value, 2U, UASSET_VALUE_INT32, UASSET_VALUE_ROLE_ELEMENT));
@@ -472,8 +473,9 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
         uasset_value_node_info info{};
         CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-        CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == UASSET_VALUE_ARRAY &&
+              (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
+              info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 2U && info.value_offset == 4U && info.value_size == 8U);
@@ -505,8 +507,9 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
         uasset_value_node_info info{};
         CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-        CHECK(info.kind == UASSET_VALUE_MAP && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == UASSET_VALUE_MAP &&
+              (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
+              info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);
@@ -542,8 +545,9 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
         uasset_value_node_info info{};
         CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-        CHECK(info.kind == UASSET_VALUE_ARRAY && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-              info.child_count == 3U && info.value_size == 24U);
+        CHECK(info.kind == UASSET_VALUE_ARRAY &&
+              (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 3U &&
+              info.value_size == 24U);
         CHECK(node_matches(value, 1U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REMOVED));
         CHECK(node_matches(value, 3U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_MODIFIED));
         CHECK(node_matches(value, 4U, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_ADDED));
@@ -574,8 +578,9 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == UASSET_OK && value != nullptr);
         uasset_value_node_info info{};
         CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-        CHECK(info.kind == UASSET_VALUE_MAP && (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == UASSET_VALUE_MAP &&
+              (info.flags & UASSET_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
+              info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);

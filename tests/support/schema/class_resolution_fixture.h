@@ -81,9 +81,9 @@ inline PackageOwner create_package(bool swapped, NameMap& names) {
 }
 
 /** Adds a package import plus an object import; returns the object reference. */
-inline bool add_object_import(uasset_package* package, NameMap& names, const std::string& package_path,
-                              const std::string& object_name, bool script_struct,
-                              std::int32_t& out_reference) {
+inline bool add_object_import(uasset_package* package, NameMap& names,
+                              const std::string& package_path, const std::string& object_name,
+                              bool script_struct, std::int32_t& out_reference) {
     const std::uint32_t package_import = uasset_package_import_count(package);
     if (!external_schema_fixture::add_import(package, names, "/Script/CoreUObject", "Package",
                                              package_path, 0, std::nullopt)) {
@@ -203,13 +203,14 @@ inline bool add_export_with_flags(uasset_package* package, NameMap& names, std::
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 /** Adds a synthetic UClass or UScriptStruct export and returns its index. */
-inline bool add_class_export(uasset_package* package, NameMap& names, const std::string& object_name,
-                             std::int32_t super_reference, const std::vector<FieldSpec>& fields,
-                             std::uint32_t& out_index, bool is_class = true) {
+inline bool add_class_export(uasset_package* package, NameMap& names,
+                             const std::string& object_name, std::int32_t super_reference,
+                             const std::vector<FieldSpec>& fields, std::uint32_t& out_index,
+                             bool is_class = true) {
     const Bytes payload = make_class_or_struct_payload(package->package.byte_swapped, package,
                                                        names, super_reference, fields, is_class);
     if (payload.empty()) {

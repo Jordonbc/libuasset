@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/property/values.h>
 
 #include <cstdio>
 #include <limits>
@@ -14,7 +14,7 @@
 namespace {
 
 using namespace libuasset;
-using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 int GFailures;
 #define CHECK(e)                                                                                   \
@@ -200,10 +200,12 @@ void run(uasset_package* package) {
     CHECK(first && first->ordered_records.back().terminator);
 
     const ValueResult<DecodedPropertyValue> ordinary = canonical(package->package, updated);
-    CHECK(ordinary && ordinary->nodes.size() == 3 && ordinary->nodes[0].kind == UASSET_VALUE_STRUCT &&
+    CHECK(ordinary && ordinary->nodes.size() == 3 &&
+          ordinary->nodes[0].kind == UASSET_VALUE_STRUCT &&
           ordinary->nodes[1].kind == UASSET_VALUE_BOOL && ordinary->nodes[1].boolean == 1 &&
           ordinary->nodes[1].modern_tag != 0 && ordinary->nodes[1].raw_tag_flags == GBoolTrue &&
-          ordinary->nodes[1].has_tag_extensions == 0 && ordinary->nodes[2].kind == UASSET_VALUE_INT32 &&
+          ordinary->nodes[1].has_tag_extensions == 0 &&
+          ordinary->nodes[2].kind == UASSET_VALUE_INT32 &&
           ordinary->nodes[2].numeric.value.i32 == -42 && ordinary->value_bytes == updated);
 
     const ValueResult<KnownTaggedStructShape> different_outer =
@@ -317,8 +319,8 @@ void run(uasset_package* package) {
 } // namespace
 
 int main() {
-    std::unique_ptr<uasset_package, decltype(&uasset_package_release)> package(uasset_package_create(nullptr),
-                                                                       uasset_package_release);
+    std::unique_ptr<uasset_package, decltype(&uasset_package_release)> package(
+        uasset_package_create(nullptr), uasset_package_release);
     if (!package)
         return 1;
     constexpr const char* GNames[]{

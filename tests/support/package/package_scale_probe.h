@@ -1,11 +1,11 @@
 #pragma once
 
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -132,7 +132,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
 
     uasset_error error{};
     uasset_package* package = uasset_package_create(&error);
-    if (!scale_check(package != nullptr, "uasset_package_create", __LINE__, label, result.failures)) {
+    if (!scale_check(package != nullptr, "uasset_package_create", __LINE__, label,
+                     result.failures)) {
         return result;
     }
 
@@ -140,7 +141,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset"};
     std::uint32_t index = 0U;
     for (std::size_t base = 0; base < base_names.size(); ++base) {
-        if (!scale_check(uasset_package_add_name(package, base_names[base], &index, &error) == UASSET_OK,
+        if (!scale_check(uasset_package_add_name(package, base_names[base], &index, &error) ==
+                             UASSET_OK,
                          "uasset_package_add_name(base)", __LINE__, label, result.failures) ||
             !scale_check(index == base, "base name index", __LINE__, label, result.failures)) {
             uasset_package_release(package);
@@ -151,7 +153,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         char name_buffer[48];
         std::snprintf(name_buffer, sizeof(name_buffer), "SyntheticName%06u",
                       static_cast<unsigned int>(extra));
-        if (!scale_check(uasset_package_add_name(package, name_buffer, &index, &error) == UASSET_OK &&
+        if (!scale_check(uasset_package_add_name(package, name_buffer, &index, &error) ==
+                                 UASSET_OK &&
                              index == base_names.size() + extra,
                          "uasset_package_add_name(generated)", __LINE__, label, result.failures)) {
             uasset_package_release(package);
@@ -164,7 +167,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
     import.class_name = {2, 0};
     import.object_name = {1, 0};
     std::uint32_t import_index = 0U;
-    if (!scale_check(uasset_package_add_import(package, &import, &import_index, &error) == UASSET_OK,
+    if (!scale_check(uasset_package_add_import(package, &import, &import_index, &error) ==
+                         UASSET_OK,
                      "uasset_package_add_import(base package)", __LINE__, label, result.failures)) {
         uasset_package_release(package);
         return result;
@@ -172,7 +176,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
     import.class_name = {3, 0};
     import.outer_index = -1;
     import.object_name = {4, 0};
-    if (!scale_check(uasset_package_add_import(package, &import, &import_index, &error) == UASSET_OK,
+    if (!scale_check(uasset_package_add_import(package, &import, &import_index, &error) ==
+                         UASSET_OK,
                      "uasset_package_add_import(base class)", __LINE__, label, result.failures)) {
         uasset_package_release(package);
         return result;
@@ -181,8 +186,9 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         import.class_name = {2, 0};
         import.outer_index = 0;
         import.object_name = {5, 0};
-        if (!scale_check(uasset_package_add_import(package, &import, &import_index, &error) == UASSET_OK,
-                         "uasset_package_add_import(generated)", __LINE__, label, result.failures)) {
+        if (!scale_check(
+                uasset_package_add_import(package, &import, &import_index, &error) == UASSET_OK,
+                "uasset_package_add_import(generated)", __LINE__, label, result.failures)) {
             uasset_package_release(package);
             return result;
         }
@@ -205,7 +211,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         }
         std::uint32_t out_index = 0U;
         if (!scale_check(uasset_package_add_export(package, &export_info, payload.data(),
-                                               payload.size(), &out_index, &error) == UASSET_OK &&
+                                                   payload.size(), &out_index,
+                                                   &error) == UASSET_OK &&
                              out_index == export_index,
                          "uasset_package_add_export", __LINE__, label, result.failures)) {
             uasset_package_release(package);
@@ -246,7 +253,7 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
     std::uint8_t* written = nullptr;
     std::size_t written_size = 0U;
     if (!scale_check(uasset_package_write_memory(package, &write_options, &written, &written_size,
-                                             &error) == UASSET_OK,
+                                                 &error) == UASSET_OK,
                      "uasset_package_write_memory", __LINE__, label, result.failures) ||
         !scale_check(written != nullptr && written_size >= config.minimum_package_bytes &&
                          written_size <= config.maximum_package_bytes,
@@ -285,8 +292,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
                          details.file_size == serialized.size() &&
                          details.end_tag_offset == serialized.size() - kScaleEndTagBytes,
                      "reopened details", __LINE__, label, result.failures) ||
-        !scale_check(uasset_package_section_count(reopened) > 0U, "reopened section_count", __LINE__,
-                     label, result.failures) ||
+        !scale_check(uasset_package_section_count(reopened) > 0U, "reopened section_count",
+                     __LINE__, label, result.failures) ||
         !scale_check(uasset_package_validate(reopened, 1U, &error) == UASSET_OK,
                      "uasset_package_validate(reopened hash)", __LINE__, label, result.failures)) {
         uasset_package_release(reopened);
@@ -295,8 +302,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
 
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
-    if (!scale_check(uasset_package_get_original_bytes(reopened, &original, &original_size, &error) ==
-                             UASSET_OK &&
+    if (!scale_check(uasset_package_get_original_bytes(reopened, &original, &original_size,
+                                                       &error) == UASSET_OK &&
                          original != nullptr && original_size == serialized.size(),
                      "reopened original bytes", __LINE__, label, result.failures)) {
         uasset_package_release(reopened);
@@ -312,7 +319,7 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         std::strcpy(expected_last_name, "Asset");
     }
     if (!scale_check(uasset_package_get_name(reopened, reopened_info.name_count - 1U, &last_name,
-                                         &error) == UASSET_OK &&
+                                             &error) == UASSET_OK &&
                          last_name.data != nullptr &&
                          std::strcmp(last_name.data, expected_last_name) == 0,
                      "reopened last name", __LINE__, label, result.failures)) {
@@ -327,7 +334,7 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         const std::uint8_t* export_bytes = nullptr;
         std::size_t export_size = 0U;
         if (!scale_check(uasset_package_get_export_payload(reopened, export_index, &export_bytes,
-                                                       &export_size, &error) == UASSET_OK &&
+                                                           &export_size, &error) == UASSET_OK &&
                              export_size == config.export_payload_bytes && export_bytes != nullptr,
                          "reopened export payload", __LINE__, label, result.failures)) {
             uasset_package_release(reopened);
@@ -349,7 +356,7 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         std::uint8_t* rewritten = nullptr;
         std::size_t rewritten_size = 0U;
         if (!scale_check(uasset_package_write_memory(reopened, &write_options, &rewritten,
-                                                 &rewritten_size, &error) == UASSET_OK &&
+                                                     &rewritten_size, &error) == UASSET_OK &&
                              rewritten != nullptr && rewritten_size == serialized.size() &&
                              std::memcmp(rewritten, serialized.data(), serialized.size()) == 0,
                          "byte-identical reserialization", __LINE__, label, result.failures)) {

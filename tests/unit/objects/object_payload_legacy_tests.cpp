@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -42,8 +42,8 @@ bool save(uasset_package* package, Bytes& out) {
         std::fprintf(stderr, "write: %s\n", error.message);
         return false;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(data,
-                                                                             uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(
+        data, uasset_buffer_release);
     out.assign(data, data + size);
     return true;
 }
@@ -89,15 +89,16 @@ Package make_package(std::int32_t ue5, std::int32_t class_index, const Bytes& pa
     entry.first_export_dependency = -1;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         return Package(nullptr, uasset_package_release);
     }
     if (!save(source.get(), serialized)) {
         return Package(nullptr, uasset_package_release);
     }
     uasset_error error{};
-    return Package(uasset_package_open_memory(serialized.data(), serialized.size(), nullptr, &error),
-                   uasset_package_release);
+    return Package(
+        uasset_package_open_memory(serialized.data(), serialized.size(), nullptr, &error),
+        uasset_package_release);
 }
 
 bool test_legacy_object_frame() {
@@ -182,7 +183,8 @@ bool test_swapped_object_frame() {
     uasset_object_payload* object = nullptr;
     uasset_error error{};
     uasset_error_clear(&error);
-    const uasset_status status = uasset_package_decode_object_payload(package.get(), 0U, &object, &error);
+    const uasset_status status =
+        uasset_package_decode_object_payload(package.get(), 0U, &object, &error);
     if (status != UASSET_OK) {
         std::fprintf(stderr, "swapped decode status %d: %s\n", static_cast<int>(status),
                      error.message);

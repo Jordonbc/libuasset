@@ -340,8 +340,8 @@ void check_public_engine_version(const uasset_package* package, uasset_engine_ve
     uasset_engine_version_info info{};
     uasset_string branch{};
     uasset_error error{};
-    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info, &branch,
-                                        &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info,
+                                            &branch, &error) == UASSET_OK);
     CHECK(info.struct_size == sizeof(uasset_engine_version_info));
     CHECK(info.present == 1U);
     CHECK(info.major == major);
@@ -354,12 +354,13 @@ void check_public_engine_version(const uasset_package* package, uasset_engine_ve
 }
 
 /** Checks that public raw accessors are absent for derived/legacy versions. */
-void check_absent_raw_engine_version(const uasset_package* package, uasset_engine_version_kind kind) {
+void check_absent_raw_engine_version(const uasset_package* package,
+                                     uasset_engine_version_kind kind) {
     uasset_engine_version_info info{};
     uasset_string branch{};
     uasset_error error{};
-    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info, &branch,
-                                        &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version(const_cast<uasset_package*>(package), kind, &info,
+                                            &branch, &error) == UASSET_OK);
     CHECK(info.struct_size == sizeof(uasset_engine_version_info));
     CHECK(info.present == 0U);
     CHECK(info.major == 0U);
@@ -393,12 +394,13 @@ void test_raw_engine_version_exposure() {
     handle.package.summary = *parsed;
 
     for (const uasset_engine_version_kind kind :
-         {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_RAW_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE,
-          UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
+         {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_RAW_SAVED,
+          UASSET_ENGINE_VERSION_COMPATIBLE, UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
         uasset_engine_version_info info{};
         uasset_string branch{};
         uasset_error error{};
-        CHECK(uasset_package_get_engine_version(&handle, kind, &info, &branch, &error) == UASSET_OK);
+        CHECK(uasset_package_get_engine_version(&handle, kind, &info, &branch, &error) ==
+              UASSET_OK);
         const bool raw =
             kind == UASSET_ENGINE_VERSION_RAW_SAVED || kind == UASSET_ENGINE_VERSION_RAW_COMPATIBLE;
         CHECK(info.struct_size == sizeof(uasset_engine_version_info));
@@ -494,9 +496,9 @@ void test_correction_boundaries_and_branch_preservation() {
             check_public_engine_version(&handle, UASSET_ENGINE_VERSION_RAW_SAVED, test_case.major,
                                         test_case.minor, test_case.patch, test_case.changelist,
                                         kWideBranchUtf8);
-            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_RAW_COMPATIBLE, test_case.major,
-                                        test_case.minor, test_case.patch, test_case.changelist,
-                                        kWideBranchUtf8);
+            check_public_engine_version(&handle, UASSET_ENGINE_VERSION_RAW_COMPATIBLE,
+                                        test_case.major, test_case.minor, test_case.patch,
+                                        test_case.changelist, kWideBranchUtf8);
             check_utf16_branch_view(&handle, UASSET_ENGINE_VERSION_SAVED, kWideBranch);
             check_ansi_branch_view(&handle, UASSET_ENGINE_VERSION_COMPATIBLE, kWideBranchUtf8);
             check_utf16_branch_view(&handle, UASSET_ENGINE_VERSION_RAW_SAVED, kWideBranch);
@@ -526,7 +528,7 @@ void test_engine_version_decode_branches() {
             uasset_string branch{};
             std::size_t consumed = 0U;
             CHECK(uasset_engine_version_decode(swapped ? 1U : 0U, bytes.data(), bytes.size(), &info,
-                                           &branch, &consumed, nullptr) == UASSET_OK);
+                                               &branch, &consumed, nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(uasset_engine_version_info));
             CHECK(info.present == 1U);
             CHECK(info.major == kDecodeMajor);
@@ -660,8 +662,8 @@ void test_legacy_changelist_public_views() {
         check_absent_raw_engine_version(package, UASSET_ENGINE_VERSION_RAW_SAVED);
         check_absent_raw_engine_version(package, UASSET_ENGINE_VERSION_RAW_COMPATIBLE);
         for (const uasset_engine_version_kind kind :
-             {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE, UASSET_ENGINE_VERSION_RAW_SAVED,
-              UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
+             {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE,
+              UASSET_ENGINE_VERSION_RAW_SAVED, UASSET_ENGINE_VERSION_RAW_COMPATIBLE}) {
             check_empty_branch_view(package, kind);
         }
 

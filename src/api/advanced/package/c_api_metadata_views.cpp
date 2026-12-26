@@ -45,8 +45,8 @@ void fill_fstring_view(const FString& value, uasset_fstring_view& out) noexcept 
 }
 
 /** Resolves a zero-number NameRef to a borrowed NameEntry FString view. */
-uasset_status fill_name_ref_view(const Package& package, const NameRef& reference, uasset_fstring_view& out,
-                             uasset_error* error) {
+uasset_status fill_name_ref_view(const Package& package, const NameRef& reference,
+                                 uasset_fstring_view& out, uasset_error* error) {
     if (reference.number != 0) {
         return make_error_status(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                  ErrorCategory::unsupported_operation,
@@ -54,7 +54,8 @@ uasset_status fill_name_ref_view(const Package& package, const NameRef& referenc
     }
     const NameEntry* entry = package.names.get(reference.index);
     if (entry == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Name reference index is out of range");
     }
     fill_fstring_view(entry->name, out);
@@ -138,7 +139,7 @@ resolve_loc_metadata_root(const Package& package, std::uint32_t text_index,
 extern "C" {
 
 uasset_status uasset_package_get_name_view(const uasset_package* package, uint32_t name_index,
-                                   uasset_fstring_view* out, uasset_error* error) {
+                                           uasset_fstring_view* out, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected name view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
@@ -159,8 +160,8 @@ uasset_status uasset_package_get_name_view(const uasset_package* package, uint32
         });
 }
 
-uasset_status uasset_package_get_package_name_view(const uasset_package* package, uasset_fstring_view* out,
-                                           uasset_error* error) {
+uasset_status uasset_package_get_package_name_view(const uasset_package* package,
+                                                   uasset_fstring_view* out, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected package name view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
@@ -173,8 +174,9 @@ uasset_status uasset_package_get_package_name_view(const uasset_package* package
         });
 }
 
-uasset_status uasset_package_get_localization_id_view(const uasset_package* package, uasset_fstring_view* out,
-                                              uasset_error* error) {
+uasset_status uasset_package_get_localization_id_view(const uasset_package* package,
+                                                      uasset_fstring_view* out,
+                                                      uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected localization ID view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
@@ -187,8 +189,9 @@ uasset_status uasset_package_get_localization_id_view(const uasset_package* pack
         });
 }
 
-uasset_status uasset_package_get_additional_package_view(const uasset_package* package, uint32_t index,
-                                                 uasset_fstring_view* out, uasset_error* error) {
+uasset_status uasset_package_get_additional_package_view(const uasset_package* package,
+                                                         uint32_t index, uasset_fstring_view* out,
+                                                         uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected additional package view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
@@ -206,9 +209,10 @@ uasset_status uasset_package_get_additional_package_view(const uasset_package* p
         });
 }
 
-uasset_status uasset_package_get_searchable_name_view(const uasset_package* package, uint32_t entry_index,
-                                              uint32_t name_index, uasset_fstring_view* out,
-                                              uasset_error* error) {
+uasset_status uasset_package_get_searchable_name_view(const uasset_package* package,
+                                                      uint32_t entry_index, uint32_t name_index,
+                                                      uasset_fstring_view* out,
+                                                      uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected searchable name view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
@@ -230,10 +234,9 @@ uasset_status uasset_package_get_searchable_name_view(const uasset_package* pack
         });
 }
 
-uasset_status uasset_package_get_asset_registry_object_views(const uasset_package* package, uint32_t index,
-                                                     uasset_fstring_view* out_object_path,
-                                                     uasset_fstring_view* out_class_name,
-                                                     uint32_t* out_tag_count, uasset_error* error) {
+uasset_status uasset_package_get_asset_registry_object_views(
+    const uasset_package* package, uint32_t index, uasset_fstring_view* out_object_path,
+    uasset_fstring_view* out_class_name, uint32_t* out_tag_count, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected asset registry object view failure", [&]() -> uasset_status {
             if (package == nullptr || out_object_path == nullptr || out_class_name == nullptr ||
@@ -257,9 +260,11 @@ uasset_status uasset_package_get_asset_registry_object_views(const uasset_packag
         });
 }
 
-uasset_status uasset_package_get_asset_registry_tag_views(const uasset_package* package, uint32_t object_index,
-                                                  uint32_t tag_index, uasset_fstring_view* out_key,
-                                                  uasset_fstring_view* out_value, uasset_error* error) {
+uasset_status uasset_package_get_asset_registry_tag_views(const uasset_package* package,
+                                                          uint32_t object_index, uint32_t tag_index,
+                                                          uasset_fstring_view* out_key,
+                                                          uasset_fstring_view* out_value,
+                                                          uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected asset registry tag view failure", [&]() -> uasset_status {
             if (package == nullptr || out_key == nullptr || out_value == nullptr) {
@@ -284,9 +289,10 @@ uasset_status uasset_package_get_asset_registry_tag_views(const uasset_package* 
         });
 }
 
-uasset_status uasset_package_get_metadata_object_tag_views(const uasset_package* package, uint32_t object_index,
-                                                   uint32_t tag_index, uasset_fstring_view* out_key,
-                                                   uasset_fstring_view* out_value, uasset_error* error) {
+uasset_status
+uasset_package_get_metadata_object_tag_views(const uasset_package* package, uint32_t object_index,
+                                             uint32_t tag_index, uasset_fstring_view* out_key,
+                                             uasset_fstring_view* out_value, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected metadata tag view failure", [&]() -> uasset_status {
             if (package == nullptr || out_key == nullptr || out_value == nullptr) {
@@ -316,8 +322,9 @@ uasset_status uasset_package_get_metadata_object_tag_views(const uasset_package*
 }
 
 uasset_status uasset_package_get_metadata_root_views(const uasset_package* package, uint32_t index,
-                                             uasset_fstring_view* out_key, uasset_fstring_view* out_value,
-                                             uasset_error* error) {
+                                                     uasset_fstring_view* out_key,
+                                                     uasset_fstring_view* out_value,
+                                                     uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected metadata root view failure", [&]() -> uasset_status {
             if (package == nullptr || out_key == nullptr || out_value == nullptr) {
@@ -342,10 +349,11 @@ uasset_status uasset_package_get_metadata_root_views(const uasset_package* packa
         });
 }
 
-uasset_status uasset_package_get_gatherable_text_entry_views(const uasset_package* package, uint32_t index,
-                                                     uasset_fstring_view* out_namespace,
-                                                     uasset_fstring_view* out_source_string,
-                                                     uasset_error* error) {
+uasset_status uasset_package_get_gatherable_text_entry_views(const uasset_package* package,
+                                                             uint32_t index,
+                                                             uasset_fstring_view* out_namespace,
+                                                             uasset_fstring_view* out_source_string,
+                                                             uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected gatherable text view failure", [&]() -> uasset_status {
             if (package == nullptr || out_namespace == nullptr || out_source_string == nullptr) {
@@ -366,12 +374,10 @@ uasset_status uasset_package_get_gatherable_text_entry_views(const uasset_packag
         });
 }
 
-uasset_status uasset_package_get_gatherable_text_context_views(const uasset_package* package,
-                                                       uint32_t entry_index, uint32_t context_index,
-                                                       uasset_fstring_view* out_key_name,
-                                                       uasset_fstring_view* out_site_description,
-                                                       uasset_fstring_view* out_dev_notes,
-                                                       uasset_error* error) {
+uasset_status uasset_package_get_gatherable_text_context_views(
+    const uasset_package* package, uint32_t entry_index, uint32_t context_index,
+    uasset_fstring_view* out_key_name, uasset_fstring_view* out_site_description,
+    uasset_fstring_view* out_dev_notes, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected gatherable context view failure", [&]() -> uasset_status {
             if (package == nullptr || out_key_name == nullptr || out_site_description == nullptr ||
@@ -402,8 +408,9 @@ uasset_status uasset_package_get_gatherable_text_context_views(const uasset_pack
 }
 
 uasset_status uasset_package_get_thumbnail_views(const uasset_package* package, uint32_t index,
-                                         uasset_fstring_view* out_object_class_name,
-                                         uasset_fstring_view* out_object_path, uasset_error* error) {
+                                                 uasset_fstring_view* out_object_class_name,
+                                                 uasset_fstring_view* out_object_path,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected thumbnail view failure", [&]() -> uasset_status {
             if (package == nullptr || out_object_class_name == nullptr ||
@@ -426,9 +433,9 @@ uasset_status uasset_package_get_thumbnail_views(const uasset_package* package, 
 }
 
 uasset_status uasset_package_get_world_tile_views(const uasset_package* package,
-                                          uasset_fstring_view* out_layer_name,
-                                          uasset_fstring_view* out_parent_tile_package_name,
-                                          uasset_error* error) {
+                                                  uasset_fstring_view* out_layer_name,
+                                                  uasset_fstring_view* out_parent_tile_package_name,
+                                                  uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected world tile view failure", [&]() -> uasset_status {
             if (package == nullptr || out_layer_name == nullptr ||
@@ -449,7 +456,8 @@ uasset_status uasset_package_get_world_tile_views(const uasset_package* package,
 uasset_status uasset_package_get_import_type_resource_views(
     const uasset_package* package, uint32_t entry_index, uint32_t resource_index,
     uasset_fstring_view* out_type_name, uasset_fstring_view* out_package_name,
-    uasset_fstring_view* out_class_name, uasset_fstring_view* out_class_package_name, uasset_error* error) {
+    uasset_fstring_view* out_class_name, uasset_fstring_view* out_class_package_name,
+    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected import type resource view failure", [&]() -> uasset_status {
             if (package == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
@@ -495,11 +503,9 @@ uasset_status uasset_package_get_import_type_resource_views(
         });
 }
 
-uasset_status uasset_package_get_asset_registry_extra_dependency_views(const uasset_package* package,
-                                                               uint32_t index,
-                                                               uasset_fstring_view* out_name,
-                                                               uint32_t* out_flags,
-                                                               uasset_error* error) {
+uasset_status uasset_package_get_asset_registry_extra_dependency_views(
+    const uasset_package* package, uint32_t index, uasset_fstring_view* out_name,
+    uint32_t* out_flags, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected extra dependency view failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr || out_flags == nullptr) {
@@ -526,8 +532,8 @@ uasset_status uasset_package_get_asset_registry_extra_dependency_views(const uas
 uasset_status uasset_package_get_gatherable_text_metadata_views(
     const uasset_package* package, uint32_t text_index, uint32_t context_index,
     uasset_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
-    uasset_loc_metadata_value_info* out_info, uasset_fstring_view* out_key, uasset_fstring_view* out_string,
-    uasset_error* error) {
+    uasset_loc_metadata_value_info* out_info, uasset_fstring_view* out_key,
+    uasset_fstring_view* out_string, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected localization metadata view failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_key == nullptr ||
@@ -651,10 +657,10 @@ uasset_status uasset_package_get_gatherable_text_metadata_views(
 }
 
 uasset_status uasset_package_get_custom_version_views(const uasset_package* package, uint32_t index,
-                                              uasset_custom_version_info* out_info,
-                                              uasset_fstring_view* out_friendly_name,
-                                              uasset_fstring_view* out_registered_name,
-                                              uasset_error* error) {
+                                                      uasset_custom_version_info* out_info,
+                                                      uasset_fstring_view* out_friendly_name,
+                                                      uasset_fstring_view* out_registered_name,
+                                                      uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected custom version view failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_friendly_name == nullptr ||
@@ -698,8 +704,9 @@ uasset_status uasset_package_get_custom_version_views(const uasset_package* pack
 }
 
 uasset_status uasset_package_get_engine_version_branch_view(const uasset_package* package,
-                                                    uasset_engine_version_kind kind,
-                                                    uasset_fstring_view* out, uasset_error* error) {
+                                                            uasset_engine_version_kind kind,
+                                                            uasset_fstring_view* out,
+                                                            uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected engine branch view failure", [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {

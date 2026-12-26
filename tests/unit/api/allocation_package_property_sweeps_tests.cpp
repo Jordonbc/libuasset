@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/ftext.h>
@@ -29,13 +29,15 @@ namespace {
 /** Owns a decoded FString value for property edit sweeps. */
 using FStringOwner = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
 /** Owns a prepared tagged value edit. */
-using EditOwner = std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
+using EditOwner =
+    std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
 
 /** Sweeps FString property read, same-size set and resize exports. */
 void sweep_fstring_properties() {
     const std::vector<std::uint8_t> f6 = test_fixtures::build_f6_base_package();
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(f6.data(), f6.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(f6.data(), f6.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -43,7 +45,8 @@ void sweep_fstring_properties() {
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* list = nullptr;
     uasset_error read_error{};
-    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) == UASSET_OK);
+    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) ==
+          UASSET_OK);
     if (list != nullptr) {
         uasset_tagged_property_list_release(list);
         const uasset_tagged_stream_range range = frame.stream;
@@ -164,7 +167,8 @@ void sweep_basic_properties() {
         },
         [](const BoolOutputs&, const SweepResult&) {}, [](BoolOutputs&) {});
     uint8_t bool_value = 0U;
-    CHECK(uasset_package_get_bool_property(package.get(), &range, 0U, &bool_value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_bool_property(package.get(), &range, 0U, &bool_value, nullptr) ==
+          UASSET_OK);
     sweep_package_case<BoolOutputs>(
         "uasset_package_set_bool_property", package.get(),
         [range, bool_value](uasset_package* p, BoolOutputs&, uasset_error* e) {
@@ -182,7 +186,8 @@ void sweep_basic_properties() {
         },
         [](const ByteOutputs&, const SweepResult&) {}, [](ByteOutputs&) {});
     uint8_t byte_value = 0U;
-    CHECK(uasset_package_get_byte_property(package.get(), &range, 1U, &byte_value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_byte_property(package.get(), &range, 1U, &byte_value, nullptr) ==
+          UASSET_OK);
     sweep_package_case<ByteOutputs>(
         "uasset_package_set_byte_property", package.get(),
         [range, byte_value](uasset_package* p, ByteOutputs&, uasset_error* e) {
@@ -200,7 +205,8 @@ void sweep_basic_properties() {
         },
         [](const NameOutputs&, const SweepResult&) {}, [](NameOutputs&) {});
     uasset_name_ref name_value{};
-    CHECK(uasset_package_get_name_property(package.get(), &range, 2U, &name_value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_name_property(package.get(), &range, 2U, &name_value, nullptr) ==
+          UASSET_OK);
     sweep_package_case<NameOutputs>(
         "uasset_package_set_name_property", package.get(),
         [range, &name_value](uasset_package* p, NameOutputs&, uasset_error* e) {
@@ -263,7 +269,8 @@ void sweep_basic_properties() {
         },
         [](SimpleBoolOutputs&) {});
     uint8_t simple_bool = 0U;
-    CHECK(uasset_package_get_property_bool(package.get(), 0U, 0U, &simple_bool, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_property_bool(package.get(), 0U, 0U, &simple_bool, nullptr) ==
+          UASSET_OK);
     const uint8_t simple_bool_replacement = simple_bool == 0U ? 1U : 0U;
     sweep_package_case<SimpleBoolOutputs>(
         "uasset_package_set_property_bool", package.get(),
@@ -287,7 +294,8 @@ void sweep_basic_properties() {
         },
         [](SimpleInt32Outputs&) {});
     int32_t simple_int32 = 0;
-    CHECK(uasset_package_get_property_int32(package.get(), 0U, 3U, &simple_int32, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_property_int32(package.get(), 0U, 3U, &simple_int32, nullptr) ==
+          UASSET_OK);
     const int32_t simple_int32_replacement = simple_int32 + 1;
     sweep_package_case<SimpleInt32Outputs>(
         "uasset_package_set_property_int32", package.get(),
@@ -326,7 +334,7 @@ void sweep_ftext_decode() {
         "uasset_package_decode_ftext_value", package,
         [&value, value_size, &gates](uasset_package* p, FTextOutputs& o, uasset_error* e) {
             return uasset_package_decode_ftext_value(p, value, value_size, &gates, &o.decoded,
-                                                 &o.consumed, e);
+                                                     &o.consumed, e);
         },
         [](const FTextOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -347,9 +355,10 @@ void sweep_ftext_decode() {
     argument_size = pv_u64(argument_value, argument_size, 9U);
     sweep_package_case<FTextOutputs>(
         "uasset_package_decode_ftext_argument_value", package,
-        [&argument_value, argument_size, &gates](uasset_package* p, FTextOutputs& o, uasset_error* e) {
-            return uasset_package_decode_ftext_argument_value(p, argument_value, argument_size, &gates,
-                                                          &o.decoded, &o.consumed, e);
+        [&argument_value, argument_size, &gates](uasset_package* p, FTextOutputs& o,
+                                                 uasset_error* e) {
+            return uasset_package_decode_ftext_argument_value(p, argument_value, argument_size,
+                                                              &gates, &o.decoded, &o.consumed, e);
         },
         [](const FTextOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -372,7 +381,8 @@ void sweep_ftext_decode() {
     explicit_gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_ABSENT;
     sweep_package_case<FTextOutputs>(
         "uasset_package_decode_ftext_argument_data", package,
-        [&argument_data, data_size, &explicit_gates](uasset_package* p, FTextOutputs& o, uasset_error* e) {
+        [&argument_data, data_size, &explicit_gates](uasset_package* p, FTextOutputs& o,
+                                                     uasset_error* e) {
             return uasset_package_decode_ftext_argument_data(
                 p, argument_data, data_size, &explicit_gates, &o.decoded, &o.consumed, e);
         },

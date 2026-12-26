@@ -1,7 +1,7 @@
 #include <libuasset/advanced/world/world_partition_validation.h>
 
 static uasset_status exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,
-                              uasset_error* error) {
+                                  uasset_error* error) {
     (void)user_data;
     (void)package_path;
     (void)error;
@@ -11,7 +11,8 @@ static uasset_status exists_probe(void* user_data, const char* package_path, uin
 
 int main(void) {
     uasset_ofpa_package_validation info = {0};
-    const uasset_status status = uasset_package_validate_ofpa_package_metadata(NULL, NULL, &info, NULL);
+    const uasset_status status =
+        uasset_package_validate_ofpa_package_metadata(NULL, NULL, &info, NULL);
     uasset_ofpa_external_package_report* report = NULL;
     const uasset_ofpa_external_package_exists_fn probe = exists_probe;
     const uasset_status external_status =

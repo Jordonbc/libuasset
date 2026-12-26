@@ -1,4 +1,4 @@
-#include "schema/immutable_struct_schema.h"
+#include "schema/immutable_struct_export.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,6 @@
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 #include "property/property_values_detail.h"
-#include <libuasset/advanced/property/struct_decode.h>
 
 namespace libuasset {
 namespace {
@@ -20,7 +19,6 @@ using namespace immutable_struct;
 constexpr const char* GSection = "struct-encode";
 constexpr std::size_t GBoolWireBytes = 1U;
 constexpr std::size_t GNameWireBytes = 8U;
-constexpr std::size_t GMaxFieldNameBytes = 256U;
 
 /** Builds an invalid-argument error with struct-encode section context. */
 Error invalid(const std::string& message) {
@@ -220,123 +218,8 @@ Status encode_leaf_value(BinaryWriter& writer, const Package& package, const Fie
 
 namespace immutable_struct {
 
-Status parse_field_descriptors(const Package& package, const uasset_struct_field_desc* fields,
-                               std::uint32_t field_count, std::vector<FieldSchema>& out) {
-    const ParseLimits& limits = package.limits;
-    const std::size_t configured_depth = effective_max_nesting_depth(limits);
-    const std::size_t max_depth =
-        configured_depth < GMaxSchemaDepth ? configured_depth : GMaxSchemaDepth;
-    const std::uint64_t configured_nodes =
-        static_cast<std::uint64_t>(effective_max_value_nodes(limits));
-    const std::uint64_t max_nodes =
-        configured_nodes < GValueNodeBudget ? configured_nodes : GValueNodeBudget;
-    const std::size_t configured_fields =
-        bounded_limit(effective_max_entries(limits), GMaxSchemaFields);
-    const std::size_t max_fields =
-        bounded_limit(effective_max_type_tree_nodes(limits), configured_fields);
-    const std::size_t max_array_dim =
-        bounded_limit(effective_max_entries(limits), GMaxFieldArrayDim);
-    std::uint64_t root_values = 0U;
-    const auto parse = [&](auto&& self, const uasset_struct_field_desc* list, std::uint32_t count,
-                           std::size_t depth, std::vector<FieldSchema>& dest,
-                           std::uint64_t& list_values) -> Status {
-        list_values = 0U;
-        if (depth > max_depth) {
-            return std::unexpected(bounded_limit_error(ErrorCategory::invalid_argument,
-                                                       "Immutable struct schema is too deep",
-                                                       GSection, "schema.depth", max_depth));
-        }
-        if (count > max_fields) {
-            return std::unexpected(bounded_limit_error(
-                ErrorCategory::invalid_argument, "Immutable struct schema has too many fields",
-                GSection, "schema.fields", max_fields));
-        }
-        if (count != 0U && list == nullptr) {
-            return std::unexpected(invalid("Immutable struct schema fields are NULL"));
-        }
-        dest.resize(count);
-        for (std::uint32_t index = 0U; index < count; ++index) {
-            const uasset_struct_field_desc& descriptor = list[index];
-            if (descriptor.struct_size != 0U &&
-                descriptor.struct_size < sizeof(uasset_struct_field_desc)) {
-                return std::unexpected(invalid("uasset_struct_field_desc.struct_size is too small"));
-            }
-            if (descriptor.array_dim == 0U || descriptor.array_dim > max_array_dim) {
-                return std::unexpected(
-                    bounded_limit_error(ErrorCategory::invalid_argument,
-                                        "Immutable struct field array_dim is out of range",
-                                        GSection, "schema.field.array_dim", max_array_dim));
-            }
-            const char* text = descriptor.field_name;
-            if (text == nullptr || text[0] == '\0') {
-                return std::unexpected(invalid("Immutable struct field name is invalid"));
-            }
-            dest[index].name.clear();
-            bool terminated = false;
-            for (std::size_t i = 0U; i <= GMaxFieldNameBytes; ++i) {
-                const char value = text[i];
-                if (value == '\0') {
-                    terminated = true;
-                    break;
-                }
-                dest[index].name.push_back(value);
-            }
-            if (!terminated || dest[index].name.empty()) {
-                return std::unexpected(invalid("Immutable struct field name is invalid"));
-            }
-            if (descriptor.type == nullptr) {
-                return std::unexpected(invalid("Immutable struct field type is NULL"));
-            }
-            const ValueResult<PropertyTypeSpec> type =
-                value_detail::parse_value_type_descriptor(descriptor.type, limits);
-            if (!type) {
-                return std::unexpected(type.error());
-            }
-            dest[index].type = *type;
-            dest[index].array_dim = descriptor.array_dim;
-            std::uint64_t per_element = 1U;
-            if (descriptor.nested_field_count != 0U) {
-                if (descriptor.nested_fields == nullptr) {
-                    return std::unexpected(invalid("Immutable struct nested_fields is NULL"));
-                }
-                if (dest[index].type.name != "StructProperty") {
-                    return std::unexpected(
-                        invalid("Nested immutable fields require a StructProperty type"));
-                }
-                std::uint64_t nested_values = 0U;
-                const Status nested =
-                    self(self, descriptor.nested_fields, descriptor.nested_field_count, depth + 1U,
-                         dest[index].nested, nested_values);
-                if (!nested) {
-                    return nested;
-                }
-                per_element = nested_values;
-            } else if (descriptor.nested_fields != nullptr) {
-                return std::unexpected(
-                    invalid("Immutable struct nested_fields is set with zero count"));
-            }
-            dest[index].nested_values = per_element;
-            const std::uint64_t dimension = descriptor.array_dim;
-            if (per_element > max_nodes / dimension ||
-                per_element * dimension > max_nodes - list_values) {
-                return std::unexpected(
-                    bounded_limit_error(ErrorCategory::invalid_argument,
-                                        "Immutable struct schema expands beyond the node budget",
-                                        GSection, "schema.nodes", max_nodes));
-            }
-            list_values += per_element * dimension;
-        }
-        return {};
-    };
-    return parse(parse, fields, field_count, 0U, out, root_values);
-}
-
-Status encode_immutable_fields(const Package& package, const std::vector<FieldSchema>& fields,
-                               const uasset_struct_field_value* values, std::uint32_t value_count,
-                               std::vector<std::uint8_t>& out) {
-    if (value_count != 0U && values == nullptr) {
-        return std::unexpected(invalid("Immutable struct field values are NULL"));
-    }
+Status validate_immutable_field_value_count(const std::vector<FieldSchema>& fields,
+                                            std::size_t value_count) {
     std::uint64_t expected = 0U;
     const Status counted = count_list_values(fields, expected);
     if (!counted) {
@@ -345,34 +228,33 @@ Status encode_immutable_fields(const Package& package, const std::vector<FieldSc
     if (expected != value_count) {
         return std::unexpected(invalid("Immutable struct field value count disagrees with schema"));
     }
-    std::vector<std::span<const std::uint8_t>> spans;
-    spans.reserve(values == nullptr ? 0U : value_count);
-    for (std::uint32_t index = 0U; index < value_count; ++index) {
-        const uasset_struct_field_value& value = values[index];
-        if (value.struct_size != 0U && value.struct_size < sizeof(uasset_struct_field_value)) {
-            return std::unexpected(invalid("uasset_struct_field_value.struct_size is too small"));
-        }
-        if (value.data == nullptr && value.size != 0U) {
-            return std::unexpected(invalid("Immutable struct field value data is NULL"));
-        }
-        spans.emplace_back(value.data, value.size);
+    return {};
+}
+
+Status encode_immutable_fields(const Package& package, const std::vector<FieldSchema>& fields,
+                               const std::vector<FieldValue>& values,
+                               std::vector<std::uint8_t>& out) {
+    const Status validated = validate_immutable_field_value_count(fields, values.size());
+    if (!validated) {
+        return validated;
     }
     const std::uint64_t configured_nodes =
         static_cast<std::uint64_t>(effective_max_value_nodes(package.limits));
     const std::uint64_t max_nodes =
         configured_nodes < GValueNodeBudget ? configured_nodes : GValueNodeBudget;
     std::vector<const FieldSchema*> leaves;
-    leaves.reserve(value_count);
+    leaves.reserve(values.size());
     const Status flattened = flatten_value_leaves(fields, package.limits, 0U, max_nodes, leaves);
     if (!flattened) {
         return flattened;
     }
-    if (leaves.size() != value_count) {
+    if (leaves.size() != values.size()) {
         return std::unexpected(invalid("Immutable struct field value count disagrees with schema"));
     }
     BinaryWriter writer(package.byte_swapped);
     for (std::size_t index = 0U; index < leaves.size(); ++index) {
-        const Status encoded = encode_leaf_value(writer, package, *leaves[index], spans[index]);
+        const Status encoded =
+            encode_leaf_value(writer, package, *leaves[index], values[index].bytes);
         if (!encoded) {
             return encoded;
         }

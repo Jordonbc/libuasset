@@ -1,6 +1,6 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <array>
 #include <cstdlib>
@@ -18,9 +18,11 @@
 #include <windows.h>
 #endif
 
+#include "api/common/c_api_tagged_internal.h"
 #include "core/blake3.h"
 #include "package/package.h"
 #include "package/package_writer.h"
+#include "property/fstring_value_internal.h"
 #include <libuasset/version.h>
 
 namespace libuasset::c_api_detail {
@@ -184,7 +186,7 @@ uasset_status set_error(uasset_error* error, const Error& source) {
 }
 
 uasset_status make_error_status(uasset_error* error, uasset_status status, ErrorCategory category,
-                            std::string message, std::string section) {
+                                std::string message, std::string section) {
     Error source;
     source.category = category;
     source.message = std::move(message);
@@ -215,7 +217,8 @@ bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept
     }
 }
 
-bool parse_open_options(const uasset_open_options* options, OpenOptions& out, const char** out_error) {
+bool parse_open_options(const uasset_open_options* options, OpenOptions& out,
+                        const char** out_error) {
     if (options == nullptr) {
         out.validation_mode = ValidationMode::lenient;
         return true;
@@ -232,7 +235,8 @@ bool parse_open_options(const uasset_open_options* options, OpenOptions& out, co
     out.validation_mode = ValidationMode::lenient;
     if (!parse_validation_mode_value(options->validation_mode, out.validation_mode)) {
         if (out_error != nullptr) {
-            *out_error = "uasset_open_options.validation_mode is not a valid uasset_validation_mode";
+            *out_error =
+                "uasset_open_options.validation_mode is not a valid uasset_validation_mode";
         }
         return false;
     }
@@ -323,7 +327,8 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
 
 uasset_status make_uasset_string(const std::string& text, uasset_string* out, uasset_error* error) {
     if (out == nullptr) {
-        return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output uasset_string is NULL");
+        return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 "Output uasset_string is NULL");
     }
     char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
     if (buffer == nullptr) {
@@ -339,8 +344,8 @@ uasset_status make_uasset_string(const std::string& text, uasset_string* out, ua
 }
 
 uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
-                           std::size_t* out_size, const char* message, const char* section,
-                           uasset_error* error) {
+                                   std::size_t* out_size, const char* message, const char* section,
+                                   uasset_error* error) {
     std::uint8_t* buffer =
         static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
     if (buffer == nullptr) {
@@ -354,8 +359,59 @@ uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uin
     return UASSET_OK;
 }
 
-uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, const char* section,
-                              uasset_error* error) {
+std::unique_ptr<uasset_fstring_value> make_public_fstring(const FString& value) {
+    std::unique_ptr<uasset_fstring_value> result = std::make_unique<uasset_fstring_value>();
+    if (!value.encoded_as_zero_length) {
+        if (value.is_wide()) {
+            result->form = UASSET_FSTRING_UTF16;
+            if (!value.utf16.empty())
+                result->utf16.assign(value.utf16.begin(), value.utf16.end());
+        } else {
+            result->form = UASSET_FSTRING_ANSI;
+            result->ansi.resize(value.ansi.size());
+            if (!value.ansi.empty())
+                std::memcpy(result->ansi.data(), value.ansi.data(), value.ansi.size());
+        }
+    }
+    return result;
+}
+
+ValueResult<std::vector<std::uint8_t>> encode_public_fstring_wire(const uasset_fstring_value& value,
+                                                                  bool byte_swapped) {
+    FString input;
+    input.encoded_as_zero_length = value.form == UASSET_FSTRING_EMPTY;
+    if (value.form == UASSET_FSTRING_UTF16) {
+        input.encoding = FString::Encoding::utf16;
+        if (!value.utf16.empty())
+            input.utf16.assign(value.utf16.begin(), value.utf16.end());
+    } else if (!value.ansi.empty()) {
+        input.ansi.assign(reinterpret_cast<const char*>(value.ansi.data()), value.ansi.size());
+    }
+    return fstring_detail::encode_fstring_wire(input, byte_swapped);
+}
+
+uasset_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
+                                               std::size_t size, const ParseLimits& limits,
+                                               uasset_fstring_value** out, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (data == nullptr || out == nullptr)
+                return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         "Invalid FString byte order, input or output",
+                                         "fstring-property");
+            const ValueResult<FString> parsed = fstring_detail::decode_fstring_wire(
+                byte_swapped, std::span<const std::uint8_t>(data, size), limits);
+            if (!parsed)
+                return set_error(error, parsed.error());
+            *out = make_public_fstring(*parsed).release();
+            return UASSET_OK;
+        },
+        "fstring-property", "Unexpected FString value decode failure");
+}
+
+uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out,
+                                  const char* section, uasset_error* error) {
     if (value == nullptr) {
         out = FString::empty();
         return UASSET_OK;
@@ -365,9 +421,10 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
     if (status != UASSET_OK) {
         return status;
     }
-    if (view.form > UASSET_FSTRING_UTF16 || (view.form == UASSET_FSTRING_EMPTY && view.units != 0U) ||
+    if (view.form > UASSET_FSTRING_UTF16 ||
+        (view.form == UASSET_FSTRING_EMPTY && view.units != 0U) ||
         (view.form == UASSET_FSTRING_UTF16 ? view.utf16 == nullptr && view.units != 0U
-                                       : view.ansi == nullptr && view.units != 0U)) {
+                                           : view.ansi == nullptr && view.units != 0U)) {
         return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Malformed FString view",
                                  section);
     }
@@ -390,11 +447,13 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
     return UASSET_OK;
 }
 
-uasset_status make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                          uasset_error* error) {
+uasset_status
+make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                    uasset_error* error) {
     for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         if (entry.second == nullptr) {
-            return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output uasset_string is NULL");
+            return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                     "Output uasset_string is NULL");
         }
     }
     std::size_t current_index = 0U;
@@ -427,48 +486,6 @@ uasset_status make_uasset_strings(std::initializer_list<std::pair<const std::str
         ++index;
     }
     return UASSET_OK;
-}
-
-std::string format_soft_object_path(const Package& package, const SoftObjectPath& path) {
-    if (path.variant == SoftObjectPath::Variant::legacy_fstring_only) {
-        return path.legacy_full_path.to_utf8();
-    }
-    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
-        ValueResult<std::string> base = package.names.resolve_utf8(path.legacy_asset_path);
-        std::string result = base ? *base : std::string();
-        const std::string sub = path.legacy_sub_path.to_utf8();
-        if (!sub.empty()) {
-            result.push_back(':');
-            result += sub;
-        }
-        return result;
-    }
-    const bool package_none = package.names.is_none(path.package_name);
-    const bool asset_none = package.names.is_none(path.asset_name);
-    if (package_none && asset_none && path.sub_path.bytes.empty()) {
-        return {};
-    }
-    std::string result;
-    if (!package_none) {
-        ValueResult<std::string> package_part = package.names.resolve_utf8(path.package_name);
-        if (package_part) {
-            result = *package_part;
-        }
-    }
-    if (!asset_none) {
-        ValueResult<std::string> asset_part = package.names.resolve_utf8(path.asset_name);
-        if (asset_part) {
-            if (!result.empty()) {
-                result.push_back('.');
-            }
-            result += *asset_part;
-        }
-    }
-    if (!path.sub_path.bytes.empty()) {
-        result.push_back(':');
-        result += path.sub_path.bytes;
-    }
-    return result;
 }
 
 } // namespace libuasset::c_api_detail

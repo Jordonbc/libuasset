@@ -35,25 +35,26 @@ typedef struct uasset_fstring_value uasset_fstring_value;
 /** Copy a raw value. A newly constructed empty string uses the canonical
  * EMPTY form. For a non-empty input, only the pointer matching form is read.
  * Out is unchanged on error. Release success with uasset_fstring_release. */
-UASSET_API uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstring_value** out,
-                                   uasset_error* error);
+UASSET_API uasset_status uasset_fstring_create(const uasset_fstring_view* view,
+                                               uasset_fstring_value** out, uasset_error* error);
 
 /** Decode exactly one standard FString value. swapped is 0 little endian
  * or 1 big endian. Wire counts, bounds and final terminators are validated.
  * Out is unchanged on error; release success with uasset_fstring_release. */
 UASSET_API uasset_status uasset_fstring_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uasset_fstring_value** out, uasset_error* error);
+                                               uasset_fstring_value** out, uasset_error* error);
 
 /** Borrow read-only raw units until value is released. The view needs no
  * separate release. Out remains unchanged on failure. */
-UASSET_API uasset_status uasset_fstring_get_view(const uasset_fstring_value* value, uasset_fstring_view* out,
-                                     uasset_error* error);
+UASSET_API uasset_status uasset_fstring_get_view(const uasset_fstring_value* value,
+                                                 uasset_fstring_view* out, uasset_error* error);
 
 /** Encode a complete FString. Read→write preserves ANSI/UTF16 units and
  * legacy empty form. Release out_data with uasset_buffer_release; both
  * outputs remain unchanged on failure. swapped is 0 little or 1 big. */
 UASSET_API uasset_status uasset_fstring_encode(const uasset_fstring_value* value, uint8_t swapped,
-                                   uint8_t** out_data, size_t* out_size, uasset_error* error);
+                                               uint8_t** out_data, size_t* out_size,
+                                               uasset_error* error);
 
 /** Encode a complete FString from a raw view using an explicit form.
  * The view must be self-consistent: EMPTY has zero units, ANSI reads ansi and
@@ -62,8 +63,9 @@ UASSET_API uasset_status uasset_fstring_encode(const uasset_fstring_value* value
  * single-NUL empty form, distinct from the canonical EMPTY form. Unit counts
  * are bounded by the default string limit and int32 length limits. Release
  * out_data with uasset_buffer_release; outputs remain unchanged on failure. */
-UASSET_API uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view, uint8_t swapped,
-                                        uint8_t** out_data, size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view,
+                                                    uint8_t swapped, uint8_t** out_data,
+                                                    size_t* out_size, uasset_error* error);
 
 /** Release a value allocated by the library. NULL is accepted. */
 UASSET_API void uasset_fstring_release(uasset_fstring_value* value);
@@ -71,18 +73,16 @@ UASSET_API void uasset_fstring_release(uasset_fstring_value* value);
 /** Read one existing StrProperty by ordinal in a caller-verified stream.
  * Only standard FString layout is supported, not compact UTF8/ANSI string
  * properties or FText. Out remains unchanged on failure. */
-UASSET_API uasset_status uasset_package_get_fstring_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t ordinal, uasset_fstring_value** out,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_get_fstring_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_fstring_value** out, uasset_error* error);
 
 /** Replace a validated StrProperty value only if the encoded wire length
  * stays the same. No changes to tag, export layout or other bytes.
  * Save the package with the normal writer. On error the export is unchanged. */
-UASSET_API uasset_status uasset_package_set_fstring_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t ordinal, const uasset_fstring_value* value,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_set_fstring_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_fstring_value* value, uasset_error* error);
 
 /** Explicitly replace a StrProperty with a differently sized FString in an
  * ordinary, fully framed editor UObject export (UE5 >= 1010). The script must
@@ -96,9 +96,11 @@ UASSET_API uasset_status uasset_package_set_fstring_property(uasset_package* pac
  * unchanged and no file is written. Rediscover the property range before
  * subsequent reads or writes.
  * The existing same-size setter retains its original contract. */
-UASSET_API uasset_status uasset_package_resize_fstring_property(uasset_package* package, uint32_t export_index,
-                                                    uint32_t ordinal, const uasset_fstring_value* value,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_resize_fstring_property(uasset_package* package,
+                                                                uint32_t export_index,
+                                                                uint32_t ordinal,
+                                                                const uasset_fstring_value* value,
+                                                                uasset_error* error);
 
 #ifdef __cplusplus
 }

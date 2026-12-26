@@ -1,9 +1,9 @@
 #include <libuasset/advanced/assets/animation_sequence_bounds.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/asset_preservation.h>
 #include <libuasset/advanced/package/export_prefix.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/advanced/property/tagged_stock_struct.h>
@@ -58,10 +58,10 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_error_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
-          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
-          error.no_output == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.path[0] == '\0' && error.limit[0] == '\0' && error.offset == 0U &&
+          error.has_offset == 0U && error.no_output == 0U);
 }
 
 void check_failure(const uasset_error& error, uasset_status expected) {
@@ -82,7 +82,8 @@ void put_name(std::vector<std::uint8_t>& out, std::uint32_t index) {
 
 std::uint32_t add_name(uasset_package* package, const char* text) {
     std::uint32_t index = 0U;
-    return uasset_package_add_name(package, text, &index, nullptr) == UASSET_OK ? index : UINT32_MAX;
+    return uasset_package_add_name(package, text, &index, nullptr) == UASSET_OK ? index
+                                                                                : UINT32_MAX;
 }
 
 PackageOwner make_export_package(const char* class_name, const std::uint8_t* tail,
@@ -127,8 +128,8 @@ PackageOwner make_export_package(const char* class_name, const std::uint8_t* tai
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(*out_script_end);
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     return owner;
 }
 
@@ -145,14 +146,14 @@ void test_animation_bounds_invariants() {
     std::memset(&info, kStaleByte, sizeof(info));
     set_stale_error(error);
     CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(package.get(), 0U, 0U, 0U, &info,
-                                                             &error) == UASSET_OK);
+                                                                 &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(info.struct_size == sizeof(info) && info.has_compressed_data_flag == 1U &&
           info.has_compressed_data == 0U && info.has_framing == 0U);
     const uasset_anim_sequence_compressed_bounds_info sentinel = info;
     set_stale_error(error);
-    CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(package.get(), 1U, 0U, 0U, &info,
-                                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspect_anim_sequence_compressed_bounds(
+              package.get(), 1U, 0U, 0U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
 
@@ -164,8 +165,8 @@ void test_animation_bounds_invariants() {
     uasset_anim_compressed_bounds_info raw{};
     std::memset(&raw, kStaleByte, sizeof(raw));
     set_stale_error(error);
-    CHECK(uasset_anim_compressed_inspect_bounds(0U, block.data(), block.size(), 0U, 0U, &raw, &error) ==
-          UASSET_OK);
+    CHECK(uasset_anim_compressed_inspect_bounds(0U, block.data(), block.size(), 0U, 0U, &raw,
+                                                &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(raw.struct_size == sizeof(raw) &&
           (raw.flags & UASSET_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM) != 0U);
@@ -207,14 +208,15 @@ void test_tagged_stock_struct_invariants() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(owner.get(), &entry, stream.data(), stream.size(), &export_index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(owner.get(), &entry, stream.data(), stream.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     uasset_tagged_stream_range range{0U, stream.size(), 0U, 0U};
     uasset_error error{};
     uasset_tagged_stock_struct_info info{};
     std::memset(&info, kStaleByte, sizeof(info));
     set_stale_error(error);
-    CHECK(uasset_package_classify_tagged_stock_struct(owner.get(), &range, 0U, &info, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_tagged_stock_struct(owner.get(), &range, 0U, &info, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(info.struct_size == sizeof(info) && info.kind == UASSET_TAGGED_STOCK_STRUCT_TRANSFORM &&
           info.stored_identity.index == 7 && info.dedicated_reader_available == 1U);
@@ -241,7 +243,8 @@ void test_export_prefix_invariants() {
     uasset_export_prefix_info info{};
     std::memset(&info, kStaleByte, sizeof(info));
     set_stale_error(error);
-    CHECK(uasset_package_detect_export_property_prefix(package.get(), 0U, &info, &error) == UASSET_OK);
+    CHECK(uasset_package_detect_export_property_prefix(package.get(), 0U, &info, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(info.struct_size == sizeof(info) &&
           info.framing == UASSET_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS && info.script_offset == 0U &&
@@ -276,7 +279,8 @@ void test_asset_preservation_invariants() {
     CHECK(report == sentinel_report);
 
     set_stale_error(error);
-    CHECK(uasset_package_inspect_asset_preservation(package.get(), 0U, &report, &error) == UASSET_OK);
+    CHECK(uasset_package_inspect_asset_preservation(package.get(), 0U, &report, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(report != nullptr && report != sentinel_report);
     if (report == nullptr) {
@@ -290,14 +294,16 @@ void test_asset_preservation_invariants() {
     CHECK(info.struct_size == sizeof(info) && info.export_index == 0U);
     const uasset_asset_preservation_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(uasset_asset_preservation_get_info(nullptr, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_asset_preservation_get_info(nullptr, &info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
     uasset_package_summary_metadata summary_metadata{};
     std::memset(&summary_metadata, kStaleByte, sizeof(summary_metadata));
     set_stale_error(error);
-    CHECK(uasset_asset_preservation_get_summary_metadata(report, &summary_metadata, &error) == UASSET_OK);
+    CHECK(uasset_asset_preservation_get_summary_metadata(report, &summary_metadata, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(summary_metadata.struct_size == sizeof(summary_metadata));
     uasset_asset_export_inspection inspection{};
@@ -312,7 +318,7 @@ void test_asset_preservation_invariants() {
     uasset_string success_key{};
     set_stale_error(error);
     CHECK(uasset_asset_preservation_get_custom_version(report, 0U, &success_version, &success_key,
-                                                   nullptr, nullptr, &error) == UASSET_OK);
+                                                       nullptr, nullptr, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(success_version.struct_size == sizeof(success_version) &&
           success_version.version == 273 && success_key.data != nullptr && success_key.length > 0U);
@@ -323,8 +329,8 @@ void test_asset_preservation_invariants() {
     const std::uint8_t* payload_data = payload_sentinel;
     std::size_t payload_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_asset_preservation_get_export_payload(report, &payload_data, &payload_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_asset_preservation_get_export_payload(report, &payload_data, &payload_size,
+                                                       &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(payload_data != nullptr && payload_data != payload_sentinel &&
           payload_size == kSimplePayloadSize);
@@ -376,7 +382,7 @@ void test_asset_preservation_invariants() {
     uasset_string key{reinterpret_cast<char*>(kSentinelPointer), 5U};
     set_stale_error(error);
     CHECK(uasset_asset_preservation_get_custom_version(report, 1U, &version, &key, nullptr, nullptr,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&version, &sentinel_version, sizeof(version)) == 0 &&
           key.data == reinterpret_cast<char*>(kSentinelPointer) && key.length == 5U);
@@ -398,7 +404,8 @@ void test_summary_metadata_invariants() {
     CHECK(metadata.struct_size == sizeof(metadata));
     const uasset_package_summary_metadata sentinel = metadata;
     set_stale_error(error);
-    CHECK(uasset_package_get_summary_metadata(nullptr, &metadata, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_summary_metadata(nullptr, &metadata, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&metadata, &sentinel, sizeof(metadata)) == 0);
 }
@@ -434,7 +441,8 @@ void test_world_partition_registry_invariants() {
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(discovery == sentinel_discovery);
     set_stale_error(error);
-    CHECK(uasset_package_discover_actor_registry_metadata(package.get(), &discovery, &error) == UASSET_OK);
+    CHECK(uasset_package_discover_actor_registry_metadata(package.get(), &discovery, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(discovery != nullptr && discovery != sentinel_discovery);
     if (discovery == nullptr) {
@@ -462,7 +470,7 @@ void test_world_partition_registry_invariants() {
     set_stale_error(match_error);
     set_stale_error(error);
     CHECK(uasset_actor_registry_discovery_get_match(discovery, 0U, &match, &class_path, &metadata,
-                                                &match_error, &error) == UASSET_OK);
+                                                    &match_error, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(match.struct_size == sizeof(match) && match.object_index == 0U && match.has_error == 1U &&
           metadata == nullptr);
@@ -474,14 +482,15 @@ void test_world_partition_registry_invariants() {
     std::memset(&match, kStaleByte, sizeof(match));
     const uasset_actor_registry_match_info sentinel_match = match;
     uasset_string sentinel_path{reinterpret_cast<char*>(kSentinelPointer), 3U};
-    uasset_actor_metadata* sentinel_metadata = reinterpret_cast<uasset_actor_metadata*>(kSentinelPointer);
+    uasset_actor_metadata* sentinel_metadata =
+        reinterpret_cast<uasset_actor_metadata*>(kSentinelPointer);
     uasset_error sentinel_match_error{};
     set_stale_error(sentinel_match_error);
     const uasset_error before_match_error = sentinel_match_error;
     set_stale_error(error);
     CHECK(uasset_actor_registry_discovery_get_match(discovery, 1U, &match, &sentinel_path,
-                                                &sentinel_metadata, &sentinel_match_error,
-                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    &sentinel_metadata, &sentinel_match_error,
+                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&match, &sentinel_match, sizeof(match)) == 0 &&
           sentinel_path.data == reinterpret_cast<char*>(kSentinelPointer) &&
@@ -546,18 +555,20 @@ void test_validation_report_with_value_invariants() {
     uasset_property_value* value = nullptr;
     CHECK(pv_child(&fixture, 0U, &value) == UASSET_OK && value != nullptr);
     uasset_error error{};
-    uasset_validation_report* sentinel = reinterpret_cast<uasset_validation_report*>(kSentinelPointer);
+    uasset_validation_report* sentinel =
+        reinterpret_cast<uasset_validation_report*>(kSentinelPointer);
     uasset_validation_report* report = sentinel;
     set_stale_error(error);
-    CHECK(uasset_package_validate_layers_with_value(fixture.package, value, &report, &error) == UASSET_OK);
+    CHECK(uasset_package_validate_layers_with_value(fixture.package, value, &report, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(report != nullptr && report != sentinel);
     if (report != nullptr) {
         uasset_validation_layer_info layer{};
         std::memset(&layer, kStaleByte, sizeof(layer));
         set_stale_error(error);
-        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA, &layer,
-                                              &error) == UASSET_OK);
+        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                                  &layer, &error) == UASSET_OK);
         check_error_cleared(error);
         CHECK(layer.struct_size == sizeof(layer) &&
               layer.layer == UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA);
@@ -602,21 +613,22 @@ void test_metadata_section_object_read_invariants() {
         std::uint32_t tag_sentinel = kSentinelTagCount;
         set_stale_error(error);
         CHECK(uasset_package_get_metadata_object(package.get(), metadata_count, &path_sentinel,
-                                             &tag_sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 &tag_sentinel,
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
-        CHECK(uasset_package_get_metadata_object(nullptr, 0U, &path_sentinel, &tag_sentinel, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_metadata_object(nullptr, 0U, &path_sentinel, &tag_sentinel,
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
-        CHECK(uasset_package_get_metadata_object(package.get(), 0U, &path_sentinel, nullptr, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_metadata_object(package.get(), 0U, &path_sentinel, nullptr,
+                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength);
@@ -632,7 +644,7 @@ void test_metadata_section_object_read_invariants() {
         std::uint32_t tag_count = kSentinelTagCount;
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_object(package.get(), 0U, &path, &class_name,
-                                                   &tag_count, &error) == UASSET_OK);
+                                                       &tag_count, &error) == UASSET_OK);
         check_error_cleared(error);
         CHECK(path.data != nullptr && path.length != 0U && class_name.data != nullptr &&
               class_name.length != 0U && tag_count == expected_tags);
@@ -643,9 +655,9 @@ void test_metadata_section_object_read_invariants() {
         uasset_string class_sentinel{reinterpret_cast<char*>(kSentinelPointer), kSentinelLength};
         std::uint32_t tag_sentinel = kSentinelTagCount;
         set_stale_error(error);
-        CHECK(uasset_package_get_asset_registry_object(package.get(), registry_count, &path_sentinel,
-                                                   &class_sentinel, &tag_sentinel,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_asset_registry_object(
+                  package.get(), registry_count, &path_sentinel, &class_sentinel, &tag_sentinel,
+                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength &&
@@ -654,8 +666,8 @@ void test_metadata_section_object_read_invariants() {
 
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_object(nullptr, 0U, &path_sentinel, &class_sentinel,
-                                                   &tag_sentinel,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       &tag_sentinel,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength &&
@@ -664,8 +676,8 @@ void test_metadata_section_object_read_invariants() {
 
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_object(package.get(), 0U, &path_sentinel, nullptr,
-                                                   &tag_sentinel,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       &tag_sentinel,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);

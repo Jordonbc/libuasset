@@ -3,8 +3,8 @@
 
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/data_asset.h>
-#include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -43,11 +43,9 @@ typedef struct uasset_material_force_nanite_usage_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data,
-                                                       size_t size,
-                                                       uint8_t has_nanite_force_usage_gate,
-                                                       uasset_material_force_nanite_usage_info* out,
-                                                       size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_material_force_nanite_usage_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_nanite_force_usage_gate,
+    uasset_material_force_nanite_usage_info* out, size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the 4-byte generic bool bForceNaniteUsage field into caller storage.
@@ -56,8 +54,10 @@ UASSET_API uasset_status uasset_material_force_nanite_usage_decode(uint8_t swapp
  * the supplied byte order; outputs are unchanged on error. Only this field is
  * emitted; surrounding version-gated material fields remain opaque/caller-owned.
  */
-UASSET_API uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
-                                                       uint8_t* out, size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped,
+                                                                   uint8_t force_nanite_usage,
+                                                                   uint8_t* out, size_t size,
+                                                                   uasset_error* error);
 
 /**
  * Decoded legacy FColor material-input constant value.
@@ -102,9 +102,10 @@ UASSET_API uasset_status uasset_material_expression_legacy_color_decode(
  * raw packed component conventions are preserved. Outputs are unchanged on
  * error. Only this legacy word is emitted; other constant tails remain opaque.
  */
-UASSET_API uasset_status uasset_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
-                                                            uint8_t* out, size_t size,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_material_expression_legacy_color_encode(uint8_t swapped,
+                                                                        uint32_t color_word,
+                                                                        uint8_t* out, size_t size,
+                                                                        uasset_error* error);
 
 /** Package-bound UMaterial inline shader-map framing result. */
 typedef struct uasset_material_shader_maps_inspection {
@@ -148,8 +149,8 @@ typedef struct uasset_material_shader_maps_inspection {
  * @return UASSET_OK or an argument/malformed/unsupported error.
  */
 UASSET_API uasset_status uasset_package_decode_material_shader_maps(
-    const uasset_package* package, uint32_t export_index, uasset_byte_range* out_blocks, uint32_t capacity,
-    uasset_material_shader_maps_inspection* out, uasset_error* error);
+    const uasset_package* package, uint32_t export_index, uasset_byte_range* out_blocks,
+    uint32_t capacity, uasset_material_shader_maps_inspection* out, uasset_error* error);
 
 /**
  * Decoded UAssetImportData structured record layout.
@@ -190,10 +191,9 @@ typedef struct uasset_asset_import_data_record_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
-                                                    size_t size, uint8_t has_json_blob_gate,
-                                                    uasset_asset_import_data_record_info* out,
-                                                    uasset_string* out_json, uasset_error* error);
+UASSET_API uasset_status uasset_asset_import_data_record_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_json_blob_gate,
+    uasset_asset_import_data_record_info* out, uasset_string* out_json, uasset_error* error);
 
 /** Package-bound UAssetImportData record inspection result. */
 typedef struct uasset_package_asset_import_data_info {
@@ -234,11 +234,9 @@ typedef struct uasset_package_asset_import_data_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-UASSET_API uasset_status uasset_package_decode_asset_import_data_export(const uasset_package* package,
-                                                            uint32_t export_index,
-                                                            uint8_t has_json_blob_gate,
-                                                            uasset_package_asset_import_data_info* out,
-                                                            uasset_string* out_json, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_asset_import_data_export(
+    const uasset_package* package, uint32_t export_index, uint8_t has_json_blob_gate,
+    uasset_package_asset_import_data_info* out, uasset_string* out_json, uasset_error* error);
 
 /**
  * Description of one UAssetImportData export payload to encode.
@@ -284,8 +282,8 @@ typedef struct uasset_asset_import_data_payload_desc {
  * uasset_buffer_release. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_encode_asset_import_data_payload(
-    const uasset_package* package, const uasset_asset_import_data_payload_desc* desc, uint8_t** out_data,
-    size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_asset_import_data_payload_desc* desc,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Encodes one UAssetUserData-family export payload with documented base layout.
@@ -298,10 +296,9 @@ UASSET_API uasset_status uasset_package_encode_asset_import_data_payload(
  * assert the composition has no undocumented native payload. Cooked/filtered
  * package states and invalid marker flags fail without modifying outputs.
  */
-UASSET_API uasset_status uasset_package_encode_asset_user_data_payload(const uasset_package* package,
-                                                           const uasset_data_asset_payload_desc* desc,
-                                                           uint8_t** out_data, size_t* out_size,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_asset_user_data_payload(
+    const uasset_package* package, const uasset_data_asset_payload_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /** Documented UAssetUserData base-class composition. */
 typedef struct uasset_asset_user_data_info {
@@ -337,8 +334,9 @@ typedef struct uasset_asset_user_data_info {
  * @param error Optional structured error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_UNSUPPORTED_OPERATION.
  */
-UASSET_API uasset_status uasset_asset_user_data_classify(const char* class_path, uasset_asset_user_data_info* out,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_asset_user_data_classify(const char* class_path,
+                                                         uasset_asset_user_data_info* out,
+                                                         uasset_error* error);
 
 /** Decoded export-relative UMaterialInterface/UMaterialFunction cached stream bounds. */
 typedef struct uasset_material_cached_stream_export_info {
@@ -437,9 +435,9 @@ typedef struct uasset_material_instance_cached_stream_export_info {
  * are reported as opaque_tail_offset/size. Out is unchanged on failure.
  */
 UASSET_API uasset_status uasset_package_decode_material_instance_cached_stream_export(
-    const uasset_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
-    uint8_t has_saved_cached_data_gate, uasset_material_instance_cached_stream_export_info* out,
-    uasset_error* error);
+    const uasset_package* package, uint32_t export_index,
+    uint8_t has_interface_saved_cached_data_gate, uint8_t has_saved_cached_data_gate,
+    uasset_material_instance_cached_stream_export_info* out, uasset_error* error);
 
 /** Summary of direct material subobject exports owned by one material export. */
 typedef struct uasset_material_interface_subobjects_info {

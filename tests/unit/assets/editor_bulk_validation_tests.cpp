@@ -81,7 +81,8 @@ void test_local_payload_both_endians() {
     }
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
-    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, nullptr) ==
+          UASSET_OK);
     for (int endian = 0; endian < 2; ++endian) {
         const bool swapped = endian != 0;
         const std::vector<std::uint8_t> record = build_editor_prefix(
@@ -92,8 +93,8 @@ void test_local_payload_both_endians() {
         std::size_t consumed = 0U;
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, swapped ? 1U : 0U, record.data(),
-                                                   record.size(), kEditorPrefixBytes, &out,
-                                                   &consumed, &error) == UASSET_OK);
+                                                       record.size(), kEditorPrefixBytes, &out,
+                                                       &consumed, &error) == UASSET_OK);
         CHECK(out.struct_size == sizeof(out));
         CHECK(out.branch == UASSET_EDITOR_BULK_BRANCH_TRAILER);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_RESOLVED);
@@ -138,8 +139,8 @@ void test_content_id_and_size_mismatch() {
         std::size_t consumed = 77U;
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_HASH_MISMATCH);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       &error) == UASSET_ERROR_HASH_MISMATCH);
         CHECK(std::string(error.category) == "hash-mismatch");
         CHECK(std::string(error.path) == "EditorBulkData.PayloadContentId");
         CHECK(std::memcmp(&out, &sentinel, sizeof(out)) == 0 && consumed == 77U);
@@ -158,8 +159,8 @@ void test_content_id_and_size_mismatch() {
         std::size_t consumed = 0U;
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.path) == "EditorBulkData.PayloadSize");
         uasset_package_release(package);
     }
@@ -176,8 +177,8 @@ void test_content_id_and_size_mismatch() {
         std::size_t consumed = 0U;
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.path) == "Trailer.PayloadData");
         uasset_package_release(package);
     }
@@ -191,8 +192,8 @@ void expect_malformed(const uasset_package* package, const std::vector<std::uint
     std::size_t consumed = 77U;
     uasset_error error;
     CHECK(uasset_package_validate_editor_bulk_data(package, swapped ? 1U : 0U, record.data(),
-                                               record.size(), stream_position, &out, &consumed,
-                                               &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                   record.size(), stream_position, &out, &consumed,
+                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::memcmp(&out, &sentinel, sizeof(out)) == 0 && consumed == 77U);
     if (expected_path != nullptr) {
         CHECK(std::string(error.path) == expected_path);
@@ -208,11 +209,12 @@ void test_flag_combinations_and_prefix_bounds() {
     }
     const std::array<std::uint8_t, 20> id = test_fixtures::trailer::make_identifier(0x30U);
     std::vector<std::uint8_t> record = build_editor_prefix(
-        UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED, false,
-        id, 2, 0);
+        UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED,
+        false, id, 2, 0);
     expect_malformed(package, record, false, kEditorPrefixBytes, "EditorBulkData.Flags");
 
-    record = build_editor_prefix(UASSET_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED, false, id, 2, 0);
+    record =
+        build_editor_prefix(UASSET_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED, false, id, 2, 0);
     expect_malformed(package, record, false, kEditorPrefixOffsetBytes, "EditorBulkData.Flags");
 
     const std::uint32_t sidecar_bad_flags[] = {
@@ -255,8 +257,8 @@ void test_flag_combinations_and_prefix_bounds() {
     std::memset(&transient_out, 0, sizeof(transient_out));
     std::size_t transient_consumed = 0U;
     CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                               kEditorPrefixBytes, &transient_out,
-                                               &transient_consumed, nullptr) == UASSET_OK);
+                                                   kEditorPrefixBytes, &transient_out,
+                                                   &transient_consumed, nullptr) == UASSET_OK);
     CHECK(transient_out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_EXTERNAL);
     CHECK(transient_out.flags == transient_flags);
     CHECK(transient_consumed == kEditorPrefixBytes);
@@ -275,8 +277,8 @@ void test_unresolvable_outcomes() {
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   nullptr) == UASSET_OK);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       nullptr) == UASSET_OK);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ABSENT);
         CHECK(out.branch == UASSET_EDITOR_BULK_BRANCH_TRAILER);
         CHECK(out.has_trailer_entry == 0U && out.trailer_entry_index == -1);
@@ -298,8 +300,8 @@ void test_unresolvable_outcomes() {
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   nullptr) == UASSET_OK);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       nullptr) == UASSET_OK);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_TRAILER_ENTRY_ABSENT);
         CHECK(out.has_trailer_entry == 0U);
         uasset_package_release(package);
@@ -320,15 +322,15 @@ void test_unresolvable_outcomes() {
         uasset_editor_bulk_validation_info out;
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, matching.data(), matching.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   nullptr) == UASSET_OK);
+        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, matching.data(),
+                                                       matching.size(), kEditorPrefixBytes, &out,
+                                                       &consumed, nullptr) == UASSET_OK);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_REFERENCED);
         CHECK(out.has_trailer_entry == 1U && out.trailer_entry_index == 0);
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.path) == "EditorBulkData.PayloadSize");
         uasset_package_release(package);
     }
@@ -348,9 +350,9 @@ void test_unresolvable_outcomes() {
         uasset_editor_bulk_validation_info out;
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, matching.data(), matching.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   nullptr) == UASSET_OK);
+        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, matching.data(),
+                                                       matching.size(), kEditorPrefixBytes, &out,
+                                                       &consumed, nullptr) == UASSET_OK);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_VIRTUALIZED);
         uasset_package_release(package);
     }
@@ -380,8 +382,8 @@ void test_unresolvable_outcomes() {
             std::memset(&out, 0, sizeof(out));
             std::size_t consumed = 0U;
             CHECK(uasset_package_validate_editor_bulk_data(package, 0U, outcome_record.data(),
-                                                       outcome_record.size(), outcome.type_size,
-                                                       &out, &consumed, nullptr) == UASSET_OK);
+                                                           outcome_record.size(), outcome.type_size,
+                                                           &out, &consumed, nullptr) == UASSET_OK);
             CHECK(out.resolution == outcome.expected_resolution);
             CHECK(out.payload_content_id_verified == 0U);
         }
@@ -409,9 +411,9 @@ void test_sidecar_local_copy() {
             uasset_editor_bulk_validation_info out;
             std::memset(&out, 0, sizeof(out));
             std::size_t consumed = 0U;
-            CHECK(uasset_package_validate_editor_bulk_data(package, swapped ? 1U : 0U, record.data(),
-                                                       record.size(), kEditorPrefixOffsetBytes,
-                                                       &out, &consumed, nullptr) == UASSET_OK);
+            CHECK(uasset_package_validate_editor_bulk_data(
+                      package, swapped ? 1U : 0U, record.data(), record.size(),
+                      kEditorPrefixOffsetBytes, &out, &consumed, nullptr) == UASSET_OK);
             CHECK(out.branch == UASSET_EDITOR_BULK_BRANCH_SIDECAR_LEGACY);
             CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_RESOLVED);
             CHECK(out.payload_content_id_verified == 1U);
@@ -447,8 +449,8 @@ void test_sidecar_local_copy() {
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
         CHECK(uasset_package_validate_editor_bulk_data(created, 0U, record.data(), record.size(),
-                                                   kEditorPrefixOffsetBytes, &out, &consumed,
-                                                   nullptr) == UASSET_OK);
+                                                       kEditorPrefixOffsetBytes, &out, &consumed,
+                                                       nullptr) == UASSET_OK);
         CHECK(out.resolution == UASSET_EDITOR_BULK_RESOLUTION_UNRESOLVABLE_SIDECAR);
         CHECK(out.payload_content_id_verified == 0U);
         uasset_package_release(created);
@@ -474,9 +476,9 @@ void test_compressed_method_behavior() {
         const uasset_editor_bulk_validation_info sentinel = out;
         std::size_t consumed = 77U;
         uasset_error error;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+        CHECK(uasset_package_validate_editor_bulk_data(
+                  package, 0U, record.data(), record.size(), kEditorPrefixBytes, &out, &consumed,
+                  &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
         CHECK(std::string(error.category) == "unsupported-compression");
         CHECK(std::memcmp(&out, &sentinel, sizeof(out)) == 0 && consumed == 77U);
         uasset_package_release(package);
@@ -495,8 +497,8 @@ void test_compressed_method_behavior() {
         std::size_t consumed = 0U;
         uasset_error error;
         CHECK(uasset_package_validate_editor_bulk_data(package, 0U, record.data(), record.size(),
-                                                   kEditorPrefixBytes, &out, &consumed,
-                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                       kEditorPrefixBytes, &out, &consumed,
+                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(std::string(error.path) == "CompressedBuffer.Crc32");
         uasset_package_release(package);
     }
@@ -512,10 +514,10 @@ void test_compressed_method_behavior() {
         uasset_editor_bulk_validation_info out;
         std::memset(&out, 0, sizeof(out));
         std::size_t consumed = 0U;
-        CHECK(uasset_package_validate_editor_bulk_data(package, 0U, legacy_compressed.data(),
-                                                   legacy_compressed.size(),
-                                                   kEditorPrefixOffsetBytes, &out, &consumed,
-                                                   nullptr) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+        CHECK(uasset_package_validate_editor_bulk_data(
+                  package, 0U, legacy_compressed.data(), legacy_compressed.size(),
+                  kEditorPrefixOffsetBytes, &out, &consumed,
+                  nullptr) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
         uasset_package_release(package);
     }
 }

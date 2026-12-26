@@ -39,14 +39,14 @@ bool check_fixed_values() {
     if (!decoded || decoded->nodes.size() != 5U) {
         return false;
     }
-    const uasset_fixed_container_node_info& key = decoded->nodes[2];
-    const uasset_fixed_container_node_info& boolean = decoded->nodes[4];
-    return key.kind == UASSET_FIXED_CONTAINER_NAME && key.role == UASSET_CONTAINER_MAP_KEY &&
-           key.flags == 0U && key.value_offset == 8U && key.value_size == 8U &&
-           key.leaf.value.name.index == 1 && key.leaf.value.name.number == -7 &&
-           boolean.kind == UASSET_FIXED_CONTAINER_BOOL && boolean.role == UASSET_CONTAINER_OPTIONAL_VALUE &&
-           boolean.value_offset == 20U && boolean.value_size == 1U &&
-           boolean.leaf.value.boolean == 1U;
+    const libuasset::ContainerNode& key = decoded->nodes[2];
+    const libuasset::ContainerNode& boolean = decoded->nodes[4];
+    return key.kind == libuasset::ContainerNodeKind::name &&
+           key.role == libuasset::ContainerNodeRole::map_key && key.flags == 0U &&
+           key.value_offset == 8U && key.value_size == 8U && key.leaf.name.index == 1 &&
+           key.leaf.name.number == -7 && boolean.kind == libuasset::ContainerNodeKind::boolean &&
+           boolean.role == libuasset::ContainerNodeRole::optional_value &&
+           boolean.value_offset == 20U && boolean.value_size == 1U && boolean.leaf.boolean == 1U;
 }
 
 /** Swaps counts and Unicode code units, but never the bare ANSI bytes. */
@@ -61,11 +61,13 @@ bool check_swapped_strings() {
         libuasset::read_container_layout(schema, swapped, true, nullptr, true);
     return decoded && decoded->nodes.size() == 3U && decoded->strings.size() == 2U &&
            decoded->string_wire_bytes == 14U &&
-           decoded->nodes[1].kind == UASSET_STRING_CONTAINER_FSTRING &&
+           decoded->nodes[1].kind == libuasset::ContainerNodeKind::fstring &&
            decoded->nodes[1].value_offset == 4U && decoded->nodes[1].value_size == 6U &&
-           decoded->strings[0].form == UASSET_FSTRING_ANSI && decoded->strings[0].units == 1U &&
-           decoded->nodes[2].value_offset == 10U && decoded->nodes[2].value_size == 8U &&
-           decoded->strings[1].form == UASSET_FSTRING_UTF16 && decoded->strings[1].units == 1U;
+           decoded->strings[0].form == libuasset::ContainerStringForm::ansi &&
+           decoded->strings[0].units == 1U && decoded->nodes[2].value_offset == 10U &&
+           decoded->nodes[2].value_size == 8U &&
+           decoded->strings[1].form == libuasset::ContainerStringForm::utf16 &&
+           decoded->strings[1].units == 1U;
 }
 
 } // namespace
@@ -81,13 +83,15 @@ int main() {
     const libuasset::ValueResult<libuasset::ContainerLayout> decoded =
         libuasset::read_container_layout(schema, swapped, true, nullptr);
     if (!decoded || decoded->nodes.size() != 4U ||
-        decoded->nodes[0].kind != UASSET_FIXED_CONTAINER_OPTIONAL ||
-        decoded->nodes[0].flags != UASSET_FIXED_CONTAINER_OPTIONAL_PRESENT ||
-        decoded->nodes[1].kind != UASSET_FIXED_CONTAINER_ARRAY || decoded->nodes[1].child_count != 2U ||
-        decoded->nodes[2].leaf.value.numeric.kind != UASSET_NUMERIC_INT16 ||
-        decoded->nodes[2].leaf.value.numeric.value.i16 != 258 ||
-        decoded->nodes[3].leaf.value.numeric.kind != UASSET_NUMERIC_INT16 ||
-        decoded->nodes[3].leaf.value.numeric.value.i16 != -8) {
+        decoded->nodes[0].kind != libuasset::ContainerNodeKind::optional ||
+        decoded->nodes[0].flags !=
+            static_cast<std::uint32_t>(libuasset::ContainerNodeFlag::optional_present) ||
+        decoded->nodes[1].kind != libuasset::ContainerNodeKind::array ||
+        decoded->nodes[1].child_count != 2U ||
+        decoded->nodes[2].leaf.numeric.kind != libuasset::NumericKind::int16 ||
+        decoded->nodes[2].leaf.numeric.value.i16 != 258 ||
+        decoded->nodes[3].leaf.numeric.kind != libuasset::NumericKind::int16 ||
+        decoded->nodes[3].leaf.numeric.value.i16 != -8) {
         std::cerr << "Byte-swapped optional array count or numeric leaves failed\n";
         return 1;
     }

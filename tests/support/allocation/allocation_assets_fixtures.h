@@ -23,9 +23,9 @@
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/compressed_buffer.h>
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/property/ftext.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/ftext.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -123,7 +123,7 @@ constexpr std::uint64_t GEditorBulkStreamPosition = 56U;
 constexpr std::uint32_t GEditorBulkCount = 1U;
 constexpr std::int32_t GPreservationCustomVersion = 273;
 constexpr uasset_custom_version_key GPreservationCustomKey = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                          0x0DEAC7D6U};
+                                                              0x0DEAC7D6U};
 constexpr std::int32_t GMetaOffset = 4096;
 constexpr std::int32_t GThumbnailOffset = 8192;
 constexpr std::int32_t GRegistryOffset = 12288;
@@ -333,8 +333,8 @@ inline PackageOwner make_ftext_package(std::uint32_t ue5, const Bytes& wire,
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
-    if (uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index, nullptr) !=
-        UASSET_OK) {
+    if (uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index,
+                                  nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -431,7 +431,7 @@ inline PackageOwner make_preservation_package() {
         }
     }
     if (uasset_package_declare_custom_version(package.get(), GPreservationCustomKey,
-                                          GPreservationCustomVersion, nullptr) != UASSET_OK) {
+                                              GPreservationCustomVersion, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     uasset_import_info import{};
@@ -481,8 +481,8 @@ inline PackageOwner make_preservation_package() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     package->package.summary.metadata_offset = GMetaOffset;
@@ -501,7 +501,7 @@ inline bool add_target_export(uasset_package* package, std::uint32_t object_name
     entry.first_export_dependency = -1;
     std::uint32_t index = 0U;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 /** Builds a decoded UInputAction fixture with non-empty trigger/modifier arrays. */

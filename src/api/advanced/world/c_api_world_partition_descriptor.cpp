@@ -1,12 +1,14 @@
-#include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition_descriptor.h>
 
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <new>
 #include <string>
 #include <utility>
 
+#include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "core/versioning.h"
@@ -15,6 +17,7 @@
 #include "world/world_partition_actor_descriptor.h"
 #include "world/world_partition_descriptor.h"
 #include "world/world_partition_metadata.h"
+#include "world/world_partition_versions.h"
 
 struct uasset_wp_actor_descriptor {
     libuasset::WpActorDescriptorState state;
@@ -27,6 +30,7 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::c_api_detail::translate_world_partition_versions;
 
 constexpr const char* GSection = "wp-actor-descriptor";
 
@@ -35,23 +39,170 @@ bool same_guid(const libuasset::Guid& left, const libuasset::Guid& right) noexce
     return left == right;
 }
 
-/** Resolves an FName or FTopLevelAssetPath descriptor reference to text. */
-bool resolve_asset_path(const libuasset::Package& package, const uasset_wp_asset_path_ref& ref,
+/** Copies a private FName reference into the public name struct. */
+uasset_name_ref to_public_name(const libuasset::NameRef& name) noexcept {
+    uasset_name_ref out{};
+    out.index = name.index;
+    out.number = name.number;
+    return out;
+}
+
+/** Copies private relative bounds into the public struct. */
+uasset_wp_relative_bounds
+to_public_relative_bounds(const libuasset::WpRelativeBounds& bounds) noexcept {
+    uasset_wp_relative_bounds out{};
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        out.center[index] = bounds.center[index];
+        out.extents[index] = bounds.extents[index];
+    }
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.rotation[index] = bounds.rotation[index];
+    }
+    out.is_valid = bounds.is_valid ? 1U : 0U;
+    return out;
+}
+
+/** Copies a private asset path record into the public struct. */
+uasset_wp_asset_path_ref to_public_asset_path(const libuasset::WpAssetPathRef& path) noexcept {
+    uasset_wp_asset_path_ref out{};
+    out.package_name = to_public_name(path.package_name);
+    out.asset_name = to_public_name(path.asset_name);
+    out.has_package_name = path.has_package_name ? 1U : 0U;
+    return out;
+}
+
+/** Copies a private soft path record into the public struct. */
+uasset_wp_soft_path_ref to_public_soft_path(const libuasset::WpSoftPathRef& path) noexcept {
+    uasset_wp_soft_path_ref out{};
+    out.package_name = to_public_name(path.package_name);
+    out.asset_name = to_public_name(path.asset_name);
+    out.present = path.present ? 1U : 0U;
+    out.has_package_name = path.has_package_name ? 1U : 0U;
+    out.has_asset_name = path.has_asset_name ? 1U : 0U;
+    return out;
+}
+
+/** Copies a private transform record into the public struct. */
+uasset_wp_transform to_public_transform(const libuasset::WpTransform& transform) noexcept {
+    uasset_wp_transform out{};
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.rotation[index] = transform.rotation[index];
+    }
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        out.translation[index] = transform.translation[index];
+        out.scale[index] = transform.scale[index];
+    }
+    return out;
+}
+
+/** Converts the private decoded info into the public ABI struct. */
+void fill_public_info(const libuasset::WpActorDescriptorInfo& info,
+                      uasset_wp_actor_descriptor_info& out) noexcept {
+    out = {};
+    out.struct_size = static_cast<uint32_t>(sizeof(out));
+    out.has_default_actor_desc = info.has_default_actor_desc ? 1U : 0U;
+    out.is_default_actor_desc = info.is_default_actor_desc ? 1U : 0U;
+    out.has_base_class = info.has_base_class ? 1U : 0U;
+    out.base_class_is_top_level_asset_path = info.base_class_is_top_level_asset_path ? 1U : 0U;
+    out.has_native_class = info.has_native_class ? 1U : 0U;
+    out.native_class_is_top_level_asset_path = info.native_class_is_top_level_asset_path ? 1U : 0U;
+    out.has_guid = info.has_guid ? 1U : 0U;
+    out.has_discarded_guid = info.has_discarded_guid ? 1U : 0U;
+    out.base_class = to_public_asset_path(info.base_class);
+    out.native_class = to_public_asset_path(info.native_class);
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out.guid_words[index] = info.guid_words[index];
+        out.discarded_guid_words[index] = info.discarded_guid_words[index];
+        out.parent_actor_words[index] = info.parent_actor_words[index];
+        out.folder_guid_words[index] = info.folder_guid_words[index];
+        out.content_bundle_guid_words[index] = info.content_bundle_guid_words[index];
+    }
+    out.has_transform = info.has_transform ? 1U : 0U;
+    out.transform_is_relative = info.transform_is_relative ? 1U : 0U;
+    out.has_spatially_loaded = info.has_spatially_loaded ? 1U : 0U;
+    out.spatially_loaded_is_enum = info.spatially_loaded_is_enum ? 1U : 0U;
+    out.spatially_loaded = info.spatially_loaded ? 1U : 0U;
+    out.spatially_loaded_enum_raw = info.spatially_loaded_enum_raw;
+    out.has_actor_is_editor_only = info.has_actor_is_editor_only ? 1U : 0U;
+    out.actor_is_editor_only = info.actor_is_editor_only ? 1U : 0U;
+    out.has_actor_is_runtime_only = info.has_actor_is_runtime_only ? 1U : 0U;
+    out.actor_is_runtime_only = info.actor_is_runtime_only ? 1U : 0U;
+    out.has_discarded_level_bounds_relevant = info.has_discarded_level_bounds_relevant ? 1U : 0U;
+    out.discarded_level_bounds_relevant = info.discarded_level_bounds_relevant ? 1U : 0U;
+    out.has_uses_data_layer_asset = info.has_uses_data_layer_asset ? 1U : 0U;
+    out.uses_data_layer_asset = info.uses_data_layer_asset ? 1U : 0U;
+    out.has_hlod_relevant = info.has_hlod_relevant ? 1U : 0U;
+    out.hlod_relevant = info.hlod_relevant ? 1U : 0U;
+    out.has_hlod_layer = info.has_hlod_layer ? 1U : 0U;
+    out.hlod_layer_is_soft_path = info.hlod_layer_is_soft_path ? 1U : 0U;
+    out.has_actor_package = info.has_actor_package ? 1U : 0U;
+    out.has_actor_path = info.has_actor_path ? 1U : 0U;
+    out.actor_path_is_soft_path = info.actor_path_is_soft_path ? 1U : 0U;
+    out.has_actor_label = info.has_actor_label ? 1U : 0U;
+    out.has_folder_path = info.has_folder_path ? 1U : 0U;
+    out.has_parent_actor = info.has_parent_actor ? 1U : 0U;
+    out.has_absolute_flags = info.has_absolute_flags ? 1U : 0U;
+    out.absolute_location = info.absolute_location ? 1U : 0U;
+    out.absolute_rotation = info.absolute_rotation ? 1U : 0U;
+    out.absolute_scale = info.absolute_scale ? 1U : 0U;
+    out.has_folder_guid = info.has_folder_guid ? 1U : 0U;
+    out.has_content_bundle_guid = info.has_content_bundle_guid ? 1U : 0U;
+    out.content_bundle_guid_derived = info.content_bundle_guid_derived ? 1U : 0U;
+    out.has_main_world_only = info.has_main_world_only ? 1U : 0U;
+    out.main_world_only = info.main_world_only ? 1U : 0U;
+    out.has_listed_in_scene_outliner = info.has_listed_in_scene_outliner ? 1U : 0U;
+    out.listed_in_scene_outliner = info.listed_in_scene_outliner ? 1U : 0U;
+    out.has_external_data_layer_asset = info.has_external_data_layer_asset ? 1U : 0U;
+    out.has_runtime_grid = info.has_runtime_grid ? 1U : 0U;
+    out.bounds_form = static_cast<uint32_t>(info.bounds_form);
+    out.runtime_grid = to_public_name(info.runtime_grid);
+    out.transform = to_public_transform(info.transform);
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        out.bounds_runtime_location[index] = info.bounds_runtime_location[index];
+        out.bounds_runtime_extent[index] = info.bounds_runtime_extent[index];
+        out.bounds_editor_min[index] = info.bounds_editor_min[index];
+        out.bounds_editor_max[index] = info.bounds_editor_max[index];
+    }
+    out.has_editor_bounds_valid_flag = info.has_editor_bounds_valid_flag ? 1U : 0U;
+    out.editor_bounds_valid = info.editor_bounds_valid ? 1U : 0U;
+    out.bounds_runtime_relative = to_public_relative_bounds(info.bounds_runtime_relative);
+    out.bounds_editor_relative = to_public_relative_bounds(info.bounds_editor_relative);
+    out.actor_package = to_public_name(info.actor_package);
+    out.actor_path_name = to_public_name(info.actor_path_name);
+    out.actor_path_soft = to_public_soft_path(info.actor_path_soft);
+    out.actor_label = to_public_name(info.actor_label);
+    out.hlod_layer_name = to_public_name(info.hlod_layer_name);
+    out.hlod_layer_soft = to_public_soft_path(info.hlod_layer_soft);
+    out.folder_path = to_public_name(info.folder_path);
+    out.external_data_layer_asset = to_public_soft_path(info.external_data_layer_asset);
+    out.reference_count = info.reference_count;
+    out.editor_only_reference_count = info.editor_only_reference_count;
+    out.tag_count = info.tag_count;
+    out.deprecated_layer_count = info.deprecated_layer_count;
+    out.data_layer_count = info.data_layer_count;
+    out.component_init_count = info.component_init_count;
+    out.consumed_offset = info.consumed_offset;
+    out.opaque_tail_offset = info.opaque_tail_offset;
+    out.opaque_tail_size = info.opaque_tail_size;
+    out.stopped_at = static_cast<uint32_t>(info.stopped_at);
+    out.has_component_payload_tail = info.has_component_payload_tail ? 1U : 0U;
+}
+
+/** Resolves FName or FTopLevelAssetPath text using the private reference. */
+bool resolve_asset_path(const libuasset::Package& package, const libuasset::WpAssetPathRef& ref,
                         std::string& out) {
     out.clear();
-    const libuasset::NameRef asset_name{ref.asset_name.index, ref.asset_name.number};
     const libuasset::ValueResult<std::string> asset =
-        libuasset::resolve_name_ref(package, asset_name);
+        libuasset::resolve_name_ref(package, ref.asset_name);
     if (!asset) {
         return false;
     }
-    if (ref.has_package_name == 0U) {
+    if (!ref.has_package_name) {
         out = *asset;
         return !out.empty();
     }
-    const libuasset::NameRef package_name{ref.package_name.index, ref.package_name.number};
     const libuasset::ValueResult<std::string> package_text =
-        libuasset::resolve_name_ref(package, package_name);
+        libuasset::resolve_name_ref(package, ref.package_name);
     if (!package_text) {
         return false;
     }
@@ -65,9 +216,10 @@ bool resolve_asset_path(const libuasset::Package& package, const uasset_wp_asset
 
 } // namespace
 
-uasset_status uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
-                                                uasset_world_partition_versions* out_versions,
-                                                uint8_t* out_complete, uasset_error* error) {
+uasset_status
+uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
+                                          uasset_world_partition_versions* out_versions,
+                                          uint8_t* out_complete, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -113,11 +265,10 @@ uasset_status uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metad
         GSection, "Unexpected WP version resolution failure");
 }
 
-uasset_status uasset_package_validate_actor_registry_metadata(const uasset_package* package,
-                                                      uint32_t object_index,
-                                                      const uasset_world_partition_versions* versions,
-                                                      uasset_actor_registry_metadata_validation* out,
-                                                      uasset_error* error) {
+uasset_status uasset_package_validate_actor_registry_metadata(
+    const uasset_package* package, uint32_t object_index,
+    const uasset_world_partition_versions* versions, uasset_actor_registry_metadata_validation* out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -171,9 +322,11 @@ uasset_status uasset_package_validate_actor_registry_metadata(const uasset_packa
                                          versions->has_fortnite_season != 0U &&
                                          versions->has_ue5_release != 0U &&
                                          versions->has_ue5_main != 0U;
+            libuasset::WorldPartitionVersions private_gate;
             if (versions != nullptr) {
+                private_gate = translate_world_partition_versions(*versions);
                 const libuasset::Status gate_status =
-                    libuasset::validate_world_partition_gate_versions(*versions, true);
+                    libuasset::validate_world_partition_gate_versions(private_gate, true);
                 if (!gate_status) {
                     return set_error(error, gate_status.error());
                 }
@@ -182,21 +335,22 @@ uasset_status uasset_package_validate_actor_registry_metadata(const uasset_packa
                 const std::span<const std::uint8_t> descriptor(metadata->descriptor.data(),
                                                                metadata->descriptor.size());
                 const libuasset::ValueResult<WpActorDescriptorState> decoded =
-                    libuasset::decode_wp_actor_descriptor(package->package, descriptor, *versions);
+                    libuasset::decode_wp_actor_descriptor(package->package, descriptor,
+                                                          private_gate);
                 if (!decoded) {
                     return set_error(error, decoded.error());
                 }
-                const uasset_wp_actor_descriptor_info& info = decoded->info;
+                const libuasset::WpActorDescriptorInfo& info = decoded->info;
                 result.consistency_checked = 1U;
                 result.has_descriptor_class_fields =
-                    (info.has_base_class != 0U || info.has_native_class != 0U) ? 1U : 0U;
+                    (info.has_base_class || info.has_native_class) ? 1U : 0U;
                 std::string descriptor_path;
-                if (info.has_base_class != 0U &&
+                if (info.has_base_class &&
                     resolve_asset_path(package->package, info.base_class, descriptor_path) &&
                     libuasset::package_ascii_name_equal(class_text, descriptor_path)) {
                     result.class_path_matches_base_class = 1U;
                 }
-                if (info.has_native_class != 0U &&
+                if (info.has_native_class &&
                     resolve_asset_path(package->package, info.native_class, descriptor_path) &&
                     libuasset::package_ascii_name_equal(class_text, descriptor_path)) {
                     result.class_path_matches_native_class = 1U;
@@ -225,8 +379,10 @@ uasset_status uasset_package_decode_world_partition_actor_descriptor(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Versions struct_size is too small", GSection);
             }
+            const libuasset::WorldPartitionVersions private_gate =
+                translate_world_partition_versions(*versions);
             const libuasset::Status gate_status =
-                libuasset::validate_world_partition_gate_versions(*versions, true);
+                libuasset::validate_world_partition_gate_versions(private_gate, true);
             if (!gate_status) {
                 return set_error(error, gate_status.error());
             }
@@ -234,7 +390,7 @@ uasset_status uasset_package_decode_world_partition_actor_descriptor(
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
             libuasset::ValueResult<WpActorDescriptorState> decoded =
-                libuasset::decode_wp_actor_descriptor(package->package, bytes, *versions);
+                libuasset::decode_wp_actor_descriptor(package->package, bytes, private_gate);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -249,7 +405,8 @@ uasset_status uasset_package_decode_world_partition_actor_descriptor(
 }
 
 uasset_status uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descriptor* descriptor,
-                                          uasset_wp_actor_descriptor_info* out, uasset_error* error) {
+                                                  uasset_wp_actor_descriptor_info* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -257,16 +414,15 @@ uasset_status uasset_wp_actor_descriptor_get_info(const uasset_wp_actor_descript
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor and output are required", GSection);
             }
-            *out = descriptor->state.info;
-            out->struct_size = sizeof(*out);
+            fill_public_info(descriptor->state.info, *out);
             return UASSET_OK;
         },
         GSection, "Unexpected WP descriptor info read failure");
 }
 
 uasset_status uasset_wp_actor_descriptor_get_reference(const uasset_wp_actor_descriptor* descriptor,
-                                               uint32_t index, uint32_t out_words[4],
-                                               uasset_error* error) {
+                                                       uint32_t index, uint32_t out_words[4],
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -283,9 +439,10 @@ uasset_status uasset_wp_actor_descriptor_get_reference(const uasset_wp_actor_des
         GSection, "Unexpected WP reference read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(const uasset_wp_actor_descriptor* descriptor,
-                                                           uint32_t index, uint32_t out_words[4],
-                                                           uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_editor_only_reference(const uasset_wp_actor_descriptor* descriptor,
+                                                     uint32_t index, uint32_t out_words[4],
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -302,8 +459,9 @@ uasset_status uasset_wp_actor_descriptor_get_editor_only_reference(const uasset_
         GSection, "Unexpected WP editor-only reference read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor, uint32_t index,
-                                         uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descriptor* descriptor,
+                                                 uint32_t index, uasset_name_ref* out_name,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -320,9 +478,10 @@ uasset_status uasset_wp_actor_descriptor_get_tag(const uasset_wp_actor_descripto
         GSection, "Unexpected WP tag read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_actor_descriptor* descriptor,
-                                                      uint32_t index, uasset_name_ref* out_name,
-                                                      uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_actor_descriptor* descriptor,
+                                                uint32_t index, uasset_name_ref* out_name,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -339,9 +498,10 @@ uasset_status uasset_wp_actor_descriptor_get_deprecated_layer(const uasset_wp_ac
         GSection, "Unexpected WP deprecated layer read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_descriptor* descriptor,
-                                                uint32_t index, uasset_name_ref* out_name,
-                                                uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_descriptor* descriptor,
+                                          uint32_t index, uasset_name_ref* out_name,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -358,10 +518,9 @@ uasset_status uasset_wp_actor_descriptor_get_data_layer(const uasset_wp_actor_de
         GSection, "Unexpected WP data layer read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_component_init(const uasset_wp_actor_descriptor* descriptor,
-                                                    uint32_t index, uasset_name_ref* out_type_package,
-                                                    uasset_name_ref* out_type_asset,
-                                                    uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_wp_actor_descriptor_get_component_init(
+    const uasset_wp_actor_descriptor* descriptor, uint32_t index, uasset_name_ref* out_type_package,
+    uasset_name_ref* out_type_asset, uasset_name_ref* out_name, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -382,9 +541,10 @@ uasset_status uasset_wp_actor_descriptor_get_component_init(const uasset_wp_acto
         GSection, "Unexpected WP component init read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(const uasset_wp_actor_descriptor* descriptor,
-                                                       uint32_t field, uasset_string* out_subpath,
-                                                       uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_soft_path_subpath(const uasset_wp_actor_descriptor* descriptor,
+                                                 uint32_t field, uasset_string* out_subpath,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -392,13 +552,15 @@ uasset_status uasset_wp_actor_descriptor_get_soft_path_subpath(const uasset_wp_a
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, field and output are required", GSection);
             }
-            return make_uasset_string(descriptor->state.soft_path_subpaths[field], out_subpath, error);
+            return make_uasset_string(descriptor->state.soft_path_subpaths[field], out_subpath,
+                                      error);
         },
         GSection, "Unexpected WP soft path subpath read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_descriptor* descriptor,
-                                                 uasset_string* out_reason, uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_descriptor* descriptor,
+                                           uasset_string* out_reason, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -411,9 +573,10 @@ uasset_status uasset_wp_actor_descriptor_get_tail_reason(const uasset_wp_actor_d
         GSection, "Unexpected WP tail reason read failure");
 }
 
-uasset_status uasset_wp_actor_descriptor_get_opaque_tail(const uasset_wp_actor_descriptor* descriptor,
-                                                 const uint8_t** out_data, size_t* out_size,
-                                                 uasset_error* error) {
+uasset_status
+uasset_wp_actor_descriptor_get_opaque_tail(const uasset_wp_actor_descriptor* descriptor,
+                                           const uint8_t** out_data, size_t* out_size,
+                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

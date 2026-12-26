@@ -145,7 +145,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_asset_import_data_record_decode),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_asset_import_data_export),
     reinterpret_cast<PublicFunction>(&uasset_asset_user_data_classify),
-    reinterpret_cast<PublicFunction>(&uasset_package_decode_material_interface_cached_stream_export),
+    reinterpret_cast<PublicFunction>(
+        &uasset_package_decode_material_interface_cached_stream_export),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_material_instance_cached_stream_export),
     reinterpret_cast<PublicFunction>(&uasset_package_get_material_interface_subobjects_info),
     reinterpret_cast<PublicFunction>(&uasset_package_get_material_interface_subobject),
@@ -317,8 +318,10 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_get_asset_registry_tag),
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_asset_registry_bitset_word_count),
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_get_asset_registry_bitset_word),
-    reinterpret_cast<PublicFunction>(&uasset_package_inspection_asset_registry_extra_dependency_count),
-    reinterpret_cast<PublicFunction>(&uasset_package_inspection_get_asset_registry_extra_dependency),
+    reinterpret_cast<PublicFunction>(
+        &uasset_package_inspection_asset_registry_extra_dependency_count),
+    reinterpret_cast<PublicFunction>(
+        &uasset_package_inspection_get_asset_registry_extra_dependency),
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_offset_table_row_count),
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_get_offset_table_row),
     reinterpret_cast<PublicFunction>(&uasset_package_inspection_offset_table_range_count),

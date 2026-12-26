@@ -1,15 +1,18 @@
 #pragma once
 
-#include <memory>
-#include <libuasset/advanced/package/name_types.h>
+#include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
-#include <libuasset/advanced/property/container_write.h>
-
 #include "format/binary_types.h"
+#include "property/container_value_encode.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset {
+
+struct Package;
+
+namespace container_detail {
 
 /** One validated modern type node, in the prefix order used by property tags. */
 struct ModernContainerTypeNode {
@@ -31,11 +34,10 @@ struct ModernContainerChildBudget {
 /** Detached payload and associated, independently validated type-name nodes. */
 struct ModernContainerFieldWire {
     std::vector<ModernContainerTypeNode> type;
-    std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> data{nullptr, uasset_buffer_release};
-    std::size_t size = 0U;
+    std::vector<std::uint8_t> data;
 
     std::span<const std::uint8_t> value() const noexcept {
-        return {data.get(), size};
+        return data;
     }
 };
 
@@ -46,13 +48,11 @@ struct ModernContainerFieldWire {
  * schema step, including in an empty array or unset optional. Both spans are
  * caller-owned for the call only. The encoded output owns its complete value.
  * The parent accounts for the consumed budgets before appending any bytes.
- * Output remains unchanged on failure; error may be null.
  */
-uasset_status prepare_modern_container_field(const uasset_package& package,
-                                         std::span<const uasset_container_write_schema_step> schema,
-                                         std::span<const uasset_name_ref> type_names,
-                                         std::span<const uasset_container_write_node> nodes,
-                                         ModernContainerChildBudget remaining,
-                                         ModernContainerFieldWire& out, uasset_error* error);
+ValueResult<ModernContainerFieldWire> prepare_modern_container_field(
+    const Package& package, std::span<const UnaryContainerSchemaStep> schema,
+    std::span<const NameRef> type_names, std::span<const UnaryContainerValueNode> nodes,
+    ModernContainerChildBudget remaining);
 
-} // namespace libuasset::c_api_detail
+} // namespace container_detail
+} // namespace libuasset

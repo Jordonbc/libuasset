@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_validation.h>
 
 #include <cstdint>
@@ -70,7 +70,7 @@ bool add_export(uasset_package* package, int32_t class_ref, uint32_t object_name
     entry.script_serialization_end_offset = static_cast<int64_t>(script_end);
     uint32_t export_index = 0U;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 PackageOwner make_level_instance_package() {
@@ -146,12 +146,14 @@ void test_level_instance_guid_validation() {
         CHECK(add_export(package.get(), -1, 10U + export_index, payload, script_end));
     }
     uasset_level_instance_validation_report* report = nullptr;
-    CHECK(uasset_package_validate_level_instance_guids(package.get(), &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_level_instance_guids(package.get(), &report, nullptr) ==
+          UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         uasset_level_instance_validation_summary summary;
         std::memset(&summary, 0, sizeof(summary));
-        CHECK(uasset_level_instance_validation_report_get_summary(report, &summary, nullptr) == UASSET_OK);
+        CHECK(uasset_level_instance_validation_report_get_summary(report, &summary, nullptr) ==
+              UASSET_OK);
         CHECK(summary.export_count == 6U && summary.level_instance_export_count == 6U &&
               summary.level_instance_actor_guid_count == 3U &&
               summary.actor_instance_guid_count == 2U &&
@@ -165,13 +167,14 @@ void test_level_instance_guid_validation() {
         bool saw_duplicate_level = false;
         bool saw_unverified = false;
         bool saw_malformed = false;
-        const uint32_t finding_count = uasset_level_instance_validation_report_finding_count(report);
+        const uint32_t finding_count =
+            uasset_level_instance_validation_report_finding_count(report);
         CHECK(finding_count == 6U);
         for (uint32_t index = 0U; index < finding_count; ++index) {
             uasset_level_instance_guid_finding_info finding;
             std::memset(&finding, 0, sizeof(finding));
             CHECK(uasset_level_instance_validation_report_get_finding(report, index, &finding,
-                                                                  nullptr) == UASSET_OK);
+                                                                      nullptr) == UASSET_OK);
             if (finding.kind ==
                 UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID) {
                 saw_duplicate_level = finding.guid_words[0] == 1U && finding.export_index == 1U;
@@ -199,13 +202,13 @@ void test_level_instance_guid_validation() {
             CHECK(add_export(unique_package.get(), -1, 10U, payload, script_end));
             report = nullptr;
             CHECK(uasset_package_validate_level_instance_guids(unique_package.get(), &report,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
             CHECK(report != nullptr);
             if (report) {
                 uasset_level_instance_validation_summary summary;
                 std::memset(&summary, 0, sizeof(summary));
-                CHECK(uasset_level_instance_validation_report_get_summary(report, &summary, nullptr) ==
-                      UASSET_OK);
+                CHECK(uasset_level_instance_validation_report_get_summary(report, &summary,
+                                                                          nullptr) == UASSET_OK);
                 CHECK(summary.issue_flags == 0U && summary.finding_count == 0U &&
                       summary.level_instance_actor_guid_count == 1U &&
                       summary.unverified_level_instance_export_count == 0U);
@@ -327,7 +330,7 @@ void test_world_composition_consistency() {
             uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
             CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == UASSET_OK);
+                                                                        nullptr) == UASSET_OK);
             CHECK(validation.struct_size == sizeof(validation) && validation.issue_flags == 0U &&
                   validation.export_count == 2U && validation.composition_export_count == 1U &&
                   validation.world_settings_export_count == 1U && validation.tile_count == 1U &&
@@ -346,14 +349,15 @@ void test_world_composition_consistency() {
             uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
             CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == UASSET_OK);
+                                                                        nullptr) == UASSET_OK);
             CHECK((validation.issue_flags &
                    UASSET_WORLD_COMPOSITION_ISSUE_COMPOSITION_WITHOUT_WORLD_TILE) != 0U);
-            CHECK((validation.issue_flags & UASSET_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES) != 0U);
+            CHECK((validation.issue_flags & UASSET_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES) !=
+                  0U);
             CHECK((validation.issue_flags &
                    UASSET_WORLD_COMPOSITION_ISSUE_DUPLICATE_TILE_PACKAGE_NAME) != 0U);
-            CHECK((validation.issue_flags & UASSET_WORLD_COMPOSITION_ISSUE_TILE_LOD_COUNT_MISMATCH) !=
-                  0U);
+            CHECK((validation.issue_flags &
+                   UASSET_WORLD_COMPOSITION_ISSUE_TILE_LOD_COUNT_MISMATCH) != 0U);
             CHECK(validation.duplicate_tile_name_count == 1U &&
                   validation.lod_mismatch_count == 1U);
         }
@@ -365,7 +369,7 @@ void test_world_composition_consistency() {
             uasset_world_composition_validation validation;
             std::memset(&validation, 0, sizeof(validation));
             CHECK(uasset_package_validate_world_composition_consistency(package.get(), &validation,
-                                                                    nullptr) == UASSET_OK);
+                                                                        nullptr) == UASSET_OK);
             CHECK((validation.issue_flags &
                    UASSET_WORLD_COMPOSITION_ISSUE_WORLD_TILE_WITHOUT_COMPOSITION) != 0U);
             CHECK((validation.issue_flags &

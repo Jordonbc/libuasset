@@ -16,9 +16,10 @@ bool test_base_values_both_endian() {
                 Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
                 CHECK(fixture.owner != nullptr);
                 uasset_frame_time_value value{};
-                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &value, nullptr) == UASSET_OK);
-                CHECK(value.present == (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
+                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &value, nullptr) == UASSET_OK);
+                CHECK(value.present ==
+                      (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
                 CHECK(value.frame_number == kFrameNumberValue &&
                       value.sub_frame_bits == kSubFrameBits);
             }
@@ -29,9 +30,10 @@ bool test_base_values_both_endian() {
                 Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
                 CHECK(fixture.owner != nullptr);
                 uasset_frame_rate_value value{};
-                CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &value, nullptr) == UASSET_OK);
-                CHECK(value.present == (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
+                CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &value, nullptr) == UASSET_OK);
+                CHECK(value.present ==
+                      (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
                 CHECK(value.numerator == kRateNumerator && value.denominator == kRateDenominator);
             }
             {
@@ -45,10 +47,12 @@ bool test_base_values_both_endian() {
                           fixture.owner.get(), &fixture.range, 0U, &value, nullptr) == UASSET_OK);
                 CHECK(value.present ==
                       (UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE));
-                CHECK(value.time.present == (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
+                CHECK(value.time.present ==
+                      (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
                 CHECK(value.time.frame_number == kFrameNumberValue &&
                       value.time.sub_frame_bits == kSubFrameBits);
-                CHECK(value.rate.present == (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
+                CHECK(value.rate.present ==
+                      (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
                 CHECK(value.rate.numerator == kRateNumerator &&
                       value.rate.denominator == kRateDenominator);
             }
@@ -60,7 +64,7 @@ bool test_base_values_both_endian() {
                 CHECK(fixture.owner != nullptr);
                 uasset_timecode_value value{};
                 CHECK(uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &value, nullptr) == UASSET_OK);
+                                                           &value, nullptr) == UASSET_OK);
                 CHECK(value.present ==
                       (UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES | UASSET_TIMECODE_SECONDS |
                        UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME));
@@ -87,7 +91,7 @@ bool test_skipped_fields_both_endian() {
             CHECK(fixture.owner != nullptr);
             uasset_frame_time_value value{};
             CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &value, nullptr) == UASSET_OK);
+                                                         &value, nullptr) == UASSET_OK);
             CHECK(value.present == 0U);
         }
         {
@@ -101,7 +105,7 @@ bool test_skipped_fields_both_endian() {
             CHECK(fixture.owner != nullptr);
             uasset_frame_rate_value value{};
             CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &value, nullptr) == UASSET_OK);
+                                                         &value, nullptr) == UASSET_OK);
             CHECK(value.present == 0U);
         }
         {
@@ -114,8 +118,8 @@ bool test_skipped_fields_both_endian() {
             Fixture fixture = make_fixture(std::move(stream), swapped, kModernUe5Version);
             CHECK(fixture.owner != nullptr);
             uasset_qualified_frame_time_value value{};
-            CHECK(uasset_package_get_qualified_frame_time_property(fixture.owner.get(), &fixture.range,
-                                                               0U, &value, nullptr) == UASSET_OK);
+            CHECK(uasset_package_get_qualified_frame_time_property(
+                      fixture.owner.get(), &fixture.range, 0U, &value, nullptr) == UASSET_OK);
             CHECK(value.present == 0U && value.time.present == 0U && value.rate.present == 0U);
         }
         {
@@ -129,8 +133,8 @@ bool test_skipped_fields_both_endian() {
             Fixture fixture = make_fixture(std::move(stream), swapped, kModernUe5Version);
             CHECK(fixture.owner != nullptr);
             uasset_timecode_value value{};
-            CHECK(uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                                   nullptr) == UASSET_OK);
+            CHECK(uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &value, nullptr) == UASSET_OK);
             CHECK(value.present == 0U);
         }
     }
@@ -150,35 +154,35 @@ bool test_setters_both_endian() {
                 Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
                 CHECK(fixture.owner != nullptr);
                 uasset_frame_time_value original{};
-                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &original, nullptr) == UASSET_OK);
-                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &original, nullptr) == UASSET_OK);
+                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &original, nullptr) == UASSET_OK);
+                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &original, nullptr) == UASSET_OK);
                 CHECK(export_unchanged(fixture));
                 uasset_frame_time_value changed = original;
                 changed.frame_number = 123;
                 changed.sub_frame_bits = 0x40000000U;
-                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &changed, nullptr) == UASSET_OK);
+                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &changed, nullptr) == UASSET_OK);
                 uasset_frame_time_value read{};
-                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &read, nullptr) == UASSET_OK);
+                CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &read, nullptr) == UASSET_OK);
                 CHECK(read.frame_number == 123 && read.sub_frame_bits == 0x40000000U);
                 const std::uint8_t* bytes = nullptr;
                 std::size_t size = 0U;
                 CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
                 CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
                 uasset_frame_time_value bad = changed;
                 bad.present = 0x80U;
                 const std::uint8_t* before = bytes;
-                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &bad, nullptr) ==
+                CHECK(uasset_package_set_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &bad, nullptr) ==
                       UASSET_ERROR_UNSUPPORTED_OPERATION);
                 const std::uint8_t* after = nullptr;
                 std::size_t after_size = 0U;
-                CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &after, &after_size,
-                                                    nullptr) == UASSET_OK);
+                CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &after,
+                                                        &after_size, nullptr) == UASSET_OK);
                 CHECK(after == before && after_size == size);
             }
             {
@@ -191,16 +195,16 @@ bool test_setters_both_endian() {
                 changed.present = UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR;
                 changed.numerator = 24U;
                 changed.denominator = 2U;
-                CHECK(uasset_package_set_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &changed, nullptr) == UASSET_OK);
+                CHECK(uasset_package_set_frame_rate_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &changed, nullptr) == UASSET_OK);
                 uasset_frame_rate_value read{};
-                CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &read, nullptr) == UASSET_OK);
+                CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &read, nullptr) == UASSET_OK);
                 CHECK(read.numerator == 24U && read.denominator == 2U);
                 const std::uint8_t* bytes = nullptr;
                 std::size_t size = 0U;
                 CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
                 CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
                 FrameRateOptions missing;
                 missing.include_den = false;
@@ -221,36 +225,39 @@ bool test_setters_both_endian() {
                 Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
                 CHECK(fixture.owner != nullptr);
                 uasset_timecode_value changed{};
-                changed.present = UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES | UASSET_TIMECODE_SECONDS |
-                                  UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME;
+                changed.present = UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES |
+                                  UASSET_TIMECODE_SECONDS | UASSET_TIMECODE_FRAMES |
+                                  UASSET_TIMECODE_DROP_FRAME;
                 changed.hours = 4;
                 changed.minutes = 5;
                 changed.seconds = 6;
                 changed.frames = 30;
                 changed.drop_frame = 0U;
                 CHECK(uasset_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &changed, nullptr) == UASSET_OK);
+                                                           &changed, nullptr) == UASSET_OK);
                 uasset_timecode_value read{};
                 CHECK(uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &read, nullptr) == UASSET_OK);
+                                                           &read, nullptr) == UASSET_OK);
                 CHECK(read.hours == 4 && read.minutes == 5 && read.seconds == 6 &&
                       read.frames == 30 && read.drop_frame == 0U);
                 const std::uint8_t* bytes = nullptr;
                 std::size_t size = 0U;
                 CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
                 CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
                 uasset_timecode_value bad = changed;
                 bad.drop_frame = 2U;
                 CHECK(uasset_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &bad, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                           &bad, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT);
                 bad = changed;
                 bad.present |= 0x80U;
                 CHECK(uasset_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &bad, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                           &bad, nullptr) ==
+                      UASSET_ERROR_INVALID_ARGUMENT);
                 uasset_timecode_value same_before{};
                 CHECK(uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &same_before, nullptr) == UASSET_OK);
+                                                           &same_before, nullptr) == UASSET_OK);
                 CHECK(same_before.hours == 4 && same_before.drop_frame == 0U);
             }
             {
@@ -260,7 +267,8 @@ bool test_setters_both_endian() {
                 Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
                 CHECK(fixture.owner != nullptr);
                 uasset_qualified_frame_time_value changed{};
-                changed.present = UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE;
+                changed.present =
+                    UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE;
                 changed.time.present = UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME;
                 changed.time.frame_number = -7;
                 changed.time.sub_frame_bits = 0x40400000U;
@@ -277,7 +285,7 @@ bool test_setters_both_endian() {
                 const std::uint8_t* bytes = nullptr;
                 std::size_t size = 0U;
                 CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
                 CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
 
                 QualifiedOptions missing;

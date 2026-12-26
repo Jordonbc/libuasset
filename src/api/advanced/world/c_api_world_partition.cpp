@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 
 #include <array>
@@ -64,13 +64,14 @@ bool has_actor_registry_tags(const libuasset::RegistryObjectEntry& object) {
 
 } // namespace
 
-uasset_status uasset_ofpa_actor_key_base36(const char* actor_path, char* out_base36, uasset_error* error) {
+uasset_status uasset_ofpa_actor_key_base36(const char* actor_path, char* out_base36,
+                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (out_base36 == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output buffer is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer is required", GSection);
             }
             const uasset_status checked = require_text(actor_path, "Actor path", error);
             if (checked != UASSET_OK) {
@@ -89,7 +90,7 @@ uasset_status uasset_ofpa_actor_key_base36(const char* actor_path, char* out_bas
 }
 
 uasset_status uasset_ofpa_actor_path_guid(const char* actor_path, uint32_t out_guid_words[4],
-                                  uasset_error* error) {
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -115,7 +116,7 @@ uasset_status uasset_ofpa_actor_path_guid(const char* actor_path, uint32_t out_g
 }
 
 uasset_status uasset_world_partition_guid_base36(const uint32_t guid_words[4], char* out_base36,
-                                         uasset_error* error) {
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -133,15 +134,15 @@ uasset_status uasset_world_partition_guid_base36(const uint32_t guid_words[4], c
 }
 
 uasset_status uasset_ofpa_actor_package_path(const char* actor_path, const char* mount_point,
-                                     const char* package_path, const char* short_name,
-                                     uint32_t scheme, uint8_t external_objects,
-                                     uasset_string* out_package_path, uasset_error* error) {
+                                             const char* package_path, const char* short_name,
+                                             uint32_t scheme, uint8_t external_objects,
+                                             uasset_string* out_package_path, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (out_package_path == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output string is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Output string is required", GSection);
             }
             const uasset_status actor_check = require_text(actor_path, "Actor path", error);
             if (actor_check != UASSET_OK) {
@@ -153,8 +154,8 @@ uasset_status uasset_ofpa_actor_package_path(const char* actor_path, const char*
                                     GSection);
             }
             if (scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Packaging scheme is invalid",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Packaging scheme is invalid", GSection);
             }
             const libuasset::OfpaPackagingScheme parsed_scheme =
                 external_objects != 0U ? libuasset::OfpaPackagingScheme::reduced
@@ -171,7 +172,7 @@ uasset_status uasset_ofpa_actor_package_path(const char* actor_path, const char*
 }
 
 uasset_status uasset_ofpa_infer_packaging_scheme(const char* base_filename, uint32_t* out_scheme,
-                                         uasset_error* error) {
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -189,17 +190,18 @@ uasset_status uasset_ofpa_infer_packaging_scheme(const char* base_filename, uint
         GSection, "Unexpected OFPA scheme inference failure");
 }
 
-uasset_status uasset_ofpa_resolve_packaging_scheme(uint8_t has_stored_scheme, uint32_t stored_scheme,
-                                           uint8_t has_release_stream_version,
-                                           int32_t release_stream_version,
-                                           uint8_t converting_to_external, uint32_t* out_scheme,
-                                           uasset_error* error) {
+uasset_status uasset_ofpa_resolve_packaging_scheme(uint8_t has_stored_scheme,
+                                                   uint32_t stored_scheme,
+                                                   uint8_t has_release_stream_version,
+                                                   int32_t release_stream_version,
+                                                   uint8_t converting_to_external,
+                                                   uint32_t* out_scheme, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (out_scheme == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Scheme output is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Scheme output is required", GSection);
             }
             if (has_stored_scheme != 0U &&
                 stored_scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
@@ -225,8 +227,9 @@ uasset_status uasset_ofpa_resolve_packaging_scheme(uint8_t has_stored_scheme, ui
 }
 
 uasset_status uasset_ofpa_content_bundle_prefix(const char* external_actors_root,
-                                        const char* container_guid_text, const char* relative_path,
-                                        uasset_string* out_prefix, uasset_error* error) {
+                                                const char* container_guid_text,
+                                                const char* relative_path,
+                                                uasset_string* out_prefix, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -246,8 +249,8 @@ uasset_status uasset_ofpa_content_bundle_prefix(const char* external_actors_root
 }
 
 uasset_status uasset_ofpa_edl_prefix(const char* external_actors_root, const char* edl_guid_text,
-                             const char* object_path_root, const char* relative_path,
-                             uasset_string* out_prefix, uasset_error* error) {
+                                     const char* object_path_root, const char* relative_path,
+                                     uasset_string* out_prefix, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -269,12 +272,10 @@ uasset_status uasset_ofpa_edl_prefix(const char* external_actors_root, const cha
         GSection, "Unexpected EDL prefix failure");
 }
 
-uasset_status uasset_world_partition_format_cell_name(const char* world_short_name, const char* grid_name,
-                                              int64_t x, int64_t y, int64_t z,
-                                              uint8_t has_data_layer_hash, uint32_t data_layer_hash,
-                                              uint8_t has_content_bundle_hash,
-                                              uint32_t content_bundle_hash, uasset_string* out_name,
-                                              uasset_error* error) {
+uasset_status uasset_world_partition_format_cell_name(
+    const char* world_short_name, const char* grid_name, int64_t x, int64_t y, int64_t z,
+    uint8_t has_data_layer_hash, uint32_t data_layer_hash, uint8_t has_content_bundle_hash,
+    uint32_t content_bundle_hash, uasset_string* out_name, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -291,9 +292,10 @@ uasset_status uasset_world_partition_format_cell_name(const char* world_short_na
 }
 
 uasset_status uasset_world_partition_spatial_cell_guid(const char* grid_name, int64_t x, int64_t y,
-                                               int64_t z, uint32_t data_layer_id,
-                                               uint32_t content_bundle_hash, int32_t cell_size,
-                                               uint32_t* out_guid_words, uasset_error* error) {
+                                                       int64_t z, uint32_t data_layer_id,
+                                                       uint32_t content_bundle_hash,
+                                                       int32_t cell_size, uint32_t* out_guid_words,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -315,7 +317,7 @@ uasset_status uasset_world_partition_spatial_cell_guid(const char* grid_name, in
 }
 
 uasset_status uasset_world_partition_guid_cityhash64(const uint32_t* guid_words, uint64_t* out_hash,
-                                             uasset_error* error) {
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -329,8 +331,8 @@ uasset_status uasset_world_partition_guid_cityhash64(const uint32_t* guid_words,
         GSection, "Unexpected GUID CityHash64 failure");
 }
 
-uasset_status uasset_world_partition_cityhash64(const uint8_t* data, size_t size, uint64_t* out_hash,
-                                        uasset_error* error) {
+uasset_status uasset_world_partition_cityhash64(const uint8_t* data, size_t size,
+                                                uint64_t* out_hash, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -347,8 +349,9 @@ uasset_status uasset_world_partition_cityhash64(const uint8_t* data, size_t size
         GSection, "Unexpected CityHash64 failure");
 }
 
-uasset_status uasset_world_partition_cityhash64_with_seed(const uint8_t* data, size_t size, uint64_t seed,
-                                                  uint64_t* out_hash, uasset_error* error) {
+uasset_status uasset_world_partition_cityhash64_with_seed(const uint8_t* data, size_t size,
+                                                          uint64_t seed, uint64_t* out_hash,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -365,9 +368,10 @@ uasset_status uasset_world_partition_cityhash64_with_seed(const uint8_t* data, s
         GSection, "Unexpected seeded CityHash64 failure");
 }
 
-uasset_status uasset_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t size, uint64_t seed0,
-                                                   uint64_t seed1, uint64_t* out_hash,
-                                                   uasset_error* error) {
+uasset_status uasset_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t size,
+                                                           uint64_t seed0, uint64_t seed1,
+                                                           uint64_t* out_hash,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -384,12 +388,12 @@ uasset_status uasset_world_partition_cityhash64_with_seeds(const uint8_t* data, 
         GSection, "Unexpected double-seeded CityHash64 failure");
 }
 
-uasset_status uasset_level_instance_id_hash_policy(const uint8_t* container_id, size_t container_size,
-                                           const uint8_t* actor_fname_bytes,
-                                           size_t actor_fname_size,
-                                           const uint8_t* package_short_name_bytes,
-                                           size_t package_short_name_size, uint8_t is_game_world,
-                                           uint64_t* out_hash, uasset_error* error) {
+uasset_status
+uasset_level_instance_id_hash_policy(const uint8_t* container_id, size_t container_size,
+                                     const uint8_t* actor_fname_bytes, size_t actor_fname_size,
+                                     const uint8_t* package_short_name_bytes,
+                                     size_t package_short_name_size, uint8_t is_game_world,
+                                     uint64_t* out_hash, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -418,12 +422,11 @@ uasset_status uasset_level_instance_id_hash_policy(const uint8_t* container_id, 
         GSection, "Unexpected FLevelInstanceID hash policy failure");
 }
 
-uasset_status uasset_level_instance_id_build(const uint32_t container_id_words[4],
-                                     const uint8_t* actor_fname_bytes, size_t actor_fname_size,
-                                     const uint8_t* package_short_name_bytes,
-                                     size_t package_short_name_size, uasset_name_ref actor_name,
-                                     uasset_name_ref package_short_name, uint8_t is_game_world,
-                                     uasset_level_instance_id* out_id, uasset_error* error) {
+uasset_status uasset_level_instance_id_build(
+    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes, size_t actor_fname_size,
+    const uint8_t* package_short_name_bytes, size_t package_short_name_size,
+    uasset_name_ref actor_name, uasset_name_ref package_short_name, uint8_t is_game_world,
+    uasset_level_instance_id* out_id, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -463,8 +466,8 @@ uasset_status uasset_level_instance_id_build(const uint32_t container_id_words[4
 }
 
 uasset_status uasset_level_instance_id_equals(const uasset_level_instance_id* left,
-                                      const uasset_level_instance_id* right, uint8_t* out_equal,
-                                      uasset_error* error) {
+                                              const uasset_level_instance_id* right,
+                                              uint8_t* out_equal, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -495,7 +498,7 @@ uasset_status uasset_level_instance_id_equals(const uasset_level_instance_id* le
 }
 
 uasset_status uasset_actor_metadata_parse(const char* base64, uasset_actor_metadata** out_metadata,
-                                  uasset_error* error) {
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -521,8 +524,9 @@ uint32_t uasset_actor_metadata_version_count(const uasset_actor_metadata* metada
     return metadata == nullptr ? 0U : static_cast<uint32_t>(metadata->versions.size());
 }
 
-uasset_status uasset_actor_metadata_get_version(const uasset_actor_metadata* metadata, uint32_t index,
-                                        uasset_actor_metadata_version* out, uasset_error* error) {
+uasset_status uasset_actor_metadata_get_version(const uasset_actor_metadata* metadata,
+                                                uint32_t index, uasset_actor_metadata_version* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -546,8 +550,8 @@ uasset_status uasset_actor_metadata_get_version(const uasset_actor_metadata* met
 }
 
 uasset_status uasset_actor_metadata_get_descriptor(const uasset_actor_metadata* metadata,
-                                           const uint8_t** out_data, size_t* out_size,
-                                           uasset_error* error) {
+                                                   const uint8_t** out_data, size_t* out_size,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -566,12 +570,11 @@ void uasset_actor_metadata_release(uasset_actor_metadata* metadata) {
     delete metadata;
 }
 
-uasset_status uasset_world_partition_descriptor_classify(const uint8_t* descriptor_bytes,
-                                                 size_t descriptor_size,
-                                                 const uasset_actor_metadata_version* versions,
-                                                 uint32_t version_count,
-                                                 uint8_t* out_opaque_required,
-                                                 uasset_string* out_reason, uasset_error* error) {
+uasset_status
+uasset_world_partition_descriptor_classify(const uint8_t* descriptor_bytes, size_t descriptor_size,
+                                           const uasset_actor_metadata_version* versions,
+                                           uint32_t version_count, uint8_t* out_opaque_required,
+                                           uasset_string* out_reason, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -611,8 +614,9 @@ uasset_status uasset_world_partition_descriptor_classify(const uint8_t* descript
 }
 
 uasset_status uasset_actor_metadata_classify_descriptor(const uasset_actor_metadata* metadata,
-                                                uint8_t* out_opaque_required, uasset_string* out_reason,
-                                                uasset_error* error) {
+                                                        uint8_t* out_opaque_required,
+                                                        uasset_string* out_reason,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -639,8 +643,9 @@ uasset_status uasset_actor_metadata_classify_descriptor(const uasset_actor_metad
 }
 
 uasset_status uasset_package_decode_world_partition_cell_streaming_data(
-    const uasset_package* package, const uint8_t* data, size_t size, uasset_string* out_package_name,
-    uasset_string* out_world_asset, size_t* out_consumed, uasset_error* error) {
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uasset_string* out_package_name, uasset_string* out_world_asset, size_t* out_consumed,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -668,15 +673,16 @@ uasset_status uasset_package_decode_world_partition_cell_streaming_data(
                 return set_error(error, world_asset.error());
             }
             const std::string package_utf8 = package_name->to_utf8();
-            const std::string asset_utf8 =
-                libuasset::c_api_detail::format_soft_object_path(source, *world_asset);
+            const std::string asset_utf8 = libuasset::format_soft_object_path(source, *world_asset);
             OwnedUassetString owned_package_name;
-            const uasset_status first = make_uasset_string(package_utf8, owned_package_name.out(), error);
+            const uasset_status first =
+                make_uasset_string(package_utf8, owned_package_name.out(), error);
             if (first != UASSET_OK) {
                 return first;
             }
             OwnedUassetString owned_world_asset;
-            const uasset_status second = make_uasset_string(asset_utf8, owned_world_asset.out(), error);
+            const uasset_status second =
+                make_uasset_string(asset_utf8, owned_world_asset.out(), error);
             if (second != UASSET_OK) {
                 return second;
             }
@@ -689,10 +695,11 @@ uasset_status uasset_package_decode_world_partition_cell_streaming_data(
         GSection, "Unexpected cell streaming data failure");
 }
 
-uasset_status uasset_package_get_actor_registry_metadata(const uasset_package* package, uint32_t object_index,
-                                                 uasset_string* out_class_path,
-                                                 uasset_actor_metadata** out_metadata,
-                                                 uasset_error* error) {
+uasset_status uasset_package_get_actor_registry_metadata(const uasset_package* package,
+                                                         uint32_t object_index,
+                                                         uasset_string* out_class_path,
+                                                         uasset_actor_metadata** out_metadata,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -739,11 +746,9 @@ uasset_status uasset_package_get_actor_registry_metadata(const uasset_package* p
         GSection, "Unexpected actor registry metadata failure");
 }
 
-uasset_status uasset_package_find_actor_registry_metadata(const uasset_package* package, uint8_t* out_found,
-                                                  uint32_t* out_object_index,
-                                                  uasset_string* out_class_path,
-                                                  uasset_actor_metadata** out_metadata,
-                                                  uasset_error* error) {
+uasset_status uasset_package_find_actor_registry_metadata(
+    const uasset_package* package, uint8_t* out_found, uint32_t* out_object_index,
+    uasset_string* out_class_path, uasset_actor_metadata** out_metadata, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

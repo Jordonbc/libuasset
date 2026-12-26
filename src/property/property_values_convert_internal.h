@@ -12,8 +12,8 @@ namespace libuasset::value_detail {
 
 /** Target integer or floating numeric descriptor used by conversion. */
 struct NumericSpec {
-    uasset_numeric_kind kind = UASSET_NUMERIC_INT32;
-    std::uint32_t node_kind = UASSET_VALUE_INT32;
+    NumericKind kind = NumericKind::int32;
+    std::uint32_t node_kind = GValueKindInt32;
     std::size_t width = 4U;
     bool is_signed = true;
     bool is_floating = false;

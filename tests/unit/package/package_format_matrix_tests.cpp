@@ -254,8 +254,8 @@ void test_world_setting_custom_version() {
                 uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
             if (version < 0 || version > 1) {
                 CHECK(package == nullptr);
-                CHECK(error.code ==
-                      (version < 0 ? UASSET_ERROR_MALFORMED_STRUCTURE : UASSET_ERROR_UNSUPPORTED_VERSION));
+                CHECK(error.code == (version < 0 ? UASSET_ERROR_MALFORMED_STRUCTURE
+                                                 : UASSET_ERROR_UNSUPPORTED_VERSION));
             } else {
                 CHECK(package != nullptr);
                 std::uint8_t found = 0;
@@ -265,7 +265,8 @@ void test_world_setting_custom_version() {
                 CHECK(found == 1 && stored == version);
                 std::uint8_t* written = nullptr;
                 std::size_t size = 0;
-                CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
+                CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) ==
+                      UASSET_OK);
                 CHECK(size == bytes.size());
                 if (size == bytes.size() && written != nullptr) {
                     // Synthetic fixture's hash placeholder is replaced by a real SavedHash.
@@ -540,18 +541,20 @@ void check_legacy_engine_metadata(uasset_package* package, std::uint32_t changel
 
     uasset_engine_version_info untouched{};
     untouched.major = 123U;
-    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, &untouched, nullptr,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, &untouched,
+                                            nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched.major == 123U);
     uasset_string untouched_branch{};
     CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, nullptr,
-                                        &untouched_branch, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &untouched_branch,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched_branch.data == nullptr && untouched_branch.length == 0U);
 
     for (const auto kind : {UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE}) {
         uasset_engine_version_info version{};
         uasset_string branch{};
-        CHECK(uasset_package_get_engine_version(package, kind, &version, &branch, &error) == UASSET_OK);
+        CHECK(uasset_package_get_engine_version(package, kind, &version, &branch, &error) ==
+              UASSET_OK);
         const bool present = !legacy_layout || changelist != 0U;
         CHECK((version.present != 0U) == present);
         CHECK(version.major == (legacy_layout ? (present ? 4U : 0U) : 5U));
@@ -590,8 +593,8 @@ void test_legacy_engine_metadata_view() {
                 continue;
             }
             uasset_error error{};
-            uasset_package* package = uasset_package_open_memory(encoded->bytes.data(),
-                                                         encoded->bytes.size(), nullptr, &error);
+            uasset_package* package = uasset_package_open_memory(
+                encoded->bytes.data(), encoded->bytes.size(), nullptr, &error);
             CHECK(package != nullptr);
             if (!package) {
                 continue;
@@ -599,11 +602,13 @@ void test_legacy_engine_metadata_view() {
             check_legacy_engine_metadata(package, changelist, ue4 == 335);
             std::uint8_t* written = nullptr;
             std::size_t size = 0U;
-            CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) == UASSET_OK);
+            CHECK(uasset_package_write_memory(package, nullptr, &written, &size, &error) ==
+                  UASSET_OK);
             if (written) {
                 CHECK(size == encoded->bytes.size() &&
                       std::equal(encoded->bytes.begin(), encoded->bytes.end(), written));
-                uasset_package* reopened = uasset_package_open_memory(written, size, nullptr, &error);
+                uasset_package* reopened =
+                    uasset_package_open_memory(written, size, nullptr, &error);
                 CHECK(reopened != nullptr);
                 if (reopened) {
                     check_legacy_engine_metadata(reopened, changelist, ue4 == 335);

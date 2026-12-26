@@ -1,6 +1,6 @@
-#include <libuasset/advanced/package/section_inspection.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/section_inspection.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,8 +14,8 @@
 
 #include "api/advanced/package/c_api_section_inspection_internal.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_parse_limits_internal.h"
 #include "core/parse_limits.h"
-#include "core/public_parse_limits.h"
 #include "package/package_section_inspection.h"
 #include "package/package_util.h"
 
@@ -26,6 +26,7 @@ using libuasset::ParseLimits;
 using libuasset::SectionInspectionSnapshot;
 using libuasset::c_api_detail::fill_export_info;
 using libuasset::c_api_detail::make_error_status;
+using libuasset::c_api_detail::parse_public_parse_limits;
 using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
 using namespace libuasset::inspection_api;
@@ -50,9 +51,9 @@ void fill_import_info(const libuasset::ImportEntry& entry, uasset_import_info& o
 extern "C" {
 
 uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* data, size_t size,
-                                                         uint32_t section_flags,
-                                                         const uasset_parse_limits* limits,
-                                                         uasset_error* error) {
+                                                                 uint32_t section_flags,
+                                                                 const uasset_parse_limits* limits,
+                                                                 uasset_error* error) {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -63,9 +64,10 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
             return nullptr;
         }
         ParseLimits parsed_limits;
-        if (!libuasset::parse_public_parse_limits(limits, parsed_limits)) {
+        if (!parse_public_parse_limits(limits, parsed_limits)) {
             make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                              "uasset_parse_limits is malformed or out of range", kInspectionSection);
+                              "uasset_parse_limits is malformed or out of range",
+                              kInspectionSection);
             return nullptr;
         }
         const std::span<const std::uint8_t> bytes = data == nullptr
@@ -77,7 +79,8 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
             set_error(error, libuasset::add_source_context(snapshot.error(), kMemorySource));
             return nullptr;
         }
-        std::unique_ptr<uasset_package_inspection> handle = std::make_unique<uasset_package_inspection>();
+        std::unique_ptr<uasset_package_inspection> handle =
+            std::make_unique<uasset_package_inspection>();
         handle->snapshot = std::move(*snapshot);
         return handle.release();
     } catch (const std::bad_alloc&) {
@@ -96,8 +99,8 @@ void uasset_package_inspection_release(uasset_package_inspection* inspection) {
 }
 
 uasset_status uasset_package_inspection_get_summary(const uasset_package_inspection* inspection,
-                                            uasset_package_inspection_summary* out_summary,
-                                            uasset_error* error) {
+                                                    uasset_package_inspection_summary* out_summary,
+                                                    uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
@@ -160,8 +163,9 @@ uasset_status uasset_package_inspection_get_summary(const uasset_package_inspect
         "Unexpected selective summary read failure");
 }
 
-uasset_status uasset_package_inspection_get_package_name(const uasset_package_inspection* inspection,
-                                                 uasset_string* out_name, uasset_error* error) {
+uasset_status
+uasset_package_inspection_get_package_name(const uasset_package_inspection* inspection,
+                                           uasset_string* out_name, uasset_error* error) {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -186,9 +190,10 @@ uint32_t uasset_package_inspection_name_count(const uasset_package_inspection* i
 }
 
 uasset_status uasset_package_inspection_get_name(const uasset_package_inspection* inspection,
-                                         uint32_t name_index, uasset_string* out_name,
-                                         uasset_error* error) {
-    const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_NAMES, "Name table", error);
+                                                 uint32_t name_index, uasset_string* out_name,
+                                                 uasset_error* error) {
+    const uasset_status ready =
+        section_ready(inspection, UASSET_INSPECTION_NAMES, "Name table", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -215,8 +220,9 @@ uint32_t uasset_package_inspection_import_count(const uasset_package_inspection*
 }
 
 uasset_status uasset_package_inspection_get_import(const uasset_package_inspection* inspection,
-                                           uint32_t import_index, uasset_import_info* out_info,
-                                           uasset_error* error) {
+                                                   uint32_t import_index,
+                                                   uasset_import_info* out_info,
+                                                   uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
@@ -245,8 +251,9 @@ uint32_t uasset_package_inspection_export_count(const uasset_package_inspection*
 }
 
 uasset_status uasset_package_inspection_get_export(const uasset_package_inspection* inspection,
-                                           uint32_t export_index, uasset_export_info* out_info,
-                                           uasset_error* error) {
+                                                   uint32_t export_index,
+                                                   uasset_export_info* out_info,
+                                                   uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
@@ -267,7 +274,8 @@ uasset_status uasset_package_inspection_get_export(const uasset_package_inspecti
         "Unexpected export table read failure");
 }
 
-uint32_t uasset_package_inspection_depends_export_count(const uasset_package_inspection* inspection) {
+uint32_t
+uasset_package_inspection_depends_export_count(const uasset_package_inspection* inspection) {
     if (inspection == nullptr || !loaded(inspection->snapshot, UASSET_INSPECTION_DEPENDS)) {
         return 0U;
     }
@@ -275,8 +283,9 @@ uint32_t uasset_package_inspection_depends_export_count(const uasset_package_ins
 }
 
 uint32_t uasset_package_inspection_depends_count(const uasset_package_inspection* inspection,
-                                             uint32_t export_index, uasset_error* error) {
-    const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_DEPENDS, "Depends map", error);
+                                                 uint32_t export_index, uasset_error* error) {
+    const uasset_status ready =
+        section_ready(inspection, UASSET_INSPECTION_DEPENDS, "Depends map", error);
     if (ready != UASSET_OK) {
         return 0U;
     }
@@ -289,8 +298,10 @@ uint32_t uasset_package_inspection_depends_count(const uasset_package_inspection
 }
 
 uasset_status uasset_package_inspection_get_depends(const uasset_package_inspection* inspection,
-                                            uint32_t export_index, uint32_t dependency_index,
-                                            int32_t* out_package_index, uasset_error* error) {
+                                                    uint32_t export_index,
+                                                    uint32_t dependency_index,
+                                                    int32_t* out_package_index,
+                                                    uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
@@ -317,7 +328,8 @@ uasset_status uasset_package_inspection_get_depends(const uasset_package_inspect
         "Unexpected depends map read failure");
 }
 
-uint32_t uasset_package_inspection_preload_dependency_count(const uasset_package_inspection* inspection) {
+uint32_t
+uasset_package_inspection_preload_dependency_count(const uasset_package_inspection* inspection) {
     if (inspection == nullptr ||
         !loaded(inspection->snapshot, UASSET_INSPECTION_PRELOAD_DEPENDENCIES)) {
         return 0U;
@@ -325,15 +337,16 @@ uint32_t uasset_package_inspection_preload_dependency_count(const uasset_package
     return static_cast<std::uint32_t>(inspection->snapshot.preload_dependencies.size());
 }
 
-uasset_status uasset_package_inspection_get_preload_dependency(const uasset_package_inspection* inspection,
-                                                       uint32_t dependency_index,
-                                                       int32_t* out_package_index,
-                                                       uasset_error* error) {
+uasset_status
+uasset_package_inspection_get_preload_dependency(const uasset_package_inspection* inspection,
+                                                 uint32_t dependency_index,
+                                                 int32_t* out_package_index, uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
-            const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_PRELOAD_DEPENDENCIES,
-                                                  "Preload dependency table", error);
+            const uasset_status ready =
+                section_ready(inspection, UASSET_INSPECTION_PRELOAD_DEPENDENCIES,
+                              "Preload dependency table", error);
             if (ready != UASSET_OK) {
                 return ready;
             }
@@ -350,8 +363,8 @@ uasset_status uasset_package_inspection_get_preload_dependency(const uasset_pack
         "Unexpected preload dependency read failure");
 }
 
-uint32_t
-uasset_package_inspection_soft_package_reference_count(const uasset_package_inspection* inspection) {
+uint32_t uasset_package_inspection_soft_package_reference_count(
+    const uasset_package_inspection* inspection) {
     if (inspection == nullptr ||
         !loaded(inspection->snapshot, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES)) {
         return 0U;
@@ -359,14 +372,15 @@ uasset_package_inspection_soft_package_reference_count(const uasset_package_insp
     return static_cast<std::uint32_t>(inspection->snapshot.soft_package_references.size());
 }
 
-uasset_status uasset_package_inspection_get_soft_package_reference(const uasset_package_inspection* inspection,
-                                                           uint32_t reference_index,
-                                                           uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_package_inspection_get_soft_package_reference(
+    const uasset_package_inspection* inspection, uint32_t reference_index,
+    uasset_name_ref* out_name, uasset_error* error) {
     return guarded_inspection_operation(
         error,
         [&]() -> uasset_status {
-            const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES,
-                                                  "Soft package reference table", error);
+            const uasset_status ready =
+                section_ready(inspection, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES,
+                              "Soft package reference table", error);
             if (ready != UASSET_OK) {
                 return ready;
             }
@@ -384,8 +398,10 @@ uasset_status uasset_package_inspection_get_soft_package_reference(const uasset_
         "Unexpected soft package reference read failure");
 }
 
-uint32_t uasset_package_inspection_soft_object_path_count(const uasset_package_inspection* inspection) {
-    if (inspection == nullptr || !loaded(inspection->snapshot, UASSET_INSPECTION_SOFT_OBJECT_PATHS)) {
+uint32_t
+uasset_package_inspection_soft_object_path_count(const uasset_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, UASSET_INSPECTION_SOFT_OBJECT_PATHS)) {
         return 0U;
     }
     return static_cast<uint32_t>(inspection->snapshot.soft_object_paths.size());
@@ -395,8 +411,8 @@ uasset_status uasset_package_inspection_get_soft_object_path(
     const uasset_package_inspection* inspection, uint32_t path_index,
     uasset_inspection_soft_object_path_info* out_info, uasset_string* out_sub_path,
     uasset_string* out_legacy_sub_path, uasset_string* out_legacy_full_path, uasset_error* error) {
-    const uasset_status ready =
-        section_ready(inspection, UASSET_INSPECTION_SOFT_OBJECT_PATHS, "Soft object path table", error);
+    const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_SOFT_OBJECT_PATHS,
+                                              "Soft object path table", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -447,20 +463,20 @@ uasset_status uasset_package_inspection_get_soft_object_path(
         "Unexpected soft object path failure");
 }
 
-uint32_t uasset_package_inspection_gatherable_text_count(const uasset_package_inspection* inspection) {
+uint32_t
+uasset_package_inspection_gatherable_text_count(const uasset_package_inspection* inspection) {
     if (inspection == nullptr || !loaded(inspection->snapshot, UASSET_INSPECTION_GATHERABLE_TEXT)) {
         return 0U;
     }
     return static_cast<uint32_t>(inspection->snapshot.gatherable_text.size());
 }
 
-uasset_status uasset_package_inspection_get_gatherable_text(const uasset_package_inspection* inspection,
-                                                    uint32_t entry_index,
-                                                    uasset_gatherable_text_info* out_info,
-                                                    uasset_string* out_namespace,
-                                                    uasset_string* out_source_string, uasset_error* error) {
-    const uasset_status ready =
-        section_ready(inspection, UASSET_INSPECTION_GATHERABLE_TEXT, "Gatherable text section", error);
+uasset_status uasset_package_inspection_get_gatherable_text(
+    const uasset_package_inspection* inspection, uint32_t entry_index,
+    uasset_gatherable_text_info* out_info, uasset_string* out_namespace,
+    uasset_string* out_source_string, uasset_error* error) {
+    const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_GATHERABLE_TEXT,
+                                              "Gatherable text section", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -497,8 +513,8 @@ uasset_status uasset_package_inspection_get_gatherable_text_context(
     const uasset_package_inspection* inspection, uint32_t entry_index, uint32_t context_index,
     uasset_gatherable_text_context_info* out_info, uasset_string* out_key_name,
     uasset_string* out_site_description, uasset_string* out_dev_notes, uasset_error* error) {
-    const uasset_status ready =
-        section_ready(inspection, UASSET_INSPECTION_GATHERABLE_TEXT, "Gatherable text section", error);
+    const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_GATHERABLE_TEXT,
+                                              "Gatherable text section", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -537,19 +553,21 @@ uasset_status uasset_package_inspection_get_gatherable_text_context(
         "Unexpected gatherable context failure");
 }
 
-uint32_t uasset_package_inspection_metadata_object_count(const uasset_package_inspection* inspection) {
-    if (inspection == nullptr || !loaded(inspection->snapshot, UASSET_INSPECTION_PACKAGE_METADATA)) {
+uint32_t
+uasset_package_inspection_metadata_object_count(const uasset_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, UASSET_INSPECTION_PACKAGE_METADATA)) {
         return 0U;
     }
     return static_cast<uint32_t>(inspection->snapshot.metadata.object_entries.size());
 }
 
-uasset_status uasset_package_inspection_get_metadata_object(const uasset_package_inspection* inspection,
-                                                    uint32_t object_index,
-                                                    uasset_string* out_object_path,
-                                                    uint32_t* out_tag_count, uasset_error* error) {
+uasset_status
+uasset_package_inspection_get_metadata_object(const uasset_package_inspection* inspection,
+                                              uint32_t object_index, uasset_string* out_object_path,
+                                              uint32_t* out_tag_count, uasset_error* error) {
     const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_PACKAGE_METADATA,
-                                          "Package metadata section", error);
+                                              "Package metadata section", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -568,8 +586,8 @@ uasset_status uasset_package_inspection_get_metadata_object(const uasset_package
         [&]() -> uasset_status {
             const std::string path = libuasset::format_inspection_soft_object_path(
                 inspection->snapshot, entry.object_path);
-            const uasset_status status = inspection_strings({{&path, out_object_path}}, error,
-                                                        "Failed to allocate metadata object path");
+            const uasset_status status = inspection_strings(
+                {{&path, out_object_path}}, error, "Failed to allocate metadata object path");
             if (status != UASSET_OK) {
                 return status;
             }
@@ -579,12 +597,11 @@ uasset_status uasset_package_inspection_get_metadata_object(const uasset_package
         "Unexpected metadata object path failure");
 }
 
-uasset_status uasset_package_inspection_get_metadata_object_tag(const uasset_package_inspection* inspection,
-                                                        uint32_t object_index, uint32_t tag_index,
-                                                        uasset_string* out_key, uasset_string* out_value,
-                                                        uasset_error* error) {
+uasset_status uasset_package_inspection_get_metadata_object_tag(
+    const uasset_package_inspection* inspection, uint32_t object_index, uint32_t tag_index,
+    uasset_string* out_key, uasset_string* out_value, uasset_error* error) {
     const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_PACKAGE_METADATA,
-                                          "Package metadata section", error);
+                                              "Package metadata section", error);
     if (ready != UASSET_OK) {
         return ready;
     }
@@ -613,18 +630,21 @@ uasset_status uasset_package_inspection_get_metadata_object_tag(const uasset_pac
         "Unexpected metadata tag failure");
 }
 
-uint32_t uasset_package_inspection_metadata_root_count(const uasset_package_inspection* inspection) {
-    if (inspection == nullptr || !loaded(inspection->snapshot, UASSET_INSPECTION_PACKAGE_METADATA)) {
+uint32_t
+uasset_package_inspection_metadata_root_count(const uasset_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, UASSET_INSPECTION_PACKAGE_METADATA)) {
         return 0U;
     }
     return static_cast<uint32_t>(inspection->snapshot.metadata.root_entries.size());
 }
 
-uasset_status uasset_package_inspection_get_metadata_root(const uasset_package_inspection* inspection,
-                                                  uint32_t root_index, uasset_string* out_key,
-                                                  uasset_string* out_value, uasset_error* error) {
+uasset_status
+uasset_package_inspection_get_metadata_root(const uasset_package_inspection* inspection,
+                                            uint32_t root_index, uasset_string* out_key,
+                                            uasset_string* out_value, uasset_error* error) {
     const uasset_status ready = section_ready(inspection, UASSET_INSPECTION_PACKAGE_METADATA,
-                                          "Package metadata section", error);
+                                              "Package metadata section", error);
     if (ready != UASSET_OK) {
         return ready;
     }

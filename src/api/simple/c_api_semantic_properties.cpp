@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,9 +14,10 @@
 #include "api/common/c_api_internal.h"
 #include "property/object_value_edit.h"
 #include "property/object_values.h"
-#include <libuasset/advanced/property/values.h>
 
 using libuasset::DecodedPropertyValue;
+using libuasset::DecodedValueCategory;
+using libuasset::DecodedValueClassification;
 using libuasset::DecodedValueNode;
 using libuasset::ErrorCategory;
 using libuasset::ObjectPropertyEntry;
@@ -53,8 +53,8 @@ struct uasset_value_tree {
 namespace {
 
 uasset_status invalid(uasset_error* error, const char* message) {
-    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                             ErrorCategory::invalid_argument, message, GSection);
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                             message, GSection);
 }
 
 uasset_status unsupported(uasset_error* error, const char* message) {
@@ -63,8 +63,8 @@ uasset_status unsupported(uasset_error* error, const char* message) {
 }
 
 uasset_status preservation(uasset_error* error, const char* message) {
-    return make_error_status(error, UASSET_ERROR_PRESERVATION, ErrorCategory::preservation,
-                             message, GSection);
+    return make_error_status(error, UASSET_ERROR_PRESERVATION, ErrorCategory::preservation, message,
+                             GSection);
 }
 
 uasset_status copy_text(const DecodedPropertyValue& document, const ValueTextSpan& span,
@@ -99,78 +99,57 @@ uasset_status lookup_snapshot_property(const uasset_property_snapshot* snapshot,
     return UASSET_OK;
 }
 
-std::uint32_t category_of(std::uint32_t kind) noexcept {
-    switch (kind) {
-    case UASSET_VALUE_NONE:
+std::uint32_t simple_category(DecodedValueCategory category) noexcept {
+    switch (category) {
+    case DecodedValueCategory::none:
         return UASSET_VALUE_CATEGORY_NONE;
-    case UASSET_VALUE_BOOL:
+    case DecodedValueCategory::boolean:
         return UASSET_VALUE_CATEGORY_BOOL;
-    case UASSET_VALUE_INT8:
-    case UASSET_VALUE_INT16:
-    case UASSET_VALUE_INT32:
-    case UASSET_VALUE_INT64:
+    case DecodedValueCategory::integer:
         return UASSET_VALUE_CATEGORY_INTEGER;
-    case UASSET_VALUE_UINT8:
-    case UASSET_VALUE_UINT16:
-    case UASSET_VALUE_UINT32:
-    case UASSET_VALUE_UINT64:
+    case DecodedValueCategory::unsigned_integer:
         return UASSET_VALUE_CATEGORY_UNSIGNED;
-    case UASSET_VALUE_FLOAT:
-    case UASSET_VALUE_DOUBLE:
+    case DecodedValueCategory::floating_point:
         return UASSET_VALUE_CATEGORY_FLOAT;
-    case UASSET_VALUE_FSTRING:
-    case UASSET_VALUE_UTF8_STRING:
-    case UASSET_VALUE_ANSI_STRING:
+    case DecodedValueCategory::string:
         return UASSET_VALUE_CATEGORY_STRING;
-    case UASSET_VALUE_NAME:
+    case DecodedValueCategory::name:
         return UASSET_VALUE_CATEGORY_NAME;
-    case UASSET_VALUE_ENUM:
+    case DecodedValueCategory::enum_value:
         return UASSET_VALUE_CATEGORY_ENUM;
-    case UASSET_VALUE_TEXT:
+    case DecodedValueCategory::text:
         return UASSET_VALUE_CATEGORY_TEXT;
-    case UASSET_VALUE_OBJECT_REF:
-    case UASSET_VALUE_CLASS_REF:
-    case UASSET_VALUE_INTERFACE_REF:
-    case UASSET_VALUE_WEAK_OBJECT_REF:
-    case UASSET_VALUE_LAZY_OBJECT_REF:
-    case UASSET_VALUE_SOFT_OBJECT_REF:
-    case UASSET_VALUE_SOFT_CLASS_REF:
+    case DecodedValueCategory::reference:
         return UASSET_VALUE_CATEGORY_REFERENCE;
-    case UASSET_VALUE_DELEGATE:
-    case UASSET_VALUE_MULTICAST_INLINE_DELEGATE:
-    case UASSET_VALUE_MULTICAST_SPARSE_DELEGATE:
+    case DecodedValueCategory::delegate:
         return UASSET_VALUE_CATEGORY_DELEGATE;
-    case UASSET_VALUE_FIELD_PATH:
+    case DecodedValueCategory::field_path:
         return UASSET_VALUE_CATEGORY_FIELD_PATH;
-    case UASSET_VALUE_STRUCT:
+    case DecodedValueCategory::structure:
         return UASSET_VALUE_CATEGORY_STRUCT;
-    case UASSET_VALUE_ARRAY:
+    case DecodedValueCategory::array:
         return UASSET_VALUE_CATEGORY_ARRAY;
-    case UASSET_VALUE_SET:
+    case DecodedValueCategory::set:
         return UASSET_VALUE_CATEGORY_SET;
-    case UASSET_VALUE_MAP:
+    case DecodedValueCategory::map:
         return UASSET_VALUE_CATEGORY_MAP;
-    case UASSET_VALUE_MAP_PAIR:
+    case DecodedValueCategory::map_entry:
         return UASSET_VALUE_CATEGORY_MAP_ENTRY;
-    case UASSET_VALUE_OPTIONAL:
+    case DecodedValueCategory::optional:
         return UASSET_VALUE_CATEGORY_OPTIONAL;
-    case UASSET_VALUE_BYTE_ARRAY:
+    case DecodedValueCategory::byte_array:
         return UASSET_VALUE_CATEGORY_BYTE_ARRAY;
+    case DecodedValueCategory::unknown:
     default:
         return UASSET_VALUE_CATEGORY_UNKNOWN;
     }
 }
 
-bool is_name_category(std::uint32_t kind) noexcept {
-    return kind == UASSET_VALUE_NAME || kind == UASSET_VALUE_ENUM ||
-           kind == UASSET_VALUE_DELEGATE || kind == UASSET_VALUE_MULTICAST_INLINE_DELEGATE ||
-           kind == UASSET_VALUE_MULTICAST_SPARSE_DELEGATE;
-}
-
 void fill_node(const DecodedValueNode& node, uasset_value_node& out) noexcept {
+    const DecodedValueClassification classification = libuasset::classify_decoded_value(node);
     out = {};
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
-    out.category = category_of(node.kind);
+    out.category = simple_category(classification.category);
     out.role = node.role;
     out.parent_index = node.parent_index;
     out.first_child = node.first_child;
@@ -178,42 +157,11 @@ void fill_node(const DecodedValueNode& node, uasset_value_node& out) noexcept {
     out.child_count = node.child_count;
     out.array_index = node.has_array_index ? node.array_index : 0;
     out.element_count = node.element_count;
-    out.boolean = node.kind == UASSET_VALUE_BOOL && node.boolean != 0U ? 1U : 0U;
+    out.boolean = classification.boolean ? 1U : 0U;
     out.has_array_index = node.has_array_index ? 1U : 0U;
-    switch (node.kind) {
-    case UASSET_VALUE_INT8:
-        out.signed_integer = node.numeric.value.i8;
-        break;
-    case UASSET_VALUE_INT16:
-        out.signed_integer = node.numeric.value.i16;
-        break;
-    case UASSET_VALUE_INT32:
-        out.signed_integer = node.numeric.value.i32;
-        break;
-    case UASSET_VALUE_INT64:
-        out.signed_integer = node.numeric.value.i64;
-        break;
-    case UASSET_VALUE_UINT8:
-        out.unsigned_integer = node.byte_value;
-        break;
-    case UASSET_VALUE_UINT16:
-        out.unsigned_integer = node.numeric.value.u16;
-        break;
-    case UASSET_VALUE_UINT32:
-        out.unsigned_integer = node.numeric.value.u32;
-        break;
-    case UASSET_VALUE_UINT64:
-        out.unsigned_integer = node.numeric.value.u64;
-        break;
-    case UASSET_VALUE_FLOAT:
-        out.floating_point = static_cast<double>(node.numeric.value.f32);
-        break;
-    case UASSET_VALUE_DOUBLE:
-        out.floating_point = node.numeric.value.f64;
-        break;
-    default:
-        break;
-    }
+    out.signed_integer = classification.signed_integer;
+    out.unsigned_integer = classification.unsigned_integer;
+    out.floating_point = classification.floating_point;
 }
 
 uasset_status find_name_for_edit(const libuasset::Package& package, const char* text,
@@ -262,7 +210,7 @@ uasset_status uasset_package_read_properties(uasset_package* package, uint32_t e
             }
             std::unique_ptr<uasset_property_snapshot> result =
                 std::make_unique<uasset_property_snapshot>();
-result->identity = std::make_shared<const PropertySnapshotIdentity>();
+            result->identity = std::make_shared<const PropertySnapshotIdentity>();
             result->snapshot = std::move(*snapshot);
             result->export_index = export_index;
             result->owner = capture_package_edit_owner(*package);
@@ -313,9 +261,8 @@ uasset_status uasset_property_snapshot_get_info(const uasset_property_snapshot* 
 
 uasset_status uasset_property_snapshot_find(const uasset_property_snapshot* snapshot,
                                             const uasset_property_query* query,
-                                            uasset_lookup_result* out_result,
-                                            uint32_t* out_ordinal, uint32_t* out_match_count,
-                                            uasset_error* error) {
+                                            uasset_lookup_result* out_result, uint32_t* out_ordinal,
+                                            uint32_t* out_match_count, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected property lookup failure", [&]() -> uasset_status {
             if (snapshot == nullptr || query == nullptr || out_result == nullptr ||
@@ -325,8 +272,7 @@ uasset_status uasset_property_snapshot_find(const uasset_property_snapshot* snap
             if (query->struct_size != 0U && query->struct_size < sizeof(uasset_property_query)) {
                 return invalid(error, "uasset_property_query.struct_size is too small");
             }
-            if (query->reserved[0] != 0U || query->reserved[1] != 0U ||
-                query->reserved[2] != 0U) {
+            if (query->reserved[0] != 0U || query->reserved[1] != 0U || query->reserved[2] != 0U) {
                 return invalid(error, "uasset_property_query reserved padding must be zero");
             }
             if (query->name == nullptr) {
@@ -367,19 +313,20 @@ uasset_status uasset_property_snapshot_decode(uasset_package* package,
                 return invalid(error, "Package, snapshot and output must be non-NULL");
             }
             if (!matches_package_edit_owner(*package, snapshot->owner)) {
-                return preservation(error, "Property snapshot does not belong to this package handle");
+                return preservation(error,
+                                    "Property snapshot does not belong to this package handle");
             }
             libuasset::ValueResult<DecodedPropertyValue> decoded =
                 libuasset::decode_object_property_value(package->package, snapshot->snapshot,
-                                                         ordinal, package->package.limits);
+                                                        ordinal, package->package.limits);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
             std::unique_ptr<uasset_value_tree> result = std::make_unique<uasset_value_tree>();
-result->owner = capture_package_edit_owner(*package);
-result->snapshot_identity = snapshot->identity;
-result->export_index = snapshot->export_index;
-result->root_ordinal = ordinal;
+            result->owner = capture_package_edit_owner(*package);
+            result->snapshot_identity = snapshot->identity;
+            result->export_index = snapshot->export_index;
+            result->root_ordinal = ordinal;
             result->document = std::move(*decoded);
             *out_tree = result.release();
             return UASSET_OK;
@@ -427,20 +374,22 @@ uasset_status uasset_value_tree_get_text(const uasset_value_tree* tree, uint32_t
             if (located != UASSET_OK) {
                 return located;
             }
+            const DecodedValueClassification classification =
+                libuasset::classify_decoded_value(*node);
             const std::uint32_t field_bits = static_cast<std::uint32_t>(enum_storage_bits(field));
             switch (field_bits) {
             case UASSET_VALUE_TEXT_STRING:
-                if (category_of(node->kind) != UASSET_VALUE_CATEGORY_STRING) {
+                if (classification.category != DecodedValueCategory::string) {
                     return unsupported(error, "Decoded node is not a string node");
                 }
                 return copy_text(tree->document, node->string_text, out_text, error);
             case UASSET_VALUE_TEXT_NAME:
-                if (!is_name_category(node->kind)) {
+                if (!classification.has_name_text) {
                     return unsupported(error, "Decoded node has no name text");
                 }
                 return copy_text(tree->document, node->name_text, out_text, error);
             case UASSET_VALUE_TEXT_REFERENCE:
-                if (category_of(node->kind) != UASSET_VALUE_CATEGORY_REFERENCE) {
+                if (classification.category != DecodedValueCategory::reference) {
                     return unsupported(error, "Decoded node is not a reference node");
                 }
                 return copy_text(tree->document, node->reference_path, out_text, error);
@@ -471,7 +420,8 @@ uasset_status uasset_property_snapshot_apply_edit(uasset_package* package,
                 }
             }
             if (!matches_package_edit_owner(*package, snapshot->owner)) {
-                return preservation(error, "Property snapshot does not belong to this package handle");
+                return preservation(error,
+                                    "Property snapshot does not belong to this package handle");
             }
             ObjectValueEdit internal;
             internal.ordinal = ordinal;
@@ -520,6 +470,17 @@ uasset_status uasset_property_snapshot_apply_edit(uasset_package* package,
                 internal.value.name = name;
                 break;
             }
+            case UASSET_PROPERTY_EDIT_REFERENCE:
+                internal.kind = ObjectValueEditKind::reference;
+                if (edit->text == nullptr) {
+                    internal.value.reference_is_null = true;
+                } else {
+                    if (*edit->text == '\0') {
+                        return invalid(error, "Reference edit path must be non-empty or NULL");
+                    }
+                    internal.value.reference_path = edit->text;
+                }
+                break;
             default:
                 return invalid(error, "Property edit kind is invalid");
             }
@@ -533,67 +494,68 @@ uasset_status uasset_property_snapshot_apply_edit(uasset_package* package,
 }
 
 uasset_status uasset_property_snapshot_apply_nested_numeric_edit(
-uasset_package* package, const uasset_property_snapshot* snapshot,
-const uasset_value_tree* tree, uint32_t node_index, const uasset_property_edit* edit,
-uasset_error* error) {
-return guard_c_api_operation(
-error, GSection, "Unexpected nested property edit failure", [&]() -> uasset_status {
-if (package == nullptr || snapshot == nullptr || tree == nullptr || edit == nullptr) {
-return invalid(error, "Package, snapshot, tree and edit must be non-NULL");
-}
-if (edit->struct_size != 0U && edit->struct_size < sizeof(uasset_property_edit)) {
-return invalid(error, "uasset_property_edit.struct_size is too small");
-}
-for (std::size_t index = 0U; index < sizeof(edit->reserved); ++index) {
-if (edit->reserved[index] != 0U) {
-return invalid(error, "uasset_property_edit reserved padding must be zero");
-}
-}
-if (!matches_package_edit_owner(*package, snapshot->owner) ||
-!matches_package_edit_owner(*package, tree->owner)) {
-return preservation(error,
-"Property snapshot or value tree does not belong to this handle");
-}
-const std::shared_ptr<const PropertySnapshotIdentity> identity =
-tree->snapshot_identity.lock();
-if (!identity || identity != snapshot->identity) {
-return preservation(error,
-"Decoded value tree belongs to a different property snapshot");
-}
-if (tree->export_index != snapshot->export_index ||
-tree->root_ordinal >= uasset_property_snapshot_count(snapshot)) {
-return preservation(error, "Decoded value tree does not belong to this snapshot");
-}
-ObjectValueEdit internal;
-internal.ordinal = tree->root_ordinal;
-switch (edit->kind) {
-case UASSET_PROPERTY_EDIT_INT64:
-internal.kind = ObjectValueEditKind::signed_integer;
-internal.value.signed_integer = edit->integer;
-break;
-case UASSET_PROPERTY_EDIT_UINT64:
-internal.kind = ObjectValueEditKind::unsigned_integer;
-internal.value.unsigned_integer = edit->unsigned_integer;
-break;
-case UASSET_PROPERTY_EDIT_FLOAT64:
-internal.kind = ObjectValueEditKind::floating_point;
-internal.value.floating_point = edit->floating_point;
-internal.value.float_bits = static_cast<float>(edit->floating_point);
-break;
-case UASSET_PROPERTY_EDIT_BOOL:
-case UASSET_PROPERTY_EDIT_STRING:
-case UASSET_PROPERTY_EDIT_NAME:
-return unsupported(error, "Nested edit accepts only fixed-width numeric leaves");
-default:
-return invalid(error, "Property edit kind is invalid");
-}
-const libuasset::Status applied = libuasset::apply_object_nested_numeric_edit(
-package->package, snapshot->snapshot, tree->document, node_index, internal);
-if (!applied) {
-return set_error(error, applied.error());
-}
-return UASSET_OK;
-});
+    uasset_package* package, const uasset_property_snapshot* snapshot,
+    const uasset_value_tree* tree, uint32_t node_index, const uasset_property_edit* edit,
+    uasset_error* error) {
+    return guard_c_api_operation(
+        error, GSection, "Unexpected nested property edit failure", [&]() -> uasset_status {
+            if (package == nullptr || snapshot == nullptr || tree == nullptr || edit == nullptr) {
+                return invalid(error, "Package, snapshot, tree and edit must be non-NULL");
+            }
+            if (edit->struct_size != 0U && edit->struct_size < sizeof(uasset_property_edit)) {
+                return invalid(error, "uasset_property_edit.struct_size is too small");
+            }
+            for (std::size_t index = 0U; index < sizeof(edit->reserved); ++index) {
+                if (edit->reserved[index] != 0U) {
+                    return invalid(error, "uasset_property_edit reserved padding must be zero");
+                }
+            }
+            if (!matches_package_edit_owner(*package, snapshot->owner) ||
+                !matches_package_edit_owner(*package, tree->owner)) {
+                return preservation(
+                    error, "Property snapshot or value tree does not belong to this handle");
+            }
+            const std::shared_ptr<const PropertySnapshotIdentity> identity =
+                tree->snapshot_identity.lock();
+            if (!identity || identity != snapshot->identity) {
+                return preservation(error,
+                                    "Decoded value tree belongs to a different property snapshot");
+            }
+            if (tree->export_index != snapshot->export_index ||
+                tree->root_ordinal >= uasset_property_snapshot_count(snapshot)) {
+                return preservation(error, "Decoded value tree does not belong to this snapshot");
+            }
+            ObjectValueEdit internal;
+            internal.ordinal = tree->root_ordinal;
+            switch (edit->kind) {
+            case UASSET_PROPERTY_EDIT_INT64:
+                internal.kind = ObjectValueEditKind::signed_integer;
+                internal.value.signed_integer = edit->integer;
+                break;
+            case UASSET_PROPERTY_EDIT_UINT64:
+                internal.kind = ObjectValueEditKind::unsigned_integer;
+                internal.value.unsigned_integer = edit->unsigned_integer;
+                break;
+            case UASSET_PROPERTY_EDIT_FLOAT64:
+                internal.kind = ObjectValueEditKind::floating_point;
+                internal.value.floating_point = edit->floating_point;
+                internal.value.float_bits = static_cast<float>(edit->floating_point);
+                break;
+            case UASSET_PROPERTY_EDIT_BOOL:
+            case UASSET_PROPERTY_EDIT_STRING:
+            case UASSET_PROPERTY_EDIT_NAME:
+            case UASSET_PROPERTY_EDIT_REFERENCE:
+                return unsupported(error, "Nested edit accepts only fixed-width numeric leaves");
+            default:
+                return invalid(error, "Property edit kind is invalid");
+            }
+            const libuasset::Status applied = libuasset::apply_object_nested_numeric_edit(
+                package->package, snapshot->snapshot, tree->document, node_index, internal);
+            if (!applied) {
+                return set_error(error, applied.error());
+            }
+            return UASSET_OK;
+        });
 }
 
 } // extern "C"

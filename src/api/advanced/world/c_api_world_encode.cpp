@@ -47,19 +47,18 @@ libuasset::Status from_public_fstring(const uasset_fstring_value* value, FString
 }
 
 /** Commits an encoded byte vector to an allocated buffer. */
-uasset_status commit_bytes(const std::vector<std::uint8_t>& bytes, uint8_t** out_data, size_t* out_size,
-                       uasset_error* error) {
-    return libuasset::c_api_detail::publish_uasset_bytes(bytes, out_data, out_size,
-                                                     "Output allocation failed", GSection, error);
+uasset_status commit_bytes(const std::vector<std::uint8_t>& bytes, uint8_t** out_data,
+                           size_t* out_size, uasset_error* error) {
+    return libuasset::c_api_detail::publish_uasset_bytes(
+        bytes, out_data, out_size, "Output allocation failed", GSection, error);
 }
 
 } // namespace
 
-uasset_status uasset_package_encode_world_native(const uasset_package* package, uint32_t archive_mode,
-                                         int32_t persistent_level, const int32_t* level_refs,
-                                         size_t level_count, int32_t current_level,
-                                         const uasset_fstring_value* url, uint8_t** out_data,
-                                         size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_world_native(
+    const uasset_package* package, uint32_t archive_mode, int32_t persistent_level,
+    const int32_t* level_refs, size_t level_count, int32_t current_level,
+    const uasset_fstring_value* url, uint8_t** out_data, size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -95,12 +94,11 @@ uasset_status uasset_package_encode_world_native(const uasset_package* package, 
         GSection, "Unexpected UWorld native encode failure");
 }
 
-uasset_status uasset_package_encode_world_partition_native(const uasset_package* package,
-                                                   const uasset_wp_native_info* info,
-                                                   uint8_t include_streaming_policy_on_cook_gate,
-                                                   const uasset_fstring_value* const* generated_names,
-                                                   size_t generated_name_count, uint8_t** out_data,
-                                                   size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_world_partition_native(
+    const uasset_package* package, const uasset_wp_native_info* info,
+    uint8_t include_streaming_policy_on_cook_gate,
+    const uasset_fstring_value* const* generated_names, size_t generated_name_count,
+    uint8_t** out_data, size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -188,8 +186,10 @@ uasset_status uasset_package_encode_world_partition_native(const uasset_package*
         GSection, "Unexpected UWorldPartition native encode failure");
 }
 
-uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped, const uasset_fstring_value* debug_name,
-                                         uint8_t** out_data, size_t* out_size, uasset_error* error) {
+uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped,
+                                                 const uasset_fstring_value* debug_name,
+                                                 uint8_t** out_data, size_t* out_size,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -214,7 +214,8 @@ uasset_status uasset_wp_runtime_cell_data_encode(uint8_t swapped, const uasset_f
 
 uasset_status uasset_package_encode_world_partition_cell_streaming_data(
     const uasset_package* package, const uasset_fstring_value* package_name,
-    const uasset_soft_path_value* world_asset, uint8_t** out_data, size_t* out_size, uasset_error* error) {
+    const uasset_soft_path_value* world_asset, uint8_t** out_data, size_t* out_size,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -251,8 +252,8 @@ uasset_status uasset_package_encode_world_partition_cell_streaming_data(
 }
 
 uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
-    const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input, uint8_t** out_data,
-    size_t* out_size, uasset_error* error) {
+    const uasset_package* package, const uasset_wp_cell_mapping_encode_input* input,
+    uint8_t** out_data, size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -314,8 +315,9 @@ uasset_status uasset_package_encode_wp_runtime_cell_object_mapping(
 }
 
 uasset_status uasset_actor_metadata_encode(const uint8_t* descriptor, size_t descriptor_size,
-                                   const uasset_actor_metadata_version* versions,
-                                   uint32_t version_count, uasset_string* out_base64, uasset_error* error) {
+                                           const uasset_actor_metadata_version* versions,
+                                           uint32_t version_count, uasset_string* out_base64,
+                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -341,7 +343,8 @@ uasset_status uasset_actor_metadata_encode(const uint8_t* descriptor, size_t des
                 const uasset_actor_metadata_version& entry = versions[index];
                 if (entry.struct_size != sizeof(entry)) {
                     return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                        "Invalid uasset_actor_metadata_version struct_size", GSection);
+                                        "Invalid uasset_actor_metadata_version struct_size",
+                                        GSection);
                 }
                 if (entry.version < 0) {
                     return tagged_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,

@@ -4,7 +4,7 @@
 
 #include "property/properties.h"
 
-namespace libuasset::c_api_detail {
+namespace libuasset::property_detail {
 
 /** Extract a stock CoreUObject reflected struct identity without basename
  * matching or accepting custom GUID/namespace aliases. */
@@ -55,4 +55,4 @@ inline bool unsupported_stock_struct_semantics(const TaggedPropertyTag& tag) noe
     return tag.bool_true || tag.has_overridable_information || tag.has_external_objects;
 }
 
-} // namespace libuasset::c_api_detail
+} // namespace libuasset::property_detail

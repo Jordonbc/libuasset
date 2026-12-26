@@ -132,8 +132,8 @@ void test_missing_package_export_and_ambiguous(bool swapped) {
     CHECK(create_context(nullptr, context));
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_external_schema_context_add_package(context.context, "/Game/External", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context.context, "/Game/External",
+                                                     external.get(), &error) == UASSET_OK);
 
     PackageOwner missing_export_table =
         make_table_importing(swapped, "/Game/External", "MissingStruct");
@@ -184,7 +184,8 @@ void test_import_chain_failures(bool swapped) {
         CHECK(export_index == 1U);
         ContextOwner context;
         CHECK(create_context(nullptr, context));
-        expect_failure_token(table, context.context, UASSET_ERROR_SCHEMA_UNRESOLVED, test_case.token);
+        expect_failure_token(table, context.context, UASSET_ERROR_SCHEMA_UNRESOLVED,
+                             test_case.token);
     }
 }
 
@@ -221,9 +222,9 @@ void test_cross_package_inheritance_cycle(bool swapped) {
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(uasset_external_schema_context_add_package(context.context, "/Game/A", package_a.get(),
-                                                 &error) == UASSET_OK);
+                                                     &error) == UASSET_OK);
     CHECK(uasset_external_schema_context_add_package(context.context, "/Game/B", package_b.get(),
-                                                 &error) == UASSET_OK);
+                                                     &error) == UASSET_OK);
     expect_failure_token(table, context.context, UASSET_ERROR_SCHEMA_UNRESOLVED, "cycle");
 }
 
@@ -264,10 +265,11 @@ void test_budgets(bool swapped) {
                 CHECK(create_context(&limits, context));
                 uasset_error error;
                 std::memset(&error, 0, sizeof(error));
-                CHECK(uasset_external_schema_context_add_package(context.context, "/Game/Parent",
-                                                             parent.get(), &error) == UASSET_OK);
+                CHECK(uasset_external_schema_context_add_package(
+                          context.context, "/Game/Parent", parent.get(), &error) == UASSET_OK);
                 uasset_data_table_row_values* sentinel =
-                    reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+                    reinterpret_cast<uasset_data_table_row_values*>(
+                        static_cast<std::uintptr_t>(1U));
                 uasset_data_table_row_values* output = sentinel;
                 CHECK(decode_datatable_row(table.get(), context.context, false, &output, &error) ==
                       UASSET_ERROR_SCHEMA_UNRESOLVED);
@@ -314,13 +316,14 @@ void test_budgets(bool swapped) {
                 uasset_error error;
                 std::memset(&error, 0, sizeof(error));
                 CHECK(uasset_external_schema_context_add_package(context.context, "/Game/Leaf",
-                                                             leaf.get(), &error) == UASSET_OK);
+                                                                 leaf.get(), &error) == UASSET_OK);
                 CHECK(uasset_external_schema_context_add_package(context.context, "/Game/Mid",
-                                                             mid.get(), &error) == UASSET_OK);
+                                                                 mid.get(), &error) == UASSET_OK);
                 CHECK(uasset_external_schema_context_add_package(context.context, "/Game/Outer",
-                                                             outer.get(), &error) == UASSET_OK);
+                                                                 outer.get(), &error) == UASSET_OK);
                 uasset_data_table_row_values* sentinel =
-                    reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+                    reinterpret_cast<uasset_data_table_row_values*>(
+                        static_cast<std::uintptr_t>(1U));
                 uasset_data_table_row_values* output = sentinel;
                 CHECK(decode_datatable_row(table.get(), context.context, false, &output, &error) ==
                       UASSET_ERROR_SCHEMA_UNRESOLVED);
@@ -350,10 +353,11 @@ void test_budgets(bool swapped) {
                 CHECK(create_context(&limits, context));
                 uasset_error error;
                 std::memset(&error, 0, sizeof(error));
-                CHECK(uasset_external_schema_context_add_package(context.context, "/Game/External",
-                                                             external.get(), &error) == UASSET_OK);
+                CHECK(uasset_external_schema_context_add_package(
+                          context.context, "/Game/External", external.get(), &error) == UASSET_OK);
                 uasset_data_table_row_values* sentinel =
-                    reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
+                    reinterpret_cast<uasset_data_table_row_values*>(
+                        static_cast<std::uintptr_t>(1U));
                 uasset_data_table_row_values* output = sentinel;
                 CHECK(decode_datatable_row(table.get(), context.context, false, &output, &error) ==
                       UASSET_ERROR_SCHEMA_UNRESOLVED);
@@ -388,8 +392,8 @@ void test_malformed_external_schema(bool swapped) {
     CHECK(create_context(nullptr, context));
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_external_schema_context_add_package(context.context, "/Game/External", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(context.context, "/Game/External",
+                                                     external.get(), &error) == UASSET_OK);
     uasset_data_table_row_values* sentinel =
         reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
     uasset_data_table_row_values* output = sentinel;

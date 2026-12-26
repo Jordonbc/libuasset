@@ -19,10 +19,12 @@ int main(void) {
         uasset_package_validate_layers_with_options(NULL, value, &options, &options_report, NULL);
 
     uasset_validation_saved_hash_info hash_info = {0};
-    const uasset_status hash_status = uasset_validation_report_saved_hash_info(NULL, &hash_info, NULL);
+    const uasset_status hash_status =
+        uasset_validation_report_saved_hash_info(NULL, &hash_info, NULL);
 
     uasset_validation_report_release(NULL);
-    return status == UASSET_ERROR_INVALID_ARGUMENT && value_status == UASSET_ERROR_INVALID_ARGUMENT &&
+    return status == UASSET_ERROR_INVALID_ARGUMENT &&
+                   value_status == UASSET_ERROR_INVALID_ARGUMENT &&
                    with_options_status == UASSET_ERROR_INVALID_ARGUMENT &&
                    hash_status == UASSET_ERROR_INVALID_ARGUMENT && options_status == UASSET_OK &&
                    report == NULL && value_report == NULL && options_report == NULL &&

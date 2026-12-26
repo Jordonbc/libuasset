@@ -4,13 +4,12 @@
 #include <cstring>
 #include <limits>
 #include <string>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_util.h"
 
 using libuasset::ErrorCategory;
@@ -21,8 +20,8 @@ namespace {
 constexpr const char* GSection = "package-semantic";
 
 uasset_status invalid(uasset_error* error, const char* message) {
-    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                              ErrorCategory::invalid_argument, message, GSection);
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                             message, GSection);
 }
 
 } // namespace
@@ -88,7 +87,8 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
                     return set_error(error, resolved_name.error());
                 }
                 name = std::move(*resolved_name);
-                if (index > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) - 1U) {
+                if (index >
+                    static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) - 1U) {
                     return invalid(error, "Import index exceeds the package index range");
                 }
                 const std::int32_t reference = -static_cast<std::int32_t>(index) - 1;
@@ -147,13 +147,10 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.kind = kind_bits;
             result.index = index;
-            result.is_asset =
-                is_export && p.exports.entries()[index].is_asset ? 1U : 0U;
-            const uasset_status status =
-                make_uasset_strings({{&name, &result.name},
-                                     {&path, &result.path},
-                                     {&class_path, &result.class_path}},
-                                    error);
+            result.is_asset = is_export && p.exports.entries()[index].is_asset ? 1U : 0U;
+            const uasset_status status = make_uasset_strings(
+                {{&name, &result.name}, {&path, &result.path}, {&class_path, &result.class_path}},
+                error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -172,28 +169,18 @@ uasset_status uasset_package_find_name(uasset_package* package, const char* name
                 out_name_index == nullptr || out_match_count == nullptr) {
                 return invalid(error, "Package, name and output pointers must be non-NULL");
             }
-            const std::vector<libuasset::NameEntry>& entries =
-                package->package.names.entries();
-            std::uint32_t matches = 0U;
-            std::uint32_t first = 0U;
-            for (std::size_t index = 0U; index < entries.size(); ++index) {
-                if (entries[index].name.to_utf8() == name) {
-                    if (matches == 0U) {
-                        first = static_cast<std::uint32_t>(index);
-                    }
-                    ++matches;
-                }
-            }
+            const libuasset::PackageLookupMatch match =
+                libuasset::find_name_matches(package->package, name);
             uasset_lookup_result result = UASSET_LOOKUP_ABSENT;
-            if (matches == 1U) {
+            if (match.match_count == 1U) {
                 result = UASSET_LOOKUP_FOUND;
-            } else if (matches > 1U) {
+            } else if (match.match_count > 1U) {
                 result = UASSET_LOOKUP_AMBIGUOUS;
             }
             *out_result = result;
-            *out_match_count = matches;
-            if (matches > 0U) {
-                *out_name_index = first;
+            *out_match_count = match.match_count;
+            if (match.match_count > 0U) {
+                *out_name_index = match.index;
             }
             return UASSET_OK;
         });
@@ -211,49 +198,22 @@ uasset_status uasset_package_find_object_by_name(uasset_package* package, const 
                 out_kind == nullptr || out_index == nullptr || out_match_count == nullptr) {
                 return invalid(error, "Package, name and output pointers must be non-NULL");
             }
-            const libuasset::Package& p = package->package;
-            std::uint32_t matches = 0U;
-            uasset_object_kind kind = UASSET_OBJECT_IMPORT;
-            std::uint32_t index = 0U;
-            for (std::size_t i = 0U; i < p.imports.entries().size(); ++i) {
-                libuasset::ValueResult<std::string> text =
-                    libuasset::resolve_name_ref(p, p.imports.entries()[i].object_name);
-                if (!text) {
-                    return set_error(error, text.error());
-                }
-                if (*text == name) {
-                    if (matches == 0U) {
-                        kind = UASSET_OBJECT_IMPORT;
-                        index = static_cast<std::uint32_t>(i);
-                    }
-                    ++matches;
-                }
-            }
-            for (std::size_t i = 0U; i < p.exports.entries().size(); ++i) {
-                libuasset::ValueResult<std::string> text =
-                    libuasset::resolve_name_ref(p, p.exports.entries()[i].object_name);
-                if (!text) {
-                    return set_error(error, text.error());
-                }
-                if (*text == name) {
-                    if (matches == 0U) {
-                        kind = UASSET_OBJECT_EXPORT;
-                        index = static_cast<std::uint32_t>(i);
-                    }
-                    ++matches;
-                }
+            libuasset::ValueResult<libuasset::PackageLookupMatch> match =
+                libuasset::find_object_name_matches(package->package, name);
+            if (!match) {
+                return set_error(error, match.error());
             }
             uasset_lookup_result result = UASSET_LOOKUP_ABSENT;
-            if (matches == 1U) {
+            if (match->match_count == 1U) {
                 result = UASSET_LOOKUP_FOUND;
-            } else if (matches > 1U) {
+            } else if (match->match_count > 1U) {
                 result = UASSET_LOOKUP_AMBIGUOUS;
             }
             *out_result = result;
-            *out_match_count = matches;
-            if (matches > 0U) {
-                *out_kind = kind;
-                *out_index = index;
+            *out_match_count = match->match_count;
+            if (match->match_count > 0U) {
+                *out_kind = match->is_export ? UASSET_OBJECT_EXPORT : UASSET_OBJECT_IMPORT;
+                *out_index = match->index;
             }
             return UASSET_OK;
         });
@@ -271,54 +231,22 @@ uasset_status uasset_package_find_object_by_path(uasset_package* package, const 
                 out_kind == nullptr || out_index == nullptr || out_match_count == nullptr) {
                 return invalid(error, "Package, path and output pointers must be non-NULL");
             }
-            const libuasset::Package& p = package->package;
-            const std::string_view query(path);
-            std::uint32_t matches = 0U;
-            uasset_object_kind kind = UASSET_OBJECT_IMPORT;
-            std::uint32_t index = 0U;
-            for (std::size_t i = 0U; i < p.imports.entries().size(); ++i) {
-                if (i > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) - 1U) {
-                    return invalid(error, "Import index exceeds the package index range");
-                }
-                const std::int32_t reference = -static_cast<std::int32_t>(i) - 1;
-                libuasset::ValueResult<std::string> resolved =
-                    libuasset::resolve_object_path(p, reference);
-                if (!resolved) {
-                    return set_error(error, resolved.error());
-                }
-                if (libuasset::object_paths_equal(*resolved, query)) {
-                    if (matches == 0U) {
-                        kind = UASSET_OBJECT_IMPORT;
-                        index = static_cast<std::uint32_t>(i);
-                    }
-                    ++matches;
-                }
-            }
-            for (std::size_t i = 0U; i < p.exports.entries().size(); ++i) {
-                libuasset::ValueResult<std::string> resolved = libuasset::resolve_export_object_path(
-                    p, static_cast<std::uint32_t>(i));
-                if (!resolved) {
-                    return set_error(error, resolved.error());
-                }
-                if (libuasset::object_paths_equal(*resolved, query)) {
-                    if (matches == 0U) {
-                        kind = UASSET_OBJECT_EXPORT;
-                        index = static_cast<std::uint32_t>(i);
-                    }
-                    ++matches;
-                }
+            libuasset::ValueResult<libuasset::PackageLookupMatch> match =
+                libuasset::find_object_path_matches(package->package, path);
+            if (!match) {
+                return set_error(error, match.error());
             }
             uasset_lookup_result result = UASSET_LOOKUP_ABSENT;
-            if (matches == 1U) {
+            if (match->match_count == 1U) {
                 result = UASSET_LOOKUP_FOUND;
-            } else if (matches > 1U) {
+            } else if (match->match_count > 1U) {
                 result = UASSET_LOOKUP_AMBIGUOUS;
             }
             *out_result = result;
-            *out_match_count = matches;
-            if (matches > 0U) {
-                *out_kind = kind;
-                *out_index = index;
+            *out_match_count = match->match_count;
+            if (match->match_count > 0U) {
+                *out_kind = match->is_export ? UASSET_OBJECT_EXPORT : UASSET_OBJECT_IMPORT;
+                *out_index = match->index;
             }
             return UASSET_OK;
         });

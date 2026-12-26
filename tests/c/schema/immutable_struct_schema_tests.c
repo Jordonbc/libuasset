@@ -1,6 +1,6 @@
 #include "support/property/property_value_fixture.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <libuasset/advanced/objects/native_object.h>
 #include <libuasset/advanced/property/struct_decode.h>
@@ -127,7 +127,7 @@ static uasset_value_type_desc leaf_desc(const char* name) {
 }
 
 static uasset_struct_field_desc field_desc(const char* name, const uasset_value_type_desc* type,
-                                       uint32_t array_dim) {
+                                           uint32_t array_dim) {
     uasset_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
@@ -137,10 +137,9 @@ static uasset_struct_field_desc field_desc(const char* name, const uasset_value_
     return descriptor;
 }
 
-static uasset_struct_field_desc nested_field_desc(const char* name, const uasset_value_type_desc* type,
-                                              uint32_t array_dim,
-                                              const uasset_struct_field_desc* nested,
-                                              uint32_t nested_count) {
+static uasset_struct_field_desc
+nested_field_desc(const char* name, const uasset_value_type_desc* type, uint32_t array_dim,
+                  const uasset_struct_field_desc* nested, uint32_t nested_count) {
     uasset_struct_field_desc descriptor = field_desc(name, type, array_dim);
     descriptor.nested_fields = nested;
     descriptor.nested_field_count = nested_count;
@@ -211,7 +210,7 @@ static void test_nested_immutable_and_schema_adapter(void) {
     uasset_value_type_desc bool_desc = leaf_desc("BoolProperty");
     uasset_value_type_desc str_desc = leaf_desc("StrProperty");
     uasset_value_type_desc struct_children[2] = {leaf_desc("MyStruct"),
-                                             leaf_desc("/Script/CoreUObject")};
+                                                 leaf_desc("/Script/CoreUObject")};
     uasset_value_type_desc struct_desc;
     memset(&struct_desc, 0, sizeof(struct_desc));
     struct_desc.struct_size = sizeof(struct_desc);
@@ -256,7 +255,8 @@ static void test_nested_immutable_and_schema_adapter(void) {
         CHECK(uasset_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == UASSET_OK);
         CHECK(identity.has_type_tree_guid == 1U && identity.has_legacy_struct_guid == 0U);
         uasset_string guid_name = {0};
-        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == UASSET_OK &&
+        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) ==
+                  UASSET_OK &&
               pv_text_equals(&guid_name, "Guid1"));
         uasset_property_value_release(decoded);
         decoded = NULL;
@@ -265,18 +265,18 @@ static void test_nested_immutable_and_schema_adapter(void) {
     /* Modern tagged StructProperty tags are not immutable binary values. */
     decoded = NULL;
     memset(&error_out, 0, sizeof(error_out));
-    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 5U, schema, 2U,
-                                                   &decoded,
-                                                   &error_out) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 5U, schema,
+                                                       2U, &decoded, &error_out) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           decoded == NULL);
 
     /* Negative ArrayIndex is rejected in the schema-driven immutable path. */
     {
         uasset_property_value* unchanged = (uasset_property_value*)(uintptr_t)1U;
         memset(&error_out, 0, sizeof(error_out));
-        CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 6U, schema,
-                                                       2U, &unchanged,
-                                                       &error_out) == UASSET_ERROR_MALFORMED_PROPERTY &&
+        CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 6U,
+                                                           schema, 2U, &unchanged, &error_out) ==
+                  UASSET_ERROR_MALFORMED_PROPERTY &&
               unchanged == (uasset_property_value*)(uintptr_t)1U);
     }
 
@@ -315,31 +315,35 @@ static void test_nested_immutable_and_schema_adapter(void) {
     if (schema_list != NULL) {
         uasset_property_value* schema_value = NULL;
         memset(&error_out, 0, sizeof(error_out));
-        const uasset_status adapter_status = uasset_package_decode_immutable_struct_value_from_schema(
-            fixture.package, schema_list, 0U, &fixture.range, 1U, &schema_value, &error_out);
+        const uasset_status adapter_status =
+            uasset_package_decode_immutable_struct_value_from_schema(
+                fixture.package, schema_list, 0U, &fixture.range, 1U, &schema_value, &error_out);
         if (adapter_status != UASSET_OK) {
             fprintf(stderr, "schema adapter error: %s\n", error_out.message);
         }
         CHECK(adapter_status == UASSET_OK && schema_value != NULL);
         if (schema_value != NULL) {
             uasset_value_node_info root = node_at(schema_value, 0U);
-            CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U && root.value_size == 11U);
-            uasset_value_node_info field_a = node_at(schema_value, child_at(schema_value, root, 0U));
+            CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U &&
+                  root.value_size == 11U);
+            uasset_value_node_info field_a =
+                node_at(schema_value, child_at(schema_value, root, 0U));
             CHECK(field_a.kind == UASSET_VALUE_INT32 && field_a.numeric.value.i32 == 4);
             const uint32_t field_b_index = child_at(schema_value, root, 1U);
             uasset_value_node_info field_b = node_at(schema_value, field_b_index);
             CHECK(field_b.kind == UASSET_VALUE_FSTRING && field_b.value_size == 7U);
             uasset_value_struct_identity schema_identity;
             memset(&schema_identity, 0, sizeof(schema_identity));
-            CHECK(uasset_property_value_get_struct_identity(schema_value, 0U, &schema_identity, NULL) ==
-                  UASSET_OK);
+            CHECK(uasset_property_value_get_struct_identity(schema_value, 0U, &schema_identity,
+                                                            NULL) == UASSET_OK);
             CHECK(schema_identity.has_type_tree_guid == 1U);
             uasset_string schema_guid_name = {0};
-            CHECK(uasset_property_value_get_struct_type_guid_name(schema_value, 0U, &schema_guid_name,
-                                                              NULL) == UASSET_OK &&
+            CHECK(uasset_property_value_get_struct_type_guid_name(
+                      schema_value, 0U, &schema_guid_name, NULL) == UASSET_OK &&
                   pv_text_equals(&schema_guid_name, "Guid1"));
             uasset_string text = {0};
-            CHECK(uasset_property_value_get_string(schema_value, field_b_index, &text, NULL) == UASSET_OK &&
+            CHECK(uasset_property_value_get_string(schema_value, field_b_index, &text, NULL) ==
+                      UASSET_OK &&
                   pv_text_equals(&text, "Hi"));
             uasset_property_value_release(schema_value);
         }
@@ -359,17 +363,17 @@ static void test_nested_immutable_and_schema_adapter(void) {
             uasset_error local_error;
             memset(&local_error, 0, sizeof(local_error));
             for (i = 0U; i < 6U; ++i) {
-                CHECK(uasset_package_add_name(schema_package, fixed_names[i], &ni[i], &local_error) ==
-                          UASSET_OK &&
+                CHECK(uasset_package_add_name(schema_package, fixed_names[i], &ni[i],
+                                              &local_error) == UASSET_OK &&
                       ni[i] == i);
             }
             for (i = 0U; i < sizeof(GNames) / sizeof(GNames[0]); ++i) {
-                CHECK(uasset_package_add_name(schema_package, GNames[i], &ni[6U + i], &local_error) ==
-                          UASSET_OK &&
+                CHECK(uasset_package_add_name(schema_package, GNames[i], &ni[6U + i],
+                                              &local_error) == UASSET_OK &&
                       ni[6U + i] == 6U + i);
             }
-            CHECK(uasset_package_add_name(schema_package, "ScriptStruct", &ni[6U + i], &local_error) ==
-                      UASSET_OK &&
+            CHECK(uasset_package_add_name(schema_package, "ScriptStruct", &ni[6U + i],
+                                          &local_error) == UASSET_OK &&
                   ni[6U + i] == 6U + i);
             const uint32_t script_struct_index = ni[6U + i];
             uasset_import_info imp;
@@ -377,12 +381,14 @@ static void test_nested_immutable_and_schema_adapter(void) {
             imp.class_package.index = 1;
             imp.class_name.index = 2;
             imp.object_name.index = 1;
-            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) == UASSET_OK &&
+            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) ==
+                      UASSET_OK &&
                   idx == 0U);
             imp.class_name.index = 3;
             imp.object_name.index = (int32_t)script_struct_index;
             imp.outer_index = -1;
-            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) == UASSET_OK &&
+            CHECK(uasset_package_add_import(schema_package, &imp, &idx, &local_error) ==
+                      UASSET_OK &&
                   idx == 1U);
             uint8_t native_payload[1024] = {0};
             size_t np = 0U;
@@ -405,11 +411,11 @@ static void test_nested_immutable_and_schema_adapter(void) {
             native_entry.script_serialization_start_offset = 0;
             native_entry.script_serialization_end_offset = native_script_end;
             CHECK(uasset_package_add_export(schema_package, &native_entry, native_payload, np, &idx,
-                                        &local_error) == UASSET_OK &&
+                                            &local_error) == UASSET_OK &&
                   idx == 0U);
             uasset_native_object* native_schema = NULL;
             CHECK(uasset_package_decode_native_object(schema_package, 0U, &native_schema,
-                                                  &local_error) == UASSET_OK &&
+                                                      &local_error) == UASSET_OK &&
                   native_schema != NULL);
             if (native_schema != NULL) {
                 uasset_property_value* native_value = NULL;
@@ -455,8 +461,8 @@ static void test_nested_immutable_and_schema_adapter(void) {
         for (uint32_t index = 0; index < count; ++index) {
             uasset_severity severity = UASSET_SEVERITY_INFO;
             uasset_string message = {0};
-            if (uasset_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
-                UASSET_OK) {
+            if (uasset_tagged_property_list_get_diagnostic(list, index, &severity, &message,
+                                                           NULL) == UASSET_OK) {
                 if (message.data != NULL && strstr(message.data, "Duplicate PropertyGuid") != NULL)
                     duplicate_guid = 1;
                 uasset_string_release(&message);

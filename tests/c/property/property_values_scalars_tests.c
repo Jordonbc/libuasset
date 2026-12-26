@@ -169,8 +169,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "IntProperty"));
     uasset_value_wire_view wire = {0};
-    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 4U &&
-          wire.data != NULL && wire.swapped == 0U);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK &&
+          wire.size == 4U && wire.data != NULL && wire.swapped == 0U);
     uasset_fstring_value* wrong = NULL;
     CHECK(uasset_property_value_get_fstring(decoded, 0U, &wrong, NULL) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION &&
@@ -180,8 +180,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
-    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 0U &&
-          wire.data == NULL);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK &&
+          wire.size == 0U && wire.data == NULL);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 2U, &decoded) == UASSET_OK && decoded != NULL);
@@ -221,8 +221,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_OK && decoded != NULL);
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_ENUM && info.name_ref.index == (int32_t)N_RUNNING);
-    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK && text.data != NULL &&
-          strstr(text.data, "ByteProperty") != NULL);
+    CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
+          text.data != NULL && strstr(text.data, "ByteProperty") != NULL);
     uasset_string_release(&text);
     uasset_property_value_release(decoded);
 
@@ -245,15 +245,17 @@ static void test_scalar_and_reference_values(void) {
     CHECK(uasset_property_value_get_fstring(decoded, 0U, &string_value, NULL) == UASSET_OK &&
           string_value != NULL);
     uasset_fstring_view view = {0};
-    CHECK(uasset_fstring_get_view(string_value, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
-          view.units == 2U && view.ansi != NULL && memcmp(view.ansi, "Hi", 2U) == 0);
+    CHECK(uasset_fstring_get_view(string_value, &view, NULL) == UASSET_OK &&
+          view.form == UASSET_FSTRING_ANSI && view.units == 2U && view.ansi != NULL &&
+          memcmp(view.ansi, "Hi", 2U) == 0);
     uasset_fstring_release(string_value);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 10U, &decoded) == UASSET_OK && decoded != NULL);
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_UTF8_STRING && info.string_form == UASSET_VALUE_STRING_FORM_UTF8 &&
-          info.string_units == 2U && info.payload_size == 2U && info.value_size == 6U);
+    CHECK(info.kind == UASSET_VALUE_UTF8_STRING &&
+          info.string_form == UASSET_VALUE_STRING_FORM_UTF8 && info.string_units == 2U &&
+          info.payload_size == 2U && info.value_size == 6U);
     uasset_value_wire_view utf8_wire = {0};
     CHECK(uasset_property_value_get_wire(decoded, 0U, &utf8_wire, NULL) == UASSET_OK &&
           utf8_wire.size == 6U && utf8_wire.data[4] == 'H' && utf8_wire.data[5] == 'i');
@@ -264,8 +266,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(info.kind == UASSET_VALUE_ANSI_STRING &&
           info.string_form == UASSET_VALUE_STRING_FORM_ANSI_COMPACT && info.string_units == 2U &&
           info.payload_size == 2U);
-    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 6U &&
-          wire.data != NULL && wire.data[4] == 0xFFU && wire.data[5] == 0x00U);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK &&
+          wire.size == 6U && wire.data != NULL && wire.data[4] == 0xFFU && wire.data[5] == 0x00U);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 12U, &decoded) == UASSET_OK && decoded != NULL);
@@ -282,7 +284,7 @@ static void test_scalar_and_reference_values(void) {
 
     uasset_property_value* unchanged = NULL;
     CHECK(uasset_package_decode_property_value(fixture.package, &fixture.range, 14U, &unchanged,
-                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                               NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     CHECK(uasset_package_decode_property_value(NULL, &fixture.range, 0U, &unchanged, NULL) ==
               UASSET_ERROR_INVALID_ARGUMENT &&
@@ -372,8 +374,8 @@ static void test_byte_enum_value_forms(void) {
           info.kind == UASSET_VALUE_UINT8 && info.byte_value == 0x7FU && info.value_size == 1U);
     CHECK(uasset_property_value_get_type_name(decoded, 0U, &text, NULL) == UASSET_OK &&
           pv_text_equals(&text, "ByteProperty"));
-    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 1U &&
-          wire.data[0] == 0x7FU);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK &&
+          wire.size == 1U && wire.data[0] == 0x7FU);
     uasset_property_value_release(decoded);
 
     decoded = NULL;

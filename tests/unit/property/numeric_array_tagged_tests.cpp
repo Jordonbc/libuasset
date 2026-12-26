@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/array.h>
 
 #include <algorithm>
@@ -83,7 +83,8 @@ void tagged(int32_t version, bool swapped) {
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &idx, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &idx, nullptr) ==
+          UASSET_OK);
     uasset_error error{};
     uasset_numeric_value values[2]{};
     uint32_t count = 0, kind = 0;
@@ -91,27 +92,30 @@ void tagged(int32_t version, bool swapped) {
         uasset_package_get_numeric_array(p.get(), &range, 0, values, 2, &count, &kind, &error);
     if (read != UASSET_OK)
         std::fprintf(stderr, "v%d swapped=%d: %s\n", version, swapped, error.message);
-    CHECK(read == UASSET_OK && kind == UASSET_NUMERIC_INT32 && count == 2 && values[0].value.i32 == 13 &&
-          values[1].value.i32 == 0x01020304);
+    CHECK(read == UASSET_OK && kind == UASSET_NUMERIC_INT32 && count == 2 &&
+          values[0].value.i32 == 13 && values[1].value.i32 == 0x01020304);
     values[1].value.i32 = 0x11223344;
-    CHECK(uasset_package_set_numeric_array(p.get(), &range, 0, kind, values, count, nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_numeric_array(p.get(), &range, 0, kind, values, count, nullptr) ==
+          UASSET_OK);
     uint8_t* encoded = nullptr;
     size_t size = 0;
     CHECK(uasset_package_write_memory(p.get(), nullptr, &encoded, &size, nullptr) == UASSET_OK);
-    Owner loaded(uasset_package_open_memory(encoded, size, nullptr, nullptr), uasset_package_release);
+    Owner loaded(uasset_package_open_memory(encoded, size, nullptr, nullptr),
+                 uasset_package_release);
     uasset_buffer_release(encoded);
     CHECK(loaded);
     if (!loaded)
         return;
     CHECK(uasset_package_get_numeric_array(loaded.get(), &range, 0, values, 2, &count, &kind,
-                                       nullptr) == UASSET_OK &&
+                                           nullptr) == UASSET_OK &&
           kind == UASSET_NUMERIC_INT32 && count == 2 && values[1].value.i32 == 0x11223344);
     const uint8_t* actual = nullptr;
     size_t actual_size = 0;
     const std::vector<uint8_t> expected = swapped ? std::vector<uint8_t>{0x11, 0x22, 0x33, 0x44}
                                                   : std::vector<uint8_t>{0x44, 0x33, 0x22, 0x11};
     std::copy(expected.begin(), expected.end(), wire.begin() + static_cast<ptrdiff_t>(offset) + 8);
-    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &actual_size, nullptr) ==
+              UASSET_OK &&
           actual && actual_size == wire.size() && std::equal(wire.begin(), wire.end(), actual));
 }
 } // namespace

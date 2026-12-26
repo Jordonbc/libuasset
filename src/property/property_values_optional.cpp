@@ -26,7 +26,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
     }
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, UASSET_VALUE_OPTIONAL, role, 0);
+        state.create_node(parent, GValueKindOptional, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -42,13 +42,13 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         state.finish_value(*created, start, base_offset + reader.position() - start);
         return *created;
     }
-    state.doc.nodes[*created].flags |= UASSET_VALUE_FLAG_OPTIONAL_PRESENT;
+    state.doc.nodes[*created].flags |= GValueFlagOptionalPresent;
     const PropertyTypeSpec& destination = type.children.front();
     const bool modern = state.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
     if (modern) {
         const ValueResult<std::uint32_t> child =
             decode_typed_value(state, reader, base_offset, destination, *created,
-                               UASSET_VALUE_ROLE_OPTIONAL_VALUE, depth + 1U, true, nullptr);
+                               GValueRoleOptionalValue, depth + 1U, true, nullptr);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -71,7 +71,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         state.rollback(node_mark, text_mark);
         state.diagnostics.items().resize(diagnostic_mark);
         const ValueResult<std::uint32_t> unknown =
-            state.create_node(*created, UASSET_VALUE_UNKNOWN, UASSET_VALUE_ROLE_OPTIONAL_VALUE, 0);
+            state.create_node(*created, GValueKindUnknown, GValueRoleOptionalValue, 0);
         if (!unknown) {
             return std::unexpected(unknown.error());
         }
@@ -85,9 +85,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
                 return std::unexpected(normalize_value_error(skipped.error()));
             }
         }
-        state.doc.nodes[*created].flags &=
-            ~static_cast<std::uint32_t>(UASSET_VALUE_FLAG_OPTIONAL_PRESENT);
-        state.doc.nodes[*created].flags |= UASSET_VALUE_FLAG_NORMALIZED_EMPTY;
+        state.doc.nodes[*created].flags &= ~static_cast<std::uint32_t>(GValueFlagOptionalPresent);
+        state.doc.nodes[*created].flags |= GValueFlagNormalizedEmpty;
         state.diagnostics.warning(
             ErrorCategory::schema_unresolved,
             "Legacy optional inner value cannot be converted or is unsupported; "
@@ -101,7 +100,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
             return preserve_unset();
         }
         const ValueResult<std::uint32_t> child =
-            state.create_node(*created, UASSET_VALUE_BOOL, UASSET_VALUE_ROLE_OPTIONAL_VALUE, 0);
+            state.create_node(*created, GValueKindBool, GValueRoleOptionalValue, 0);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -141,7 +140,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
     }
     const ValueResult<std::uint32_t> child =
         decode_typed_value(state, *inner_reader, value_offset, *inner_type, *created,
-                           UASSET_VALUE_ROLE_OPTIONAL_VALUE, depth + 1U, true, nullptr);
+                           GValueRoleOptionalValue, depth + 1U, true, nullptr);
     if (!child) {
         if (child.error().limit == GValueNodeLimitName) {
             return std::unexpected(child.error());

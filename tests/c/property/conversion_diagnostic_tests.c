@@ -40,8 +40,8 @@ static uasset_value_type_desc leaf(const char* name) {
     return descriptor;
 }
 
-static uasset_value_type_desc with_children(const char* name, const uasset_value_type_desc* children,
-                                        uint32_t count) {
+static uasset_value_type_desc
+with_children(const char* name, const uasset_value_type_desc* children, uint32_t count) {
     uasset_value_type_desc descriptor = leaf(name);
     descriptor.children = children;
     descriptor.child_count = count;
@@ -73,8 +73,8 @@ static void check_report_has_conversion_finding(const uasset_package* package,
         return;
     }
     uasset_validation_layer_info semantic = {0};
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA, &semantic,
-                                          NULL) == UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                              &semantic, NULL) == UASSET_OK);
     CHECK(semantic.outcome == (uint32_t)UASSET_VALIDATION_OUTCOME_WARNING &&
           semantic.finding_count >= 1U);
     int found = 0;
@@ -128,7 +128,7 @@ static void test_conversion_diagnostics(void) {
     uasset_property_value* converted = NULL;
     uasset_value_type_desc dest = leaf("Int8Property");
     CHECK(uasset_package_decode_property_value_as(fixture.package, &fixture.range, 0U, &dest,
-                                              &converted, NULL) == UASSET_OK &&
+                                                  &converted, NULL) == UASSET_OK &&
           converted != NULL);
     if (converted != NULL) {
         CHECK(uasset_property_value_diagnostic_count(converted) == 1U);
@@ -136,8 +136,8 @@ static void test_conversion_diagnostics(void) {
         memset(&info, 0x5A, sizeof(info));
         uasset_string message = {0};
         uasset_error error = {0};
-        CHECK(uasset_property_value_get_conversion_diagnostic(converted, 0U, &info, &message, &error) ==
-              UASSET_OK);
+        CHECK(uasset_property_value_get_conversion_diagnostic(converted, 0U, &info, &message,
+                                                              &error) == UASSET_OK);
         CHECK(info.struct_size == (uint32_t)sizeof(info));
         CHECK(info.severity == UASSET_SEVERITY_WARNING);
         CHECK(info.has_offset == 1U && info.offset == 0U);
@@ -149,9 +149,10 @@ static void test_conversion_diagnostics(void) {
               strstr(message.data, "loses data at the destination width") != NULL);
         uasset_string old_message = {0};
         uasset_severity old_severity = UASSET_SEVERITY_INFO;
-        CHECK(uasset_property_value_get_diagnostic(converted, 0U, &old_severity, &old_message, NULL) ==
-                  UASSET_OK &&
-              old_severity == UASSET_SEVERITY_WARNING && strcmp(old_message.data, message.data) == 0);
+        CHECK(uasset_property_value_get_diagnostic(converted, 0U, &old_severity, &old_message,
+                                                   NULL) == UASSET_OK &&
+              old_severity == UASSET_SEVERITY_WARNING &&
+              strcmp(old_message.data, message.data) == 0);
         uasset_string_release(&old_message);
         uasset_string_release(&message);
 
@@ -162,15 +163,15 @@ static void test_conversion_diagnostics(void) {
         bad_message.data = NULL;
         bad_message.length = 9U;
         const uasset_string before_bad_message = bad_message;
-        CHECK(uasset_property_value_get_conversion_diagnostic(converted, 1U, &sentinel, &bad_message,
-                                                          NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_property_value_get_conversion_diagnostic(
+                  converted, 1U, &sentinel, &bad_message, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
         CHECK(bad_message.data == before_bad_message.data &&
               bad_message.length == before_bad_message.length);
-        CHECK(uasset_property_value_get_conversion_diagnostic(NULL, 0U, &sentinel, &bad_message,
-                                                          NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_property_value_get_conversion_diagnostic(converted, 0U, &sentinel, NULL, NULL) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_property_value_get_conversion_diagnostic(
+                  NULL, 0U, &sentinel, &bad_message, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_property_value_get_conversion_diagnostic(
+                  converted, 0U, &sentinel, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
         check_report_has_conversion_finding(fixture.package, converted);
@@ -179,7 +180,7 @@ static void test_conversion_diagnostics(void) {
 
     dest = leaf("Utf8StrProperty");
     CHECK(uasset_package_decode_property_value_as(fixture.package, &fixture.range, 1U, &dest,
-                                              &converted, NULL) == UASSET_OK &&
+                                                  &converted, NULL) == UASSET_OK &&
           converted != NULL);
     if (converted != NULL) {
         check_no_diagnostic_warning(converted);
@@ -189,7 +190,7 @@ static void test_conversion_diagnostics(void) {
     const uasset_value_type_desc dest_children[2] = {leaf("Vector"), leaf("/Script/CoreUObject")};
     dest = with_children("StructProperty", dest_children, 2U);
     CHECK(uasset_package_decode_property_value_as(fixture.package, &fixture.range, 2U, &dest,
-                                              &converted, NULL) == UASSET_OK &&
+                                                  &converted, NULL) == UASSET_OK &&
           converted != NULL);
     if (converted != NULL) {
         check_no_diagnostic_warning(converted);
@@ -198,7 +199,8 @@ static void test_conversion_diagnostics(void) {
 
     uasset_validation_report* report = NULL;
     uasset_error error = {0};
-    CHECK(uasset_package_validate_layers_with_value(fixture.package, NULL, &report, &error) == UASSET_OK &&
+    CHECK(uasset_package_validate_layers_with_value(fixture.package, NULL, &report, &error) ==
+              UASSET_OK &&
           report != NULL);
     if (report != NULL) {
         uasset_validation_report_release(report);

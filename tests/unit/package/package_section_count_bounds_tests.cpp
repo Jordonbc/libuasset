@@ -356,7 +356,8 @@ bool open_memory_rejects_malformed(const std::vector<std::uint8_t>& bytes) {
     uasset_open_options options{};
     uasset_open_options_init(&options);
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     if (package != nullptr) {
         uasset_package_release(package);
         return false;

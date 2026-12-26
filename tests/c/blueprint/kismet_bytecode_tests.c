@@ -97,13 +97,15 @@ static void test_kismet_bytecode_framing(void) {
     uasset_kismet_framing_validation validation;
     memset(&validation, 0, sizeof(validation));
     const uint8_t abc[3] = {'A', 'B', 'C'};
-    CHECK(uasset_kismet_validate_bytecode_framing(abc, 3U, 5U, 3U, &validation, &error) == UASSET_OK);
+    CHECK(uasset_kismet_validate_bytecode_framing(abc, 3U, 5U, 3U, &validation, &error) ==
+          UASSET_OK);
     CHECK(validation.struct_size == (uint32_t)sizeof(validation));
     CHECK(validation.serialized_size_matches_blob == 1U && validation.size_fields_equal == 0U &&
           validation.size_fields_consistent == 1U);
 
     memset(&validation, 0, sizeof(validation));
-    CHECK(uasset_kismet_validate_bytecode_framing(abc, 3U, 3U, 3U, &validation, &error) == UASSET_OK);
+    CHECK(uasset_kismet_validate_bytecode_framing(abc, 3U, 3U, 3U, &validation, &error) ==
+          UASSET_OK);
     CHECK(validation.size_fields_equal == 1U && validation.size_fields_consistent == 1U);
 
     memset(&validation, 0, sizeof(validation));

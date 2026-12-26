@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/property_stream_write.h>
 
 #include <stdio.h>
@@ -87,7 +87,8 @@ static void test_encoding_vectors(void) {
     bool_desc.type_nodes = bool_nodes;
     bool_desc.type_node_count = 1;
     bool_desc.bool_true = 1;
-    CHECK(uasset_package_encode_property_tag(package, &bool_desc, 0U, &encoded, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_encode_property_tag(package, &bool_desc, 0U, &encoded, &size, NULL) ==
+              UASSET_OK &&
           size == sizeof bool_tag && encoded != NULL && memcmp(encoded, bool_tag, size) == 0);
     uasset_buffer_release(encoded);
     encoded = NULL;
@@ -100,8 +101,8 @@ static void test_encoding_vectors(void) {
     bool_stream_desc.struct_size = sizeof bool_stream_desc;
     bool_stream_desc.entries = bool_entries;
     bool_stream_desc.entry_count = 1;
-    CHECK(uasset_package_encode_property_stream(package, &bool_stream_desc, &encoded, &size, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_encode_property_stream(package, &bool_stream_desc, &encoded, &size,
+                                                NULL) == UASSET_OK &&
           size == sizeof bool_tag + 8U && encoded != NULL &&
           memcmp(encoded, bool_tag, sizeof bool_tag) == 0);
     if (encoded != NULL && size == sizeof bool_tag + 8U) {
@@ -140,12 +141,13 @@ static void test_encoding_vectors(void) {
     static const char* const tree_names[] = {"None", "ArrayProperty", "StructProperty", "FMyStruct",
                                              "MyGame"};
     add_names(package, tree_names, sizeof tree_names / sizeof *tree_names);
-    const uasset_property_type_node tree_nodes[] = {{{1, 0}, 1}, {{2, 0}, 1}, {{3, 0}, 1}, {{4, 0}, 0}};
+    const uasset_property_type_node tree_nodes[] = {
+        {{1, 0}, 1}, {{2, 0}, 1}, {{3, 0}, 1}, {{4, 0}, 0}};
     static const uint8_t tree_expected[48] = {1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0,
                                               0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
                                               1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    CHECK(uasset_package_encode_property_type_tree(package, tree_nodes, 4U, &encoded, &size, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_encode_property_type_tree(package, tree_nodes, 4U, &encoded, &size,
+                                                   NULL) == UASSET_OK &&
           size == sizeof tree_expected && encoded != NULL &&
           memcmp(encoded, tree_expected, size) == 0);
     uasset_buffer_release(encoded);
@@ -157,7 +159,7 @@ static void test_encoding_vectors(void) {
     uint8_t* sentinel = (uint8_t*)&GFailures;
     size_t sentinel_size = 77U;
     CHECK(uasset_package_encode_property_type_tree(package, bad_tree, 2U, &sentinel, &sentinel_size,
-                                               NULL) != UASSET_OK &&
+                                                   NULL) != UASSET_OK &&
           sentinel == (uint8_t*)&GFailures && sentinel_size == 77U);
     uasset_property_tag_desc missing_desc = count_desc;
     missing_desc.name.index = 999;
@@ -168,7 +170,7 @@ static void test_encoding_vectors(void) {
           UASSET_ERROR_INVALID_ARGUMENT);
     count_desc.flags = 0U;
     CHECK(uasset_package_encode_property_tag(package, &count_desc, 0x80000000U, &encoded, &size,
-                                         NULL) != UASSET_OK);
+                                             NULL) != UASSET_OK);
     uasset_package_release(package);
 }
 
@@ -197,12 +199,14 @@ static void test_encoding_features(void) {
                                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20};
     uint8_t* encoded = NULL;
     size_t size = 0;
-    CHECK(uasset_package_encode_property_tag(package, &skipped, 0U, &encoded, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_encode_property_tag(package, &skipped, 0U, &encoded, &size, NULL) ==
+              UASSET_OK &&
           size == sizeof skipped_tag && encoded != NULL && memcmp(encoded, skipped_tag, size) == 0);
     uasset_buffer_release(encoded);
     encoded = NULL;
     size = 0;
-    CHECK(uasset_package_encode_property_tag(package, &skipped, 1U, &encoded, &size, NULL) != UASSET_OK);
+    CHECK(uasset_package_encode_property_tag(package, &skipped, 1U, &encoded, &size, NULL) !=
+          UASSET_OK);
 
     uasset_property_tag_desc extension;
     memset(&extension, 0, sizeof extension);
@@ -219,7 +223,8 @@ static void test_encoding_features(void) {
     static const uint8_t extension_tag[35] = {5,    0,    0,    0, 0, 0, 0, 0, 2, 0, 0, 0,
                                               0,    0,    0,    0, 0, 0, 0, 0, 4, 0, 0, 0,
                                               0x04, 0x06, 0x03, 1, 0, 0, 0, 1, 0, 0, 0};
-    CHECK(uasset_package_encode_property_tag(package, &extension, 4U, &encoded, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_encode_property_tag(package, &extension, 4U, &encoded, &size, NULL) ==
+              UASSET_OK &&
           size == sizeof extension_tag && encoded != NULL &&
           memcmp(encoded, extension_tag, size) == 0);
     uasset_buffer_release(encoded);
@@ -253,7 +258,8 @@ static void test_encoding_features(void) {
     static const uint8_t overridden_stream[39] = {0x02, 0x04, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0,
                                                   0,    0,    0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0,
                                                   0,    0x2A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    CHECK(uasset_package_encode_property_stream(package, &stream, &encoded, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_encode_property_stream(package, &stream, &encoded, &size, NULL) ==
+              UASSET_OK &&
           size == sizeof overridden_stream && encoded != NULL &&
           memcmp(encoded, overridden_stream, size) == 0);
     uasset_buffer_release(encoded);
@@ -266,7 +272,8 @@ static void test_encoding_features(void) {
     stream.has_overridden_operation = 0U;
     stream.overridden_property_operation = 0U;
     stream.class_stream = 0U;
-    CHECK(uasset_package_encode_property_stream(package, &stream, &encoded, &size, NULL) == UASSET_OK);
+    CHECK(uasset_package_encode_property_stream(package, &stream, &encoded, &size, NULL) ==
+          UASSET_OK);
     uasset_buffer_release(encoded);
     encoded = NULL;
     size = 0;
@@ -274,7 +281,8 @@ static void test_encoding_features(void) {
     uasset_package_release(package);
 }
 
-static void make_str_descriptor(uasset_property_tag_desc* desc, const uasset_property_type_node* node);
+static void make_str_descriptor(uasset_property_tag_desc* desc,
+                                const uasset_property_type_node* node);
 
 static void test_retype_package_edit(void) {
     const recon_bytes value = re_nested_value("abc", 0);
@@ -287,11 +295,12 @@ static void test_retype_package_edit(void) {
     make_str_descriptor(&str_desc, str_node);
     const uint8_t text_value[7] = {3, 0, 0, 0, 'h', 'i', 0};
     CHECK(uasset_package_replace_tagged_property(package, TARGET_EXPORT, 0U, &str_desc, text_value,
-                                             sizeof text_value, NULL) == UASSET_OK);
+                                                 sizeof text_value, NULL) == UASSET_OK);
     uasset_object_property_frame frame;
     uasset_tagged_property_list* list = NULL;
     memset(&frame, 0, sizeof frame);
-    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &frame, &list, NULL) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &frame, &list, NULL) ==
+              UASSET_OK &&
           list != NULL && uasset_tagged_property_list_count(list) == 2U);
     if (list != NULL) {
         uasset_tagged_property_info info;
@@ -320,7 +329,8 @@ static void test_retype_package_edit(void) {
     uasset_package_release(package);
 }
 
-static void make_int_descriptor(uasset_property_tag_desc* desc, const uasset_property_type_node* node) {
+static void make_int_descriptor(uasset_property_tag_desc* desc,
+                                const uasset_property_type_node* node) {
     memset(desc, 0, sizeof *desc);
     desc->struct_size = sizeof *desc;
     desc->name.index = RE_SIBLING;
@@ -328,7 +338,8 @@ static void make_int_descriptor(uasset_property_tag_desc* desc, const uasset_pro
     desc->type_node_count = 1U;
 }
 
-static void make_str_descriptor(uasset_property_tag_desc* desc, const uasset_property_type_node* node) {
+static void make_str_descriptor(uasset_property_tag_desc* desc,
+                                const uasset_property_type_node* node) {
     memset(desc, 0, sizeof *desc);
     desc->struct_size = sizeof *desc;
     desc->name.index = RE_LATER;
@@ -345,13 +356,14 @@ static void test_package_edits(const char* path, int swapped) {
 
     const uint8_t* original = NULL;
     size_t original_size = 0;
-    CHECK(uasset_package_get_export_payload(package, TARGET_EXPORT, &original, &original_size, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, TARGET_EXPORT, &original, &original_size,
+                                            NULL) == UASSET_OK);
 
     uasset_object_property_frame frame;
     uasset_tagged_property_list* list = NULL;
     memset(&frame, 0, sizeof frame);
-    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &frame, &list, NULL) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &frame, &list, NULL) ==
+              UASSET_OK &&
           list != NULL && uasset_tagged_property_list_count(list) == 2U);
     uasset_tagged_property_info sibling_info;
     memset(&sibling_info, 0, sizeof sibling_info);
@@ -364,12 +376,12 @@ static void test_package_edits(const char* path, int swapped) {
     const uint8_t new_int[4] = {swapped ? 0 : 0x2a, swapped ? 0 : 0, swapped ? 0 : 0,
                                 swapped ? 0x2a : 0};
     CHECK(uasset_package_replace_tagged_property(package, TARGET_EXPORT, SIBLING_ORDINAL, &int_desc,
-                                             new_int, sizeof new_int, NULL) == UASSET_OK);
+                                                 new_int, sizeof new_int, NULL) == UASSET_OK);
     {
         const uint8_t* after = NULL;
         size_t after_size = 0;
-        CHECK(uasset_package_get_export_payload(package, TARGET_EXPORT, &after, &after_size, NULL) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_get_export_payload(package, TARGET_EXPORT, &after, &after_size,
+                                                NULL) == UASSET_OK &&
               after_size == original_size);
         if (after_size == original_size && after != NULL) {
             for (size_t index = 0; index < after_size; ++index) {
@@ -388,17 +400,17 @@ static void test_package_edits(const char* path, int swapped) {
     // Invalid value bytes and malformed descriptors keep the export untouched.
     const uint8_t bad_int[2] = {1, 2};
     CHECK(uasset_package_replace_tagged_property(package, TARGET_EXPORT, SIBLING_ORDINAL, &int_desc,
-                                             bad_int, sizeof bad_int, NULL) != UASSET_OK);
+                                                 bad_int, sizeof bad_int, NULL) != UASSET_OK);
     uasset_property_tag_desc bad_desc = int_desc;
     bad_desc.flags = 0x40U;
     CHECK(uasset_package_replace_tagged_property(package, TARGET_EXPORT, SIBLING_ORDINAL, &bad_desc,
-                                             new_int, sizeof new_int,
-                                             NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 new_int, sizeof new_int,
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     {
         const uint8_t* unchanged = NULL;
         size_t unchanged_size = 0;
         CHECK(uasset_package_get_export_payload(package, TARGET_EXPORT, &unchanged, &unchanged_size,
-                                            NULL) == UASSET_OK);
+                                                NULL) == UASSET_OK);
         CHECK(unchanged_size == original_size && unchanged != NULL);
         if (unchanged_size == original_size && unchanged != NULL) {
             CHECK(unchanged[(size_t)sibling_info.value_offset] == new_int[0]);
@@ -412,12 +424,12 @@ static void test_package_edits(const char* path, int swapped) {
     const uint8_t text_value[7] = {
         swapped ? 0 : 3, swapped ? 0 : 0, swapped ? 0 : 0, swapped ? 3 : 0, 'h', 'i', 0};
     CHECK(uasset_package_insert_tagged_property(package, TARGET_EXPORT, 2U, &str_desc, text_value,
-                                            sizeof text_value, NULL) == UASSET_OK);
+                                                sizeof text_value, NULL) == UASSET_OK);
     uasset_object_property_frame grown_frame;
     uasset_tagged_property_list* grown = NULL;
     memset(&grown_frame, 0, sizeof grown_frame);
-    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &grown_frame, &grown, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &grown_frame, &grown,
+                                                NULL) == UASSET_OK &&
           grown != NULL && uasset_tagged_property_list_count(grown) == 3U);
     if (grown != NULL) {
         uasset_tagged_property_info info;
@@ -433,15 +445,15 @@ static void test_package_edits(const char* path, int swapped) {
     uasset_object_property_frame shrunk_frame;
     uasset_tagged_property_list* shrunk = NULL;
     memset(&shrunk_frame, 0, sizeof shrunk_frame);
-    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &shrunk_frame, &shrunk, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, TARGET_EXPORT, &shrunk_frame, &shrunk,
+                                                NULL) == UASSET_OK &&
           shrunk != NULL && uasset_tagged_property_list_count(shrunk) == 2U);
     uasset_tagged_property_list_release(shrunk);
 
     CHECK(uasset_package_remove_tagged_property(package, TARGET_EXPORT, 99U, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_insert_tagged_property(package, TARGET_EXPORT, 99U, &str_desc, text_value,
-                                            sizeof text_value, NULL) != UASSET_OK);
+                                                sizeof text_value, NULL) != UASSET_OK);
 
     // Edits remain transactional when the existing package writer refuses relocation.
     // Detached encoding accepts arbitrary kinds while package edits stay exact-frame only.
@@ -456,7 +468,7 @@ static void test_package_edits(const char* path, int swapped) {
         uasset_tagged_property_list* reopened_list = NULL;
         memset(&reopened_frame, 0, sizeof reopened_frame);
         CHECK(uasset_package_read_export_properties(reopened, TARGET_EXPORT, &reopened_frame,
-                                                &reopened_list, NULL) == UASSET_OK &&
+                                                    &reopened_list, NULL) == UASSET_OK &&
               reopened_list != NULL && uasset_tagged_property_list_count(reopened_list) == 2U);
         uasset_tagged_property_list_release(reopened_list);
     }

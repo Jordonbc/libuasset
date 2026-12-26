@@ -5,8 +5,6 @@
 #include <string>
 #include <vector>
 
-#include <libuasset/advanced/package/section_inspection.h>
-
 #include "core/error.h"
 #include "core/parse_limits.h"
 #include "package/package_sections.h"
@@ -14,6 +12,27 @@
 #include "package/package_tables.h"
 
 namespace libuasset {
+
+/** Bit mask selecting all optional package sections for selective inspection. */
+inline constexpr std::uint32_t kInspectionAll = 0x0000FFFFU;
+
+/** Bit flags selecting optional package sections for selective inspection. */
+inline constexpr std::uint32_t kInspectionNames = 0x00000001U;
+inline constexpr std::uint32_t kInspectionImports = 0x00000002U;
+inline constexpr std::uint32_t kInspectionExports = 0x00000004U;
+inline constexpr std::uint32_t kInspectionDepends = 0x00000008U;
+inline constexpr std::uint32_t kInspectionPreloadDependencies = 0x00000010U;
+inline constexpr std::uint32_t kInspectionSoftPackageReferences = 0x00000020U;
+inline constexpr std::uint32_t kInspectionSoftObjectPaths = 0x00000040U;
+inline constexpr std::uint32_t kInspectionSearchableNames = 0x00000080U;
+inline constexpr std::uint32_t kInspectionImportTypeHierarchies = 0x00000100U;
+inline constexpr std::uint32_t kInspectionGatherableText = 0x00000200U;
+inline constexpr std::uint32_t kInspectionPackageMetadata = 0x00000400U;
+inline constexpr std::uint32_t kInspectionWorldTileInfo = 0x00000800U;
+inline constexpr std::uint32_t kInspectionThumbnails = 0x00001000U;
+inline constexpr std::uint32_t kInspectionAssetRegistry = 0x00002000U;
+inline constexpr std::uint32_t kInspectionOffsetTable = 0x00004000U;
+inline constexpr std::uint32_t kInspectionTrailer = 0x00008000U;
 
 /**
  * Immutable snapshot produced by bounded selective package section inspection.
@@ -78,7 +97,7 @@ struct SectionInspectionSnapshot {
  * to locate a selected trailer.
  *
  * @param bytes Input package bytes; retained only for the duration of the call.
- * @param requested_sections Bitwise OR of uasset_inspection_section_flags values.
+ * @param requested_sections Bitwise OR of kInspection* section flag values.
  * @param limits Bounded parsing limits.
  * @return Immutable snapshot or structured Error.
  */

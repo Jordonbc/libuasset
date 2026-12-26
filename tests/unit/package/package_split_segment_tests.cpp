@@ -118,7 +118,8 @@ void check_standalone_sidecar(const std::filesystem::path& work_dir) {
     CHECK(contains(error.message, "no output or partial modification was produced"));
 
     error = uasset_error{};
-    CHECK(uasset_package_open_file_mapped(sidecar_path.string().c_str(), nullptr, &error) == nullptr);
+    CHECK(uasset_package_open_file_mapped(sidecar_path.string().c_str(), nullptr, &error) ==
+          nullptr);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(error.section) == "path-classification");
     CHECK(std::string(error.path) == sidecar_path.string());
@@ -159,7 +160,8 @@ void check_siblings(const std::filesystem::path& work_dir) {
     const std::filesystem::path base_path = work_dir / "sample.uasset";
     write_file(base_path, test_fixtures::build_f1_package());
 
-    uasset_package* package = uasset_package_open_file(base_path.string().c_str(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_file(base_path.string().c_str(), nullptr, nullptr);
     CHECK(package != nullptr);
     uasset_package_release(package);
 
@@ -202,7 +204,8 @@ void check_siblings(const std::filesystem::path& work_dir) {
         CHECK(contains(error.message, "no output or partial modification was produced"));
 
         error = uasset_error{};
-        CHECK(uasset_package_open_file_mapped(base_path.string().c_str(), nullptr, &error) == nullptr);
+        CHECK(uasset_package_open_file_mapped(base_path.string().c_str(), nullptr, &error) ==
+              nullptr);
         CHECK(error.code == UASSET_ERROR_UNSUPPORTED_SEGMENT);
         CHECK(std::string(error.section) == "split-segments");
         CHECK(std::string(error.path) == sibling_path.string());

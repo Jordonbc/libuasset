@@ -353,35 +353,35 @@ static void test_blueprint_object_and_variables(void) {
 
     uasset_string text = {0};
     CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_STATUS, &text,
-                                         &error) == UASSET_OK &&
+                                             &error) == UASSET_OK &&
           string_is(&text, "OK"));
-    CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, &text,
-                                         &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,
+                                             &text, &error) == UASSET_OK &&
           string_is(&text, "My Display"));
 
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
-    CHECK(uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD, &bool_value,
-                                       &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD,
+                                           &bool_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 1U);
     int64_t i64 = 0;
-    CHECK(uasset_blueprint_object_get_i64(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION, &i64,
-                                      &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_i64(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
+                                          &i64, &present, &error) == UASSET_OK);
     CHECK(present == 1U && i64 == 9);
 
     uint32_t count = 0U;
-    CHECK(uasset_blueprint_object_ref_array_count(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, &count,
-                                              &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_ref_array_count(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
+                                                  &count, &error) == UASSET_OK &&
           count == 2U);
     int32_t ref = 0;
-    CHECK(uasset_blueprint_object_ref_array_get(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 0U, &ref,
-                                            &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_ref_array_get(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 0U,
+                                                &ref, &error) == UASSET_OK &&
           ref == pkg.class_ed_graph_ref);
-    CHECK(uasset_blueprint_object_ref_array_get(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 1U, &ref,
-                                            &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_ref_array_get(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 1U,
+                                                &ref, &error) == UASSET_OK &&
           ref == 0);
     CHECK(uasset_blueprint_object_ref_array_count(object, UASSET_BLUEPRINT_FIELD_EXTENSIONS, &count,
-                                              &error) == UASSET_OK &&
+                                                  &error) == UASSET_OK &&
           count == 1U);
 
     /* Tag identity is exposed in stored wire order and unknown tags preserved. */
@@ -413,7 +413,7 @@ static void test_blueprint_object_and_variables(void) {
 
     uasset_blueprint_variable* variable_out = NULL;
     CHECK(uasset_blueprint_object_get_variable(object, UASSET_BLUEPRINT_FIELD_NEW_VARIABLES, 0U,
-                                           &variable_out, &error) == UASSET_OK);
+                                               &variable_out, &error) == UASSET_OK);
     uasset_blueprint_variable_info var_info;
     memset(&var_info, 0, sizeof(var_info));
     CHECK(uasset_blueprint_variable_get_info(variable_out, &var_info, &error) == UASSET_OK);
@@ -429,17 +429,20 @@ static void test_blueprint_object_and_variables(void) {
     CHECK(var_info.has_default_value == 1U && var_info.has_friendly_name == 1U &&
           var_info.has_category == 1U && var_info.has_category_text == 1U);
 
-    CHECK(uasset_blueprint_variable_get_string(variable_out, UASSET_BLUEPRINT_VAR_STRING_FRIENDLY_NAME,
-                                           &text, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_variable_get_string(variable_out,
+                                               UASSET_BLUEPRINT_VAR_STRING_FRIENDLY_NAME, &text,
+                                               &error) == UASSET_OK &&
           string_is(&text, "Friendly"));
-    CHECK(uasset_blueprint_variable_get_string(variable_out, UASSET_BLUEPRINT_VAR_STRING_CATEGORY, &text,
-                                           &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_variable_get_string(variable_out, UASSET_BLUEPRINT_VAR_STRING_CATEGORY,
+                                               &text, &error) == UASSET_OK &&
           string_is(&text, "CategoryText"));
-    CHECK(uasset_blueprint_variable_get_string(variable_out, UASSET_BLUEPRINT_VAR_STRING_REP_NOTIFY_FUNC,
-                                           &text, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_variable_get_string(variable_out,
+                                               UASSET_BLUEPRINT_VAR_STRING_REP_NOTIFY_FUNC, &text,
+                                               &error) == UASSET_OK &&
           string_is(&text, "DataKey"));
-    CHECK(uasset_blueprint_variable_get_string(variable_out, UASSET_BLUEPRINT_VAR_STRING_DEFAULT_VALUE,
-                                           &text, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_variable_get_string(variable_out,
+                                               UASSET_BLUEPRINT_VAR_STRING_DEFAULT_VALUE, &text,
+                                               &error) == UASSET_OK &&
           string_is(&text, "42"));
 
     uasset_blueprint_pin_type pin_type;
@@ -457,22 +460,24 @@ static void test_blueprint_object_and_variables(void) {
 
     uasset_string key = {0};
     uasset_string val = {0};
-    CHECK(uasset_blueprint_variable_get_metadata(variable_out, 0U, &key, &val, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_variable_get_metadata(variable_out, 0U, &key, &val, &error) ==
+          UASSET_OK);
     CHECK(string_is(&key, "DataKey") && string_is(&val, "ValueA"));
-    CHECK(uasset_blueprint_variable_get_metadata(variable_out, 1U, &key, &val, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_variable_get_metadata(variable_out, 1U, &key, &val, &error) ==
+          UASSET_OK);
     CHECK(string_is(&key, "DataValue") && string_is(&val, "ValueB"));
     const uint8_t* raw_variable = NULL;
     size_t raw_variable_size = 0U;
-    CHECK(uasset_blueprint_variable_get_raw(variable_out, &raw_variable, &raw_variable_size, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_variable_get_raw(variable_out, &raw_variable, &raw_variable_size,
+                                            &error) == UASSET_OK &&
           raw_variable != NULL && raw_variable_size > 16U);
     uasset_blueprint_variable_release(variable_out);
 
     /* Direct single-variable decode and truncated input failure. */
     size_t consumed = 0U;
     uasset_blueprint_variable* direct = NULL;
-    CHECK(uasset_blueprint_decode_variable(pkg.package, variable.data, variable.size, &format, &direct,
-                                       &consumed, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_variable(pkg.package, variable.data, variable.size, &format,
+                                           &direct, &consumed, &error) == UASSET_OK);
     CHECK(direct != NULL && consumed == variable.size);
     if (direct != NULL) {
         CHECK(uasset_blueprint_variable_get_info(direct, &var_info, &error) == UASSET_OK);
@@ -497,8 +502,8 @@ static void test_blueprint_object_and_variables(void) {
     bad_consumed = 777U;
     unchanged = sentinel;
     CHECK(uasset_blueprint_decode_variable(pkg.package, variable.data, variable.size, &old_format,
-                                       &unchanged, &bad_consumed,
-                                       &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                           &unchanged, &bad_consumed,
+                                           &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unchanged == sentinel && bad_consumed == 777U);
     uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
@@ -526,7 +531,8 @@ static void test_blueprint_core_identity(void) {
     uasset_blueprint_format format = make_format(0U, 522, 10);
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);

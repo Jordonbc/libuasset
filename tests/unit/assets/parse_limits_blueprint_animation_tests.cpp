@@ -81,13 +81,14 @@ void test_blueprint_pin_array_limits() {
     std::size_t consumed = kSentinelConsumed;
     uasset_error error{};
     CHECK(uasset_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
-                                        &consumed, &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                            &consumed,
+                                            &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(pins == sentinel && consumed == kSentinelConsumed);
     CHECK(std::strcmp(error.section, "blueprint") == 0);
 
     package->package.limits.max_section_entries = kBlueprintEntries;
     CHECK(uasset_blueprint_decode_pin_array(package.get(), data.data(), data.size(), &format, &pins,
-                                        &consumed, &error) == UASSET_OK);
+                                            &consumed, &error) == UASSET_OK);
     CHECK(pins != nullptr && pins != sentinel && consumed == data.size());
     if (pins != nullptr && pins != sentinel) {
         CHECK(uasset_blueprint_pin_list_count(pins) == kBlueprintEntries);
@@ -138,7 +139,7 @@ void test_blueprint_variable_metadata_limits() {
 
     package->package.limits.max_metadata_entries = kMetadataEntries;
     CHECK(uasset_blueprint_decode_variable(package.get(), variable.data(), variable.size(), &format,
-                                       &value, &consumed, &error) == UASSET_OK);
+                                           &value, &consumed, &error) == UASSET_OK);
     CHECK(value != nullptr && value != sentinel && consumed == variable.size());
     if (value != nullptr && value != sentinel) {
         uasset_blueprint_variable_info info{};
@@ -181,13 +182,13 @@ void test_anim_sequence_limits() {
 
     package->package.limits.max_section_entries = 1U;
     CHECK(uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
-                                                     &error) != UASSET_OK);
+                                                         &error) != UASSET_OK);
     CHECK(data == data_sentinel);
     CHECK(std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
 
     package->package.limits.max_section_entries = kTrackCount;
     CHECK(uasset_package_decode_anim_sequence_compressed(package.get(), 0U, 0U, 0U, &info, &data,
-                                                     &error) == UASSET_OK);
+                                                         &error) == UASSET_OK);
     CHECK(data != nullptr && data != data_sentinel);
     if (data != nullptr && data != data_sentinel) {
         CHECK(info.header.track_map_count == kTrackCount);

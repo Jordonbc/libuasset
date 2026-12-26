@@ -35,9 +35,9 @@ UASSET_API void uasset_blueprint_anim_group_release(uasset_blueprint_anim_group*
 UASSET_API uint32_t uasset_blueprint_object_anim_group_count(const uasset_blueprint_object* object);
 
 /** Copies one Groups entry. Release with uasset_blueprint_anim_group_release. */
-UASSET_API uasset_status uasset_blueprint_object_get_anim_group(const uasset_blueprint_object* object,
-                                                    uint32_t index, uasset_blueprint_anim_group* out,
-                                                    uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_object_get_anim_group(const uasset_blueprint_object* object, uint32_t index,
+                                       uasset_blueprint_anim_group* out, uasset_error* error);
 
 /** One decoded UUserDefinedEnum DisplayNameMap entry (FName -> materialized FText). */
 typedef struct uasset_blueprint_display_name_entry {
@@ -58,16 +58,17 @@ typedef struct uasset_blueprint_display_name_entry {
 } uasset_blueprint_display_name_entry;
 
 /** Releases owned strings in a display-name entry and zeroes it. */
-UASSET_API void uasset_blueprint_display_name_entry_release(uasset_blueprint_display_name_entry* value);
+UASSET_API void
+uasset_blueprint_display_name_entry_release(uasset_blueprint_display_name_entry* value);
 
 /** Returns the number of DisplayNameMap entries on a UserDefinedEnum. */
-UASSET_API uint32_t uasset_blueprint_object_display_name_count(const uasset_blueprint_object* object);
+UASSET_API uint32_t
+uasset_blueprint_object_display_name_count(const uasset_blueprint_object* object);
 
 /** Copies one DisplayNameMap entry. */
-UASSET_API uasset_status uasset_blueprint_object_get_display_name(const uasset_blueprint_object* object,
-                                                      uint32_t index,
-                                                      uasset_blueprint_display_name_entry* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_display_name(
+    const uasset_blueprint_object* object, uint32_t index, uasset_blueprint_display_name_entry* out,
+    uasset_error* error);
 
 /** One decoded UUserDefinedStruct PropertyIDs entry ({FGuid, FName}). */
 typedef struct uasset_blueprint_property_id_entry {
@@ -88,25 +89,26 @@ typedef struct uasset_blueprint_property_id_entry {
 } uasset_blueprint_property_id_entry;
 
 /** Releases owned strings in a property-id entry and zeroes it. */
-UASSET_API void uasset_blueprint_property_id_entry_release(uasset_blueprint_property_id_entry* value);
+UASSET_API void
+uasset_blueprint_property_id_entry_release(uasset_blueprint_property_id_entry* value);
 
 /** Returns the number of PropertyIDs entries on a UserDefinedStruct. */
-UASSET_API uint32_t uasset_blueprint_object_property_id_count(const uasset_blueprint_object* object);
+UASSET_API uint32_t
+uasset_blueprint_object_property_id_count(const uasset_blueprint_object* object);
 
 /** Copies one PropertyIDs entry. */
-UASSET_API uasset_status uasset_blueprint_object_get_property_id(const uasset_blueprint_object* object,
-                                                     uint32_t index,
-                                                     uasset_blueprint_property_id_entry* out,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_property_id(
+    const uasset_blueprint_object* object, uint32_t index, uasset_blueprint_property_id_entry* out,
+    uasset_error* error);
 
 /**
  * Returns the decoded element count of an array-like reflected field (for
  * example Widget Blueprint Bindings/Animations). Scalar or absent fields
  * return a count of zero with UASSET_OK when the field is structurally absent.
  */
-UASSET_API uasset_status uasset_blueprint_object_field_array_count(const uasset_blueprint_object* object,
-                                                       uint32_t field_id, uint32_t* out_count,
-                                                       uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_object_field_array_count(const uasset_blueprint_object* object, uint32_t field_id,
+                                          uint32_t* out_count, uasset_error* error);
 
 #ifdef __cplusplus
 }

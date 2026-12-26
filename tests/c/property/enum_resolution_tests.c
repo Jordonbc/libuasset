@@ -31,7 +31,8 @@ static const uasset_enum_member GNegativeMembers[] = {
     {"NegB", -2},
 };
 
-static uasset_enum_schema make_schema(const uasset_enum_member* members, uint32_t count, uint8_t is_flags) {
+static uasset_enum_schema make_schema(const uasset_enum_member* members, uint32_t count,
+                                      uint8_t is_flags) {
     uasset_enum_schema schema = {0};
     schema.struct_size = sizeof(schema);
     schema.members = members;
@@ -131,11 +132,13 @@ static void test_invalid_schema(void) {
     CHECK(uasset_enum_resolve_name("EState::Running", NULL, &sentinel, NULL) ==
               UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(uasset_enum_resolve_name(NULL, &valid, &sentinel, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_enum_resolve_name(NULL, &valid, &sentinel, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
     CHECK(uasset_enum_resolve_name("", &valid, &sentinel, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(uasset_enum_resolve_name("EState::Running", &valid, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_enum_resolve_name("EState::Running", &valid, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 enum { N_ENUM_TYPE = PV_FIRST, N_ESTATE, N_BYTE_TYPE, N_RUNNING, N_UNKNOWN, N_PROP, N_EXTRA_COUNT };
@@ -152,11 +155,13 @@ static void test_bounded_text_and_many_tokens(void) {
     uasset_enum_resolved_value sentinel;
     memset(&sentinel, 0x6b, sizeof(sentinel));
     const uasset_enum_resolved_value before = sentinel;
-    CHECK(uasset_enum_resolve_name("A", &schema, &sentinel, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_enum_resolve_name("A", &schema, &sentinel, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     const uasset_enum_schema flags = make_schema(GFlagMembers, 3U, 1U);
-    CHECK(uasset_enum_resolve_name(overlong, &flags, &sentinel, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_enum_resolve_name(overlong, &flags, &sentinel, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     /* Unterminated input is rejected after a bounded scan of limit + 1 bytes. */
@@ -167,7 +172,8 @@ static void test_bounded_text_and_many_tokens(void) {
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
     const uasset_enum_member unterminated_member = {unterminated, 1};
     schema = make_schema(&unterminated_member, 1U, 0U);
-    CHECK(uasset_enum_resolve_name("A", &schema, &sentinel, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_enum_resolve_name("A", &schema, &sentinel, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     char combined[256] = {0};
@@ -207,8 +213,8 @@ static void test_package_resolution(void) {
     uasset_enum_resolved_value resolved;
     memset(&raw, 0x11, sizeof(raw));
     memset(&resolved, 0x22, sizeof(resolved));
-    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 0U, &schema, &raw,
-                                                &resolved, NULL) == UASSET_OK);
+    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 0U, &schema,
+                                                    &raw, &resolved, NULL) == UASSET_OK);
     CHECK(raw.kind == UASSET_ENUM_STRONG && raw.entry.index == (int32_t)N_RUNNING &&
           raw.entry.number == 0 && raw.has_enum_path == 1U &&
           raw.enum_path.index == (int32_t)N_ESTATE && raw.has_underlying_type == 1U &&
@@ -218,8 +224,8 @@ static void test_package_resolution(void) {
 
     memset(&raw, 0x11, sizeof(raw));
     memset(&resolved, 0x22, sizeof(resolved));
-    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 1U, &schema, &raw,
-                                                &resolved, NULL) == UASSET_OK);
+    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 1U, &schema,
+                                                    &raw, &resolved, NULL) == UASSET_OK);
     CHECK(raw.kind == UASSET_ENUM_STRONG && raw.entry.index == (int32_t)N_UNKNOWN &&
           raw.entry.number == 0 && raw.has_enum_path == 1U &&
           raw.enum_path.index == (int32_t)N_ESTATE);
@@ -228,8 +234,8 @@ static void test_package_resolution(void) {
     const uasset_enum_schema flags = make_schema(GFlagMembers, 3U, 1U);
     memset(&raw, 0x11, sizeof(raw));
     memset(&resolved, 0x22, sizeof(resolved));
-    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 0U, &flags, &raw,
-                                                &resolved, NULL) == UASSET_OK);
+    CHECK(uasset_package_get_enum_property_resolved(fixture.package, &fixture.range, 0U, &flags,
+                                                    &raw, &resolved, NULL) == UASSET_OK);
     CHECK(raw.entry.index == (int32_t)N_RUNNING &&
           resolved.resolution == UASSET_ENUM_RESOLUTION_FALLBACK && resolved.value == 0);
     pv_release(&fixture);

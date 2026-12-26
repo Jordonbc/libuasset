@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/cdo_properties.h>
 #include <libuasset/advanced/property/property_delta.h>
 
@@ -148,7 +148,7 @@ PackageOwner make_cdo_package(bool swapped, bool modern, std::uint32_t& out_scri
     entry.script_serialization_end_offset = static_cast<std::int64_t>(out_script_end);
     std::uint32_t index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK &&
+                                    nullptr) == UASSET_OK &&
           index == 0U);
     return package;
 }
@@ -168,8 +168,8 @@ void test_case(bool swapped, bool modern) {
 
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size,
+                                            nullptr) == UASSET_OK);
     Bytes before;
     if (before_data != nullptr) {
         before.assign(before_data, before_data + before_size);
@@ -215,7 +215,7 @@ void test_case(bool swapped, bool modern) {
     context.fields = fields;
     uasset_property_delta_result* result = nullptr;
     CHECK(uasset_package_resolve_cdo_properties(package.get(), 0U, nullptr, &context, &result,
-                                            &error) == UASSET_OK &&
+                                                &error) == UASSET_OK &&
           result != nullptr);
     if (result == nullptr) {
         return;
@@ -226,7 +226,8 @@ void test_case(bool swapped, bool modern) {
           summary.skipped_tag_count == (modern ? 1U : 0U) && summary.unresolved_count == 1U);
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         uasset_property_delta_field_result field_result{};
-        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) == UASSET_OK);
+        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) ==
+              UASSET_OK);
         if (index == 0U) {
             CHECK((field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) != 0U);
         } else if (index == 1U) {
@@ -245,14 +246,17 @@ void test_case(bool swapped, bool modern) {
     const uasset_property_value* value = nullptr;
     uasset_value_node_info node{};
     CHECK(uasset_property_delta_result_get_value(result, 0U, &value, &error) == UASSET_OK &&
-          value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+          value != nullptr &&
+          uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
           node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 42);
     CHECK(uasset_property_delta_result_get_value(result, 1U, &value, &error) == UASSET_OK &&
-          value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+          value != nullptr &&
+          uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
           node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 9);
     if (modern) {
         CHECK(uasset_property_delta_result_get_value(result, 2U, &value, &error) == UASSET_OK &&
-              value != nullptr && uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
+              value != nullptr &&
+              uasset_property_value_get_node(value, 0U, &node, &error) == UASSET_OK &&
               node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 7);
     }
     uasset_property_delta_result_release(result);

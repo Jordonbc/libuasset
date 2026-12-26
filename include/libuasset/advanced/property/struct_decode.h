@@ -95,12 +95,10 @@ typedef struct uasset_struct_field_value {
  * (release with uasset_buffer_release). On failure both outputs are unchanged.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_immutable_struct_value(const uasset_package* package,
-                                                          const uasset_struct_field_desc* fields,
-                                                          uint32_t field_count,
-                                                          const uasset_struct_field_value* values,
-                                                          uint32_t value_count, uint8_t** out_data,
-                                                          size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_immutable_struct_value(
+    const uasset_package* package, const uasset_struct_field_desc* fields, uint32_t field_count,
+    const uasset_struct_field_value* values, uint32_t value_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Encode an untagged binary (STRUCT_Immutable) value region from a decoded
@@ -109,8 +107,8 @@ UASSET_API uasset_status uasset_package_encode_immutable_struct_value(const uass
  */
 UASSET_API uasset_status uasset_package_encode_immutable_struct_value_from_schema(
     const uasset_package* package, const uasset_schema_list* schema, uint32_t struct_node_index,
-    const uasset_struct_field_value* values, uint32_t value_count, uint8_t** out_data, size_t* out_size,
-    uasset_error* error);
+    const uasset_struct_field_value* values, uint32_t value_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using a
@@ -131,9 +129,9 @@ UASSET_API uasset_status uasset_package_encode_immutable_struct_value_from_schem
  * Release success with uasset_property_value_release. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_decode_immutable_struct_value(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_struct_field_desc* fields, uint32_t field_count, uasset_property_value** out_value,
-    uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_struct_field_desc* fields, uint32_t field_count,
+    uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using a
@@ -154,8 +152,8 @@ UASSET_API uasset_status uasset_package_decode_immutable_struct_value(
  */
 UASSET_API uasset_status uasset_package_decode_immutable_struct_value_from_schema(
     const uasset_package* package, const uasset_schema_list* schema, uint32_t struct_node_index,
-    const uasset_tagged_stream_range* range, uint32_t property_ordinal, uasset_property_value** out_value,
-    uasset_error* error);
+    const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using the
@@ -171,8 +169,8 @@ UASSET_API uasset_status uasset_package_decode_immutable_struct_value_from_schem
  */
 UASSET_API uasset_status uasset_package_decode_immutable_struct_value_from_native_schema(
     const uasset_package* package, const uasset_native_object* schema_object,
-    const uasset_tagged_stream_range* range, uint32_t property_ordinal, uasset_property_value** out_value,
-    uasset_error* error);
+    const uasset_tagged_stream_range* range, uint32_t property_ordinal,
+    uasset_property_value** out_value, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -29,11 +29,10 @@ extern "C" {
  * modified. On failure *out_result is unchanged. Release the result with
  * uasset_property_delta_result_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_resolve_cdo_properties(const uasset_package* package, uint32_t export_index,
-                                                   const uasset_schema_list* schema,
-                                                   const uasset_property_delta_context* context,
-                                                   uasset_property_delta_result** out_result,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_resolve_cdo_properties(
+    const uasset_package* package, uint32_t export_index, const uasset_schema_list* schema,
+    const uasset_property_delta_context* context, uasset_property_delta_result** out_result,
+    uasset_error* error);
 
 /**
  * Copies the validated CDO payload framing record for one export.
@@ -46,10 +45,9 @@ UASSET_API uasset_status uasset_package_resolve_cdo_properties(const uasset_pack
  * error, and unsupported framing returns UASSET_ERROR_UNSUPPORTED_OPERATION. On
  * failure out_info is unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_cdo_properties_frame(const uasset_package* package,
-                                                     uint32_t export_index,
-                                                     uasset_object_payload_info* out_info,
-                                                     uasset_error* error);
+UASSET_API uasset_status
+uasset_package_get_cdo_properties_frame(const uasset_package* package, uint32_t export_index,
+                                        uasset_object_payload_info* out_info, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -82,8 +82,8 @@ ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_ran
 }
 
 /** Read one raw field and classify only against the existing package tables. */
-uasset_status read_value(uasset_package* package, const Field& field, uasset_object_ref_property_value& value,
-                     uasset_error* error) {
+uasset_status read_value(uasset_package* package, const Field& field,
+                         uasset_object_ref_property_value& value, uasset_error* error) {
     BinaryReader reader(field.payload.subspan(field.offset, GReferenceSize),
                         package->package.byte_swapped);
     const Status read = reader.read_i32(value.package_index);
@@ -103,8 +103,10 @@ uasset_status read_value(uasset_package* package, const Field& field, uasset_obj
 } // namespace
 
 uasset_status uasset_package_get_object_ref_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                             uasset_object_ref_property_value* out, uasset_error* error) {
+                                                     const uasset_tagged_stream_range* range,
+                                                     uint32_t ordinal,
+                                                     uasset_object_ref_property_value* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -124,9 +126,10 @@ uasset_status uasset_package_get_object_ref_property(uasset_package* package,
 }
 
 uasset_status uasset_package_set_object_ref_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                             uint32_t expected_property_kind, int32_t package_index,
-                                             uasset_error* error) {
+                                                     const uasset_tagged_stream_range* range,
+                                                     uint32_t ordinal,
+                                                     uint32_t expected_property_kind,
+                                                     int32_t package_index, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

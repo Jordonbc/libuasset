@@ -121,10 +121,9 @@ typedef struct uasset_export_prefix_info {
  * @return UASSET_OK, an argument error, an unsupported legacy/package/class frame,
  *         or a malformed structure/property error.
  */
-UASSET_API uasset_status uasset_package_detect_export_property_prefix(const uasset_package* package,
-                                                          uint32_t export_index,
-                                                          uasset_export_prefix_info* out_info,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_package_detect_export_property_prefix(
+    const uasset_package* package, uint32_t export_index, uasset_export_prefix_info* out_info,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -422,89 +422,96 @@ typedef struct uasset_blueprint_object_info {
  * context may be NULL (zero gate context); it supplies in-memory gate flags
  * whose version ordinals are in format.
  */
-UASSET_API uasset_status uasset_blueprint_decode_object(uasset_package* package, uint32_t export_index,
-                                            const uasset_blueprint_format* format,
-                                            const uasset_blueprint_object_context* context,
-                                            uasset_blueprint_object** out, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_object(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format,
+    const uasset_blueprint_object_context* context, uasset_blueprint_object** out,
+    uasset_error* error);
 
 /** Copies the object summary. */
 UASSET_API uasset_status uasset_blueprint_object_get_info(const uasset_blueprint_object* object,
-                                              uasset_blueprint_object_info* out, uasset_error* error);
+                                                          uasset_blueprint_object_info* out,
+                                                          uasset_error* error);
 
 /** Copies the resolved export class path into an owned string. */
-UASSET_API uasset_status uasset_blueprint_object_get_class_path(const uasset_blueprint_object* object,
-                                                    uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_class_path(
+    const uasset_blueprint_object* object, uasset_string* out, uasset_error* error);
 
 /** Number of non-terminating reflected tags in wire order. */
 UASSET_API uint32_t uasset_blueprint_object_tag_count(const uasset_blueprint_object* object);
 
 /** Copies metadata for one reflected tag. Release with uasset_blueprint_tag_info_release. */
-UASSET_API uasset_status uasset_blueprint_object_get_tag(const uasset_blueprint_object* object, uint32_t index,
-                                             uasset_blueprint_tag_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_tag(const uasset_blueprint_object* object,
+                                                         uint32_t index,
+                                                         uasset_blueprint_tag_info* out,
+                                                         uasset_error* error);
 
 /** Borrows exact raw tag bytes (tag header plus value) for a tag index. */
-UASSET_API uasset_status uasset_blueprint_object_get_tag_raw(const uasset_blueprint_object* object, uint32_t index,
-                                                 const uint8_t** out_data, size_t* out_size,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_tag_raw(const uasset_blueprint_object* object,
+                                                             uint32_t index,
+                                                             const uint8_t** out_data,
+                                                             size_t* out_size, uasset_error* error);
 
 /** Borrows trailing bytes after the decoded frame/native legacy/sparse blocks. */
-UASSET_API uasset_status uasset_blueprint_object_get_trailing_bytes(const uasset_blueprint_object* object,
-                                                        const uint8_t** out_data, size_t* out_size,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_trailing_bytes(
+    const uasset_blueprint_object* object, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Borrows the recognized BGC CDO sparse class data bytes until release. */
-UASSET_API uasset_status uasset_blueprint_object_get_sparse_class_data_bytes(const uasset_blueprint_object* object,
-                                                                 const uint8_t** out_data,
-                                                                 size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_sparse_class_data_bytes(
+    const uasset_blueprint_object* object, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Borrows exact UUserDefinedStruct Data struct value bytes until release. */
-UASSET_API uasset_status uasset_blueprint_object_get_user_struct_data_value(const uasset_blueprint_object* object,
-                                                                const uint8_t** out_data,
-                                                                size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_user_struct_data_value(
+    const uasset_blueprint_object* object, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Copies one scalar object reference field; out_present receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_get_ref(const uasset_blueprint_object* object, uint32_t field_id,
-                                             int32_t* out_ref, uint8_t* out_present,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_ref(const uasset_blueprint_object* object,
+                                                         uint32_t field_id, int32_t* out_ref,
+                                                         uint8_t* out_present, uasset_error* error);
 
 /** Returns the element count of a reflected reference array field. */
-UASSET_API uasset_status uasset_blueprint_object_ref_array_count(const uasset_blueprint_object* object,
-                                                     uint32_t field_id, uint32_t* out_count,
-                                                     uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_object_ref_array_count(const uasset_blueprint_object* object, uint32_t field_id,
+                                        uint32_t* out_count, uasset_error* error);
 
 /** Copies one reference array entry by zero-based index. */
-UASSET_API uasset_status uasset_blueprint_object_ref_array_get(const uasset_blueprint_object* object,
-                                                   uint32_t field_id, uint32_t index,
-                                                   int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_object_ref_array_get(const uasset_blueprint_object* object, uint32_t field_id,
+                                      uint32_t index, int32_t* out_ref, uasset_error* error);
 
 /** Copies a scalar string/name/enum-text field into an owned string. */
 UASSET_API uasset_status uasset_blueprint_object_get_string(const uasset_blueprint_object* object,
-                                                uint32_t field_id, uasset_string* out, uasset_error* error);
+                                                            uint32_t field_id, uasset_string* out,
+                                                            uasset_error* error);
 
 /** Copies a scalar integer field into an owned int64; out_present receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_get_i64(const uasset_blueprint_object* object, uint32_t field_id,
-                                             int64_t* out_value, uint8_t* out_present,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_i64(const uasset_blueprint_object* object,
+                                                         uint32_t field_id, int64_t* out_value,
+                                                         uint8_t* out_present, uasset_error* error);
 
 /** Copies a scalar unsigned integer field into an owned uint64. */
-UASSET_API uasset_status uasset_blueprint_object_get_u64(const uasset_blueprint_object* object, uint32_t field_id,
-                                             uint64_t* out_value, uint8_t* out_present,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_u64(const uasset_blueprint_object* object,
+                                                         uint32_t field_id, uint64_t* out_value,
+                                                         uint8_t* out_present, uasset_error* error);
 
 /** Copies a scalar byte field into out_value; out_present receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_get_u8(const uasset_blueprint_object* object, uint32_t field_id,
-                                            uint8_t* out_value, uint8_t* out_present,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_u8(const uasset_blueprint_object* object,
+                                                        uint32_t field_id, uint8_t* out_value,
+                                                        uint8_t* out_present, uasset_error* error);
 
 /** Copies a scalar boolean field into out_value (0/1); out_present receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_get_bool(const uasset_blueprint_object* object, uint32_t field_id,
-                                              uint8_t* out_value, uint8_t* out_present,
-                                              uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_bool(const uasset_blueprint_object* object,
+                                                          uint32_t field_id, uint8_t* out_value,
+                                                          uint8_t* out_present,
+                                                          uasset_error* error);
 
 /** Copies a scalar GUID struct field; out_present receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_get_guid(const uasset_blueprint_object* object, uint32_t field_id,
-                                              uint8_t out_guid[16], uint8_t* out_present,
-                                              uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_guid(const uasset_blueprint_object* object,
+                                                          uint32_t field_id, uint8_t out_guid[16],
+                                                          uint8_t* out_present,
+                                                          uasset_error* error);
 
 /**
  * Number of active text entries in a decoded array or set field.
@@ -514,9 +521,9 @@ UASSET_API uasset_status uasset_blueprint_object_get_guid(const uasset_blueprint
  * HideCategories entries. Set removal records and non-text elements are not
  * counted; when the field is absent or not an array/set, *out_count is zero.
  */
-UASSET_API uasset_status uasset_blueprint_object_text_collection_count(const uasset_blueprint_object* object,
-                                                           uint32_t field_id, uint32_t* out_count,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_text_collection_count(
+    const uasset_blueprint_object* object, uint32_t field_id, uint32_t* out_count,
+    uasset_error* error);
 
 /**
  * Copies one active text entry from a decoded array or set field.
@@ -527,8 +534,8 @@ UASSET_API uasset_status uasset_blueprint_object_text_collection_count(const uas
  * on error.
  */
 UASSET_API uasset_status uasset_blueprint_object_get_text_collection_entry(
-    const uasset_blueprint_object* object, uint32_t field_id, uint32_t index, uasset_name_ref* out_name,
-    uint8_t* out_has_name, uasset_string* out_text, uasset_error* error);
+    const uasset_blueprint_object* object, uint32_t field_id, uint32_t index,
+    uasset_name_ref* out_name, uint8_t* out_has_name, uasset_string* out_text, uasset_error* error);
 
 /**
  * Number of active entries in a decoded FName-key to integer-value map field.
@@ -537,9 +544,9 @@ UASSET_API uasset_status uasset_blueprint_object_get_text_collection_entry(
  * records and entries whose key/value types do not match are not counted;
  * when the field is absent or not a map, *out_count is zero.
  */
-UASSET_API uasset_status uasset_blueprint_object_name_int_map_count(const uasset_blueprint_object* object,
-                                                        uint32_t field_id, uint32_t* out_count,
-                                                        uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_object_name_int_map_count(const uasset_blueprint_object* object, uint32_t field_id,
+                                           uint32_t* out_count, uasset_error* error);
 
 /**
  * Copies one active FName-key to integer-value map entry.
@@ -548,15 +555,13 @@ UASSET_API uasset_status uasset_blueprint_object_name_int_map_count(const uasset
  * owned text released with uasset_string_release, and out_value the integer value.
  * Outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_blueprint_object_get_name_int_map_entry(const uasset_blueprint_object* object,
-                                                            uint32_t field_id, uint32_t index,
-                                                            uasset_name_ref* out_key,
-                                                            uasset_string* out_key_text,
-                                                            int32_t* out_value, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_name_int_map_entry(
+    const uasset_blueprint_object* object, uint32_t field_id, uint32_t index,
+    uasset_name_ref* out_key, uasset_string* out_key_text, int32_t* out_value, uasset_error* error);
 
 /** Number of decoded variables in NewVariables or GeneratedVariables. */
 UASSET_API uint32_t uasset_blueprint_object_variable_count(const uasset_blueprint_object* object,
-                                                   uint32_t collection_field);
+                                                           uint32_t collection_field);
 
 /**
  * Copies one stored variable into a standalone owned variable snapshot.
@@ -564,8 +569,10 @@ UASSET_API uint32_t uasset_blueprint_object_variable_count(const uasset_blueprin
  * UASSET_BLUEPRINT_FIELD_NEW_VARIABLES or UASSET_BLUEPRINT_FIELD_GENERATED_VARIABLES.
  */
 UASSET_API uasset_status uasset_blueprint_object_get_variable(const uasset_blueprint_object* object,
-                                                  uint32_t collection_field, uint32_t index,
-                                                  uasset_blueprint_variable** out, uasset_error* error);
+                                                              uint32_t collection_field,
+                                                              uint32_t index,
+                                                              uasset_blueprint_variable** out,
+                                                              uasset_error* error);
 
 /** Summary of one decoded FBPVariableDescription. */
 typedef struct uasset_blueprint_variable_info {
@@ -629,32 +636,36 @@ typedef enum uasset_blueprint_variable_string_field {
  * Unknown fields and unexpected type mismatches are skipped by Size and kept
  * in the raw snapshot. out_consumed receives the exact struct stream bytes.
  */
-UASSET_API uasset_status uasset_blueprint_decode_variable(const uasset_package* package, const uint8_t* data,
-                                              size_t size, const uasset_blueprint_format* format,
-                                              uasset_blueprint_variable** out, size_t* out_consumed,
-                                              uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_variable(const uasset_package* package,
+                                                          const uint8_t* data, size_t size,
+                                                          const uasset_blueprint_format* format,
+                                                          uasset_blueprint_variable** out,
+                                                          size_t* out_consumed,
+                                                          uasset_error* error);
 
 /** Copies variable summary fields. */
-UASSET_API uasset_status uasset_blueprint_variable_get_info(const uasset_blueprint_variable* variable,
-                                                uasset_blueprint_variable_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_variable_get_info(const uasset_blueprint_variable* variable,
+                                   uasset_blueprint_variable_info* out, uasset_error* error);
 
 /** Copies one variable string field into an owned uasset_string. */
-UASSET_API uasset_status uasset_blueprint_variable_get_string(const uasset_blueprint_variable* variable,
-                                                  uint32_t field, uasset_string* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_variable_get_string(const uasset_blueprint_variable* variable, uint32_t field,
+                                     uasset_string* out, uasset_error* error);
 
 /** Copies the decoded VarType record; release with uasset_blueprint_pin_type_release. */
-UASSET_API uasset_status uasset_blueprint_variable_get_pin_type(const uasset_blueprint_variable* variable,
-                                                    uasset_blueprint_pin_type* out, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_variable_get_pin_type(
+    const uasset_blueprint_variable* variable, uasset_blueprint_pin_type* out, uasset_error* error);
 
 /** Copies one metadata entry key/value into owned strings. NULL outputs are skipped. */
-UASSET_API uasset_status uasset_blueprint_variable_get_metadata(const uasset_blueprint_variable* variable,
-                                                    uint32_t index, uasset_string* out_key,
-                                                    uasset_string* out_value, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_variable_get_metadata(
+    const uasset_blueprint_variable* variable, uint32_t index, uasset_string* out_key,
+    uasset_string* out_value, uasset_error* error);
 
 /** Borrows exact raw nested tagged stream bytes of the decoded variable. */
-UASSET_API uasset_status uasset_blueprint_variable_get_raw(const uasset_blueprint_variable* variable,
-                                               const uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+UASSET_API uasset_status
+uasset_blueprint_variable_get_raw(const uasset_blueprint_variable* variable,
+                                  const uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /** Releases a standalone variable snapshot. NULL is accepted. */
 UASSET_API void uasset_blueprint_variable_release(uasset_blueprint_variable* variable);
@@ -686,25 +697,22 @@ UASSET_API void uasset_blueprint_guid_entry_release(uasset_blueprint_guid_entry*
 
 /** Number of entries in one selected Name->FGuid map. */
 UASSET_API uint32_t uasset_blueprint_object_guid_map_count(const uasset_blueprint_object* object,
-                                                   uint32_t map_kind);
+                                                           uint32_t map_kind);
 
 /** Copies one Name->FGuid map entry. Release with uasset_blueprint_guid_entry_release. */
-UASSET_API uasset_status uasset_blueprint_object_get_guid_map_entry(const uasset_blueprint_object* object,
-                                                        uint32_t map_kind, uint32_t index,
-                                                        uasset_blueprint_guid_entry* out,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_get_guid_map_entry(
+    const uasset_blueprint_object* object, uint32_t map_kind, uint32_t index,
+    uasset_blueprint_guid_entry* out, uasset_error* error);
 
 /** Looks up a mapped property name by GUID. out receives owned text when found. */
-UASSET_API uasset_status uasset_blueprint_object_find_name_by_guid(const uasset_blueprint_object* object,
-                                                       uint32_t map_kind, const uint8_t guid[16],
-                                                       uasset_string* out_name, uint8_t* out_found,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_find_name_by_guid(
+    const uasset_blueprint_object* object, uint32_t map_kind, const uint8_t guid[16],
+    uasset_string* out_name, uint8_t* out_found, uasset_error* error);
 
 /** Looks up a mapped GUID by property name. out_found receives 0/1. */
-UASSET_API uasset_status uasset_blueprint_object_find_guid_by_name(const uasset_blueprint_object* object,
-                                                       uint32_t map_kind, const char* name_utf8,
-                                                       uint8_t out_guid[16], uint8_t* out_found,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_find_guid_by_name(
+    const uasset_blueprint_object* object, uint32_t map_kind, const char* name_utf8,
+    uint8_t out_guid[16], uint8_t* out_found, uasset_error* error);
 
 /** Property GUID schema validation counters. */
 typedef struct uasset_blueprint_guid_validation {
@@ -729,9 +737,9 @@ typedef struct uasset_blueprint_guid_validation {
 } uasset_blueprint_guid_validation;
 
 /** Validates per-tag PropertyGuids against the authoritative editor map. */
-UASSET_API uasset_status uasset_blueprint_object_validate_property_guids(const uasset_blueprint_object* object,
-                                                             uasset_blueprint_guid_validation* out,
-                                                             uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_object_validate_property_guids(
+    const uasset_blueprint_object* object, uasset_blueprint_guid_validation* out,
+    uasset_error* error);
 
 /** Releases a Blueprint-family object snapshot. NULL is accepted. */
 UASSET_API void uasset_blueprint_object_release(uasset_blueprint_object* object);

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <stdio.h>
@@ -24,7 +24,7 @@ struct test_case {
 };
 
 static uasset_package* fixture(const struct test_case* test, uint32_t* export_index,
-                           int outer_class_name) {
+                               int outer_class_name) {
     uasset_package* fresh = uasset_package_create(NULL);
     if (!fresh) {
         return NULL;
@@ -78,7 +78,8 @@ static uasset_package* fixture(const struct test_case* test, uint32_t* export_in
         [ROOT + 20] = VALUE,
         [ROOT + TAG] = 42,
     };
-    if (uasset_package_add_export(fresh, &asset, wire, sizeof(wire), export_index, NULL) != UASSET_OK ||
+    if (uasset_package_add_export(fresh, &asset, wire, sizeof(wire), export_index, NULL) !=
+            UASSET_OK ||
         *export_index != (test->local_type ? 1U : 0U)) {
         goto done;
     }
@@ -141,7 +142,8 @@ int main(void) {
         {"ordinary imported Object", CORE, OBJECT, CORE, CLASS, 0, 0, UASSET_OK},
         {"local type via Core Class", CORE, CLASS, CORE, CLASS, 0, 1, UASSET_OK},
         {"local type via native BGC", ENGINE, BGC, CORE, CLASS, 0, 1, UASSET_OK},
-        {"local type via explicitly packaged native BGC", ENGINE, BGC, CORE, CLASS, 1, 1, UASSET_OK},
+        {"local type via explicitly packaged native BGC", ENGINE, BGC, CORE, CLASS, 1, 1,
+         UASSET_OK},
         {"ordinary imported Object with explicit package and no outer", CORE, OBJECT, CORE, CLASS,
          2, 0, UASSET_OK},
         {"local type via path-identical Function", CORE, CLASS, CORE, FUNCTION, 0, 1,

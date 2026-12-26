@@ -4,15 +4,14 @@
 #include <cstdint>
 #include <vector>
 
+#include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "assets/asset_payload_write.h"
 #include "format/binary_io.h"
 #include "package/package_tables.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-using namespace libuasset::asset_write_detail;
 
 namespace {
 
@@ -21,10 +20,9 @@ constexpr std::uint32_t GCookedFlag = 0x00000001U;
 
 } // namespace
 
-uasset_status uasset_package_encode_sound_wave_export_payload(const uasset_package* package,
-                                                      const uasset_sound_wave_export_write_desc* desc,
-                                                      std::uint8_t** out_data,
-                                                      std::size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_sound_wave_export_payload(
+    const uasset_package* package, const uasset_sound_wave_export_write_desc* desc,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -93,10 +91,9 @@ uasset_status uasset_package_encode_sound_wave_export_payload(const uasset_packa
         GSection, "Unexpected SoundWave export payload encode error");
 }
 
-uasset_status uasset_package_encode_sound_cue_export_payload(const uasset_package* package,
-                                                     const uasset_sound_cue_export_write_desc* desc,
-                                                     std::uint8_t** out_data, std::size_t* out_size,
-                                                     uasset_error* error) {
+uasset_status uasset_package_encode_sound_cue_export_payload(
+    const uasset_package* package, const uasset_sound_cue_export_write_desc* desc,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

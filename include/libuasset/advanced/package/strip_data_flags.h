@@ -58,8 +58,8 @@ typedef struct uasset_strip_data_flags {
  *         UASSET_ERROR_MALFORMED_PROPERTY when fewer than two bytes are supplied.
  */
 UASSET_API uasset_status uasset_strip_data_flags_decode(const uint8_t* data, size_t size,
-                                            uasset_strip_data_flags* out, size_t* out_consumed,
-                                            uasset_error* error);
+                                                        uasset_strip_data_flags* out,
+                                                        size_t* out_consumed, uasset_error* error);
 
 /**
  * Encodes the exact two-byte FStripDataFlags prefix into caller storage.
@@ -75,8 +75,9 @@ UASSET_API uasset_status uasset_strip_data_flags_decode(const uint8_t* data, siz
  * @param error Optional structured error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_status uasset_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
-                                            uint8_t* out, size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_strip_data_flags_encode(uint8_t global_strip_flags,
+                                                        uint8_t class_strip_flags, uint8_t* out,
+                                                        size_t size, uasset_error* error);
 
 #ifdef __cplusplus
 }

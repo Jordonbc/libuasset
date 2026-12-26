@@ -1,10 +1,10 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/limits.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/offset_table.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <stdio.h>
@@ -20,7 +20,8 @@ static unsigned GFailures;
     } while (0)
 
 enum { TAG_SIZE = 25, HEADER_SIZE = 5, TEXT_INDEX = 7, NONE_SIZE = 8, GHistoryNone = 255 };
-static const uasset_custom_version_key GEditor = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
+static const uasset_custom_version_key GEditor = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU,
+                                                  0x2e46bb41U};
 
 /** Encode the small fixture independently from libuasset's property writer. */
 static void put32(uint8_t* out, uint32_t n) {
@@ -30,8 +31,8 @@ static void put32(uint8_t* out, uint32_t n) {
 
 /** Synthesize a generic opaque export with a modern tag and supplied
  * TableId/Key bytes. */
-static uasset_package* fixture(const uint8_t* wire, size_t size, const uasset_tagged_stream_range* range,
-                           int32_t editor_version) {
+static uasset_package* fixture(const uint8_t* wire, size_t size,
+                               const uasset_tagged_stream_range* range, int32_t editor_version) {
     const char* names[] = {
         "None",    "/Script/CoreUObject", "Package",   "Class", "Object", "Asset",
         "Caption", "TextProperty",        "StoryTable"};
@@ -118,15 +119,16 @@ static uasset_package* reopen(uasset_package* p) {
 }
 
 static uasset_fstring_value* key(const char* text) {
-    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(text), (const uint8_t*)text, NULL};
+    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(text), (const uint8_t*)text,
+                                      NULL};
     uasset_fstring_value* out = NULL;
     CHECK(uasset_fstring_create(&view, &out, NULL) == UASSET_OK && out);
     return out;
 }
 
 /** Check both layout-level and semantic absence without treating an empty FString as absent. */
-static void verify_view(const uasset_ftext_none_value* value, int marker_serialized, const char* text,
-                        uint32_t flags) {
+static void verify_view(const uasset_ftext_none_value* value, int marker_serialized,
+                        const char* text, uint32_t flags) {
     uasset_ftext_none_view view = {0};
     CHECK(uasset_ftext_none_get_view(value, &view, NULL) == UASSET_OK && view.flags == flags &&
           view.marker_serialized == (uint8_t)marker_serialized &&
@@ -172,7 +174,8 @@ static void qualified(int32_t custom, int marker_serialized, int present, int pr
     uasset_ftext_none_view view = {0};
     CHECK(uasset_ftext_none_get_view(first, &view, NULL) == UASSET_OK);
     if (present)
-        CHECK(uasset_package_set_ftext_none_string(p, &range, 0, view.invariant_string, NULL) == UASSET_OK);
+        CHECK(uasset_package_set_ftext_none_string(p, &range, 0, view.invariant_string, NULL) ==
+              UASSET_OK);
     uasset_ftext_none_release(first);
 
     uasset_fstring_value* wrong_width = key("no");
@@ -257,7 +260,8 @@ static void specialized_string_limit(void) {
     uasset_parse_limits limits;
     uasset_parse_limits_init(&limits);
     limits.max_string_characters = 2U;
-    uasset_package* loaded = uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
+    uasset_package* loaded =
+        uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
     CHECK(loaded != NULL);
     if (loaded != NULL) {
         uasset_ftext_none_value* value = NULL;

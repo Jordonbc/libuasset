@@ -115,8 +115,10 @@ UASSET_API uasset_status uasset_package_validate_ofpa_package_metadata(
  * outputs; error may be NULL. The callback must not throw. The library never
  * opens package files or filesystem paths itself.
  */
-typedef uasset_status (*uasset_ofpa_external_package_exists_fn)(void* user_data, const char* package_path,
-                                                        uint8_t* out_exists, uasset_error* error);
+typedef uasset_status (*uasset_ofpa_external_package_exists_fn)(void* user_data,
+                                                                const char* package_path,
+                                                                uint8_t* out_exists,
+                                                                uasset_error* error);
 
 /** Package-local origin of one discovered OFPA external package reference. */
 typedef enum uasset_ofpa_external_reference_source_kind {
@@ -249,8 +251,8 @@ UASSET_API uasset_status uasset_ofpa_external_package_report_get_info(
     uasset_ofpa_external_package_validation_info* out_info, uasset_error* error);
 
 /** Returns the number of unique missing package dependencies, or 0 for NULL. */
-UASSET_API uint32_t
-uasset_ofpa_external_package_report_missing_count(const uasset_ofpa_external_package_report* report);
+UASSET_API uint32_t uasset_ofpa_external_package_report_missing_count(
+    const uasset_ofpa_external_package_report* report);
 
 /**
  * Copies one unique missing dependency entry and its package path.
@@ -268,10 +270,12 @@ uasset_ofpa_external_package_report_missing_count(const uasset_ofpa_external_pac
  */
 UASSET_API uasset_status uasset_ofpa_external_package_report_get_missing(
     const uasset_ofpa_external_package_report* report, uint32_t index,
-    uasset_ofpa_external_package_missing_info* out_info, uasset_string* out_package_path, uasset_error* error);
+    uasset_ofpa_external_package_missing_info* out_info, uasset_string* out_package_path,
+    uasset_error* error);
 
 /** Releases an external package validation report. NULL is accepted. */
-UASSET_API void uasset_ofpa_external_package_report_release(uasset_ofpa_external_package_report* report);
+UASSET_API void
+uasset_ofpa_external_package_report_release(uasset_ofpa_external_package_report* report);
 
 #ifdef __cplusplus
 }

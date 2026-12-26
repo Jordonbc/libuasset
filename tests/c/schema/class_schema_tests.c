@@ -1,6 +1,6 @@
-#include <libuasset/advanced/schema/class_schema.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/class_schema.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -134,7 +134,8 @@ static uasset_status register_main(uasset_class_schema_registry* registry) {
     inner[1].name = "byte";
     inner[1].kind = UASSET_CLASS_FIELD_UINT8;
     inner[1].repeat_count = 1U;
-    if (uasset_class_schema_registry_register_layout(registry, "Inner", inner, 2U, &error) != UASSET_OK) {
+    if (uasset_class_schema_registry_register_layout(registry, "Inner", inner, 2U, &error) !=
+        UASSET_OK) {
         return UASSET_ERROR_INTERNAL;
     }
     memset(main_fields, 0, sizeof(main_fields));
@@ -166,8 +167,8 @@ static uasset_status register_main(uasset_class_schema_registry* registry) {
 }
 
 static uasset_status register_class(uasset_class_schema_registry* registry, const char* class_path,
-                                const char* layout, int32_t min_ue5, int32_t max_ue5,
-                                uint8_t allow_prefix, uint8_t allow_tail) {
+                                    const char* layout, int32_t min_ue5, int32_t max_ue5,
+                                    uint8_t allow_prefix, uint8_t allow_tail) {
     uasset_error error;
     uasset_class_layout_registration registration;
     memset(&error, 0, sizeof(error));
@@ -346,7 +347,7 @@ static int test_registered_layout(void) {
     prefix_fields[2].kind = UASSET_CLASS_FIELD_FLOAT64;
     prefix_fields[2].repeat_count = 1U;
     if (uasset_class_schema_registry_register_layout(registry, "PrefixOpaque", prefix_fields, 3U,
-                                                 &error) != UASSET_OK ||
+                                                     &error) != UASSET_OK ||
         register_class(registry, "/Script/TestModule.PrefixAsset", "PrefixOpaque", 1018, 1018, 1U,
                        1U) != UASSET_OK) {
         goto fail;
@@ -355,16 +356,18 @@ static int test_registered_layout(void) {
     if (!make_fixture("PrefixAsset", &payload, prefix_size, script_end, &prefix_pkg)) {
         goto fail;
     }
-    if (uasset_package_decode_class_layout(prefix_pkg, registry, 0U, &decode, &error) != UASSET_OK ||
+    if (uasset_package_decode_class_layout(prefix_pkg, registry, 0U, &decode, &error) !=
+            UASSET_OK ||
         decode == NULL) {
         fprintf(stderr, "opaque prefix decode failed: %s\n", error.message);
         uasset_package_release(prefix_pkg);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
-    if (uasset_class_object_decode_get_info(decode, &info, &error) != UASSET_OK || info.field_count != 2U ||
-        info.opaque_prefix_size != prefix_size - 4U || info.opaque_prefix_offset != 4U ||
-        info.opaque_tail_size != 2U || info.opaque_tail_offset + 2U != payload.pos) {
+    if (uasset_class_object_decode_get_info(decode, &info, &error) != UASSET_OK ||
+        info.field_count != 2U || info.opaque_prefix_size != prefix_size - 4U ||
+        info.opaque_prefix_offset != 4U || info.opaque_tail_size != 2U ||
+        info.opaque_tail_offset + 2U != payload.pos) {
         fprintf(stderr, "opaque prefix info mismatch\n");
         uasset_class_object_decode_release(decode);
         decode = NULL;
@@ -424,7 +427,8 @@ static int test_malformed_fields(void) {
     fields[0].name = "bad";
     fields[0].kind = UASSET_CLASS_FIELD_PACKAGE_REF;
     fields[0].repeat_count = 1U;
-    if (uasset_class_schema_registry_register_layout(registry, "Bad", fields, 1U, &error) != UASSET_OK ||
+    if (uasset_class_schema_registry_register_layout(registry, "Bad", fields, 1U, &error) !=
+            UASSET_OK ||
         register_class(registry, "/Script/TestModule.BadAsset", "Bad", 1018, 1018, 0U, 1U) !=
             UASSET_OK) {
         goto fail;

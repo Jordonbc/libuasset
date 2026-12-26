@@ -341,7 +341,8 @@ void test_skipped_fields(bool swapped) {
     std::memset(&info, 0, sizeof(info));
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) ==
+          UASSET_OK);
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.has_enable_streaming == 0U && info.enable_streaming == 0U);
     CHECK(info.has_runtime_hash == 0U && info.runtime_hash_ref == 0);
@@ -387,8 +388,8 @@ void test_operator_encodings(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 1U &&
                   info.has_data_layers_logic_operator_numeric == 0U &&
@@ -404,8 +405,8 @@ void test_operator_encodings(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 1U &&
                   info.has_data_layers_logic_operator_numeric == 0U &&
@@ -422,8 +423,8 @@ void test_operator_encodings(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 0U &&
                   info.has_data_layers_logic_operator_numeric == 1U &&
@@ -438,8 +439,8 @@ void test_operator_encodings(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_data_layers_logic_operator == 1U &&
                   info.has_data_layers_logic_operator_name == 0U &&
                   info.has_data_layers_logic_operator_numeric == 1U &&
@@ -459,8 +460,8 @@ void test_array_index_validation(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_enable_streaming == 1U && info.enable_streaming == 0U);
         }
     }
@@ -494,20 +495,20 @@ void test_arguments_and_references(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) && info.unknown_property_count == 0U &&
                   info.opaque_property_count == 0U && info.unknown_value_size == 0U &&
                   info.opaque_value_size == 0U);
             std::memset(&info, 0x5A, sizeof(info));
             const uasset_world_partition_reflected_info sentinel = info;
             uasset_error error;
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 1U, &info, &error) ==
-                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      package.get(), 1U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
             check_structured_error(error, UASSET_ERROR_INVALID_ARGUMENT);
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, nullptr, &error) ==
-                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      package.get(), 0U, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(uasset_package_decode_world_partition_reflected(nullptr, 0U, &info, &error) ==
                   UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
@@ -529,8 +530,8 @@ void test_arguments_and_references(bool swapped) {
             std::memset(&info, 0x5A, sizeof(info));
             const uasset_world_partition_reflected_info sentinel = info;
             uasset_error error;
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, &error) ==
-                  UASSET_ERROR_UNSUPPORTED_OPERATION);
+            CHECK(uasset_package_decode_world_partition_reflected(
+                      package.get(), 0U, &info, &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
             check_structured_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION);
         }
@@ -554,8 +555,8 @@ void test_arguments_and_references(bool swapped) {
         if (package != nullptr) {
             uasset_world_partition_reflected_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_world_partition_reflected(package.get(), 0U, &info,
+                                                                  nullptr) == UASSET_OK);
             CHECK(info.has_runtime_hash == 1U && info.runtime_hash_ref == 0);
         }
     }

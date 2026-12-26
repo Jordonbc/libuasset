@@ -47,26 +47,26 @@ static void test_export_paths(uasset_package* package) {
     uint8_t found = 0U;
     uint32_t export_index = UINT32_MAX;
     CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Asset", &found, &export_index,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 0U);
 
     found = 0U;
     export_index = UINT32_MAX;
     CHECK(uasset_package_find_export_by_path(package, "/game/test.extra", &found, &export_index,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 1U);
 
     /* Duplicate canonical paths resolve to the first matching export. */
     found = 0U;
     export_index = UINT32_MAX;
     CHECK(uasset_package_find_export_by_path(package, "/GAME/TEST.ASSET", &found, &export_index,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(found == 1U && export_index == 0U);
 
     found = 1U;
     export_index = 0xDEADBEEFU;
     CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Missing", &found, &export_index,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(found == 0U && export_index == 0xDEADBEEFU);
 }
 
@@ -75,11 +75,14 @@ static void test_invalid_arguments(uasset_package* package) {
     uasset_string sentinel = {&sentinel_char, 91U};
     uasset_error error = {0};
 
-    CHECK(uasset_package_get_export_path(package, 3U, &sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(package, 3U, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == &sentinel_char && sentinel.length == 91U);
-    CHECK(uasset_package_get_export_path(NULL, 0U, &sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(NULL, 0U, &sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == &sentinel_char && sentinel.length == 91U);
-    CHECK(uasset_package_get_export_path(package, 0U, NULL, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_path(package, 0U, NULL, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     uint8_t found = 1U;
     uint32_t export_index = 0xCAFEBABEU;
@@ -87,13 +90,13 @@ static void test_invalid_arguments(uasset_package* package) {
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
     CHECK(uasset_package_find_export_by_path(package, "/Game/Test.Asset", NULL, &export_index,
-                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
     CHECK(uasset_package_find_export_by_path(package, NULL, &found, &export_index, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
-    CHECK(uasset_package_find_export_by_path(NULL, "/Game/Test.Asset", &found, &export_index, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_export_by_path(NULL, "/Game/Test.Asset", &found, &export_index,
+                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(found == 1U && export_index == 0xCAFEBABEU);
 }
 

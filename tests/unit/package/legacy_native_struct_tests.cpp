@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/frame_time.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/frame_time.h>
 #include <libuasset/advanced/property/tagged_native.h>
 #include <libuasset/advanced/property/transform.h>
 #include <libuasset/advanced/property/values.h>
@@ -194,7 +194,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped,
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK) {
             return fixture;
         }
     }
@@ -223,7 +224,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped,
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(GCurrentUe4Version);
@@ -256,7 +257,7 @@ bool test_legacy_frame_time() {
 
     uasset_frame_time_value value{};
     CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U, &value,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
     CHECK(value.present == (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
     CHECK(value.frame_number == -42);
     CHECK(value.sub_frame_bits == sub_frame_bits);
@@ -304,7 +305,7 @@ bool test_legacy_transform_double() {
 
     uasset_tagged_transform_value decoded{};
     CHECK(uasset_package_get_tagged_transform(fixture.owner.get(), &fixture.range, 0U, &decoded,
-                                          nullptr) == UASSET_OK);
+                                              nullptr) == UASSET_OK);
     CHECK(decoded.kind == UASSET_TAGGED_TRANSFORM);
     CHECK(decoded.present ==
           (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION | UASSET_TRANSFORM_SCALE3D));
@@ -339,7 +340,7 @@ bool test_legacy_transform_float() {
 
     uasset_tagged_transform_value decoded{};
     CHECK(uasset_package_get_tagged_transform(fixture.owner.get(), &fixture.range, 0U, &decoded,
-                                          nullptr) == UASSET_OK);
+                                              nullptr) == UASSET_OK);
     CHECK(decoded.kind == UASSET_TAGGED_TRANSFORM3F);
     CHECK(decoded.present ==
           (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION | UASSET_TRANSFORM_SCALE3D));
@@ -372,7 +373,7 @@ bool test_pre_lwc_legacy_transform() {
 
     uasset_tagged_transform_value decoded{};
     CHECK(uasset_package_get_tagged_transform(fixture.owner.get(), &fixture.range, 0U, &decoded,
-                                          nullptr) == UASSET_OK);
+                                              nullptr) == UASSET_OK);
     CHECK(decoded.kind == UASSET_TAGGED_TRANSFORM &&
           decoded.present == (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION));
     CHECK(decoded.rotation.component_width == UASSET_FLOAT_STRUCT_BINARY32 &&
@@ -397,7 +398,7 @@ bool test_legacy_frame_rate_and_timecode() {
     CHECK(fixture.owner != nullptr);
     uasset_frame_rate_value rate{};
     CHECK(uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U, &rate,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
     CHECK(rate.present == (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
     CHECK(rate.numerator == 24U && rate.denominator == 1U);
 
@@ -415,10 +416,11 @@ bool test_legacy_frame_rate_and_timecode() {
     Fixture timecode_fixture = make_fixture(std::move(timecode_outer), swapped);
     CHECK(timecode_fixture.owner != nullptr);
     uasset_timecode_value timecode{};
-    CHECK(uasset_package_get_timecode_property(timecode_fixture.owner.get(), &timecode_fixture.range,
-                                           0U, &timecode, nullptr) == UASSET_OK);
-    CHECK(timecode.present ==
-          (UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES | UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME));
+    CHECK(uasset_package_get_timecode_property(timecode_fixture.owner.get(),
+                                               &timecode_fixture.range, 0U, &timecode,
+                                               nullptr) == UASSET_OK);
+    CHECK(timecode.present == (UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES |
+                               UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME));
     CHECK(timecode.hours == 1 && timecode.minutes == 2 && timecode.seconds == 0 &&
           timecode.frames == 24 && timecode.drop_frame == 1U);
     return true;
@@ -458,8 +460,9 @@ bool test_legacy_qualified_frame_time() {
     CHECK(fixture.owner != nullptr);
     uasset_qualified_frame_time_value qualified{};
     CHECK(uasset_package_get_qualified_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &qualified, nullptr) == UASSET_OK);
-    CHECK(qualified.present == (UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE));
+                                                           &qualified, nullptr) == UASSET_OK);
+    CHECK(qualified.present ==
+          (UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE));
     CHECK(qualified.time.present == (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
     CHECK(qualified.time.frame_number == -42 && qualified.time.sub_frame_bits == 0x3e800000U);
     CHECK(qualified.rate.present == (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
@@ -488,7 +491,7 @@ bool test_legacy_native_structure_reads() {
 
     uasset_float_struct_value rotator{};
     CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                      &rotator, nullptr) == UASSET_OK);
+                                                          &rotator, nullptr) == UASSET_OK);
     CHECK(rotator.kind == UASSET_FLOAT_STRUCT_ROTATOR &&
           rotator.component_width == UASSET_FLOAT_STRUCT_BINARY64 &&
           rotator.component_bits[0] == rotation[0] && rotator.component_bits[1] == rotation[1] &&
@@ -496,15 +499,17 @@ bool test_legacy_native_structure_reads() {
 
     uasset_core_struct_value datetime{};
     CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 1U,
-                                                     &datetime, nullptr) == UASSET_OK);
-    CHECK(datetime.kind == UASSET_CORE_DATETIME && datetime.value.ticks == INT64_C(0x0102030405060708));
+                                                         &datetime, nullptr) == UASSET_OK);
+    CHECK(datetime.kind == UASSET_CORE_DATETIME &&
+          datetime.value.ticks == INT64_C(0x0102030405060708));
     uasset_core_struct_value timespan{};
     CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 2U,
-                                                     &timespan, nullptr) == UASSET_OK);
-    CHECK(timespan.kind == UASSET_CORE_TIMESPAN && timespan.value.ticks == INT64_C(0x1122334455667788));
+                                                         &timespan, nullptr) == UASSET_OK);
+    CHECK(timespan.kind == UASSET_CORE_TIMESPAN &&
+          timespan.value.ticks == INT64_C(0x1122334455667788));
     uasset_core_struct_value frame_number{};
     CHECK(uasset_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 3U,
-                                                     &frame_number, nullptr) == UASSET_OK);
+                                                         &frame_number, nullptr) == UASSET_OK);
     CHECK(frame_number.kind == UASSET_CORE_FRAME_NUMBER && frame_number.value.frame_number == -42);
     return true;
 }
@@ -523,7 +528,7 @@ bool test_pre_lwc_legacy_rotator() {
 
     uasset_float_struct_value rotator{};
     CHECK(uasset_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                      &rotator, nullptr) == UASSET_OK);
+                                                          &rotator, nullptr) == UASSET_OK);
     CHECK(rotator.kind == UASSET_FLOAT_STRUCT_ROTATOR &&
           rotator.component_width == UASSET_FLOAT_STRUCT_BINARY32 &&
           rotator.component_bits[0] == 0x3f800000ULL &&
@@ -548,7 +553,7 @@ bool test_legacy_array_inner_tag_mismatch() {
 
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
-                                           nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                               nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
     return true;
 }

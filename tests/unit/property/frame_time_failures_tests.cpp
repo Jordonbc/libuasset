@@ -11,7 +11,7 @@ bool expect_frame_time_failure(const FrameTimeOptions& options, bool modern, boo
     uasset_frame_time_value value;
     CHECK_REFUSED(fixture, value, expected,
                   uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &value, nullptr));
+                                                         &value, nullptr));
     return true;
 }
 
@@ -26,7 +26,7 @@ bool expect_frame_rate_failure(const FrameRateOptions& options, bool modern, boo
     uasset_frame_rate_value value;
     CHECK_REFUSED(fixture, value, expected,
                   uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &value, nullptr));
+                                                         &value, nullptr));
     return true;
 }
 
@@ -40,8 +40,8 @@ bool expect_qualified_failure(const QualifiedOptions& options, bool modern, bool
     CHECK(fixture.owner != nullptr);
     uasset_qualified_frame_time_value value;
     CHECK_REFUSED(fixture, value, expected,
-                  uasset_package_get_qualified_frame_time_property(fixture.owner.get(), &fixture.range,
-                                                               0U, &value, nullptr));
+                  uasset_package_get_qualified_frame_time_property(
+                      fixture.owner.get(), &fixture.range, 0U, &value, nullptr));
     return true;
 }
 
@@ -54,9 +54,9 @@ bool expect_timecode_failure(const TimecodeOptions& options, bool modern, bool s
         make_fixture(std::move(stream), swapped, modern ? kModernUe5Version : kLegacyUe5Version);
     CHECK(fixture.owner != nullptr);
     uasset_timecode_value value;
-    CHECK_REFUSED(
-        fixture, value, expected,
-        uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U, &value, nullptr));
+    CHECK_REFUSED(fixture, value, expected,
+                  uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &value, nullptr));
     return true;
 }
 
@@ -196,32 +196,32 @@ bool test_invalid_and_duplicate_fields_both_endian() {
                                               UASSET_ERROR_UNSUPPORTED_OPERATION));
                 options = default_timecode_options();
                 options.fields[0].duplicate = true;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.fields[4].duplicate = true;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.fields[1].size = 3;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.fields[2].size = 5;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.fields[0].array = true;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.omit_none = true;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
                 options = default_timecode_options();
                 options.extra_after_none = true;
-                CHECK(
-                    expect_timecode_failure(options, modern, swapped, UASSET_ERROR_MALFORMED_PROPERTY));
+                CHECK(expect_timecode_failure(options, modern, swapped,
+                                              UASSET_ERROR_MALFORMED_PROPERTY));
             }
         }
     }
@@ -235,37 +235,38 @@ bool test_nonzero_legacy_guid_refusal_and_failure_invariants() {
         {
             FrameTimeOptions options;
             options.outer_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_frame_time_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_frame_time_failure(options, false, swapped,
+                                            UASSET_ERROR_UNSUPPORTED_OPERATION));
             options = FrameTimeOptions{};
             options.frame_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_frame_time_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_frame_time_failure(options, false, swapped,
+                                            UASSET_ERROR_UNSUPPORTED_OPERATION));
         }
         {
             FrameRateOptions options;
             options.outer_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_frame_rate_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_frame_rate_failure(options, false, swapped,
+                                            UASSET_ERROR_UNSUPPORTED_OPERATION));
         }
         {
             QualifiedOptions options;
             options.outer_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_qualified_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_qualified_failure(options, false, swapped,
+                                           UASSET_ERROR_UNSUPPORTED_OPERATION));
             options = QualifiedOptions{};
             options.time_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_qualified_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_qualified_failure(options, false, swapped,
+                                           UASSET_ERROR_UNSUPPORTED_OPERATION));
             options = QualifiedOptions{};
             options.rate_guid = kNonzeroGuidWord;
-            CHECK(
-                expect_qualified_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_qualified_failure(options, false, swapped,
+                                           UASSET_ERROR_UNSUPPORTED_OPERATION));
         }
         {
             TimecodeOptions options = default_timecode_options();
             options.outer_guid = kNonzeroGuidWord;
-            CHECK(expect_timecode_failure(options, false, swapped, UASSET_ERROR_UNSUPPORTED_OPERATION));
+            CHECK(expect_timecode_failure(options, false, swapped,
+                                          UASSET_ERROR_UNSUPPORTED_OPERATION));
         }
     }
     {
@@ -276,12 +277,12 @@ bool test_nonzero_legacy_guid_refusal_and_failure_invariants() {
         CHECK(fixture.owner != nullptr);
         uasset_frame_time_value value;
         CHECK_REFUSED(fixture, value, UASSET_ERROR_INVALID_ARGUMENT,
-                      uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 1U,
-                                                         &value, nullptr));
+                      uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range,
+                                                             1U, &value, nullptr));
         uasset_frame_rate_value rate;
         CHECK_REFUSED(fixture, rate, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                      uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
-                                                         &rate, nullptr));
+                      uasset_package_get_frame_rate_property(fixture.owner.get(), &fixture.range,
+                                                             0U, &rate, nullptr));
         uasset_qualified_frame_time_value qualified;
         CHECK_REFUSED(fixture, qualified, UASSET_ERROR_UNSUPPORTED_OPERATION,
                       uasset_package_get_qualified_frame_time_property(
@@ -289,13 +290,14 @@ bool test_nonzero_legacy_guid_refusal_and_failure_invariants() {
         uasset_timecode_value timecode;
         CHECK_REFUSED(fixture, timecode, UASSET_ERROR_UNSUPPORTED_OPERATION,
                       uasset_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &timecode, nullptr));
+                                                           &timecode, nullptr));
         CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), nullptr, 0U, &value,
-                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_get_frame_time_property(nullptr, &fixture.range, 0U, &value, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U, nullptr,
-                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_frame_time_property(nullptr, &fixture.range, 0U, &value,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                     nullptr,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(export_unchanged(fixture));
     }
     return true;

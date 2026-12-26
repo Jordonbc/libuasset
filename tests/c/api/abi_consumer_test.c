@@ -1,10 +1,10 @@
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -206,7 +206,7 @@ static void test_package_construction_and_queries(const char* output_path) {
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = 9;
     status = uasset_package_add_export(package, &export_info, kBasePayload, sizeof(kBasePayload),
-                                   &index, &error);
+                                       &index, &error);
     CHECK(status == UASSET_OK);
     CHECK(index == 0U);
     CHECK(uasset_package_export_count(package) == 1U);
@@ -397,16 +397,16 @@ static void test_package_construction_and_queries(const char* output_path) {
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
 
     /* Payload replacement: same length, then size-changing. */
-    status = uasset_package_set_export_payload(package, 9, kModifiedPayload, sizeof(kModifiedPayload),
-                                           0, 9, &error);
+    status = uasset_package_set_export_payload(package, 9, kModifiedPayload,
+                                               sizeof(kModifiedPayload), 0, 9, &error);
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
 
-    status = uasset_package_set_export_payload(package, 0, kModifiedPayload, sizeof(kModifiedPayload),
-                                           -1, 9, &error);
+    status = uasset_package_set_export_payload(package, 0, kModifiedPayload,
+                                               sizeof(kModifiedPayload), -1, 9, &error);
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
 
-    status = uasset_package_set_export_payload(package, 0, kModifiedPayload, sizeof(kModifiedPayload),
-                                           0, 9, &error);
+    status = uasset_package_set_export_payload(package, 0, kModifiedPayload,
+                                               sizeof(kModifiedPayload), 0, 9, &error);
     CHECK(status == UASSET_OK);
     {
         const uint8_t* payload = NULL;
@@ -422,8 +422,8 @@ static void test_package_construction_and_queries(const char* output_path) {
         CHECK(export_info.script_serialization_end_offset == 9);
     }
 
-    status = uasset_package_set_export_payload(package, 0, kExpandedPayload, sizeof(kExpandedPayload),
-                                           2, 15, &error);
+    status = uasset_package_set_export_payload(package, 0, kExpandedPayload,
+                                               sizeof(kExpandedPayload), 2, 15, &error);
     CHECK(status == UASSET_OK);
     {
         const uint8_t* payload = NULL;
@@ -501,8 +501,8 @@ static void test_package_construction_and_queries(const char* output_path) {
                 {
                     const uint8_t* payload = NULL;
                     size_t payload_size = 0;
-                    status =
-                        uasset_package_get_export_payload(reopened, 0, &payload, &payload_size, &error);
+                    status = uasset_package_get_export_payload(reopened, 0, &payload, &payload_size,
+                                                               &error);
                     CHECK(status == UASSET_OK);
                     CHECK(payload_size == sizeof(kExpandedPayload));
                     CHECK(memcmp(payload, kExpandedPayload, sizeof(kExpandedPayload)) == 0);
@@ -533,7 +533,8 @@ static void test_package_construction_and_queries(const char* output_path) {
                 /* Write to a file and reopen it from disk. */
                 {
                     uasset_package* from_file = NULL;
-                    status = uasset_package_write_file(reopened, output_path, &write_options, &error);
+                    status =
+                        uasset_package_write_file(reopened, output_path, &write_options, &error);
                     CHECK(status == UASSET_OK);
                     if (status == UASSET_OK) {
                         from_file = uasset_package_open_file(output_path, &open_options, &error);
@@ -547,7 +548,7 @@ static void test_package_construction_and_queries(const char* output_path) {
                                 const uint8_t* payload = NULL;
                                 size_t payload_size = 0;
                                 status = uasset_package_get_export_payload(from_file, 0, &payload,
-                                                                       &payload_size, &error);
+                                                                           &payload_size, &error);
                                 CHECK(status == UASSET_OK);
                                 CHECK(payload_size == sizeof(kExpandedPayload));
                                 CHECK(memcmp(payload, kExpandedPayload, sizeof(kExpandedPayload)) ==
@@ -577,7 +578,8 @@ static void test_package_construction_and_queries(const char* output_path) {
                         CHECK(error.message[0] != '\0');
 
                         open_options.verify_saved_hash = 0U;
-                        unchecked = uasset_package_open_memory(tampered, size, &open_options, &error);
+                        unchecked =
+                            uasset_package_open_memory(tampered, size, &open_options, &error);
                         CHECK(unchecked != NULL);
                         if (unchecked != NULL) {
                             status = uasset_package_validate(unchecked, 1U, &error);
@@ -625,19 +627,23 @@ static void test_null_package_queries(void) {
     CHECK(uasset_package_get_name(NULL, 0, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_resolve_name(NULL, (uasset_name_ref){0, 0}, &text, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_import(NULL, 0, &import_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_export(NULL, 0, &export_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_import(NULL, 0, &import_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export(NULL, 0, &export_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_classify_reference(NULL, 0, &kind, &resolved, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_resolve_reference(NULL, 0, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_resolve_reference(NULL, 0, &text, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_depends_count(NULL, 0, &error) == 0U);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_add_name(NULL, "X", &out_index, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_add_import(NULL, &import_info, &out_index, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_add_export(NULL, &export_info, kBasePayload, sizeof(kBasePayload), &out_index,
-                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_write_file(NULL, "x.uasset", NULL, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_add_export(NULL, &export_info, kBasePayload, sizeof(kBasePayload),
+                                    &out_index, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_write_file(NULL, "x.uasset", NULL, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 static void test_duplicate_name_diagnostics(void) {
@@ -691,11 +697,11 @@ static void test_duplicate_name_diagnostics(void) {
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = 9;
     status = uasset_package_add_export(package, &export_info, kBasePayload, sizeof(kBasePayload),
-                                   &export_index, &error);
+                                       &export_index, &error);
     CHECK(status == UASSET_OK);
     CHECK(export_index == 0U);
     status = uasset_package_add_export(package, &export_info, kBasePayload, sizeof(kBasePayload),
-                                   &export_index, &error);
+                                       &export_index, &error);
     CHECK(status == UASSET_OK);
     CHECK(export_index == 1U);
 
@@ -727,8 +733,8 @@ static void test_duplicate_name_diagnostics(void) {
 
                 message.data = NULL;
                 message.length = 0;
-                status = uasset_package_get_diagnostic(reopened, diagnostic_count, &severity, &message,
-                                                   &error);
+                status = uasset_package_get_diagnostic(reopened, diagnostic_count, &severity,
+                                                       &message, &error);
                 CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
                 uasset_string_release(&message);
             }

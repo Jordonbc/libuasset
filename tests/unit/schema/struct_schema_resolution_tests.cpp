@@ -1,6 +1,6 @@
 #include "schema/struct_schema_resolution.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <libuasset/advanced/package/custom_versions.h>
 
@@ -200,7 +200,7 @@ bool add_export(uasset_package* package, std::int32_t class_index, std::uint32_t
         libuasset::ue5_version::kScriptSerializationOffset);
     entry.script_serialization_end_offset = stores_offsets ? script_end : 0;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads,
@@ -219,7 +219,7 @@ PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
     if (uasset_package_declare_custom_version(package.get(), GCoreKey, core_properties_version,
-                                          nullptr) != UASSET_OK) {
+                                              nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
@@ -279,9 +279,9 @@ void test_resolution_roundtrip(bool swapped) {
     CHECK(resolved.schema.nodes.size() == GSchemaNodeCount);
     if (resolved.schema.nodes.size() == GSchemaNodeCount) {
         CHECK(resolved.schema.nodes[0].info.property_count == GSchemaRootPropertyCount);
-        CHECK(resolved.schema.nodes[1].info.property_kind == UASSET_SCHEMA_PROPERTY_INT32);
+        CHECK(resolved.schema.nodes[1].info.property_kind == libuasset::GSchemaPropertyInt32);
         CHECK(resolved.schema.nodes[1].info.name.index == static_cast<std::int32_t>(N_FIELD_A));
-        CHECK(resolved.schema.nodes[2].info.property_kind == UASSET_SCHEMA_PROPERTY_STRUCT);
+        CHECK(resolved.schema.nodes[2].info.property_kind == libuasset::GSchemaPropertyStruct);
         CHECK(resolved.schema.nodes[2].info.has_object_ref == 1U);
         CHECK(resolved.schema.nodes[2].info.object_ref == GSelfStructReference);
     }
@@ -395,7 +395,7 @@ void test_local_inheritance(bool swapped) {
         CHECK(child.schema.nodes[1].info.byte_offset == parent.schema.nodes[1].info.byte_offset);
         CHECK(child.schema.nodes[2].info.name.index == static_cast<std::int32_t>(N_CHILD_FIELD));
         CHECK(child.schema.nodes[2].info.parent_index == 0U);
-        CHECK(child.schema.nodes[2].info.next_sibling == UASSET_SCHEMA_NO_INDEX);
+        CHECK(child.schema.nodes[2].info.next_sibling == libuasset::GSchemaNoIndex);
     }
     const std::vector<std::uint32_t> standalone_names{N_DERIVED_STRUCT};
     const Bytes child_without_super = make_struct_payload_with_fields(swapped, 0, child_fields);

@@ -42,15 +42,18 @@ UASSET_API size_t uasset_core_struct_wire_size(uint32_t kind);
  * 1 for big-endian. Input/output may be unaligned on the wire. On error out
  * remains unchanged. Invalid kind, pointers or byte-order flag: INVALID_ARGUMENT;
  * wrong input length: MALFORMED_PROPERTY. error is optional. */
-UASSET_API uasset_status uasset_core_struct_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
-                                       size_t size, uasset_core_struct_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_core_struct_decode(uint32_t kind, uint8_t swapped,
+                                                   const uint8_t* data, size_t size,
+                                                   uasset_core_struct_value* out,
+                                                   uasset_error* error);
 
 /** Write exactly one native value, preserving integer bit patterns. The caller
  * supplies the exact wire size; out need not be aligned. Invalid kind,
  * pointers, byte-order flag or output length: INVALID_ARGUMENT, with no bytes
  * written. error is optional. No allocation, schema inference or version guessing. */
-UASSET_API uasset_status uasset_core_struct_encode(const uasset_core_struct_value* value, uint8_t swapped,
-                                       uint8_t* out, size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_core_struct_encode(const uasset_core_struct_value* value,
+                                                   uint8_t swapped, uint8_t* out, size_t size,
+                                                   uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -74,9 +74,11 @@ static void check_layout(uasset_native_geometry_format format, size_t width, siz
         if (is_box)
             wire[length] = validity; /* one byte at offset 24/48 in the value */
 
-        CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_OK && count == length);
+        CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_OK &&
+              count == length);
         memset(&decoded, SENTINEL, sizeof(decoded));
-        CHECK(uasset_native_geometry_decode(&format, wire + 1, length, &decoded, &error) == UASSET_OK);
+        CHECK(uasset_native_geometry_decode(&format, wire + 1, length, &decoded, &error) ==
+              UASSET_OK);
         CHECK(decoded.kind == format.kind && decoded.component_width == width &&
               error.code == UASSET_OK);
         input.kind = format.kind;
@@ -97,7 +99,8 @@ static void check_layout(uasset_native_geometry_format format, size_t width, siz
                           sizeof(decoded.value.matrix_row_major)));
             memcpy(input.value.matrix_row_major, bits, sizeof(input.value.matrix_row_major));
         }
-        CHECK(uasset_native_geometry_encode(&format, &input, written + 1, length, &error) == UASSET_OK);
+        CHECK(uasset_native_geometry_encode(&format, &input, written + 1, length, &error) ==
+              UASSET_OK);
         CHECK(!memcmp(written, wire, sizeof(wire)));
 
         for (size_t wrong = 0; wrong <= length + 1; ++wrong) {
@@ -143,7 +146,8 @@ static void refusal_cases(void) {
     uasset_error error;
     size_t count = 999;
     memcpy(&before, &value, sizeof(value));
-    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_UNSUPPORTED_VERSION &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) ==
+              UASSET_ERROR_UNSUPPORTED_VERSION &&
           count == 999);
     CHECK(uasset_native_geometry_decode(&format, wire, MATRIX64_BYTES, &value, &error) ==
           UASSET_ERROR_UNSUPPORTED_VERSION);
@@ -152,11 +156,13 @@ static void refusal_cases(void) {
           UASSET_ERROR_UNSUPPORTED_VERSION);
     format.file_version_ue5 = UE5_LWC;
     format.swapped = 2;
-    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           count == 999);
     format.swapped = 0;
     format.kind = UINT32_MAX;
-    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_native_geometry_wire_size(&format, &count, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           count == 999);
 
     format.kind = UASSET_NATIVE_MATRIX44F;

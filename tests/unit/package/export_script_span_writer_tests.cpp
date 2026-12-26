@@ -69,8 +69,8 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     std::uint8_t* result = nullptr;
     std::size_t size = 0;
     const auto write = uasset_package_write_memory(package.get(), &options, &result, &size, &error);
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(result,
-                                                                             uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(
+        result, uasset_buffer_release);
     if (write != UASSET_ERROR_MALFORMED_STRUCTURE || result != nullptr || size != 0 ||
         std::string(error.message).find(diagnostic) == std::string::npos) {
         return false;
@@ -90,7 +90,7 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     }
     const auto name_utf8 = output.u8string();
     if (uasset_package_write_file(package.get(), reinterpret_cast<const char*>(name_utf8.c_str()),
-                              &options, &error) != UASSET_ERROR_MALFORMED_STRUCTURE) {
+                                  &options, &error) != UASSET_ERROR_MALFORMED_STRUCTURE) {
         return false;
     }
     std::ifstream proof(output, std::ios::binary);

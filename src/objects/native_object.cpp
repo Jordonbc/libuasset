@@ -163,19 +163,19 @@ ValueResult<LazyMarkerRead> read_lazy_marker(std::span<const std::uint8_t> paylo
 }
 
 /** Builds the unsupported result for an unverified native class dispatch. */
-ValueResult<uasset_native_object_kind> unsupported_native_class() {
+ValueResult<NativeObjectKind> unsupported_native_class() {
     return std::unexpected(make_error(
         ErrorCategory::unsupported_operation,
         "Export class does not have a verified supported native object layout", GSection));
 }
 
 /** Determines native object kind and exact-UClass status from class identity. */
-ValueResult<uasset_native_object_kind> classify_export(const Package& package, const ExportEntry& entry,
-                                                   bool& exact_uclass) {
+ValueResult<NativeObjectKind> classify_export(const Package& package, const ExportEntry& entry,
+                                              bool& exact_uclass) {
     exact_uclass = false;
     if (entry.class_index == 0) {
         exact_uclass = true;
-        return UASSET_NATIVE_OBJECT_CLASS;
+        return NativeObjectKind::class_type;
     }
     const ValueResult<std::string> path = resolve_object_path(package, entry.class_index, {});
     if (!path) {
@@ -186,32 +186,32 @@ ValueResult<uasset_native_object_kind> classify_export(const Package& package, c
             return unsupported_native_class();
         }
         exact_uclass = true;
-        return UASSET_NATIVE_OBJECT_CLASS;
+        return NativeObjectKind::class_type;
     }
     if (package_ascii_name_equal(*path, GFieldPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFieldObjectName)) {
             return unsupported_native_class();
         }
-        return UASSET_NATIVE_OBJECT_FIELD;
+        return NativeObjectKind::field;
     }
     if (package_ascii_name_equal(*path, GStructPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GScriptStructObjectName)) {
             return unsupported_native_class();
         }
-        return UASSET_NATIVE_OBJECT_STRUCT;
+        return NativeObjectKind::struct_type;
     }
     if (package_ascii_name_equal(*path, GFunctionPath)) {
         if (!is_exact_core_uobject_class(package, entry.class_index, GFunctionObjectName)) {
             return unsupported_native_class();
         }
-        return UASSET_NATIVE_OBJECT_FUNCTION;
+        return NativeObjectKind::function;
     }
     if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
         if (!is_exact_native_class(package, entry.class_index, GEnginePackagePath,
                                    GBlueprintGeneratedClassObjectName)) {
             return unsupported_native_class();
         }
-        return UASSET_NATIVE_OBJECT_CLASS;
+        return NativeObjectKind::class_type;
     }
     return unsupported_native_class();
 }
@@ -274,7 +274,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
     if (!schema) {
         return std::unexpected(schema.error());
     }
-    out.info.has_schema_list = 1U;
+    out.info.has_schema_list = true;
     out.info.property_count = static_cast<std::uint32_t>(
         schema->nodes.size() > 0U ? schema->nodes[0].info.property_count : 0U);
     const Status skip = reader.skip(schema->consumed);
@@ -310,7 +310,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
                                           reader.position()));
     }
     out.bytecode.assign(bytes->begin(), bytes->end());
-    out.info.has_script_bytecode = 1U;
+    out.info.has_script_bytecode = true;
     out.info.script_bytecode_size = static_cast<std::uint32_t>(bytecode_size);
     out.info.serialized_script_size = static_cast<std::uint32_t>(serialized_size);
     return {};
@@ -328,7 +328,7 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
                                           "UFunction FunctionFlags is truncated", GSection,
                                           flags_offset));
     }
-    out.info.has_function_flags = 1U;
+    out.info.has_function_flags = true;
     out.info.function_flags = function_flags;
     if ((function_flags & GFunctionFlagNet) != 0U) {
         std::int16_t rep_offset = 0;
@@ -338,7 +338,7 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
                                               "UFunction RepOffset is truncated", GSection,
                                               offset));
         }
-        out.info.has_rep_offset = 1U;
+        out.info.has_rep_offset = true;
         out.info.rep_offset = rep_offset;
     }
     if (versions.ue4_at_least(ue4_version::kSerializeBlueprintEventGraphFastCallsInUFunction)) {
@@ -355,7 +355,7 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
                                               "UFunction EventGraphCallOffset is truncated",
                                               GSection, offset));
         }
-        out.info.has_event_graph = 1U;
+        out.info.has_event_graph = true;
         out.info.event_graph_function = event_function;
         out.info.event_graph_call_offset = call_offset;
     }
@@ -373,7 +373,7 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
         if (!status) {
             return status;
         }
-        out.info.has_duplicate_fields = 1U;
+        out.info.has_duplicate_fields = true;
     }
     return {};
 }
@@ -399,7 +399,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
         if (!status) {
             return status;
         }
-        out.func_map.push_back({{function_name.index, function_name.number}, function_ref});
+        out.func_map.push_back({function_name, function_ref});
     }
     out.info.func_map_count = static_cast<std::uint32_t>(out.func_map.size());
 
@@ -418,7 +418,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
     if (!status) {
         return status;
     }
-    out.info.class_config_name = {config_name.index, config_name.number};
+    out.info.class_config_name = config_name;
 
     if (versions.ue4_at_least(ue4_version::kSerializeInterfacesAfterLinking)) {
         const ValueResult<std::int32_t> interface_count =
@@ -428,7 +428,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
         }
         out.interfaces.reserve(static_cast<std::size_t>(*interface_count));
         for (std::int32_t index = 0; index < *interface_count; ++index) {
-            uasset_native_object_interface_entry entry{};
+            NativeObjectInterfaceEntry entry{};
             status = read_package_ref(package, reader, "UClass interface class",
                                       entry.interface_class_ref);
             if (!status) {
@@ -445,7 +445,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
             if (!status) {
                 return status;
             }
-            entry.implemented_by_k2 = implemented ? 1U : 0U;
+            entry.implemented_by_k2 = implemented;
             out.interfaces.push_back(entry);
         }
     }
@@ -456,15 +456,15 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
     if (!status) {
         return status;
     }
-    out.info.has_class_generated_by = 1U;
+    out.info.has_class_generated_by = true;
 
     bool deprecated_flag = false;
     status = read_bool_field(reader, "UClass bDeprecatedForceScriptOrder", deprecated_flag);
     if (!status) {
         return status;
     }
-    out.info.has_deprecated_force_script_order = 1U;
-    out.info.deprecated_force_script_order = deprecated_flag ? 1U : 0U;
+    out.info.has_deprecated_force_script_order = true;
+    out.info.deprecated_force_script_order = deprecated_flag;
     NameRef dummy_name;
     status = read_name_field(package, reader, "UClass dummy FName", dummy_name);
     if (!status) {
@@ -477,16 +477,16 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
         if (!status) {
             return status;
         }
-        out.info.has_is_cooked = 1U;
-        out.info.is_cooked = cooked ? 1U : 0U;
+        out.info.has_is_cooked = true;
+        out.info.is_cooked = cooked;
     }
     status = read_package_ref(package, reader, "UClass ClassDefaultObject",
                               out.info.class_default_object);
     if (!status) {
         return status;
     }
-    out.info.has_class_default_object = 1U;
-    out.info.has_cdo_body = reader.remaining() != 0U ? 1U : 0U;
+    out.info.has_class_default_object = true;
+    out.info.has_cdo_body = reader.remaining() != 0U;
     return {};
 }
 
@@ -513,8 +513,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                           "Export payload is unavailable", GSection));
     }
     bool exact_uclass = false;
-    const ValueResult<uasset_native_object_kind> class_kind =
-        classify_export(package, entry, exact_uclass);
+    const ValueResult<NativeObjectKind> class_kind = classify_export(package, entry, exact_uclass);
     if (!class_kind) {
         return std::unexpected(class_kind.error());
     }
@@ -585,10 +584,10 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     if (!exact_uclass) {
         result.script_stream.assign(script_stream_bytes.begin(), script_stream_bytes.end());
     }
-    result.info.struct_size = sizeof(result.info);
-    result.info.kind = static_cast<std::uint32_t>(*class_kind);
+
+    result.info.kind = *class_kind;
     result.info.native_tail_offset = native_offset;
-    result.info.has_lazy_guid = lazy_marker.has_guid ? 1U : 0U;
+    result.info.has_lazy_guid = lazy_marker.has_guid;
     for (std::size_t index = 0U; index < 4U; ++index) {
         result.info.lazy_guid_words[index] = lazy_marker.words[index];
     }
@@ -598,7 +597,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native field offset is beyond payload", GSection));
     }
-    if (*class_kind != UASSET_NATIVE_OBJECT_FIELD) {
+    if (*class_kind != NativeObjectKind::field) {
         Status status = read_uobject_struct_base(package, reader, package.limits, versions, result,
                                                  payload, registry);
         if (!status) {
@@ -607,31 +606,31 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     Status status;
     switch (*class_kind) {
-    case UASSET_NATIVE_OBJECT_FIELD:
+    case NativeObjectKind::field:
         break;
-    case UASSET_NATIVE_OBJECT_STRUCT: {
+    case NativeObjectKind::struct_type: {
         const std::uint64_t offset = reader.position();
         if (!reader.read_u32(result.info.struct_flags)) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "UScriptStruct StructFlags is truncated", GSection,
                                               offset));
         }
-        result.info.has_struct_flags = 1U;
+        result.info.has_struct_flags = true;
         break;
     }
-    case UASSET_NATIVE_OBJECT_CLASS:
+    case NativeObjectKind::class_type:
         status = read_class_fields(package, reader, package.limits, versions, result);
         if (!status) {
             return std::unexpected(status.error());
         }
         break;
-    case UASSET_NATIVE_OBJECT_FUNCTION:
+    case NativeObjectKind::function:
         status = read_function_fields(package, reader, versions, result, duplicate_archive);
         if (!status) {
             return std::unexpected(status.error());
         }
         break;
-    case UASSET_NATIVE_OBJECT_UNKNOWN:
+    case NativeObjectKind::unknown:
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Unknown native object kind", GSection));
     }

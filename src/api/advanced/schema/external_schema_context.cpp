@@ -23,8 +23,9 @@ constexpr const char* GSection = "external-schema-context";
 constexpr std::uint32_t GDefaultMaxPackages = 1024U;
 
 /** Builds and maps a structured context error with no partial output. */
-uasset_status set_context_error(uasset_error* error, libuasset::ErrorCategory category, std::string message,
-                            std::string path = {}, std::string limit = {}) {
+uasset_status set_context_error(uasset_error* error, libuasset::ErrorCategory category,
+                                std::string message, std::string path = {},
+                                std::string limit = {}) {
     libuasset::Error source;
     source.category = category;
     source.message = std::move(message);
@@ -63,7 +64,8 @@ void apply_limits(const uasset_external_schema_context_limits* limits,
 }
 
 /** Validates public context limits and returns the structured failure status on error. */
-uasset_status validate_limits(const uasset_external_schema_context_limits* limits, uasset_error* error) {
+uasset_status validate_limits(const uasset_external_schema_context_limits* limits,
+                              uasset_error* error) {
     if (limits == nullptr || limits->struct_size == 0U) {
         return UASSET_OK;
     }
@@ -351,13 +353,14 @@ find_registered_schema_package(const uasset_external_schema_context& context,
     return nullptr;
 }
 
-const SchemaResolutionBudgets& context_schema_budgets(const uasset_external_schema_context& context) {
+const SchemaResolutionBudgets&
+context_schema_budgets(const uasset_external_schema_context& context) {
     return context.budgets;
 }
 
-std::shared_ptr<const StructSchemaResolution> resolve_or_cache(uasset_external_schema_context& context,
-                                                               const Package& package,
-                                                               std::int32_t reference) {
+std::shared_ptr<const StructSchemaResolution>
+resolve_or_cache(uasset_external_schema_context& context, const Package& package,
+                 std::int32_t reference) {
     const ExternalSchemaResolutionCacheKey key = make_cache_key(package, reference);
     const InputDigest digest = compute_input_digest(context, package);
     const std::map<ExternalSchemaResolutionCacheKey, ExternalSchemaResolutionCacheEntry>::iterator
@@ -388,10 +391,12 @@ std::shared_ptr<const StructSchemaResolution> resolve_or_cache(uasset_external_s
 
 } // namespace libuasset::external_schema_detail
 
-uasset_status uasset_external_schema_context_create(const uasset_external_schema_context_limits* limits,
-                                            uasset_external_schema_context** out, uasset_error* error) {
+uasset_status
+uasset_external_schema_context_create(const uasset_external_schema_context_limits* limits,
+                                      uasset_external_schema_context** out, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected external schema context create failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected external schema context create failure",
+        [&]() -> uasset_status {
             if (out == nullptr) {
                 return set_context_error(error, libuasset::ErrorCategory::invalid_argument,
                                          "External schema context output is required");
@@ -413,8 +418,9 @@ void uasset_external_schema_context_release(uasset_external_schema_context* cont
 }
 
 uasset_status uasset_external_schema_context_add_package(uasset_external_schema_context* context,
-                                                 const char* package_path,
-                                                 const uasset_package* package, uasset_error* error) {
+                                                         const char* package_path,
+                                                         const uasset_package* package,
+                                                         uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected external schema context add failure", [&]() -> uasset_status {
             if (context == nullptr || package_path == nullptr || package_path[0] == '\0' ||
@@ -453,9 +459,11 @@ uasset_status uasset_external_schema_context_add_package(uasset_external_schema_
 }
 
 uasset_status uasset_external_schema_context_remove_package(uasset_external_schema_context* context,
-                                                    const char* package_path, uasset_error* error) {
+                                                            const char* package_path,
+                                                            uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected external schema context remove failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected external schema context remove failure",
+        [&]() -> uasset_status {
             if (context == nullptr || package_path == nullptr || package_path[0] == '\0') {
                 return set_context_error(error, libuasset::ErrorCategory::invalid_argument,
                                          "Context and non-empty package path are required");
@@ -474,9 +482,11 @@ uasset_status uasset_external_schema_context_remove_package(uasset_external_sche
         });
 }
 
-uasset_status uasset_external_schema_context_clear(uasset_external_schema_context* context, uasset_error* error) {
+uasset_status uasset_external_schema_context_clear(uasset_external_schema_context* context,
+                                                   uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected external schema context clear failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected external schema context clear failure",
+        [&]() -> uasset_status {
             if (context == nullptr) {
                 return set_context_error(error, libuasset::ErrorCategory::invalid_argument,
                                          "Context is required");
@@ -487,7 +497,8 @@ uasset_status uasset_external_schema_context_clear(uasset_external_schema_contex
         });
 }
 
-uint32_t uasset_external_schema_context_package_count(const uasset_external_schema_context* context) {
+uint32_t
+uasset_external_schema_context_package_count(const uasset_external_schema_context* context) {
     if (context == nullptr || context->registrations.size() > UINT32_MAX) {
         return 0U;
     }

@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_DELEGATES_H
 #define LIBUASSET_ADVANCED_PROPERTY_DELEGATES_H
 
-#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -38,9 +38,9 @@ typedef struct uasset_delegate_payload_value {
  * error may be NULL.
  */
 typedef uasset_status (*uasset_delegate_payload_decoder)(void* user_data, const uint8_t* data,
-                                                 size_t available_size,
-                                                 uasset_delegate_payload_value* out_value,
-                                                 size_t* consumed, uasset_error* error);
+                                                         size_t available_size,
+                                                         uasset_delegate_payload_value* out_value,
+                                                         size_t* consumed, uasset_error* error);
 
 /** Caller-supplied dynamic delegate payload schema hook. */
 typedef struct uasset_delegate_payload_hook {
@@ -120,19 +120,17 @@ typedef struct uasset_delegate_list_value uasset_delegate_list_value;
  * exact encoded record size; out is unchanged on error. Callers must release
  * out with uasset_script_delegate_value_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_script_delegate(uasset_package* package, const uint8_t* data,
-                                                   size_t size,
-                                                   const uasset_delegate_payload_hook* payload_hook,
-                                                   uasset_script_delegate_value* out, size_t* consumed,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_script_delegate(
+    uasset_package* package, const uint8_t* data, size_t size,
+    const uasset_delegate_payload_hook* payload_hook, uasset_script_delegate_value* out,
+    size_t* consumed, uasset_error* error);
 
 /** Read one plain DelegateProperty record by ordinal in a caller-verified
  * tagged stream. Modern and legacy tag generations are accepted. */
-UASSET_API uasset_status uasset_package_get_delegate_property(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal,
-                                                  const uasset_delegate_payload_hook* payload_hook,
-                                                  uasset_script_delegate_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_delegate_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_delegate_payload_hook* payload_hook, uasset_script_delegate_value* out,
+    uasset_error* error);
 
 /**
  * Decode one bounded inline or sparse multicast delegate value.
@@ -148,11 +146,10 @@ UASSET_API uasset_status uasset_package_get_delegate_property(uasset_package* pa
  * the returned list with uasset_delegate_list_release; out_list is unchanged on
  * error.
  */
-UASSET_API uasset_status uasset_package_decode_multicast_delegate(uasset_package* package, const uint8_t* data,
-                                                      size_t size,
-                                                      const uasset_delegate_payload_hook* payload_hook,
-                                                      uasset_delegate_list_value** out_list,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_multicast_delegate(
+    uasset_package* package, const uint8_t* data, size_t size,
+    const uasset_delegate_payload_hook* payload_hook, uasset_delegate_list_value** out_list,
+    uasset_error* error);
 
 /** Read one plain MulticastInline/InlineSparse delegate property value by
  * ordinal in a caller-verified tagged stream. */
@@ -169,8 +166,10 @@ UASSET_API uint32_t uasset_delegate_list_count(const uasset_delegate_list_value*
  * valid until the list is released; do not call value release on it.
  * out is unchanged on error.
  */
-UASSET_API uasset_status uasset_delegate_list_get(const uasset_delegate_list_value* list, uint32_t index,
-                                      const uasset_script_delegate_value** out, uasset_error* error);
+UASSET_API uasset_status uasset_delegate_list_get(const uasset_delegate_list_value* list,
+                                                  uint32_t index,
+                                                  const uasset_script_delegate_value** out,
+                                                  uasset_error* error);
 
 /** Release a decoded multicast list and all entry payload texts. NULL accepted. */
 UASSET_API void uasset_delegate_list_release(uasset_delegate_list_value* list);
@@ -227,10 +226,9 @@ typedef struct uasset_multicast_delegate_spec {
  * Outputs are allocated with malloc-compatible storage; release out_data with
  * uasset_buffer_release. On error both outputs remain unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_script_delegate(const uasset_package* package,
-                                                   const uasset_script_delegate_spec* value,
-                                                   uint8_t** out_data, size_t* out_size,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_script_delegate(
+    const uasset_package* package, const uasset_script_delegate_spec* value, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Encode one inline or sparse multicast delegate value.
@@ -243,10 +241,9 @@ UASSET_API uasset_status uasset_package_encode_script_delegate(const uasset_pack
  * malloc-compatible storage; release out_data with uasset_buffer_release. On error
  * both outputs remain unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_multicast_delegate(const uasset_package* package,
-                                                      const uasset_multicast_delegate_spec* value,
-                                                      uint8_t** out_data, size_t* out_size,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_multicast_delegate(
+    const uasset_package* package, const uasset_multicast_delegate_spec* value, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

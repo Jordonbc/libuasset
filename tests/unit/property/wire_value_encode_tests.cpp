@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/delegates.h>
 #include <libuasset/advanced/property/field_path.h>
 #include <libuasset/advanced/property/soft_path.h>
@@ -125,16 +125,17 @@ void test_delegate_encode() {
         set_custom(p, libuasset::kFortniteMainBranchObjectVersionKey, 262);
         const uint8_t payload[3]{1U, 2U, 3U};
         const uasset_script_delegate_spec bound{sizeof(uasset_script_delegate_spec),
-                                            -1,
-                                            {N_FUNC, 0},
-                                            1,
-                                            1,
-                                            {0, 0},
-                                            payload,
-                                            sizeof(payload)};
+                                                -1,
+                                                {N_FUNC, 0},
+                                                1,
+                                                1,
+                                                {0, 0},
+                                                payload,
+                                                sizeof(payload)};
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(uasset_package_encode_script_delegate(p.get(), &bound, &raw, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_script_delegate(p.get(), &bound, &raw, &size, nullptr) ==
+              UASSET_OK);
         Buffer owner(raw, uasset_buffer_release);
         std::vector<uint8_t> expected;
         word(expected, static_cast<uint32_t>(-1), false);
@@ -148,16 +149,17 @@ void test_delegate_encode() {
         set_custom(p, libuasset::kFortniteMainBranchObjectVersionKey, 263);
         const uint8_t payload[2]{9U, 8U};
         const uasset_script_delegate_spec bound{sizeof(uasset_script_delegate_spec),
-                                            -1,
-                                            {N_FUNC_SUFFIX, 0},
-                                            1,
-                                            1,
-                                            {0, 0},
-                                            payload,
-                                            sizeof(payload)};
+                                                -1,
+                                                {N_FUNC_SUFFIX, 0},
+                                                1,
+                                                1,
+                                                {0, 0},
+                                                payload,
+                                                sizeof(payload)};
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(uasset_package_encode_script_delegate(p.get(), &bound, &raw, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_script_delegate(p.get(), &bound, &raw, &size, nullptr) ==
+              UASSET_OK);
         Buffer owner(raw, uasset_buffer_release);
         std::vector<uint8_t> expected;
         word(expected, static_cast<uint32_t>(-1), false);
@@ -165,13 +167,13 @@ void test_delegate_encode() {
         expected.insert(expected.end(), payload, payload + sizeof(payload));
         CHECK(size == expected.size() && std::memcmp(raw, expected.data(), size) == 0);
         const uasset_script_delegate_spec wrong_suffix{sizeof(uasset_script_delegate_spec),
-                                                   -1,
-                                                   {N_FUNC, 0},
-                                                   1,
-                                                   1,
-                                                   {0, 0},
-                                                   payload,
-                                                   sizeof(payload)};
+                                                       -1,
+                                                       {N_FUNC, 0},
+                                                       1,
+                                                       1,
+                                                       {0, 0},
+                                                       payload,
+                                                       sizeof(payload)};
         uasset_error error{};
         raw = reinterpret_cast<uint8_t*>(0x1);
         size = 77U;
@@ -202,10 +204,12 @@ void test_multicast_encode() {
         {sizeof(uasset_script_delegate_spec), 0, {N_FUNC, 0}, 1, 0, {0, 0}, nullptr, 0},
         {sizeof(uasset_script_delegate_spec), -1, {N_FUNC, 1}, 1, 0, {0, 0}, nullptr, 0},
     };
-    const uasset_multicast_delegate_spec list{sizeof(uasset_multicast_delegate_spec), entries, 3U, {0U}};
+    const uasset_multicast_delegate_spec list{
+        sizeof(uasset_multicast_delegate_spec), entries, 3U, {0U}};
     uint8_t* raw = nullptr;
     size_t size = 0;
-    CHECK(uasset_package_encode_multicast_delegate(p.get(), &list, &raw, &size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_encode_multicast_delegate(p.get(), &list, &raw, &size, nullptr) ==
+          UASSET_OK);
     Buffer owner(raw, uasset_buffer_release);
     std::vector<uint8_t> expected;
     word(expected, 2U, false);
@@ -215,14 +219,17 @@ void test_multicast_encode() {
     name(expected, N_FUNC, 1, false);
     CHECK(size == expected.size() && std::memcmp(raw, expected.data(), size) == 0);
     // Zero entries produces only the count prefix.
-    const uasset_multicast_delegate_spec empty{sizeof(uasset_multicast_delegate_spec), nullptr, 0U, {0U}};
+    const uasset_multicast_delegate_spec empty{
+        sizeof(uasset_multicast_delegate_spec), nullptr, 0U, {0U}};
     raw = nullptr;
     size = 0;
-    CHECK(uasset_package_encode_multicast_delegate(p.get(), &empty, &raw, &size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_encode_multicast_delegate(p.get(), &empty, &raw, &size, nullptr) ==
+          UASSET_OK);
     Buffer empty_owner(raw, uasset_buffer_release);
     CHECK(size == 4U && raw[0] == 0U && raw[1] == 0U && raw[2] == 0U && raw[3] == 0U);
     // Null entries with nonzero count refused.
-    const uasset_multicast_delegate_spec bad{sizeof(uasset_multicast_delegate_spec), nullptr, 1U, {0U}};
+    const uasset_multicast_delegate_spec bad{
+        sizeof(uasset_multicast_delegate_spec), nullptr, 1U, {0U}};
     uasset_error error{};
     CHECK(uasset_package_encode_multicast_delegate(p.get(), &bad, &raw, &size, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -239,7 +246,8 @@ void test_field_path_encode() {
         const uasset_field_path_spec spec{sizeof(uasset_field_path_spec), -1, 2U, segments};
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(uasset_package_encode_field_path_value(p.get(), &spec, &raw, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_field_path_value(p.get(), &spec, &raw, &size, nullptr) ==
+              UASSET_OK);
         Buffer owner(raw, uasset_buffer_release);
         std::vector<uint8_t> expected;
         word(expected, 2U, swapped);
@@ -259,12 +267,13 @@ void test_field_path_encode() {
         word(expected, 0U, swapped);
         CHECK(size == 8U && std::memcmp(raw, expected.data(), size) == 0);
         // A null owner with segments is rejected rather than silently dropping them.
-        const uasset_field_path_spec ownerless_segments{sizeof(uasset_field_path_spec), 0, 2U, segments};
+        const uasset_field_path_spec ownerless_segments{sizeof(uasset_field_path_spec), 0, 2U,
+                                                        segments};
         uasset_error error{};
         raw = reinterpret_cast<uint8_t*>(0x1);
         size = 77U;
         CHECK(uasset_package_encode_field_path_value(p.get(), &ownerless_segments, &raw, &size,
-                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
         // Invalid segment name refused.
         const uasset_name_ref bad_segment[]{uasset_name_ref{999, 0}};
@@ -272,9 +281,10 @@ void test_field_path_encode() {
         CHECK(uasset_package_encode_field_path_value(p.get(), &bad_seg, &raw, &size, &error) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         // Nonzero segment count requires a segment pointer.
-        const uasset_field_path_spec missing_segments{sizeof(uasset_field_path_spec), -1, 1U, nullptr};
-        CHECK(uasset_package_encode_field_path_value(p.get(), &missing_segments, &raw, &size, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        const uasset_field_path_spec missing_segments{sizeof(uasset_field_path_spec), -1, 1U,
+                                                      nullptr};
+        CHECK(uasset_package_encode_field_path_value(p.get(), &missing_segments, &raw, &size,
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
         // Unknown version gate refuses a nonzero owner but still emits empty paths.
         set_custom(p, libuasset::kFortniteMainBranchObjectVersionKey, 32);
         CHECK(uasset_package_encode_field_path_value(p.get(), &spec, &raw, &size, &error) ==
@@ -307,7 +317,8 @@ void test_soft_path_encode() {
         path.sub_path.length = 2U;
         uint8_t* raw = nullptr;
         size_t size = 0;
-        CHECK(uasset_package_encode_soft_path_value(p.get(), &path, &raw, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_soft_path_value(p.get(), &path, &raw, &size, nullptr) ==
+              UASSET_OK);
         Buffer owner(raw, uasset_buffer_release);
         std::vector<uint8_t> expected;
         name(expected, N_PACKAGE_NAME, 0, swapped);
@@ -351,7 +362,8 @@ void test_soft_path_encode() {
         indexed.table_index = 1;
         raw = nullptr;
         size = 0;
-        CHECK(uasset_package_encode_soft_path_value(p.get(), &indexed, &raw, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_soft_path_value(p.get(), &indexed, &raw, &size, nullptr) ==
+              UASSET_OK);
         Buffer indexed_owner(raw, uasset_buffer_release);
         expected.clear();
         word(expected, 1U, swapped);

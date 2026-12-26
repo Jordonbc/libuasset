@@ -67,7 +67,8 @@ bool is_low_surrogate(std::uint16_t unit) noexcept {
 }
 
 /** Scans raw retained UTF-16 units before any legacy U+FFFF stop. */
-void scan_utf16_units(const std::u16string& units, uasset_string_wire_validation_info& info) noexcept {
+void scan_utf16_units(const std::u16string& units,
+                      uasset_string_wire_validation_info& info) noexcept {
     std::size_t decoded_units = 0U;
     for (std::size_t index = 0U; index < units.size(); ++index) {
         if (static_cast<std::uint16_t>(units[index]) == GUtf16StopUnit) {
@@ -170,8 +171,9 @@ Status fill_utf8_info(const FUtf8String& value, size_t consumed,
 } // namespace
 
 uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uint64_t max_payload_units, uasset_string_wire_validation_info* out,
-                                   size_t* out_consumed, uasset_error* error) {
+                                           uint64_t max_payload_units,
+                                           uasset_string_wire_validation_info* out,
+                                           size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -201,9 +203,9 @@ uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data,
 }
 
 uasset_status uasset_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                       uint64_t max_payload_units,
-                                       uasset_string_wire_validation_info* out, size_t* out_consumed,
-                                       uasset_error* error) {
+                                               uint64_t max_payload_units,
+                                               uasset_string_wire_validation_info* out,
+                                               size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

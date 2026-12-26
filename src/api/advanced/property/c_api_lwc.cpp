@@ -21,7 +21,8 @@ constexpr size_t GVector4Lanes = 4;
 constexpr size_t GMatrixLanes = 16;
 
 /** Report bounded public diagnostics without allocations. */
-uasset_status promotion_error(uasset_error* error, uasset_status status, std::string_view message) noexcept {
+uasset_status promotion_error(uasset_error* error, uasset_status status,
+                              std::string_view message) noexcept {
     return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
@@ -44,8 +45,8 @@ size_t lwc_float_lanes(uint32_t kind) noexcept {
 } // namespace
 
 uasset_status uasset_lwc_promote_float_struct(const uasset_float_struct_format* source_format,
-                                      const uasset_float_struct_value* value,
-                                      uasset_float_struct_value* out, uasset_error* error) {
+                                              const uasset_float_struct_value* value,
+                                              uasset_float_struct_value* out, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected LWC float struct promotion failure", [&]() -> uasset_status {
             if (source_format == nullptr || value == nullptr || out == nullptr ||
@@ -77,8 +78,9 @@ uasset_status uasset_lwc_promote_float_struct(const uasset_float_struct_format* 
 }
 
 uasset_status uasset_lwc_promote_native_geometry(const uasset_native_geometry_format* source_format,
-                                         const uasset_native_geometry_value* value,
-                                         uasset_native_geometry_value* out, uasset_error* error) {
+                                                 const uasset_native_geometry_value* value,
+                                                 uasset_native_geometry_value* out,
+                                                 uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected LWC geometry promotion failure", [&]() -> uasset_status {
             if (source_format == nullptr || value == nullptr || out == nullptr ||
@@ -87,7 +89,8 @@ uasset_status uasset_lwc_promote_native_geometry(const uasset_native_geometry_fo
                 return promotion_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                        "Promotion requires matching binary32 geometry input");
             size_t wire = 0;
-            const uasset_status layout = uasset_native_geometry_wire_size(source_format, &wire, error);
+            const uasset_status layout =
+                uasset_native_geometry_wire_size(source_format, &wire, error);
             if (layout != UASSET_OK)
                 return layout;
             const bool is_box = value->kind == UASSET_NATIVE_BOX;

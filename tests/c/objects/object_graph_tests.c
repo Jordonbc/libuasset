@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -52,9 +52,9 @@ static size_t build_script(wire* w, uint32_t prop_name, uint32_t object_property
     return start;
 }
 
-static int add_export(uasset_package* package, int32_t class_index, int32_t outer, uint32_t object_name,
-                      const wire* payload, int64_t script_end, uint32_t flags, uint32_t* out_index,
-                      uasset_error* error) {
+static int add_export(uasset_package* package, int32_t class_index, int32_t outer,
+                      uint32_t object_name, const wire* payload, int64_t script_end, uint32_t flags,
+                      uint32_t* out_index, uasset_error* error) {
     uasset_export_info entry;
     memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
@@ -64,8 +64,8 @@ static int add_export(uasset_package* package, int32_t class_index, int32_t oute
     entry.object_flags = flags;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    return uasset_package_add_export(package, &entry, payload->bytes, payload->pos, out_index, error) ==
-           UASSET_OK;
+    return uasset_package_add_export(package, &entry, payload->bytes, payload->pos, out_index,
+                                     error) == UASSET_OK;
 }
 
 static int test_graph(void) {
@@ -155,7 +155,8 @@ static int test_graph(void) {
         fprintf(stderr, "graph build failed: %s\n", error.message);
         goto fail;
     }
-    if (uasset_object_graph_export_count(graph) != 4U || uasset_object_graph_import_count(graph) != 2U) {
+    if (uasset_object_graph_export_count(graph) != 4U ||
+        uasset_object_graph_import_count(graph) != 2U) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
@@ -215,20 +216,25 @@ static int test_graph(void) {
         count != 2U) {
         goto fail;
     }
-    if (uasset_object_graph_child_export_count(graph, 1, &count, &error) != UASSET_OK || count != 2U ||
-        uasset_object_graph_get_child_export(graph, 1, 0U, &child, &error) != UASSET_OK || child != 1U ||
-        uasset_object_graph_get_child_export(graph, 1, 1U, &child, &error) != UASSET_OK || child != 2U ||
+    if (uasset_object_graph_child_export_count(graph, 1, &count, &error) != UASSET_OK ||
+        count != 2U ||
+        uasset_object_graph_get_child_export(graph, 1, 0U, &child, &error) != UASSET_OK ||
+        child != 1U ||
+        uasset_object_graph_get_child_export(graph, 1, 1U, &child, &error) != UASSET_OK ||
+        child != 2U ||
         uasset_object_graph_get_child_export(graph, 1, 2U, &child, &error) !=
             UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
     found = 1U;
-    if (uasset_object_graph_find_class_default_object(graph, -2, &cdo, &found, &error) != UASSET_OK ||
+    if (uasset_object_graph_find_class_default_object(graph, -2, &cdo, &found, &error) !=
+            UASSET_OK ||
         !found || cdo != 3U) {
         goto fail;
     }
     found = 0U;
-    if (uasset_object_graph_get_default_object_class(graph, 3U, &cdo_class, &found, &error) != UASSET_OK ||
+    if (uasset_object_graph_get_default_object_class(graph, 3U, &cdo_class, &found, &error) !=
+            UASSET_OK ||
         !found || cdo_class != -2) {
         goto fail;
     }
@@ -333,7 +339,8 @@ static int test_cycle(void) {
     }
     uasset_string path;
     memset(&path, 0, sizeof(path));
-    if (uasset_object_graph_get_object_path(graph, 1, &path, &error) != UASSET_ERROR_MALFORMED_STRUCTURE) {
+    if (uasset_object_graph_get_object_path(graph, 1, &path, &error) !=
+        UASSET_ERROR_MALFORMED_STRUCTURE) {
         uasset_object_graph_release(graph);
         uasset_package_release(package);
         return 0;
@@ -446,7 +453,8 @@ static int test_soft_edges(void) {
         edge.soft_package_name.index != ni[12] || edge.soft_asset_name.index != ni[13])
         goto fail;
     memset(&text, 0, sizeof(text));
-    if (uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, &error) != UASSET_OK ||
+    if (uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, &error) !=
+            UASSET_OK ||
         text.length != strlen("/Script/Engine.Actor") ||
         memcmp(text.data, "/Script/Engine.Actor", text.length) != 0) {
         uasset_string_release(&text);

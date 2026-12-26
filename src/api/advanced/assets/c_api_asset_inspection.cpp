@@ -27,7 +27,7 @@ bool span_within(std::uint64_t offset, std::uint64_t length, std::uint64_t total
 } // namespace
 
 uasset_status uasset_asset_export_validate_layout(const uasset_asset_export_inspection* inspection,
-                                          uasset_error* error) {
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -36,7 +36,8 @@ uasset_status uasset_asset_export_validate_layout(const uasset_asset_export_insp
                                     GLayoutSection);
             }
             const auto malformed = [&](const char* message) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, message, GLayoutSection);
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, message,
+                                    GLayoutSection);
             };
             const std::uint64_t payload_size = inspection->payload_size;
             if (inspection->has_property_frame != 0U) {
@@ -110,8 +111,10 @@ uasset_status uasset_asset_export_validate_layout(const uasset_asset_export_insp
         GLayoutSection, "Unexpected asset export layout validation failure");
 }
 
-uasset_status uasset_package_inspect_asset_export(const uasset_package* package, uint32_t export_index,
-                                          uasset_asset_export_inspection* out, uasset_error* error) {
+uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
+                                                  uint32_t export_index,
+                                                  uasset_asset_export_inspection* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -178,7 +181,8 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
                     result.opaque_native_size = payload.size();
                 }
                 result.opaque_is_cooked_only = classification.reject_if_cooked;
-                const uasset_status layout_status = uasset_asset_export_validate_layout(&result, error);
+                const uasset_status layout_status =
+                    uasset_asset_export_validate_layout(&result, error);
                 if (layout_status != UASSET_OK) {
                     return layout_status;
                 }
@@ -202,8 +206,8 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
                 std::memset(&data_frame, 0, sizeof(data_frame));
                 uasset_tagged_property_list* data_list = nullptr;
                 if (uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                      export_index, &data_frame, &data_list,
-                                                      nullptr) == UASSET_OK) {
+                                                          export_index, &data_frame, &data_list,
+                                                          nullptr) == UASSET_OK) {
                     uasset_tagged_property_list_release(data_list);
                     if (data_frame.native_tail_offset + 4U <= payload.size()) {
                         libuasset::BinaryReader reader(payload, source.byte_swapped);
@@ -370,8 +374,9 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
         GSection, "Unexpected asset export inspection failure");
 }
 
-uasset_status uasset_asset_export_validate_uncooked(const uasset_asset_export_inspection* inspection,
-                                            uasset_error* error) {
+uasset_status
+uasset_asset_export_validate_uncooked(const uasset_asset_export_inspection* inspection,
+                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

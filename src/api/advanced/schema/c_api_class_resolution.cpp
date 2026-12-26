@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/schema/c_api_schema_internal.h"
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
 #include "package/package_tables.h"
@@ -31,8 +32,8 @@ using libuasset::class_resolution_detail::ClassResolutionResult;
 using libuasset::struct_schema_detail::SchemaPackageRef;
 
 /** Builds a structured error with this API's section. */
-uasset_status class_error(uasset_error* error, libuasset::ErrorCategory category, std::string message,
-                      std::string path = {}) {
+uasset_status class_error(uasset_error* error, libuasset::ErrorCategory category,
+                          std::string message, std::string path = {}) {
     libuasset::Error source;
     source.category = category;
     source.message = std::move(message);
@@ -60,7 +61,7 @@ bool collect_top_level_fields(const libuasset::ParsedSchemaList& schema,
             return false;
         }
         ++visited;
-        if (schema.nodes[child].info.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_FIELD)) {
+        if (schema.nodes[child].info.kind == libuasset::GSchemaKindField) {
             out.push_back(child);
         }
         child = schema.nodes[child].info.next_sibling;
@@ -125,10 +126,10 @@ std::string name_full_text(const libuasset::Package& package, const libuasset::N
 
 /** Fills a public field descriptor from one merged schema node. */
 uasset_status fill_field_info(const libuasset::ParsedSchemaList& schema,
-                          const std::vector<SchemaPackageRef>& sources,
-                          const std::vector<ClassNestedStructBinding>& bindings,
-                          std::uint32_t field_index, std::uint32_t node_index,
-                          uasset_resolved_class_field_info* out, uasset_error* error) {
+                              const std::vector<SchemaPackageRef>& sources,
+                              const std::vector<ClassNestedStructBinding>& bindings,
+                              std::uint32_t field_index, std::uint32_t node_index,
+                              uasset_resolved_class_field_info* out, uasset_error* error) {
     if (node_index >= schema.nodes.size() || node_index >= sources.size()) {
         return class_error(error, libuasset::ErrorCategory::malformed_property,
                            "Schema field descriptor provenance is incomplete");
@@ -138,7 +139,7 @@ uasset_status fill_field_info(const libuasset::ParsedSchemaList& schema,
         return class_error(error, libuasset::ErrorCategory::malformed_property,
                            "Schema field descriptor has no owning package");
     }
-    const uasset_schema_node_info& info = schema.nodes[node_index].info;
+    const libuasset::SchemaNodeDescriptor& info = schema.nodes[node_index].info;
     if (!valid_name_ref(*source.package, {info.name.index, info.name.number}) ||
         !valid_name_ref(*source.package, {info.type_name.index, info.type_name.number})) {
         return class_error(error, libuasset::ErrorCategory::malformed_property,
@@ -156,8 +157,8 @@ uasset_status fill_field_info(const libuasset::ParsedSchemaList& schema,
     result.element_size = info.element_size;
     result.source_package_id = source.id;
     result.property_flags = info.property_flags;
-    result.name = info.name;
-    result.root_type = info.type_name;
+    result.name = uasset_name_ref{info.name.index, info.name.number};
+    result.root_type = uasset_name_ref{info.type_name.index, info.type_name.number};
     result.source_package = static_cast<const uasset_package*>(source.handle);
     for (const ClassNestedStructBinding& binding : bindings) {
         if (binding.schema_node_index == node_index) {
@@ -206,9 +207,11 @@ const libuasset::Package* nested_node_package(const uasset_resolved_class_schema
 
 } // namespace
 
-uasset_status uasset_package_resolve_class_schema(const uasset_package* package, int32_t class_reference,
-                                          uasset_external_schema_context* context,
-                                          uasset_resolved_class_schema** out_schema, uasset_error* error) {
+uasset_status uasset_package_resolve_class_schema(const uasset_package* package,
+                                                  int32_t class_reference,
+                                                  uasset_external_schema_context* context,
+                                                  uasset_resolved_class_schema** out_schema,
+                                                  uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema resolution failure", [&]() -> uasset_status {
             if (package == nullptr || out_schema == nullptr) {
@@ -249,8 +252,8 @@ uasset_status uasset_package_resolve_class_schema(const uasset_package* package,
 }
 
 uasset_status uasset_resolved_class_schema_get_info(const uasset_resolved_class_schema* schema,
-                                            uasset_resolved_class_schema_info* out_info,
-                                            uasset_error* error) {
+                                                    uasset_resolved_class_schema_info* out_info,
+                                                    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema info read failure", [&]() -> uasset_status {
             if (schema == nullptr || out_info == nullptr) {
@@ -273,10 +276,12 @@ uasset_status uasset_resolved_class_schema_get_info(const uasset_resolved_class_
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_package_path(const uasset_resolved_class_schema* schema,
-                                                    uasset_string* out, uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_package_path(const uasset_resolved_class_schema* schema,
+                                              uasset_string* out, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected class schema package path read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected class schema package path read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema is required");
@@ -285,10 +290,12 @@ uasset_status uasset_resolved_class_schema_get_package_path(const uasset_resolve
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_object_path(const uasset_resolved_class_schema* schema,
-                                                   uasset_string* out, uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_object_path(const uasset_resolved_class_schema* schema,
+                                             uasset_string* out, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected class schema object path read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected class schema object path read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema is required");
@@ -302,8 +309,9 @@ uint32_t uasset_resolved_class_schema_field_count(const uasset_resolved_class_sc
 }
 
 uasset_status uasset_resolved_class_schema_get_field(const uasset_resolved_class_schema* schema,
-                                             uint32_t field_index,
-                                             uasset_resolved_class_field_info* out, uasset_error* error) {
+                                                     uint32_t field_index,
+                                                     uasset_resolved_class_field_info* out,
+                                                     uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema field read failure", [&]() -> uasset_status {
             if (schema == nullptr || out == nullptr || field_index >= schema->root_fields.size()) {
@@ -316,9 +324,10 @@ uasset_status uasset_resolved_class_schema_get_field(const uasset_resolved_class
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_field_name(const uasset_resolved_class_schema* schema,
-                                                  uint32_t field_index, uasset_string* out,
-                                                  uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_field_name(const uasset_resolved_class_schema* schema,
+                                            uint32_t field_index, uasset_string* out,
+                                            uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema field name read failure", [&]() -> uasset_status {
             if (schema == nullptr || field_index >= schema->root_fields.size()) {
@@ -332,7 +341,8 @@ uasset_status uasset_resolved_class_schema_get_field_name(const uasset_resolved_
                                    "Schema field has no owning package");
             }
             bool ok = false;
-            const uasset_schema_node_info& info = schema->result.schema.nodes[node_index].info;
+            const libuasset::SchemaNodeDescriptor& info =
+                schema->result.schema.nodes[node_index].info;
             const std::string text =
                 name_full_text(*package, {info.name.index, info.name.number}, ok);
             if (!ok) {
@@ -343,9 +353,10 @@ uasset_status uasset_resolved_class_schema_get_field_name(const uasset_resolved_
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_field_root_type(const uasset_resolved_class_schema* schema,
-                                                       uint32_t field_index, uasset_string* out,
-                                                       uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_field_root_type(const uasset_resolved_class_schema* schema,
+                                                 uint32_t field_index, uasset_string* out,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema field type read failure", [&]() -> uasset_status {
             if (schema == nullptr || field_index >= schema->root_fields.size()) {
@@ -359,7 +370,8 @@ uasset_status uasset_resolved_class_schema_get_field_root_type(const uasset_reso
                                    "Schema field has no owning package");
             }
             bool ok = false;
-            const uasset_schema_node_info& info = schema->result.schema.nodes[node_index].info;
+            const libuasset::SchemaNodeDescriptor& info =
+                schema->result.schema.nodes[node_index].info;
             const std::string text =
                 name_full_text(*package, {info.type_name.index, info.type_name.number}, ok);
             if (!ok) {
@@ -371,7 +383,8 @@ uasset_status uasset_resolved_class_schema_get_field_root_type(const uasset_reso
 }
 
 uasset_status uasset_resolved_class_schema_get_field_source_package_path(
-    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out, uasset_error* error) {
+    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out,
+    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema field source package path read failure",
         [&]() -> uasset_status {
@@ -388,13 +401,15 @@ uasset_status uasset_resolved_class_schema_get_field_source_package_path(
         });
 }
 
-uint32_t uasset_resolved_class_schema_schema_node_count(const uasset_resolved_class_schema* schema) {
+uint32_t
+uasset_resolved_class_schema_schema_node_count(const uasset_resolved_class_schema* schema) {
     return schema == nullptr ? 0U : static_cast<uint32_t>(schema->result.schema.nodes.size());
 }
 
-uasset_status uasset_resolved_class_schema_get_schema_node(const uasset_resolved_class_schema* schema,
-                                                   uint32_t node_index, uasset_schema_node_info* out,
-                                                   uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_schema_node(const uasset_resolved_class_schema* schema,
+                                             uint32_t node_index, uasset_schema_node_info* out,
+                                             uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema node read failure", [&]() -> uasset_status {
             if (schema == nullptr || out == nullptr ||
@@ -402,18 +417,19 @@ uasset_status uasset_resolved_class_schema_get_schema_node(const uasset_resolved
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema, output or node index is invalid");
             }
-            *out = schema->result.schema.nodes[node_index].info;
+            *out = libuasset::c_api_detail::project_schema_node_info(
+                schema->result.schema.nodes[node_index].info);
             out->struct_size = sizeof(*out);
             return UASSET_OK;
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_schema_node_source(const uasset_resolved_class_schema* schema,
-                                                          uint32_t node_index,
-                                                          uasset_resolved_class_node_source* out_source,
-                                                          uasset_error* error) {
+uasset_status uasset_resolved_class_schema_get_schema_node_source(
+    const uasset_resolved_class_schema* schema, uint32_t node_index,
+    uasset_resolved_class_node_source* out_source, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected class schema node source read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected class schema node source read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr || out_source == nullptr ||
                 node_index >= schema->result.node_sources.size()) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
@@ -431,9 +447,10 @@ uasset_status uasset_resolved_class_schema_get_schema_node_source(const uasset_r
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_schema_node_name(const uasset_resolved_class_schema* schema,
-                                                        uint32_t node_index, uasset_string* out,
-                                                        uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_schema_node_name(const uasset_resolved_class_schema* schema,
+                                                  uint32_t node_index, uasset_string* out,
+                                                  uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema node name read failure", [&]() -> uasset_status {
             if (schema == nullptr || node_index >= schema->result.schema.nodes.size()) {
@@ -446,7 +463,8 @@ uasset_status uasset_resolved_class_schema_get_schema_node_name(const uasset_res
                                    "Schema node has no owning package");
             }
             bool ok = false;
-            const uasset_schema_node_info& info = schema->result.schema.nodes[node_index].info;
+            const libuasset::SchemaNodeDescriptor& info =
+                schema->result.schema.nodes[node_index].info;
             const std::string text =
                 name_full_text(*package, {info.name.index, info.name.number}, ok);
             if (!ok) {
@@ -457,9 +475,10 @@ uasset_status uasset_resolved_class_schema_get_schema_node_name(const uasset_res
         });
 }
 
-uasset_status uasset_resolved_class_schema_get_schema_node_type(const uasset_resolved_class_schema* schema,
-                                                        uint32_t node_index, uasset_string* out,
-                                                        uasset_error* error) {
+uasset_status
+uasset_resolved_class_schema_get_schema_node_type(const uasset_resolved_class_schema* schema,
+                                                  uint32_t node_index, uasset_string* out,
+                                                  uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema node type read failure", [&]() -> uasset_status {
             if (schema == nullptr || node_index >= schema->result.schema.nodes.size()) {
@@ -472,7 +491,8 @@ uasset_status uasset_resolved_class_schema_get_schema_node_type(const uasset_res
                                    "Schema node has no owning package");
             }
             bool ok = false;
-            const uasset_schema_node_info& info = schema->result.schema.nodes[node_index].info;
+            const libuasset::SchemaNodeDescriptor& info =
+                schema->result.schema.nodes[node_index].info;
             const std::string text =
                 name_full_text(*package, {info.type_name.index, info.type_name.number}, ok);
             if (!ok) {
@@ -483,7 +503,8 @@ uasset_status uasset_resolved_class_schema_get_schema_node_type(const uasset_res
         });
 }
 
-uint32_t uasset_resolved_class_schema_nested_struct_count(const uasset_resolved_class_schema* schema) {
+uint32_t
+uasset_resolved_class_schema_nested_struct_count(const uasset_resolved_class_schema* schema) {
     return schema == nullptr ? 0U : static_cast<uint32_t>(schema->result.nested_structs.size());
 }
 
@@ -491,7 +512,8 @@ uasset_status uasset_resolved_class_schema_get_nested_struct_info(
     const uasset_resolved_class_schema* schema, uint32_t nested_index,
     uasset_resolved_class_nested_struct_info* out_info, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected nested class schema info read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected nested class schema info read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr || out_info == nullptr ||
                 nested_index >= schema->result.nested_structs.size()) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
@@ -512,12 +534,12 @@ uasset_status uasset_resolved_class_schema_get_nested_struct_info(
         });
 }
 
-uasset_status
-uasset_resolved_class_schema_get_nested_struct_package_path(const uasset_resolved_class_schema* schema,
-                                                        uint32_t nested_index, uasset_string* out,
-                                                        uasset_error* error) {
+uasset_status uasset_resolved_class_schema_get_nested_struct_package_path(
+    const uasset_resolved_class_schema* schema, uint32_t nested_index, uasset_string* out,
+    uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected nested class schema path read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected nested class schema path read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr || nested_index >= schema->result.nested_structs.size()) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema or nested index is invalid");
@@ -526,21 +548,21 @@ uasset_resolved_class_schema_get_nested_struct_package_path(const uasset_resolve
         });
 }
 
-uint32_t uasset_resolved_class_schema_nested_struct_field_count(const uasset_resolved_class_schema* schema,
-                                                            uint32_t nested_index) {
+uint32_t
+uasset_resolved_class_schema_nested_struct_field_count(const uasset_resolved_class_schema* schema,
+                                                       uint32_t nested_index) {
     if (schema == nullptr || nested_index >= schema->nested_fields.size()) {
         return 0U;
     }
     return static_cast<uint32_t>(schema->nested_fields[nested_index].size());
 }
 
-uasset_status uasset_resolved_class_schema_get_nested_struct_field(const uasset_resolved_class_schema* schema,
-                                                           uint32_t nested_index,
-                                                           uint32_t field_index,
-                                                           uasset_resolved_class_field_info* out,
-                                                           uasset_error* error) {
+uasset_status uasset_resolved_class_schema_get_nested_struct_field(
+    const uasset_resolved_class_schema* schema, uint32_t nested_index, uint32_t field_index,
+    uasset_resolved_class_field_info* out, uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected nested class schema field read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected nested class schema field read failure",
+        [&]() -> uasset_status {
             if (schema == nullptr || out == nullptr ||
                 nested_index >= schema->result.nested_structs.size() ||
                 field_index >= schema->nested_fields[nested_index].size()) {
@@ -553,10 +575,9 @@ uasset_status uasset_resolved_class_schema_get_nested_struct_field(const uasset_
         });
 }
 
-uasset_status
-uasset_resolved_class_schema_get_nested_struct_field_name(const uasset_resolved_class_schema* schema,
-                                                      uint32_t nested_index, uint32_t field_index,
-                                                      uasset_string* out, uasset_error* error) {
+uasset_status uasset_resolved_class_schema_get_nested_struct_field_name(
+    const uasset_resolved_class_schema* schema, uint32_t nested_index, uint32_t field_index,
+    uasset_string* out, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected nested class schema field name read failure",
         [&]() -> uasset_status {
@@ -573,7 +594,7 @@ uasset_resolved_class_schema_get_nested_struct_field_name(const uasset_resolved_
                                    "Nested schema field has no owning package");
             }
             bool ok = false;
-            const uasset_schema_node_info& info =
+            const libuasset::SchemaNodeDescriptor& info =
                 schema->result.nested_structs[nested_index].schema.nodes[node_index].info;
             const std::string text =
                 name_full_text(*package, {info.name.index, info.name.number}, ok);

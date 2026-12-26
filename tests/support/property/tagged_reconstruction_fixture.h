@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_TAGGED_RECONSTRUCTION_FIXTURE_H
 #define LIBUASSET_TAGGED_RECONSTRUCTION_FIXTURE_H
 
-#include <libuasset/advanced/property/tagged_edit.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/tagged_edit.h>
 
 #include <string.h>
 
@@ -131,7 +131,7 @@ static inline recon_bytes re_export(const recon_bytes* value, int swapped, int n
 
 /** Add stable public names, import chain and one or two exports to a fresh package. */
 static inline uasset_status re_add_exports(uasset_package* package, const recon_bytes* first,
-                                       const uint8_t* later, size_t later_size) {
+                                           const uint8_t* later, size_t later_size) {
     static const char* const names[] = {
         "None",  "/Script/CoreUObject", "Package",          "Class",       "Object",  "Asset",
         "Texts", "ArrayProperty",       "OptionalProperty", "StrProperty", "Sibling", "IntProperty",

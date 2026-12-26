@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/tagged.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/tagged.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -134,7 +134,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, bool swapped
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         owner.reset();
         return owner;
     }
@@ -217,7 +217,8 @@ bool test_full_legacy_metadata(bool swapped) {
     CHECK(package != nullptr);
     const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
     uasset_tagged_property_list* list = nullptr;
-    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) ==
+          UASSET_OK);
     CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 5U);
     if (list == nullptr) {
         return false;
@@ -247,8 +248,8 @@ bool test_full_legacy_metadata(bool swapped) {
     CHECK(info.extension_payload_offset == info.extension_offset + 1U);
     const std::uint8_t* export_bytes = nullptr;
     size_t export_size = 0U;
-    CHECK(uasset_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size,
+                                            nullptr) == UASSET_OK &&
           export_bytes != nullptr && export_size == stream.size() &&
           export_bytes[info.extension_offset] == 0x06U);
 
@@ -299,7 +300,8 @@ bool test_legacy_extension_gate(bool swapped) {
     CHECK(package != nullptr);
     const uasset_tagged_stream_range range = {0U, stream.size(), 0U, 0U};
     uasset_tagged_property_list* list = nullptr;
-    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) == UASSET_OK);
+    CHECK(uasset_package_read_tagged_properties(package.get(), &range, &list, nullptr) ==
+          UASSET_OK);
     CHECK(list != nullptr && uasset_tagged_property_list_count(list) == 1U);
     if (list == nullptr) {
         return false;

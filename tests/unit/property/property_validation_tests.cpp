@@ -563,7 +563,8 @@ void test_container_and_native_struct_validation() {
                 CHECK(decoded.has_value());
                 if (decoded && !decoded->nodes.empty()) {
                     CHECK(decoded->nodes[0].kind == UASSET_VALUE_MAP);
-                    CHECK((decoded->nodes[0].flags & UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U);
+                    CHECK((decoded->nodes[0].flags & UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS) !=
+                          0U);
                 }
             }
         }

@@ -4,8 +4,7 @@
 #include <array>
 #include <utility>
 
-#include <libuasset/advanced/property/bool.h>
-
+#include "property/bool_scalar_codec.h"
 #include "property/name_property_codec.h"
 #include "property/numeric_scalar_codec.h"
 
@@ -19,14 +18,14 @@ constexpr std::size_t GMaxEditExportBytes = 64U << 20;
 constexpr std::size_t GMaxNumericWidth = sizeof(std::uint64_t);
 
 /** Maps the private leaf discriminator back to the snapshot node's stored kind. */
-bool leaf_kind_matches(const uasset_fixed_container_leaf& leaf, ContainerLeafKind kind) {
+bool leaf_kind_matches(const ContainerLeaf& leaf, ContainerLeafKind kind) {
     switch (kind) {
     case ContainerLeafKind::numeric:
-        return leaf.kind == UASSET_FIXED_CONTAINER_NUMERIC;
+        return leaf.kind == ContainerNodeKind::numeric;
     case ContainerLeafKind::boolean:
-        return leaf.kind == UASSET_FIXED_CONTAINER_BOOL;
+        return leaf.kind == ContainerNodeKind::boolean;
     case ContainerLeafKind::name:
-        return leaf.kind == UASSET_FIXED_CONTAINER_NAME;
+        return leaf.kind == ContainerNodeKind::name;
     default:
         return false;
     }
@@ -37,7 +36,7 @@ Status encode_container_leaf(const Package& package, const ContainerLeafValue& v
                              std::span<std::uint8_t> output) {
     switch (value.kind) {
     case ContainerLeafKind::numeric: {
-        const c_api_detail::NumericType* type = c_api_detail::numeric_type(value.numeric.kind);
+        const NumericType* type = numeric_type(value.numeric.kind);
         if (type == nullptr) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Unknown numeric kind", "numeric-property"));
@@ -45,11 +44,9 @@ Status encode_container_leaf(const Package& package, const ContainerLeafValue& v
         return encode_numeric_scalar(*type, package.byte_swapped, value.numeric, output);
     }
     case ContainerLeafKind::boolean: {
-        uasset_error error{};
-        if (uasset_bool_value_encode(value.boolean, output.data(), output.size(), &error) !=
-            UASSET_OK) {
-            return std::unexpected(
-                make_error(ErrorCategory::invalid_argument, error.message, error.section));
+        const Status encoded = encode_bool_scalar(value.boolean, output);
+        if (!encoded) {
+            return std::unexpected(encoded.error());
         }
         return {};
     }
@@ -76,7 +73,7 @@ Status encode_container_leaf(const Package& package, const ContainerLeafValue& v
 
 ValueResult<ContainerField> find_tagged_container(const Package& package, PropertyStreamRange range,
                                                   std::uint32_t ordinal, ContainerLeafMode mode) {
-    
+
     if (range.length > GMaxStreamBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tagged stream exceeds the byte budget", GSection));
@@ -95,8 +92,7 @@ ValueResult<ContainerField> find_tagged_container(const Package& package, Proper
     const TaggedPropertyTag& tag = tags[ordinal];
     if (!tag.modern || tag.type_tree.size() != 1U || !tag.has_value_bytes ||
         tag.skipped_serialize || tag.has_unknown_flags || tag.has_binary_or_native_serialize ||
-        tag.bool_true ||
-        (tag.has_overridable_information && tag.experimental_overridable_logic) ||
+        tag.bool_true || (tag.has_overridable_information && tag.experimental_overridable_logic) ||
         (tag.has_external_objects && tag.experimental_external_objects)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag does not identify a standard modern value",
@@ -109,19 +105,17 @@ ValueResult<ContainerField> find_tagged_container(const Package& package, Proper
 
     const std::size_t offset = static_cast<std::size_t>(range.offset + tag.value_offset);
     const std::size_t size = static_cast<std::size_t>(tag.value_size);
-    ValueResult<ContainerLayout> layout =
-        read_container_layout(tag.type_tree.front(), parsed->payload.subspan(offset, size),
-                              package.byte_swapped, &package,
-                              mode == ContainerLeafMode::string, &package.limits);
+    ValueResult<ContainerLayout> layout = read_container_layout(
+        tag.type_tree.front(), parsed->payload.subspan(offset, size), package.byte_swapped,
+        &package, mode == ContainerLeafMode::string, &package.limits);
     if (!layout) {
         return std::unexpected(layout.error());
     }
     return ContainerField{parsed->payload, offset, std::move(*layout)};
 }
 
-std::span<const std::uint8_t>
-container_leaf_wire(const ContainerField& field,
-                    const uasset_fixed_container_node_info& node) noexcept {
+std::span<const std::uint8_t> container_leaf_wire(const ContainerField& field,
+                                                  const ContainerNode& node) noexcept {
     if (field.offset > field.payload.size() ||
         node.value_offset > field.payload.size() - field.offset) {
         return {};
@@ -134,8 +128,7 @@ container_leaf_wire(const ContainerField& field,
 }
 
 Status commit_container_leaf(Package& package, const PropertyStreamRange& range,
-                             const ContainerField& field,
-                             const uasset_fixed_container_node_info& node,
+                             const ContainerField& field, const ContainerNode& node,
                              std::span<const std::uint8_t> encoded) {
     if (field.payload.size() > GMaxEditExportBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -170,15 +163,15 @@ Status replace_fixed_container_leaf(Package& package, const PropertyStreamRange&
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Container node index is out of range", GSection));
     }
-    const uasset_fixed_container_node_info& node = field->layout.nodes[node_index];
-    if ((node.flags & UASSET_FIXED_CONTAINER_LEAF_EDITABLE) == 0U) {
+    const ContainerNode& node = field->layout.nodes[node_index];
+    if ((node.flags & static_cast<std::uint32_t>(ContainerNodeFlag::leaf_editable)) == 0U) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Only non-identity fixed leaves can be edited",
                                           GSection));
     }
     if (!leaf_kind_matches(node.leaf, replacement.kind) ||
         (replacement.kind == ContainerLeafKind::numeric &&
-         node.leaf.value.numeric.kind != replacement.numeric.kind)) {
+         node.leaf.numeric.kind != replacement.numeric.kind)) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Replacement must preserve the exact leaf kind",
                                           GSection));

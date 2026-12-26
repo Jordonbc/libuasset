@@ -25,9 +25,11 @@ extern "C" {
  *         with no thumbnails), a NULL package, or a missing required output.
  *         On failure every non-NULL output is reset to NULL or zero.
  */
-UASSET_API uasset_status uasset_package_get_thumbnail_payload(const uasset_package* package, uint32_t index,
-                                                  const uint8_t** out_data, size_t* out_size,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_package_get_thumbnail_payload(const uasset_package* package,
+                                                              uint32_t index,
+                                                              const uint8_t** out_data,
+                                                              size_t* out_size,
+                                                              uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -67,7 +67,8 @@ uasset_status uasset_package_get_summary_metadata(const uasset_package* package,
         });
 }
 
-uasset_status uasset_package_get_info(uasset_package* package, uasset_package_info* out_info, uasset_error* error) {
+uasset_status uasset_package_get_info(uasset_package* package, uasset_package_info* out_info,
+                                      uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, "package", "Unexpected package info query failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -107,21 +108,20 @@ uasset_status uasset_package_get_info(uasset_package* package, uasset_package_in
                         libuasset::kSavedHashSize);
             out_info->has_trailer = p.has_trailer ? 1U : 0U;
             out_info->byte_swapped = p.byte_swapped ? 1U : 0U;
-            out_info->diagnostic_count =
-                static_cast<std::uint32_t>(p.diagnostics.items().size());
+            out_info->diagnostic_count = static_cast<std::uint32_t>(p.diagnostics.items().size());
             return UASSET_OK;
         });
 }
 
-uasset_status uasset_package_set_package_flags(uasset_package* package, uint32_t flags, uasset_error* error) {
+uasset_status uasset_package_set_package_flags(uasset_package* package, uint32_t flags,
+                                               uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, "package-mutations", "Unexpected package flag mutation failure",
         [&]() -> uasset_status {
             if (package == nullptr) {
                 return libuasset::c_api_detail::make_error_status(
                     error, UASSET_ERROR_INVALID_ARGUMENT,
-                    libuasset::ErrorCategory::invalid_argument,
-                    "Package must be non-NULL");
+                    libuasset::ErrorCategory::invalid_argument, "Package must be non-NULL");
             }
             const libuasset::Status status = package->package.set_package_flags(flags);
             if (!status) {

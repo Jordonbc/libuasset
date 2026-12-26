@@ -344,7 +344,8 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         value.data = nullptr;
         value.length = 0;
         uasset_error error;
-        const uasset_status status = uasset_package_get_soft_object_path(package, index, &value, &error);
+        const uasset_status status =
+            uasset_package_get_soft_object_path(package, index, &value, &error);
         if (status != UASSET_OK) {
             print_error(error);
             uasset_package_release(package);
@@ -374,7 +375,8 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
         return kExitFailure;
     }
     uasset_error error;
-    const uasset_status validation = uasset_package_validate(package, verify_hash ? 1U : 0U, &error);
+    const uasset_status validation =
+        uasset_package_validate(package, verify_hash ? 1U : 0U, &error);
     if (json) {
         std::cout << "{\"status\":\"" << (validation == UASSET_OK ? "ok" : "error")
                   << "\",\"verify_hash\":" << (verify_hash ? "true" : "false")

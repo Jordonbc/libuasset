@@ -154,7 +154,8 @@ void test_world_actor_member_limits() {
           UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(arrays == sentinel);
     package->package.limits.max_section_entries = kElementCount;
-    CHECK(uasset_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_actor_member_arrays(package.get(), 0U, &arrays, &error) ==
+          UASSET_OK);
     CHECK(arrays != nullptr && arrays != sentinel);
     if (arrays != nullptr && arrays != sentinel) {
         uasset_actor_member_arrays_info info{};
@@ -185,17 +186,17 @@ void test_world_native_limits() {
     uasset_world_native* const sentinel = world;
     uasset_error error{};
     package->package.limits.max_section_entries = 1U;
-    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
+                                             &world, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(world == sentinel);
     package->package.limits.max_section_entries = static_cast<std::size_t>(kWorldLevelCount);
     package->package.limits.max_string_characters = 4U;
-    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) != UASSET_OK);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
+                                             &world, &error) != UASSET_OK);
     CHECK(world == sentinel);
     package->package.limits.max_string_characters = 5U;
-    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &world,
-                                         &error) == UASSET_OK);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
+                                             &world, &error) == UASSET_OK);
     CHECK(world != nullptr && world != sentinel);
     if (world != nullptr && world != sentinel) {
         CHECK(uasset_world_native_level_count(world) == kWorldLevelCount);
@@ -229,13 +230,13 @@ void test_world_partition_native_limits() {
     std::size_t consumed = kSentinelCount;
     uasset_error error{};
     CHECK(uasset_package_decode_world_partition_native(package.get(), data.data(), data.size(),
-                                                   kPieDuplicateMode, 0U, &state, &consumed,
-                                                   &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                       kPieDuplicateMode, 0U, &state, &consumed,
+                                                       &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(state == sentinel && consumed == kSentinelCount);
     package->package.limits.max_section_entries = kElementCount;
     CHECK(uasset_package_decode_world_partition_native(package.get(), data.data(), data.size(),
-                                                   kPieDuplicateMode, 0U, &state, &consumed,
-                                                   &error) == UASSET_OK);
+                                                       kPieDuplicateMode, 0U, &state, &consumed,
+                                                       &error) == UASSET_OK);
     CHECK(state != nullptr && state != sentinel && consumed == data.size());
     if (state != nullptr && state != sentinel) {
         uasset_wp_native_state_release(state);
@@ -288,8 +289,8 @@ void test_world_composition_limits() {
     bounded_package->package.limits.max_section_entries = 1U;
     tiles_out = reinterpret_cast<uasset_world_composition_tiles*>(0x1);
     uasset_world_composition_tiles* const sentinel = tiles_out;
-    CHECK(uasset_package_decode_world_composition_tiles(bounded_package.get(), &tiles_out, &error) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_decode_world_composition_tiles(
+              bounded_package.get(), &tiles_out, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(tiles_out == sentinel);
 }
 
@@ -315,11 +316,11 @@ void test_data_table_header_limits() {
     std::uint8_t opaque = 3U;
     uasset_error error{};
     CHECK(uasset_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
-                                              &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                  &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(rows == kSentinelRows);
     package->package.limits.max_section_entries = kElementCount;
     CHECK(uasset_package_decode_data_table_header(package.get(), 0U, &rows, &offset, &size, &opaque,
-                                              &error) == UASSET_OK);
+                                                  &error) == UASSET_OK);
     CHECK(rows == static_cast<std::int32_t>(kElementCount) && opaque == 1U && size != 0U);
 }
 

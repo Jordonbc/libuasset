@@ -35,7 +35,7 @@ std::vector<std::uint8_t> script_none_swapped(bool swapped) {
 }
 
 uasset_blueprint_format make_format(uint8_t swapped, std::int32_t ue4, std::int32_t framework,
-                                std::int32_t ue5_main) {
+                                    std::int32_t ue5_main) {
     uasset_blueprint_format format{};
     format.struct_size = static_cast<std::uint32_t>(sizeof(format));
     format.swapped = swapped;
@@ -85,7 +85,8 @@ void test_legacy_core_fields(bool swapped) {
     uasset_blueprint_format format = make_format(swapped ? 1U : 0U, 239, 34, 50);
     uasset_blueprint_object* object = nullptr;
     uasset_error error{};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     uasset_blueprint_object_info info{};
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -106,7 +107,8 @@ void test_legacy_core_fields(bool swapped) {
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
     context.legacy_regenerating_on_load = 1U;
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 1U && info.has_legacy_skeleton_generated_class == 1U &&
           info.has_legacy_generated_class == 0U && info.legacy_tail_consumed == 8U &&
@@ -127,7 +129,8 @@ void test_legacy_version_gates(void) {
     uasset_blueprint_format format = make_format(0U, 221, 34, 50);
     uasset_blueprint_object* object = nullptr;
     uasset_error error{};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info{};
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 1U && info.has_legacy_skeleton_generated_class == 0U &&
@@ -145,7 +148,8 @@ void test_legacy_version_gates(void) {
                                        payload.data(), payload.size(), 9, 0U) == 0);
     format = make_format(0U, 239, 35, 50);
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_legacy_discarded_bool == 0U && info.has_legacy_skeleton_generated_class == 1U &&
           info.has_legacy_generated_class == 1U && info.legacy_tail_consumed == 8U &&
@@ -208,7 +212,8 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_serializable = 1U;
     uasset_blueprint_object* object = nullptr;
     uasset_error error{};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info{};
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 1);
@@ -217,8 +222,8 @@ void test_bgc_sparse_gate(bool swapped) {
     CHECK(info.legacy_tail_consumed == 6U && info.trailing_size == 0U);
     const std::uint8_t* sparse = nullptr;
     std::size_t sparse_size = 0U;
-    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size,
+                                                              &error) == UASSET_OK &&
           sparse_size == 2U && sparse[0] == 0xAAU && sparse[1] == 0xBBU);
     uasset_blueprint_object_release(object);
 
@@ -226,7 +231,8 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_serializable = 0U;
     context.sparse_class_data_skipped = 1U;
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.sparse_class_data_skipped == 1U && info.has_sparse_class_struct_ref == 0U &&
           info.legacy_tail_consumed == 0U && info.trailing_size == 6U);
@@ -238,7 +244,8 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_struct_unavailable = 1U;
     format.ue5_main_stream_version = 50;
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 1);
     CHECK(info.has_sparse_class_data == 0U && info.sparse_class_data_skipped == 1U &&
@@ -249,8 +256,8 @@ void test_bgc_sparse_gate(bool swapped) {
     CHECK(uasset_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
               UASSET_OK &&
           trailing_size == 2U && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
-    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size,
+                                                              &error) == UASSET_OK &&
           sparse == nullptr && sparse_size == 0U);
     uasset_blueprint_object_release(object);
 
@@ -260,7 +267,8 @@ void test_bgc_sparse_gate(bool swapped) {
     context.sparse_class_data_serializable = 1U;
     format.ue5_main_stream_version = 32;
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_sparse_class_struct_ref == 0U && info.has_sparse_class_data == 1U &&
           info.sparse_class_data_offset == 9U && info.sparse_class_data_size == 6U);

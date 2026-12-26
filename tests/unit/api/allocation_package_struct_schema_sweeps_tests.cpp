@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/enum_object.h>
 #include <libuasset/advanced/property/struct_decode.h>
 #include <libuasset/advanced/property/struct_property_diagnostics.h>
@@ -121,7 +121,7 @@ PackageOwner make_package(const char* const* names, std::size_t name_count, std:
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &added,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -161,7 +161,8 @@ StructStreamFixture make_struct_stream_fixture() {
     put_name(stream, GNoneNameIndex);
     StructStreamFixture fixture;
     fixture.payload = stream;
-    fixture.range = uasset_tagged_stream_range{0U, static_cast<std::uint64_t>(stream.size()), 0U, 0U};
+    fixture.range =
+        uasset_tagged_stream_range{0U, static_cast<std::uint64_t>(stream.size()), 0U, 0U};
     fixture.package = make_package(names, sizeof(names) / sizeof(names[0]), GTagUe5,
                                    fixture.payload, static_cast<std::int64_t>(stream.size()));
     return fixture;
@@ -179,9 +180,9 @@ void sweep_struct_analysis_and_classification() {
     sweep_package_case<ReportOutput>(
         "uasset_package_analyze_struct_property", &fixture,
         [](StructStreamFixture* context, ReportOutput& output, uasset_error* error) {
-            return uasset_package_analyze_struct_property(context->package.get(), &context->range, 0U,
-                                                      "/Script/MyGame.NewStruct", nullptr, 0U, 0U,
-                                                      &output.report, error);
+            return uasset_package_analyze_struct_property(context->package.get(), &context->range,
+                                                          0U, "/Script/MyGame.NewStruct", nullptr,
+                                                          0U, 0U, &output.report, error);
         },
         [](const ReportOutput& output, const SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -198,8 +199,8 @@ void sweep_struct_analysis_and_classification() {
     sweep_package_case<SerializationOutput>(
         "uasset_package_classify_struct_property", &fixture,
         [](StructStreamFixture* context, SerializationOutput& output, uasset_error* error) {
-            return uasset_package_classify_struct_property(context->package.get(), &context->range, 0U,
-                                                       0U, &output.info, error);
+            return uasset_package_classify_struct_property(context->package.get(), &context->range,
+                                                           0U, 0U, &output.info, error);
         },
         [](const SerializationOutput&, const SweepResult&) {}, [](SerializationOutput&) {});
 
@@ -237,8 +238,8 @@ void sweep_struct_analysis_and_classification() {
         sweep_package_case<StockOutput>(
             "uasset_package_classify_tagged_stock_struct", &context,
             [](StockContext* value, StockOutput& output, uasset_error* error) {
-                return uasset_package_classify_tagged_stock_struct(value->package, &value->range, 0U,
-                                                               &output.info, error);
+                return uasset_package_classify_tagged_stock_struct(value->package, &value->range,
+                                                                   0U, &output.info, error);
             },
             [](const StockOutput& output, const SweepResult& result) {
                 if (result.status == UASSET_OK) {
@@ -298,17 +299,18 @@ void sweep_immutable_decoders() {
     if (!fixture.package) {
         return;
     }
-    const uasset_value_type_desc int_type{static_cast<std::uint32_t>(sizeof(uasset_value_type_desc)),
-                                      "IntProperty",
-                                      0U,
-                                      nullptr,
-                                      0U,
-                                      {0U, 0U, 0U}};
+    const uasset_value_type_desc int_type{
+        static_cast<std::uint32_t>(sizeof(uasset_value_type_desc)),
+        "IntProperty",
+        0U,
+        nullptr,
+        0U,
+        {0U, 0U, 0U}};
     const uasset_struct_field_desc fields[2] = {
-        {static_cast<std::uint32_t>(sizeof(uasset_struct_field_desc)), 1U, "A", &int_type, nullptr, 0U,
-         0U},
-        {static_cast<std::uint32_t>(sizeof(uasset_struct_field_desc)), 1U, "B", &int_type, nullptr, 0U,
-         0U}};
+        {static_cast<std::uint32_t>(sizeof(uasset_struct_field_desc)), 1U, "A", &int_type, nullptr,
+         0U, 0U},
+        {static_cast<std::uint32_t>(sizeof(uasset_struct_field_desc)), 1U, "B", &int_type, nullptr,
+         0U, 0U}};
     struct ValueOutput {
         uasset_property_value* value = nullptr;
     };
@@ -340,8 +342,8 @@ void sweep_immutable_decoders() {
     std::size_t consumed = 0U;
     uasset_error error{};
     CHECK(uasset_package_decode_schema_list(fixture.package.get(), schema_wire.data(),
-                                        schema_wire.size(), 1U, &schema, &consumed,
-                                        &error) == UASSET_OK);
+                                            schema_wire.size(), 1U, &schema, &consumed,
+                                            &error) == UASSET_OK);
     CHECK(schema != nullptr);
     if (schema != nullptr) {
         struct SchemaContext {
@@ -424,7 +426,7 @@ void sweep_immutable_decoders() {
     struct_entry.script_serialization_end_offset = native_script_end;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(native_package.get(), &struct_entry, native_payload.data(),
-                                native_payload.size(), &export_index, nullptr) == UASSET_OK);
+                                    native_payload.size(), &export_index, nullptr) == UASSET_OK);
     Bytes tags;
     put_name(tags, GNativeTagNameIndex);
     put_name(tags, GNativeStructPropertyIndex);
@@ -443,7 +445,7 @@ void sweep_immutable_decoders() {
     instance_entry.script_serialization_start_offset = 0;
     instance_entry.script_serialization_end_offset = static_cast<std::int64_t>(value_script_end);
     CHECK(uasset_package_add_export(native_package.get(), &instance_entry, instance_payload.data(),
-                                instance_payload.size(), &export_index, nullptr) == UASSET_OK);
+                                    instance_payload.size(), &export_index, nullptr) == UASSET_OK);
     CHECK(export_index == 1U);
 
     NativeOwner native(nullptr, uasset_native_object_release);
@@ -502,8 +504,8 @@ void sweep_schema_matching_and_writer() {
     uasset_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
     uasset_error error{};
-    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(), 1U,
-                                        &schema, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(),
+                                            1U, &schema, &consumed, &error) == UASSET_OK);
     CHECK(schema != nullptr);
     if (!schema) {
         return;
@@ -521,8 +523,8 @@ void sweep_schema_matching_and_writer() {
     sweep_package_case<MatchOutput>(
         "uasset_package_match_schema_properties", &context,
         [](MatchContext* value, MatchOutput& output, uasset_error* error_out) {
-            return uasset_package_match_schema_properties(value->package, value->schema, &value->range,
-                                                      &output.report, error_out);
+            return uasset_package_match_schema_properties(value->package, value->schema,
+                                                          &value->range, &output.report, error_out);
         },
         [](const MatchOutput& output, const SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -535,9 +537,9 @@ void sweep_schema_matching_and_writer() {
     sweep_package_case<MatchOutput>(
         "uasset_package_match_schema_properties_with_struct_map", &context,
         [](MatchContext* value, MatchOutput& output, uasset_error* error_out) {
-            return uasset_package_match_schema_properties_with_struct_map(value->package, value->schema,
-                                                                      &value->range, nullptr, 0U,
-                                                                      &output.report, error_out);
+            return uasset_package_match_schema_properties_with_struct_map(
+                value->package, value->schema, &value->range, nullptr, 0U, &output.report,
+                error_out);
         },
         [](const MatchOutput& output, const SweepResult& result) {
             if (result.status == UASSET_OK) {
@@ -562,8 +564,8 @@ void sweep_schema_matching_and_writer() {
     put_name(invalid_stream, GNoneNameIndex);
     int32_t class_index = 0;
     uasset_error import_error{};
-    const bool import_ok =
-        uasset_test_add_object_class_import(package.get(), &class_index, &import_error) == UASSET_OK;
+    const bool import_ok = uasset_test_add_object_class_import(package.get(), &class_index,
+                                                               &import_error) == UASSET_OK;
     CHECK(import_ok);
     uasset_export_info invalid_entry{};
     invalid_entry.class_index = class_index;
@@ -574,9 +576,9 @@ void sweep_schema_matching_and_writer() {
         static_cast<std::int64_t>(invalid_stream.size());
     std::uint32_t invalid_export = 0U;
     uasset_error export_error{};
-    const bool export_ok =
-        uasset_package_add_export(package.get(), &invalid_entry, invalid_stream.data(),
-                              invalid_stream.size(), &invalid_export, &export_error) == UASSET_OK;
+    const bool export_ok = uasset_package_add_export(package.get(), &invalid_entry,
+                                                     invalid_stream.data(), invalid_stream.size(),
+                                                     &invalid_export, &export_error) == UASSET_OK;
     CHECK(export_ok);
     if (import_ok && export_ok) {
         uasset_tagged_stream_range invalid_range{};
@@ -585,7 +587,8 @@ void sweep_schema_matching_and_writer() {
         invalid_range.export_index = invalid_export;
         invalid_range.class_stream = 1U;
         sweep_allocation_failures(
-            "uasset_package_match_schema_properties out-of-range ArrayIndex", [&](long failure_index) {
+            "uasset_package_match_schema_properties out-of-range ArrayIndex",
+            [&](long failure_index) {
                 return injected_call(failure_index, [&]() {
                     uasset_error error{};
                     std::memset(&error, 0x5A, sizeof(error));
@@ -618,8 +621,8 @@ void sweep_schema_matching_and_writer() {
         std::uint32_t added = 0U;
         for (std::size_t index = 0U; index < sizeof(writer_names) / sizeof(writer_names[0]);
              ++index) {
-            CHECK(uasset_package_add_name(writer_package.get(), writer_names[index], &added, nullptr) ==
-                      UASSET_OK &&
+            CHECK(uasset_package_add_name(writer_package.get(), writer_names[index], &added,
+                                          nullptr) == UASSET_OK &&
                   added == index);
         }
         uasset_tagged_struct_field fields[2]{};
@@ -645,9 +648,9 @@ void sweep_schema_matching_and_writer() {
         sweep_package_case<EncodeOutput>(
             "uasset_package_encode_tagged_struct_value", &encode_context,
             [](EncodeContext* value, EncodeOutput& output, uasset_error* error_out) {
-                return uasset_package_encode_tagged_struct_value(value->package, {0, 0}, value->fields,
-                                                             2U, &output.data, &output.size,
-                                                             error_out);
+                return uasset_package_encode_tagged_struct_value(value->package, {0, 0},
+                                                                 value->fields, 2U, &output.data,
+                                                                 &output.size, error_out);
             },
             [](const EncodeOutput& output, const SweepResult& result) {
                 if (result.status == UASSET_OK) {

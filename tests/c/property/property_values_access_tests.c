@@ -194,7 +194,8 @@ static void test_string_access_and_diagnostics(void) {
         CHECK(uasset_property_value_diagnostic_count(decoded) == 1U);
         uasset_severity severity = UASSET_SEVERITY_INFO;
         uasset_string message = {0};
-        CHECK(uasset_property_value_get_diagnostic(decoded, 0U, &severity, &message, NULL) == UASSET_OK &&
+        CHECK(uasset_property_value_get_diagnostic(decoded, 0U, &severity, &message, NULL) ==
+                  UASSET_OK &&
               severity == UASSET_SEVERITY_WARNING && message.length > 0U);
         uasset_string_release(&message);
         uasset_string text = {0};
@@ -247,7 +248,8 @@ static void test_struct_identity_and_ftext_struct(void) {
         CHECK(identity.struct_size == sizeof(identity) && identity.has_type_tree_guid == 1U &&
               identity.has_legacy_struct_guid == 0U);
         uasset_string guid_name = {0};
-        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == UASSET_OK);
+        CHECK(uasset_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) ==
+              UASSET_OK);
         CHECK(pv_text_equals(&guid_name, GNames[N_GUIDNAME - PV_FIRST]));
         uasset_string name = {0};
         CHECK(uasset_property_value_get_name_text(decoded, 0U, &name, NULL) == UASSET_OK &&
@@ -258,13 +260,15 @@ static void test_struct_identity_and_ftext_struct(void) {
     CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         uasset_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == UASSET_VALUE_TEXT && (info.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
+        CHECK(info.kind == UASSET_VALUE_TEXT &&
+              (info.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
         uasset_value_node_info root = info;
         const uint32_t source = find_child(decoded, root, "SourceString");
         CHECK(source != UASSET_VALUE_NO_INDEX);
         if (source != UASSET_VALUE_NO_INDEX) {
             uasset_string text_value = {0};
-            CHECK(uasset_property_value_get_string(decoded, source, &text_value, NULL) == UASSET_OK &&
+            CHECK(uasset_property_value_get_string(decoded, source, &text_value, NULL) ==
+                      UASSET_OK &&
                   pv_text_equals(&text_value, "Hi"));
         }
         uasset_value_struct_identity identity;
@@ -289,7 +293,7 @@ static uasset_value_type_desc leaf_desc(const char* name) {
 }
 
 static uasset_struct_field_desc field_desc(const char* name, const uasset_value_type_desc* type,
-                                       uint32_t array_dim) {
+                                           uint32_t array_dim) {
     uasset_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
@@ -351,8 +355,8 @@ static void test_immutable_struct_schema_decode(void) {
     CHECK(status == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         uasset_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 5U && root.value_size == 14U &&
-              (root.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
+        CHECK(root.kind == UASSET_VALUE_STRUCT && root.child_count == 5U &&
+              root.value_size == 14U && (root.flags & UASSET_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
         uasset_value_node_info field = node_at(decoded, child_at(decoded, root, 0U));
         CHECK(field.kind == UASSET_VALUE_INT8 && field.numeric.value.i8 == 5);
         field = node_at(decoded, child_at(decoded, root, 1U));
@@ -367,23 +371,23 @@ static void test_immutable_struct_schema_decode(void) {
               field.has_array_index == 1U && field.array_index == 1);
         uasset_string name = {0};
         CHECK(uasset_property_value_get_property_name(decoded, child_at(decoded, root, 4U), &name,
-                                                  NULL) == UASSET_OK &&
+                                                      NULL) == UASSET_OK &&
               pv_text_equals(&name, "D"));
         uasset_property_value_release(decoded);
         decoded = NULL;
     }
     uasset_property_value* unchanged = NULL;
-    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema, 4U,
-                                                   &unchanged,
-                                                   NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema,
+                                                       4U, &unchanged,
+                                                       NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
           unchanged == NULL);
     uasset_struct_field_desc unknown_schema = field_desc("A", &types[4], 1U);
     CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 2U,
-                                                   &unknown_schema, 1U, &unchanged,
-                                                   NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                       &unknown_schema, 1U, &unchanged,
+                                                       NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           unchanged == NULL);
-    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 3U, NULL, 0U,
-                                                   &decoded, NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 3U, NULL,
+                                                       0U, &decoded, NULL) == UASSET_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         uasset_value_node_info root = node_at(decoded, 0U);
@@ -391,9 +395,9 @@ static void test_immutable_struct_schema_decode(void) {
         uasset_property_value_release(decoded);
     }
     uasset_struct_field_desc invalid = field_desc("A", &types[0], 0U);
-    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 0U, &invalid,
-                                                   1U, &unchanged,
-                                                   NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_decode_immutable_struct_value(fixture.package, &fixture.range, 0U,
+                                                       &invalid, 1U, &unchanged,
+                                                       NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     pv_release(&fixture);
 }

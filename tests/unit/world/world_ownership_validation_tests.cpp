@@ -1,6 +1,6 @@
-#include <libuasset/advanced/world/world_ownership_validation.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_ownership_validation.h>
 #include <libuasset/libuasset.h>
 
 #include <cstddef>
@@ -259,7 +259,7 @@ uint32_t add_export(uasset_package* package, std::uint32_t class_import, int32_t
     }
     std::uint32_t export_index = 0U;
     if (uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         return UINT32_MAX;
     }
     return export_index;
@@ -353,7 +353,8 @@ void test_unresolved_external_findings(bool swapped) {
         CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, payload, script_end, 4U) ==
               0U);
         uasset_world_ownership_report* report = nullptr;
-        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) == UASSET_OK);
+        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) ==
+              UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
             uasset_world_ownership_finding_info info;
@@ -364,7 +365,8 @@ void test_unresolved_external_findings(bool swapped) {
                   info.is_unresolved_external == 1U &&
                   detail.find("PersistentLevel") != std::string::npos);
             uasset_world_ownership_summary summary;
-            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) ==
+                  UASSET_OK);
             CHECK(summary.unresolved_external_finding_count == 1U &&
                   summary.has_unresolved_external_findings == 1U);
             uasset_world_ownership_report_release(report);
@@ -389,7 +391,8 @@ void test_unresolved_external_findings(bool swapped) {
         CHECK(report != nullptr);
         if (report != nullptr) {
             uasset_world_ownership_summary summary;
-            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) ==
+                  UASSET_OK);
             CHECK(summary.package_is_external_actor_package == 1U &&
                   summary.unresolved_external_finding_count == 2U &&
                   summary.has_unresolved_external_findings == 1U &&
@@ -419,7 +422,8 @@ void test_outer_chain_findings(bool swapped) {
         if (report != nullptr) {
             CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_REFERENCE_INVALID));
             uasset_world_ownership_summary summary;
-            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) ==
+                  UASSET_OK);
             CHECK(summary.outer_chain_finding_count == 1U &&
                   summary.has_outer_chain_findings == 1U);
             uasset_world_ownership_report_release(report);
@@ -436,10 +440,12 @@ void test_outer_chain_findings(bool swapped) {
         CHECK(add_export(cycle_package.get(), CI_ACTOR, 1, N_ACTOR_B, empty_payload, script_end) ==
               1U);
         uasset_world_ownership_report* report = nullptr;
-        CHECK(uasset_package_validate_world_ownership(cycle_package.get(), &report, nullptr) == UASSET_OK);
+        CHECK(uasset_package_validate_world_ownership(cycle_package.get(), &report, nullptr) ==
+              UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
+            CHECK(
+                has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
             uasset_world_ownership_report_release(report);
         }
     }
@@ -466,21 +472,24 @@ void test_relationship_mismatches(bool swapped) {
         CHECK(add_export(package.get(), CI_ACTOR_COMPONENT, 2, N_COMPONENT_EXPORT,
                          component_payload, script_end) == 4U);
         uasset_world_ownership_report* report = nullptr;
-        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) == UASSET_OK);
+        CHECK(uasset_package_validate_world_ownership(package.get(), &report, nullptr) ==
+              UASSET_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            CHECK(has_finding(report,
-                              UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH));
+            CHECK(has_finding(
+                report, UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH));
             CHECK(has_finding(report,
                               UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH));
             CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
             CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR));
             CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR));
-            CHECK(has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
-            CHECK(has_finding(report,
-                              UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
+            CHECK(
+                has_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
+            CHECK(has_finding(
+                report, UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
             uasset_world_ownership_summary summary;
-            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) == UASSET_OK);
+            CHECK(uasset_world_ownership_report_get_summary(report, &summary, nullptr) ==
+                  UASSET_OK);
             CHECK(summary.relationship_finding_count > 0U &&
                   summary.has_relationship_findings == 1U);
             uasset_world_ownership_report_release(report);

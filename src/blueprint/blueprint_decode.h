@@ -6,33 +6,19 @@
 #include <string>
 #include <vector>
 
+#include "blueprint/blueprint_format.h"
 #include "core/error.h"
 #include "format/binary_types.h"
 #include "package/package.h"
-#include <libuasset/advanced/blueprint/blueprint.h>
 
 namespace libuasset {
 
-/**
- * Validated Blueprint wire format snapshot.
- */
-struct BlueprintFormat {
-    /** True when multi-byte fields use byte-swapped encoding. */
-    bool swapped = false;
-    /** UE4 object version. */
-    std::int32_t file_version_ue4 = 0;
-    /** FBlueprintsObjectVersion value. */
-    std::int32_t blueprints_object_version = 0;
-    /** FFrameworkObjectVersion value. */
-    std::int32_t framework_object_version = 0;
-    /** FReleaseObjectVersion value. */
-    std::int32_t release_object_version = 0;
-    /** FUE5MainStreamObjectVersion value. */
-    std::int32_t ue5_main_stream_version = 0;
-    /** FUE5ReleaseStreamObjectVersion value. */
-    std::int32_t ue5_release_stream_version = 0;
-    /** True when editor-only data is present and not filtered. */
-    bool has_editor_only_data = false;
+/** Kind of a decoded single pin reference record. */
+enum class BlueprintPinRefKind : std::uint32_t {
+    /** Null pin reference (bNullPtr was 1). */
+    null_reference = 0,
+    /** Non-null pin reference carrying an owning node index and pin GUID. */
+    record = 1,
 };
 
 /**
@@ -111,8 +97,8 @@ struct DecodedBlueprintPinType {
  * Decoded single pin reference record.
  */
 struct DecodedBlueprintPinRef {
-    /** Pin reference kind (0 null, 1 record). */
-    std::uint32_t kind = UASSET_BLUEPRINT_PIN_REF_NULL;
+    /** Pin reference kind. */
+    BlueprintPinRefKind kind = BlueprintPinRefKind::null_reference;
     /** Raw OwningNode package index for non-null records. */
     std::int32_t owning_node = 0;
     /** Stored pin GUID. */
@@ -223,15 +209,6 @@ struct DecodedBlueprintPinList {
     /** Wire-ordered pin entries, including null markers. */
     std::vector<DecodedBlueprintPinEntry> entries;
 };
-
-/**
- * Validates a public format structure and copies its fields.
- *
- * @param format Public format structure; struct_size must be 0 or at least the
- *        public structure size and swapped must be 0 or 1.
- * @return Validated format or invalid_argument Error.
- */
-ValueResult<BlueprintFormat> parse_blueprint_format(const uasset_blueprint_format& format);
 
 /**
  * Decodes one FEdGraphPinType custom record.

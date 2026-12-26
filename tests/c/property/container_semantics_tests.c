@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/container_semantics.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/string_containers.h>
 
@@ -99,7 +99,8 @@ static int map_and_set_vectors(void) {
     const node_t empty[] = {{.kind = M}};
     const uint8_t zero8[] = {0, 0, 0, 0, 0, 0, 0, 0};
     OK(encode(map_schema, N(map_schema), empty, 1U, 0U, NULL, zero8, sizeof zero8));
-    const node_t sentinel[] = {{.kind = M, .flags = UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL}};
+    const node_t sentinel[] = {
+        {.kind = M, .flags = UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL}};
     const uint8_t sentinel_le[] = {0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
     OK(encode(map_schema, N(map_schema), sentinel, 1U, 0U, NULL, sentinel_le, sizeof sentinel_le));
 
@@ -211,18 +212,19 @@ static int override_vectors(void) {
     const uint8_t delta_le[] = {0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0,
                                 0,    0,    1,    0,    0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0};
     OK(encode(schema, N(schema), delta, N(delta), 0U, package, delta_le, sizeof delta_le));
-    const step_t omit_schema[] = {
-        {A, 0,
-         UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD | UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED,
-         "ArrayProperty", NULL, NULL},
-        {I, UASSET_NUMERIC_INT32, 0, "IntProperty", NULL, NULL}};
+    const step_t omit_schema[] = {{A, 0,
+                                   UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD |
+                                       UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED,
+                                   "ArrayProperty", NULL, NULL},
+                                  {I, UASSET_NUMERIC_INT32, 0, "IntProperty", NULL, NULL}};
     node_t no_shadow[4] = {delta[0], delta[1], delta[2], delta[4]};
     no_shadow[0].child_count = 3U;
     const uint8_t no_shadow_le[] = {0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0,
                                     0,    0,    2,    0,    0, 0, 1, 0, 0, 0, 4, 0, 0, 0};
     OK(encode(omit_schema, N(omit_schema), no_shadow, 4U, 0U, package, no_shadow_le,
               sizeof no_shadow_le));
-    OK(fail(omit_schema, N(omit_schema), delta, N(delta), 0U, package, UASSET_ERROR_INVALID_ARGUMENT));
+    OK(fail(omit_schema, N(omit_schema), delta, N(delta), 0U, package,
+            UASSET_ERROR_INVALID_ARGUMENT));
     const step_t map_schema[] = {
         {M, 0, UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD, "MapProperty", NULL, NULL},
         {I, UASSET_NUMERIC_INT32, 0, "IntProperty", NULL, NULL},
@@ -233,10 +235,14 @@ static int override_vectors(void) {
          .member_flags =
              UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL | UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED,
          .value.numeric = {UASSET_NUMERIC_INT32, {.i32 = 1}}},
-        {.kind = P, .member_flags = UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED, .child_count = 2U},
+        {.kind = P,
+         .member_flags = UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
+         .child_count = 2U},
         {.kind = I, .value.numeric = {UASSET_NUMERIC_INT32, {.i32 = 2}}},
         {.kind = B, .value.boolean = 1U},
-        {.kind = P, .member_flags = UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED, .child_count = 2U},
+        {.kind = P,
+         .member_flags = UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED,
+         .child_count = 2U},
         {.kind = I, .value.numeric = {UASSET_NUMERIC_INT32, {.i32 = 3}}},
         {.kind = B, .value.boolean = 0U},
         {.kind = P, .member_flags = UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED, .child_count = 2U},
@@ -260,14 +266,14 @@ static int override_vectors(void) {
     uasset_buffer_release(out);
     out = NULL;
     const size_t delta_size = size;
-    status = uasset_transform_typed_container_value(package, schema, N(schema), delta_le,
-                                                sizeof delta_le, 0U, UASSET_TYPED_CONTAINER_EDIT_CLEAR,
-                                                0U, 0U, 0U, NULL, 0U, &out, &size, &error);
+    status = uasset_transform_typed_container_value(
+        package, schema, N(schema), delta_le, sizeof delta_le, 0U,
+        UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, NULL, 0U, &out, &size, &error);
     OK(status == UASSET_ERROR_UNSUPPORTED_OPERATION && out == NULL && size == delta_size);
-    status = uasset_transform_typed_container_value(package, map_schema, N(map_schema), map_delta_le,
-                                                sizeof map_delta_le, 0U,
-                                                UASSET_TYPED_CONTAINER_EDIT_REPLACE_ROOT, 0U, 0U, 0U,
-                                                map_delta, N(map_delta), &out, &size, &error);
+    status = uasset_transform_typed_container_value(
+        package, map_schema, N(map_schema), map_delta_le, sizeof map_delta_le, 0U,
+        UASSET_TYPED_CONTAINER_EDIT_REPLACE_ROOT, 0U, 0U, 0U, map_delta, N(map_delta), &out, &size,
+        &error);
     OK(status == UASSET_OK && out != NULL && size == sizeof map_delta_le &&
        memcmp(out, map_delta_le, size) == 0);
     uasset_buffer_release(out);
@@ -357,8 +363,9 @@ static uint8_t* transform(const step_t* schema, size_t sc, const uint8_t* origin
     uint8_t* out = NULL;
     size_t size = 0U;
     uasset_error error = {0};
-    *status = uasset_transform_typed_container_value(NULL, schema, sc, original, os, 0U, op, target,
-                                                 position, flags, nodes, nc, &out, &size, &error);
+    *status =
+        uasset_transform_typed_container_value(NULL, schema, sc, original, os, 0U, op, target,
+                                               position, flags, nodes, nc, &out, &size, &error);
     *out_size = size;
     return out;
 }
@@ -370,70 +377,77 @@ static int transform_vectors(void) {
     const node_t nine[] = {{.kind = I, .value.numeric = {UASSET_NUMERIC_INT32, {.i32 = 9}}}};
     size_t size = 0U;
     uasset_status status = UASSET_OK;
-    uint8_t* out = transform(schema, N(schema), original, sizeof original,
-                             UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 2U, 0U, nine, 1U, &size, &status);
+    uint8_t* out =
+        transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_INSERT,
+                  0U, 2U, 0U, nine, 1U, &size, &status);
     const uint8_t inserted[] = {3, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 9, 0, 0, 0};
     OK(status == UASSET_OK && out != NULL && size == sizeof inserted &&
        memcmp(out, inserted, size) == 0);
     uasset_buffer_release(out);
 
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_REMOVE,
-                    0U, 0U, 0U, NULL, 0U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original,
+                    UASSET_TYPED_CONTAINER_EDIT_REMOVE, 0U, 0U, 0U, NULL, 0U, &size, &status);
     const uint8_t removed[] = {1, 0, 0, 0, 2, 0, 0, 0};
-    OK(status == UASSET_OK && out != NULL && size == sizeof removed && memcmp(out, removed, size) == 0);
+    OK(status == UASSET_OK && out != NULL && size == sizeof removed &&
+       memcmp(out, removed, size) == 0);
     uasset_buffer_release(out);
 
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_REPLACE,
-                    0U, 1U, 0U, nine, 1U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original,
+                    UASSET_TYPED_CONTAINER_EDIT_REPLACE, 0U, 1U, 0U, nine, 1U, &size, &status);
     const uint8_t replaced[] = {2, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0};
     OK(status == UASSET_OK && out != NULL && size == sizeof replaced &&
        memcmp(out, replaced, size) == 0);
     uasset_buffer_release(out);
 
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_RESIZE,
-                    0U, 4U, 0U, nine, 1U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original,
+                    UASSET_TYPED_CONTAINER_EDIT_RESIZE, 0U, 4U, 0U, nine, 1U, &size, &status);
     const uint8_t grown[] = {4, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0};
     OK(status == UASSET_OK && out != NULL && size == sizeof grown && memcmp(out, grown, size) == 0);
     uasset_buffer_release(out);
 
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_RESIZE,
-                    0U, 1U, 0U, NULL, 0U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original,
+                    UASSET_TYPED_CONTAINER_EDIT_RESIZE, 0U, 1U, 0U, NULL, 0U, &size, &status);
     const uint8_t shrunk[] = {1, 0, 0, 0, 1, 0, 0, 0};
-    OK(status == UASSET_OK && out != NULL && size == sizeof shrunk && memcmp(out, shrunk, size) == 0);
+    OK(status == UASSET_OK && out != NULL && size == sizeof shrunk &&
+       memcmp(out, shrunk, size) == 0);
     uasset_buffer_release(out);
 
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U,
-                    0U, 0U, NULL, 0U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_CLEAR,
+                    0U, 0U, 0U, NULL, 0U, &size, &status);
     const uint8_t empty[] = {0, 0, 0, 0};
     OK(status == UASSET_OK && out != NULL && size == 4U && memcmp(out, empty, 4U) == 0);
     uasset_buffer_release(out);
 
     const node_t root_nodes[] = {{.kind = A, .child_count = 1U}, nine[0]};
-    out =
-        transform(schema, N(schema), original, sizeof original,
-                  UASSET_TYPED_CONTAINER_EDIT_REPLACE_ROOT, 0U, 0U, 0U, root_nodes, 2U, &size, &status);
+    out = transform(schema, N(schema), original, sizeof original,
+                    UASSET_TYPED_CONTAINER_EDIT_REPLACE_ROOT, 0U, 0U, 0U, root_nodes, 2U, &size,
+                    &status);
     const uint8_t root_le[] = {1, 0, 0, 0, 9, 0, 0, 0};
-    OK(status == UASSET_OK && out != NULL && size == sizeof root_le && memcmp(out, root_le, size) == 0);
+    OK(status == UASSET_OK && out != NULL && size == sizeof root_le &&
+       memcmp(out, root_le, size) == 0);
     uasset_buffer_release(out);
 
     /* Member flags are rejected when targeting a plain array element. */
     const node_t tagged_nine[] = {{.kind = I,
                                    .member_flags = UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL,
                                    .value.numeric = {UASSET_NUMERIC_INT32, {.i32 = 9}}}};
-    out = transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_INSERT,
-                    0U, 0U, 0U, tagged_nine, 1U, &size, &status);
+    out =
+        transform(schema, N(schema), original, sizeof original, UASSET_TYPED_CONTAINER_EDIT_INSERT,
+                  0U, 0U, 0U, tagged_nine, 1U, &size, &status);
     OK(status == UASSET_ERROR_INVALID_ARGUMENT && out == NULL && size == 0U);
 
     const step_t opt[] = {{O, 0, 0, "OptionalProperty", NULL, NULL},
                           {I, UASSET_NUMERIC_INT32, 0, "IntProperty", NULL, NULL}};
     const uint8_t unset[] = {0, 0, 0, 0};
-    out = transform(opt, N(opt), unset, 4U, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_SET, 0U, 0U, 0U, nine,
-                    1U, &size, &status);
+    out = transform(opt, N(opt), unset, 4U, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_SET, 0U, 0U, 0U,
+                    nine, 1U, &size, &status);
     const uint8_t opt_set[] = {1, 0, 0, 0, 9, 0, 0, 0};
-    OK(status == UASSET_OK && out != NULL && size == sizeof opt_set && memcmp(out, opt_set, size) == 0);
+    OK(status == UASSET_OK && out != NULL && size == sizeof opt_set &&
+       memcmp(out, opt_set, size) == 0);
     uasset_buffer_release(out);
-    out = transform(opt, N(opt), opt_set, sizeof opt_set, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET,
-                    0U, 0U, 0U, NULL, 0U, &size, &status);
+    out =
+        transform(opt, N(opt), opt_set, sizeof opt_set, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET,
+                  0U, 0U, 0U, NULL, 0U, &size, &status);
     OK(status == UASSET_OK && out != NULL && size == 4U && memcmp(out, unset, 4U) == 0);
     uasset_buffer_release(out);
 
@@ -449,8 +463,8 @@ static int transform_vectors(void) {
        memcmp(out, set_removed, size) == 0);
     /* The same removal key is preserved by an unrelated element insertion. */
     uint8_t* grown_set =
-        transform(set_schema, N(set_schema), out, size, UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U, 0U,
-                  nine, 1U, &size, &status);
+        transform(set_schema, N(set_schema), out, size, UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U,
+                  0U, nine, 1U, &size, &status);
     uasset_buffer_release(out);
     const uint8_t set_both[] = {1, 0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0};
     OK(status == UASSET_OK && grown_set != NULL && size == sizeof set_both &&
@@ -473,21 +487,23 @@ static int transform_vectors(void) {
     uint8_t marker = 0x5AU;
     uint8_t* bad = &marker;
     size_t bad_size = 77U;
-    OK(uasset_transform_typed_container_value(NULL, schema, N(schema), negative, sizeof negative, 0U,
-                                          UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, NULL, 0U, &bad,
-                                          &bad_size, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    OK(uasset_transform_typed_container_value(NULL, schema, N(schema), negative, sizeof negative,
+                                              0U, UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U,
+                                              NULL, 0U, &bad, &bad_size,
+                                              NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
        bad == &marker && bad_size == 77U && marker == 0x5AU);
     const uint8_t trailing[] = {2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0};
-    OK(uasset_transform_typed_container_value(NULL, schema, N(schema), trailing, sizeof trailing, 0U,
-                                          UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, NULL, 0U, &bad,
-                                          &bad_size, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    OK(uasset_transform_typed_container_value(NULL, schema, N(schema), trailing, sizeof trailing,
+                                              0U, UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U,
+                                              NULL, 0U, &bad, &bad_size,
+                                              NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
        bad == &marker && bad_size == 77U && marker == 0x5AU);
     const uint8_t bad_bool[] = {1, 0, 0, 0, 2};
     const step_t bool_schema[] = {{A, 0, 0, NULL, NULL, NULL}, {B, 0, 0, NULL, NULL, NULL}};
-    OK(uasset_transform_typed_container_value(NULL, bool_schema, N(bool_schema), bad_bool,
-                                          sizeof bad_bool, 0U, UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U,
-                                          0U, 0U, NULL, 0U, &bad, &bad_size,
-                                          NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    OK(uasset_transform_typed_container_value(
+           NULL, bool_schema, N(bool_schema), bad_bool, sizeof bad_bool, 0U,
+           UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, NULL, 0U, &bad, &bad_size,
+           NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
        bad == &marker && bad_size == 77U && marker == 0x5AU);
     return 1;
 }
@@ -518,9 +534,9 @@ static int package_edit_vectors(void) {
         .export_index = 0U, .offset = 0U, .length = (size_t)body.script_end, .class_stream = 1U};
     const node_t insert_unset[] = {{.kind = O}};
     uasset_error error = {0};
-    const uasset_status edited =
-        uasset_package_edit_container_value(package, &range, 0U, NULL, UASSET_TYPED_CONTAINER_EDIT_INSERT,
-                                        0U, 0U, 0U, insert_unset, 1U, &error);
+    const uasset_status edited = uasset_package_edit_container_value(
+        package, &range, 0U, NULL, UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U, 0U, insert_unset, 1U,
+        &error);
     if (edited != UASSET_OK)
         fprintf(stderr, "edit failed: %d %s\n", (int)edited, error.message);
     OK(edited == UASSET_OK);
@@ -534,9 +550,9 @@ static int package_edit_vectors(void) {
     uasset_package* reopened = uasset_package_open_memory(saved, saved_size, &options, NULL);
     OK(reopened != NULL);
     const uasset_tagged_stream_range after = {.export_index = 0U,
-                                          .offset = 0U,
-                                          .length = (size_t)body.script_end + 4U,
-                                          .class_stream = 1U};
+                                              .offset = 0U,
+                                              .length = (size_t)body.script_end + 4U,
+                                              .class_stream = 1U};
     uasset_string_container* snapshot = NULL;
     OK(uasset_package_read_string_container(reopened, &after, 0U, &snapshot, NULL) == UASSET_OK);
     OK(uasset_string_container_count(snapshot) == 6U);
@@ -569,11 +585,13 @@ static int package_edit_vectors(void) {
     const node_t bad_target[] = {{.kind = O}};
     const uasset_tagged_stream_range stale = {
         .export_index = 0U, .offset = 0U, .length = (size_t)body.script_end, .class_stream = 1U};
-    OK(uasset_package_edit_container_value(package, &stale, 0U, NULL, UASSET_TYPED_CONTAINER_EDIT_INSERT,
-                                       0U, 0U, 0U, bad_target, 1U, &error) != UASSET_OK);
+    OK(uasset_package_edit_container_value(package, &stale, 0U, NULL,
+                                           UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U, 0U,
+                                           bad_target, 1U, &error) != UASSET_OK);
     const uint8_t* after_stale = NULL;
     size_t after_stale_size = 0U;
-    OK(uasset_package_get_export_payload(package, 0U, &after_stale, &after_stale_size, NULL) == UASSET_OK);
+    OK(uasset_package_get_export_payload(package, 0U, &after_stale, &after_stale_size, NULL) ==
+       UASSET_OK);
     OK(after_stale_size == before_size && memcmp(after_stale, before_copy, before_size) == 0);
     free((void*)before_copy);
     uasset_package_release(package);

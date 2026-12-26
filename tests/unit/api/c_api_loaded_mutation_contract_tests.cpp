@@ -1,9 +1,9 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/stream.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <algorithm>
@@ -60,7 +60,8 @@ std::vector<std::uint8_t> write_bytes(uasset_package* package,
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
     uasset_error error{};
-    const uasset_status status = uasset_package_write_memory(package, options, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, options, &data, &size, &error);
     if (status != UASSET_OK) {
         std::fprintf(stderr, "write_bytes failed: status=%d message=%s\n", static_cast<int>(status),
                      error.message);
@@ -145,8 +146,8 @@ void test_loaded_table_appends(bool swapped, const char* label) {
     unproved.object_name.index = 5;
     unproved.first_export_dependency = -1;
     set_stale_error(error);
-    CHECK(uasset_package_add_export(package.get(), &unproved, opaque, sizeof(opaque), &index, &error) ==
-          UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_package_add_export(package.get(), &unproved, opaque, sizeof(opaque), &index,
+                                    &error) == UASSET_ERROR_PRESERVATION);
     check_error(error, UASSET_ERROR_PRESERVATION);
     CHECK(index == kSentinelIndex);
     CHECK(uasset_package_export_count(package.get()) == exports_before);
@@ -201,7 +202,7 @@ void test_loaded_table_appends(bool swapped, const char* label) {
     std::uint32_t export_index = kSentinelIndex;
     set_stale_error(error);
     CHECK(uasset_package_add_export(package.get(), &export_info, proved.data, proved.size,
-                                &export_index, &error) == UASSET_OK);
+                                    &export_index, &error) == UASSET_OK);
     CHECK(error.code == UASSET_OK);
     CHECK(export_index == exports_before);
     CHECK(uasset_package_export_count(package.get()) == exports_before + 1U);
@@ -209,13 +210,14 @@ void test_loaded_table_appends(bool swapped, const char* label) {
     std::uint8_t* serialized = nullptr;
     std::size_t serialized_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size,
+                                      &error) == UASSET_OK);
     CHECK(error.code == UASSET_OK);
     CHECK(serialized != nullptr && serialized_size > 0U);
     if (serialized != nullptr && serialized_size > 0U) {
-        PackageOwner reopened(uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
-                              uasset_package_release);
+        PackageOwner reopened(
+            uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
+            uasset_package_release);
         CHECK(reopened != nullptr);
         if (reopened != nullptr) {
             CHECK(uasset_package_name_count(reopened.get()) == names_before + 1U);
@@ -234,7 +236,7 @@ void test_loaded_table_appends(bool swapped, const char* label) {
             const std::uint8_t* payload = nullptr;
             std::size_t payload_size = 0U;
             CHECK(uasset_package_get_export_payload(reopened.get(), export_index, &payload,
-                                                &payload_size, &error) == UASSET_OK);
+                                                    &payload_size, &error) == UASSET_OK);
             CHECK(payload_size == proved.size);
             CHECK(payload != nullptr && std::equal(payload, payload + payload_size, proved.data));
             uasset_package_details details_after{};
@@ -292,19 +294,19 @@ void test_set_export_payload_contract(bool swapped, const char* label) {
 
     set_stale_error(error);
     CHECK(uasset_package_set_export_payload(package.get(), UINT32_MAX, small, sizeof(small), 0, 0,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_error(error, UASSET_ERROR_INVALID_ARGUMENT);
     expect_unchanged(UASSET_ERROR_INVALID_ARGUMENT);
 
     set_stale_error(error);
-    CHECK(uasset_package_set_export_payload(package.get(), 0U, small, sizeof(small), 1, 0, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_export_payload(package.get(), 0U, small, sizeof(small), 1, 0,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_error(error, UASSET_ERROR_INVALID_ARGUMENT);
     expect_unchanged(UASSET_ERROR_INVALID_ARGUMENT);
 
     set_stale_error(error);
-    CHECK(uasset_package_set_export_payload(package.get(), 0U, small, sizeof(small), 0, 3, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_export_payload(package.get(), 0U, small, sizeof(small), 0, 3,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_error(error, UASSET_ERROR_INVALID_ARGUMENT);
     expect_unchanged(UASSET_ERROR_INVALID_ARGUMENT);
 
@@ -317,17 +319,18 @@ void test_set_export_payload_contract(bool swapped, const char* label) {
     std::uint8_t* serialized = nullptr;
     std::size_t serialized_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size,
+                                      &error) == UASSET_OK);
     if (serialized != nullptr) {
-        PackageOwner reopened(uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
-                              uasset_package_release);
+        PackageOwner reopened(
+            uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
+            uasset_package_release);
         CHECK(reopened != nullptr);
         if (reopened != nullptr) {
             const std::uint8_t* payload = nullptr;
             std::size_t payload_size = 0U;
             CHECK(uasset_package_get_export_payload(reopened.get(), 0U, &payload, &payload_size,
-                                                nullptr) == UASSET_OK);
+                                                    nullptr) == UASSET_OK);
             CHECK(payload_size == replacement_body.size);
             CHECK(payload != nullptr &&
                   std::equal(payload, payload + payload_size, replacement_body.data));
@@ -384,11 +387,12 @@ void test_package_flags_contract(bool swapped, const char* label) {
 
     std::uint8_t* serialized = nullptr;
     std::size_t serialized_size = 0U;
-    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &serialized, &serialized_size,
+                                      &error) == UASSET_OK);
     if (serialized != nullptr) {
-        PackageOwner reopened(uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
-                              uasset_package_release);
+        PackageOwner reopened(
+            uasset_package_open_memory(serialized, serialized_size, nullptr, &error),
+            uasset_package_release);
         CHECK(reopened != nullptr);
         if (reopened != nullptr) {
             uasset_package_info reloaded{};
@@ -443,12 +447,13 @@ void test_write_options_and_file_contract(bool swapped, const char* label) {
     };
     StreamState state{};
     const uasset_write_callbacks callbacks{sizeof(uasset_write_callbacks), &state,
-                                       [](void* user, const std::uint8_t*, std::size_t size) {
-                                           StreamState* stream = static_cast<StreamState*>(user);
-                                           ++stream->calls;
-                                           stream->written = size;
-                                           return 0;
-                                       }};
+                                           [](void* user, const std::uint8_t*, std::size_t size) {
+                                               StreamState* stream =
+                                                   static_cast<StreamState*>(user);
+                                               ++stream->calls;
+                                               stream->written = size;
+                                               return 0;
+                                           }};
     set_stale_error(error);
     CHECK(uasset_package_write_stream(package.get(), &callbacks, &options, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -458,7 +463,8 @@ void test_write_options_and_file_contract(bool swapped, const char* label) {
     options = uasset_write_options{};
     options.struct_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_write_memory(package.get(), &options, &output, &output_size, &error) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), &options, &output, &output_size, &error) ==
+          UASSET_OK);
     CHECK(output != &sentinel && output_size > 0U);
     uasset_buffer_release(output);
 
@@ -476,12 +482,14 @@ void test_write_options_and_file_contract(bool swapped, const char* label) {
     options.verify_after_write = 1U;
     options.verify_saved_hash = 1U;
     set_stale_error(error);
-    CHECK(uasset_package_write_memory(package.get(), &options, &output, &output_size, &error) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), &options, &output, &output_size, &error) ==
+          UASSET_OK);
     CHECK(output != &sentinel && output_size > 0U);
     uasset_buffer_release(output);
 
     set_stale_error(error);
-    CHECK(uasset_package_write_file(package.get(), "", nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_write_file(package.get(), "", nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_error(error, UASSET_ERROR_INVALID_ARGUMENT);
     (void)label;
 }

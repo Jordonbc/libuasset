@@ -34,8 +34,8 @@ Status validate_encoding(uint32_t encoding, std::string_view bytes) {
 }
 
 /** Read a bounded compact string using the explicit stored tag type. */
-ValueResult<CompactField> read_field(const Package& package, const uasset_tagged_stream_range& range,
-                                     uint32_t ordinal) {
+ValueResult<CompactField> read_field(const Package& package,
+                                     const uasset_tagged_stream_range& range, uint32_t ordinal) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
@@ -86,10 +86,10 @@ ValueResult<CompactField> read_field(const Package& package, const uasset_tagged
 } // namespace
 
 uasset_status uasset_package_get_compact_string_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t ordinal, uint32_t* out_encoding,
-                                                 uint8_t** out_bytes, size_t* out_size,
-                                                 uasset_error* error) {
+                                                         const uasset_tagged_stream_range* range,
+                                                         uint32_t ordinal, uint32_t* out_encoding,
+                                                         uint8_t** out_bytes, size_t* out_size,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -116,10 +116,10 @@ uasset_status uasset_package_get_compact_string_property(uasset_package* package
 }
 
 uasset_status uasset_package_set_compact_string_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t ordinal, uint32_t encoding,
-                                                 const uint8_t* bytes, size_t size,
-                                                 uasset_error* error) {
+                                                         const uasset_tagged_stream_range* range,
+                                                         uint32_t ordinal, uint32_t encoding,
+                                                         const uint8_t* bytes, size_t size,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -139,8 +139,8 @@ uasset_status uasset_package_set_compact_string_property(uasset_package* package
                           : std::string_view{};
             const Status valid = validate_encoding(encoding, new_bytes);
             if (!valid)
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, valid.error().message.c_str(),
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    valid.error().message.c_str(), GSection);
             if (new_bytes == field->bytes)
                 return UASSET_OK;
             BinaryWriter writer(package->package.byte_swapped);

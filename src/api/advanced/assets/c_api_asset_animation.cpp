@@ -41,10 +41,10 @@ constexpr const char* GAnimSequenceClassPath = "/Script/Engine.AnimSequence";
 
 /** Builds the owned semantic handle from decoded framing. */
 std::unique_ptr<uasset_anim_compressed_data> build_handle(const AnimCompressedFraming& framing,
-                                                      bool ddc_curve_names) {
+                                                          bool ddc_curve_names) {
     std::unique_ptr<uasset_anim_compressed_data> handle(new uasset_anim_compressed_data());
-    handle->curve_name_storage =
-        ddc_curve_names ? UASSET_CURVE_NAME_STORAGE_DDC_FSTRING : UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME;
+    handle->curve_name_storage = ddc_curve_names ? UASSET_CURVE_NAME_STORAGE_DDC_FSTRING
+                                                 : UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME;
     handle->curve_count = framing.curve_count;
     handle->track_pairs.reserve(framing.track_pairs.size());
     for (const AnimTrackSkeletonPair& pair : framing.track_pairs) {
@@ -93,9 +93,10 @@ void fill_header(const AnimCompressedFraming& framing, uasset_anim_compressed_he
     out->compressed_raw_data_size = framing.compressed_raw_data_size;
     out->track_map_count = framing.track_map_count;
     out->curve_count = framing.curve_count;
-    out->curve_name_storage = framing.ddc_curve_names
-                                  ? static_cast<std::uint32_t>(UASSET_CURVE_NAME_STORAGE_DDC_FSTRING)
-                                  : static_cast<std::uint32_t>(UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME);
+    out->curve_name_storage =
+        framing.ddc_curve_names
+            ? static_cast<std::uint32_t>(UASSET_CURVE_NAME_STORAGE_DDC_FSTRING)
+            : static_cast<std::uint32_t>(UASSET_CURVE_NAME_STORAGE_INDEXED_FNAME);
     out->num_bytes = framing.num_bytes;
     out->has_bulk_data_flag = framing.has_bulk_data_flag ? 1U : 0U;
     out->uses_bulk_data_for_load = framing.uses_bulk_data_for_load ? 1U : 0U;
@@ -138,10 +139,11 @@ decode_input(uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curv
 
 } // namespace
 
-uasset_status uasset_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                           uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                           uasset_anim_compressed_header_info* out,
-                                           size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, uint8_t ddc_curve_names,
+                                                   uint8_t has_bulk_flag_gate,
+                                                   uasset_anim_compressed_header_info* out,
+                                                   size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -164,9 +166,11 @@ uasset_status uasset_anim_compressed_header_decode(uint8_t swapped, const uint8_
 }
 
 uasset_status uasset_anim_compressed_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                         uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                         uasset_anim_compressed_header_info* out_header,
-                                         uasset_anim_compressed_data** out_data, uasset_error* error) {
+                                                 uint8_t ddc_curve_names,
+                                                 uint8_t has_bulk_flag_gate,
+                                                 uasset_anim_compressed_header_info* out_header,
+                                                 uasset_anim_compressed_data** out_data,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -194,9 +198,10 @@ uint32_t uasset_anim_compressed_data_track_count(const uasset_anim_compressed_da
     return data == nullptr ? 0U : static_cast<std::uint32_t>(data->track_pairs.size());
 }
 
-uasset_status uasset_anim_compressed_data_get_track(const uasset_anim_compressed_data* data, uint32_t index,
-                                            uasset_anim_track_skeleton_pair* out_pair,
-                                            uasset_error* error) {
+uasset_status uasset_anim_compressed_data_get_track(const uasset_anim_compressed_data* data,
+                                                    uint32_t index,
+                                                    uasset_anim_track_skeleton_pair* out_pair,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -219,8 +224,8 @@ uint32_t uasset_anim_compressed_data_curve_name_storage(const uasset_anim_compre
 }
 
 uasset_status uasset_anim_compressed_data_get_curve_string(const uasset_anim_compressed_data* data,
-                                                   uint32_t index, uasset_string* out_name,
-                                                   uasset_error* error) {
+                                                           uint32_t index, uasset_string* out_name,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -241,9 +246,10 @@ uasset_status uasset_anim_compressed_data_get_curve_string(const uasset_anim_com
         GSection, "Unexpected animation curve string read failure");
 }
 
-uasset_status uasset_anim_compressed_data_get_curve_name_ref(const uasset_anim_compressed_data* data,
-                                                     uint32_t index, uasset_name_ref* out_name,
-                                                     uasset_error* error) {
+uasset_status
+uasset_anim_compressed_data_get_curve_name_ref(const uasset_anim_compressed_data* data,
+                                               uint32_t index, uasset_name_ref* out_name,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -269,12 +275,10 @@ void uasset_anim_compressed_data_release(uasset_anim_compressed_data* data) {
     delete data;
 }
 
-uasset_status uasset_package_decode_anim_sequence_compressed(const uasset_package* package,
-                                                     uint32_t export_index, uint8_t ddc_curve_names,
-                                                     uint8_t has_bulk_flag_gate,
-                                                     uasset_anim_sequence_compressed_info* out_info,
-                                                     uasset_anim_compressed_data** out_data,
-                                                     uasset_error* error) {
+uasset_status uasset_package_decode_anim_sequence_compressed(
+    const uasset_package* package, uint32_t export_index, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_sequence_compressed_info* out_info,
+    uasset_anim_compressed_data** out_data, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

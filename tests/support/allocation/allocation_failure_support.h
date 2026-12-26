@@ -171,7 +171,8 @@ inline void check_structured_internal(const uasset_error& error) {
                      static_cast<int>(error.code), error.category, error.message);
     }
     check(error.code == UASSET_ERROR_INTERNAL, "error.code == UASSET_ERROR_INTERNAL", __LINE__);
-    check(error.severity == UASSET_SEVERITY_ERROR, "error.severity == UASSET_SEVERITY_ERROR", __LINE__);
+    check(error.severity == UASSET_SEVERITY_ERROR, "error.severity == UASSET_SEVERITY_ERROR",
+          __LINE__);
     check(error.category[0] != '\0', "error.category[0] != '\\0'", __LINE__);
     check(error.message[0] != '\0', "error.message[0] != '\\0'", __LINE__);
     check(error.section[0] != '\0', "error.section[0] != '\\0'", __LINE__);

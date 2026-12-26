@@ -1,39 +1,20 @@
 #pragma once
 
 #include <cstdint>
-#include <libuasset/advanced/package/name_types.h>
 #include <string_view>
-
-#include <libuasset/advanced/schema/schema_match.h>
 
 #include "core/error.h"
 #include "property/properties.h"
 
 namespace libuasset {
 
-/** Match flag indicating a valid in-range array index (UASSET_SCHEMA_MATCH_ARRAY_INDEX). */
-inline constexpr std::uint32_t GSchemaArrayIndexMatchFlag =
-    static_cast<std::uint32_t>(UASSET_SCHEMA_MATCH_ARRAY_INDEX);
-
-/** Converts one public C ABI name reference to the internal representation. */
-inline NameRef schema_match_from_public(uasset_name_ref reference) noexcept {
-    NameRef result;
-    result.index = reference.index;
-    result.number = reference.number;
-    return result;
-}
-
-/** Converts one internal name reference to the public C ABI representation. */
-inline uasset_name_ref schema_match_to_public(const NameRef& reference) noexcept {
-    uasset_name_ref result{};
-    result.index = reference.index;
-    result.number = reference.number;
-    return result;
-}
+/** Match flag indicating a valid in-range array index; public ABI parity is tested at the adapter.
+ */
+inline constexpr std::uint32_t GSchemaArrayIndexMatchFlag = 1U << 2;
 
 /** Result of checking a property tag's array index against a schema dimension. */
 struct SchemaArrayIndexMatch {
-    /** UASSET_SCHEMA_MATCH_ARRAY_INDEX when the index is within the dimension. */
+    /** GSchemaArrayIndexMatchFlag when the index is within the dimension. */
     std::uint32_t flags = 0U;
     /** True when a positive dimension exists but the index lies outside it. */
     bool out_of_range = false;
@@ -105,8 +86,8 @@ inline SchemaArrayDimLimitText format_schema_array_dim_limit(std::int32_t dim) n
 inline Error schema_array_index_error(const TaggedPropertyTag& tag, std::int32_t dim) {
     const SchemaArrayDimLimitText limit = format_schema_array_dim_limit(dim);
     return make_error(ErrorCategory::malformed_property,
-        "Property ArrayIndex is outside the resolved schema ArrayDim", "schema-match",
-        tag.tag_offset, "property.array_index", limit.text);
+                      "Property ArrayIndex is outside the resolved schema ArrayDim", "schema-match",
+                      tag.tag_offset, "property.array_index", limit.text);
 }
 
 } // namespace libuasset

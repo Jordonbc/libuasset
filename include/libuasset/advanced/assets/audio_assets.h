@@ -2,8 +2,8 @@
 #define LIBUASSET_ADVANCED_ASSETS_AUDIO_ASSETS_H
 
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -74,10 +74,11 @@ typedef struct uasset_sound_wave_native_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                             uint8_t has_legacy_compression_name,
-                                             uasset_sound_wave_native_info* out, size_t* out_consumed,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* data,
+                                                         size_t size,
+                                                         uint8_t has_legacy_compression_name,
+                                                         uasset_sound_wave_native_info* out,
+                                                         size_t* out_consumed, uasset_error* error);
 
 /**
  * Rejects a cooked USoundWave native record for uncooked-scope processing.
@@ -86,8 +87,8 @@ UASSET_API uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const 
  * @param error Optional structured error output.
  * @return UASSET_OK when CookedFlag is clear, or UASSET_ERROR_UNSUPPORTED_COOKED.
  */
-UASSET_API uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info,
-                                                 uasset_error* error);
+UASSET_API uasset_status
+uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info, uasset_error* error);
 
 /**
  * Decoded USoundCue structured native prefix and opaque tail boundary.
@@ -134,10 +135,11 @@ typedef struct uasset_sound_cue_native_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed error.
  */
-UASSET_API uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uint8_t has_strip_and_graph_gate,
-                                            uasset_sound_cue_native_info* out, size_t* out_consumed,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data,
+                                                        size_t size,
+                                                        uint8_t has_strip_and_graph_gate,
+                                                        uasset_sound_cue_native_info* out,
+                                                        size_t* out_consumed, uasset_error* error);
 
 /** Documented audio asset composition for USoundWave/USoundCue/USoundBase. */
 typedef struct uasset_audio_asset_composition {
@@ -174,8 +176,9 @@ typedef struct uasset_audio_asset_composition {
  * @param error Optional structured error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_UNSUPPORTED_OPERATION.
  */
-UASSET_API uasset_status uasset_audio_asset_classify(const char* class_path, uasset_audio_asset_composition* out,
-                                         uasset_error* error);
+UASSET_API uasset_status uasset_audio_asset_classify(const char* class_path,
+                                                     uasset_audio_asset_composition* out,
+                                                     uasset_error* error);
 
 /** Package-bound audio export inspection result. */
 typedef struct uasset_audio_export_inspection {
@@ -231,10 +234,12 @@ typedef struct uasset_audio_export_inspection {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed/unsupported error.
  */
-UASSET_API uasset_status uasset_package_inspect_audio_export(const uasset_package* package, uint32_t export_index,
-                                                 uint8_t has_legacy_compression_name,
-                                                 uint8_t has_sound_cue_strip_and_graph,
-                                                 uasset_audio_export_inspection* out, uasset_error* error);
+UASSET_API uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
+                                                             uint32_t export_index,
+                                                             uint8_t has_legacy_compression_name,
+                                                             uint8_t has_sound_cue_strip_and_graph,
+                                                             uasset_audio_export_inspection* out,
+                                                             uasset_error* error);
 
 /**
  * Description of one uncooked USoundWave export payload to encode.
@@ -283,8 +288,8 @@ typedef struct uasset_sound_wave_export_write_desc {
  * uasset_buffer_release. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_encode_sound_wave_export_payload(
-    const uasset_package* package, const uasset_sound_wave_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_sound_wave_export_write_desc* desc,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Description of one USoundCue export payload to encode.
@@ -331,8 +336,8 @@ typedef struct uasset_sound_cue_export_write_desc {
  * with uasset_buffer_release. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_encode_sound_cue_export_payload(
-    const uasset_package* package, const uasset_sound_cue_export_write_desc* desc, uint8_t** out_data,
-    size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_sound_cue_export_write_desc* desc,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

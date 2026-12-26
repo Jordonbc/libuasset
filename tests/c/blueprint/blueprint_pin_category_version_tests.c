@@ -1,6 +1,6 @@
 #include <libuasset/advanced/blueprint/blueprint.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -115,7 +115,8 @@ static uasset_package* make_package(void) {
     }
     uint32_t index = 0U;
     for (uint32_t i = 0U; i < N_COUNT; ++i) {
-        CHECK(uasset_package_add_name(package, GNames[i], &index, &error) == UASSET_OK && index == i);
+        CHECK(uasset_package_add_name(package, GNames[i], &index, &error) == UASSET_OK &&
+              index == i);
     }
     uasset_import_info import = {0};
     import.class_package.index = N_CORE;
@@ -131,14 +132,14 @@ static uasset_package* make_package(void) {
     export_info.class_index = -2;
     export_info.object_name.index = N_ASSET_OBJECT;
     export_info.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(package, &export_info, payload, sizeof payload, &index, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_package_add_export(package, &export_info, payload, sizeof payload, &index,
+                                    &error) == UASSET_OK &&
           index == 0U);
     return package;
 }
 
 static uasset_blueprint_format make_format(int32_t ue4, int32_t framework, int32_t release,
-                                       int32_t ue5_release) {
+                                           int32_t ue5_release) {
     uasset_blueprint_format format = {0};
     format.struct_size = (uint32_t)sizeof format;
     format.file_version_ue4 = ue4;
@@ -148,8 +149,9 @@ static uasset_blueprint_format make_format(int32_t ue4, int32_t framework, int32
     return format;
 }
 
-static void put_pin_type(test_wire* wire, const uasset_blueprint_format* format, uint32_t pin_category,
-                         int32_t container_type, uint32_t terminal_category) {
+static void put_pin_type(test_wire* wire, const uasset_blueprint_format* format,
+                         uint32_t pin_category, int32_t container_type,
+                         uint32_t terminal_category) {
     const int use_fname = format->framework_object_version >= K_FRAMEWORK_PINS_STORE_FNAME;
     if (use_fname) {
         put_name(wire, pin_category, 0);
@@ -208,7 +210,7 @@ static void check_categories(const uasset_blueprint_format* format, uint32_t pin
     size_t consumed = 0U;
     uasset_error error = {0};
     CHECK(uasset_blueprint_decode_pin_type(package, wire.data, wire.size, format, &out, &consumed,
-                                       &error) == UASSET_OK);
+                                           &error) == UASSET_OK);
     CHECK(consumed == wire.size && out.struct_size == (uint32_t)sizeof out);
     check_string(&out.pin_category, expected_pin_raw);
     check_string(&out.pin_category_normalized, expected_pin_normalized);
@@ -260,8 +262,8 @@ static void test_soft_object_fixup(void) {
     check_categories(&legacy, N_FLOAT, K_CONTAINER_MAP, N_DOUBLE, "float", "double", "double",
                      "real");
 
-    uasset_blueprint_format boundary = make_format(K_UE4_SOFT_OBJECT_PATH, K_FRAMEWORK_PINS_STORE_FNAME,
-                                               0, K_UE5RELEASE_REAL_NUMBERS);
+    uasset_blueprint_format boundary = make_format(
+        K_UE4_SOFT_OBJECT_PATH, K_FRAMEWORK_PINS_STORE_FNAME, 0, K_UE5RELEASE_REAL_NUMBERS);
     check_categories(&boundary, N_ASSET, K_CONTAINER_MAP, N_ASSETCLASS, "asset", "asset",
                      "assetclass", "assetclass");
 }
@@ -298,8 +300,8 @@ static void test_pin_body_nested_normalization(void) {
 
     uasset_blueprint_pin out = {0};
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed,
+                                      NULL) == UASSET_OK);
     CHECK(consumed == wire.size);
     check_string(&out.pin_type.pin_category, "asset");
     check_string(&out.pin_type.pin_category_normalized, "softobject");

@@ -267,7 +267,8 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
         CHECK(static_cast<bool>(registry_stream));
     }
     uasset_error bin_error{};
-    CHECK(uasset_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) == nullptr);
+    CHECK(uasset_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) ==
+          nullptr);
     CHECK(bin_error.code == UASSET_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(bin_error.category) == "unsupported-container");
     CHECK(std::string(bin_error.section) == "path-classification");
@@ -280,7 +281,8 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
     std::error_code registry_remove_error;
     std::filesystem::remove(registry_bin_path, registry_remove_error);
     uasset_error error{};
-    uasset_package* companion = uasset_package_open_file(package_path.string().c_str(), nullptr, &error);
+    uasset_package* companion =
+        uasset_package_open_file(package_path.string().c_str(), nullptr, &error);
     CHECK(companion != nullptr);
     if (companion != nullptr) {
         uasset_package_release(companion);
@@ -351,8 +353,8 @@ void test_c_api_unversioned_and_flag_taxonomy() {
          "PKG_Cooked"},
         {libuasset::package_flags::kUnversionedProperties, UASSET_ERROR_UNSUPPORTED_UNVERSIONED,
          "unsupported-unversioned", "PKG_UnversionedProperties"},
-        {libuasset::package_flags::kLoadUncooked, UASSET_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
-         "PKG_LoadUncooked"},
+        {libuasset::package_flags::kLoadUncooked, UASSET_ERROR_UNSUPPORTED_COOKED,
+         "unsupported-cooked", "PKG_LoadUncooked"},
         {libuasset::package_flags::kCookGenerated, UASSET_ERROR_UNSUPPORTED_COOKED,
          "unsupported-cooked", "PKG_CookGenerated"},
         {libuasset::package_flags::kFilterEditorOnly, UASSET_ERROR_UNSUPPORTED_COOKED,

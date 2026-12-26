@@ -104,9 +104,11 @@ static uint8_t* write_package_bytes(const pv_package* fixture, size_t* out_size)
 }
 
 static uasset_package* open_with_limits(const uint8_t* bytes, size_t size,
-                                    const uasset_parse_limits* limits, uasset_error* out_error) {
+                                        const uasset_parse_limits* limits,
+                                        uasset_error* out_error) {
     uasset_error error = {0};
-    uasset_package* package = uasset_package_open_memory_with_limits(bytes, size, NULL, limits, &error);
+    uasset_package* package =
+        uasset_package_open_memory_with_limits(bytes, size, NULL, limits, &error);
     if (out_error != NULL) {
         *out_error = error;
     }
@@ -114,8 +116,8 @@ static uasset_package* open_with_limits(const uint8_t* bytes, size_t size,
 }
 
 static uasset_property_value* decode_ordinal(const uasset_package* package, size_t stream_length,
-                                         uint32_t ordinal, uasset_status* out_status,
-                                         uasset_error* out_error) {
+                                             uint32_t ordinal, uasset_status* out_status,
+                                             uasset_error* out_error) {
     uasset_tagged_stream_range range = {0};
     range.offset = 0U;
     range.length = stream_length;
@@ -182,8 +184,10 @@ static void test_limits_contract_and_legacy_size(void) {
     CHECK(package != NULL && error.code == UASSET_OK);
     if (package != NULL) {
         uasset_status status = UASSET_OK;
-        uasset_property_value* value = decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
-        CHECK(status == UASSET_OK && value != NULL && uasset_property_value_node_count(value) == 3U);
+        uasset_property_value* value =
+            decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
+        CHECK(status == UASSET_OK && value != NULL &&
+              uasset_property_value_node_count(value) == 3U);
         uasset_property_value_release(value);
         uasset_package_release(package);
     }
@@ -202,8 +206,10 @@ static void test_limits_contract_and_legacy_size(void) {
     CHECK(package != NULL && error.code == UASSET_OK);
     if (package != NULL) {
         uasset_status status = UASSET_OK;
-        uasset_property_value* value = decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
-        CHECK(status == UASSET_OK && value != NULL && uasset_property_value_node_count(value) == 3U);
+        uasset_property_value* value =
+            decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
+        CHECK(status == UASSET_OK && value != NULL &&
+              uasset_property_value_node_count(value) == 3U);
         uasset_property_value_release(value);
         uasset_package_release(package);
     }
@@ -235,7 +241,8 @@ static void test_limits_contract_and_legacy_size(void) {
             uasset_status status = UASSET_OK;
             uasset_property_value* value =
                 decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
-            CHECK(status == UASSET_OK && value != NULL && uasset_property_value_node_count(value) == 3U);
+            CHECK(status == UASSET_OK && value != NULL &&
+                  uasset_property_value_node_count(value) == 3U);
             uasset_property_value_release(value);
             uasset_package_release(package);
         }
@@ -429,7 +436,7 @@ static void test_ftext_limits(const uint8_t* bytes, size_t byte_count) {
     uasset_property_value* decoded = NULL;
     size_t consumed = 0U;
     CHECK(uasset_package_decode_ftext_value(package, text, text_size, &gates, &decoded, &consumed,
-                                        NULL) == UASSET_OK);
+                                            NULL) == UASSET_OK);
     CHECK(decoded != NULL && consumed == text_size);
     uasset_property_value_release(decoded);
     uasset_package_release(package);
@@ -443,8 +450,8 @@ static void test_ftext_limits(const uint8_t* bytes, size_t byte_count) {
         decoded = NULL;
         consumed = 0U;
         uasset_error error = {0};
-        const uasset_status status = uasset_package_decode_ftext_value(package, text, text_size, &gates,
-                                                               &decoded, &consumed, &error);
+        const uasset_status status = uasset_package_decode_ftext_value(
+            package, text, text_size, &gates, &decoded, &consumed, &error);
         CHECK(status == UASSET_ERROR_UNSUPPORTED_OPERATION && decoded == NULL);
         CHECK(strcmp(error.category, "unsupported-operation") == 0);
         uasset_package_release(package);
@@ -509,8 +516,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
     }
     uasset_schema_list* list = NULL;
     size_t consumed = 0U;
-    CHECK(uasset_package_decode_schema_list(package, schema, schema_size, 1U, &list, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package, schema, schema_size, 1U, &list, &consumed,
+                                            NULL) == UASSET_OK);
     CHECK(list != NULL && consumed == schema_size);
     uasset_schema_list_release(list);
     uasset_package_release(package);
@@ -527,8 +534,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         uasset_error error = {0};
-        const uasset_status status = uasset_package_decode_schema_list(package, schema, schema_size, 1U,
-                                                               &list, &consumed, &error);
+        const uasset_status status = uasset_package_decode_schema_list(
+            package, schema, schema_size, 1U, &list, &consumed, &error);
         CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         uasset_package_release(package);
@@ -542,8 +549,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         uasset_error error = {0};
-        const uasset_status status = uasset_package_decode_schema_list(package, large_count, large_size, 1U,
-                                                               &list, &consumed, &error);
+        const uasset_status status = uasset_package_decode_schema_list(
+            package, large_count, large_size, 1U, &list, &consumed, &error);
         CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         uasset_package_release(package);
@@ -559,8 +566,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         uasset_error error = {0};
-        const uasset_status status = uasset_package_decode_schema_list(package, nested_schema, nested_size,
-                                                               1U, &list, &consumed, &error);
+        const uasset_status status = uasset_package_decode_schema_list(
+            package, nested_schema, nested_size, 1U, &list, &consumed, &error);
         CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         uasset_package_release(package);
@@ -573,7 +580,7 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         CHECK(uasset_package_decode_schema_list(package, nested_schema, nested_size, 1U, &list,
-                                            &consumed, NULL) == UASSET_OK);
+                                                &consumed, NULL) == UASSET_OK);
         CHECK(list != NULL && consumed == nested_size);
         uasset_schema_list_release(list);
         uasset_package_release(package);
@@ -611,7 +618,7 @@ static void test_ftext_argument_count_limit(const uint8_t* bytes, size_t byte_co
     CHECK(package != NULL);
     if (package != NULL) {
         CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed,
-                                            NULL) == UASSET_OK);
+                                                NULL) == UASSET_OK);
         CHECK(decoded != NULL && consumed == size);
         uasset_property_value_release(decoded);
         uasset_package_release(package);
@@ -627,7 +634,7 @@ static void test_ftext_argument_count_limit(const uint8_t* bytes, size_t byte_co
         consumed = 0U;
         uasset_error error = {0};
         CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed,
-                                            &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                &error) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(decoded == NULL && strcmp(error.category, "malformed-property") == 0);
         uasset_package_release(package);
     }

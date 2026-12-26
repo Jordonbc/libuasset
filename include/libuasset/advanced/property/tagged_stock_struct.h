@@ -83,11 +83,9 @@ typedef struct uasset_tagged_stock_struct_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/parse/unsupported error.
  */
-UASSET_API uasset_status uasset_package_classify_tagged_stock_struct(const uasset_package* package,
-                                                         const uasset_tagged_stream_range* stream,
-                                                         uint32_t property_ordinal,
-                                                         uasset_tagged_stock_struct_info* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_classify_tagged_stock_struct(
+    const uasset_package* package, const uasset_tagged_stream_range* stream,
+    uint32_t property_ordinal, uasset_tagged_stock_struct_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

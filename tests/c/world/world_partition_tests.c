@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_composition.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_composition.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_validation.h>
@@ -49,7 +49,8 @@ static int string_equals(const uasset_string* value, const char* expected) {
 static void test_ofpa_naming(void) {
     char key[26];
     memset(key, 'x', sizeof(key));
-    CHECK(uasset_ofpa_actor_key_base36("/Game/Map.Map:PersistentLevel.Actor_1", key, NULL) == UASSET_OK);
+    CHECK(uasset_ofpa_actor_key_base36("/Game/Map.Map:PersistentLevel.Actor_1", key, NULL) ==
+          UASSET_OK);
     CHECK(strcmp(key, "5K6U13DYS1L4SFVIB861F35D7") == 0);
     CHECK(uasset_ofpa_actor_key_base36("", key, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_ofpa_actor_key_base36(NULL, key, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
@@ -57,39 +58,41 @@ static void test_ofpa_naming(void) {
 
     uasset_string path = {0};
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "MyMap", UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
-                                     NULL) == UASSET_OK);
+                                         "MyMap", UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
+                                         NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7"));
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
-                                     NULL) == UASSET_OK);
+                                         "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+                                         NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
     uasset_string_release(&path);
 
     CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 1U, &path,
-                                     NULL) == UASSET_OK);
+                                         "MyMap", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 1U, &path,
+                                         NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
     uasset_string_release(&path);
-    CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/", "",
-                                     UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
-                                     NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
+                                         "", UASSET_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+                                         NULL) == UASSET_ERROR_INVALID_ARGUMENT);
 
     uint32_t scheme = 9U;
     CHECK(uasset_ofpa_infer_packaging_scheme("13DYS1L4SFVIB861F35D7", &scheme, NULL) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL);
-    CHECK(uasset_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, NULL) == UASSET_OK &&
+    CHECK(uasset_ofpa_infer_packaging_scheme("U13DYS1L4SFVIB861F35D7", &scheme, NULL) ==
+              UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
-    CHECK(uasset_ofpa_infer_packaging_scheme("short", &scheme, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_ofpa_infer_packaging_scheme("short", &scheme, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
 
     CHECK(uasset_ofpa_content_bundle_prefix("/Game/__ExternalActors__", "GUID-1", "Maps/Map", &path,
-                                        NULL) == UASSET_OK);
+                                            NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map"));
     uasset_string_release(&path);
-    CHECK(uasset_ofpa_edl_prefix("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", &path, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_ofpa_edl_prefix("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", &path,
+                                 NULL) == UASSET_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/EDL/GUID-2/Maps/Map"));
     uasset_string_release(&path);
 }
@@ -97,17 +100,17 @@ static void test_ofpa_naming(void) {
 static void test_cell_algorithms(void) {
     uasset_string name = {0};
     CHECK(uasset_world_partition_format_cell_name("Map", "MainGrid", 1, -2, 3, 1U, 0xAABBCCDDU, 1U,
-                                              0x11223344U, &name, NULL) == UASSET_OK);
+                                                  0x11223344U, &name, NULL) == UASSET_OK);
     CHECK(string_equals(&name, "Map_MainGrid_L3_X1_Y-2_DLAABBCCDD_CB11223344"));
     uasset_string_release(&name);
     CHECK(uasset_world_partition_format_cell_name("Map", "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
-                                              NULL) == UASSET_OK);
+                                                  NULL) == UASSET_OK);
     CHECK(string_equals(&name, "Map_Grid_L0_X0_Y0"));
     uasset_string_release(&name);
 
     uint32_t words[4] = {0U, 0U, 0U, 0U};
-    CHECK(uasset_world_partition_spatial_cell_guid("Grid", 1, -2, 3, 0xAABBCCDDU, 0x11223344U, 25600,
-                                               words, NULL) == UASSET_OK);
+    CHECK(uasset_world_partition_spatial_cell_guid("Grid", 1, -2, 3, 0xAABBCCDDU, 0x11223344U,
+                                                   25600, words, NULL) == UASSET_OK);
     CHECK(words[0] == 0xB321B5E6U && words[1] == 0xADA05414U && words[2] == 0x982D4DC9U &&
           words[3] == 0x7AF2ADEEU);
     CHECK(uasset_world_partition_spatial_cell_guid(NULL, 0, 0, 0, 0U, 0U, 0, words, NULL) ==
@@ -117,29 +120,31 @@ static void test_cell_algorithms(void) {
     uint64_t hash = 0U;
     CHECK(uasset_world_partition_guid_cityhash64(guid_words, &hash, NULL) == UASSET_OK);
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
-    CHECK(uasset_world_partition_guid_cityhash64(NULL, &hash, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_partition_guid_cityhash64(NULL, &hash, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     const uint8_t arbitrary[16] = {1U, 2U,  3U,  4U,  5U,  6U,  7U,  8U,
                                    9U, 10U, 11U, 12U, 13U, 14U, 15U, 16U};
-    CHECK(uasset_world_partition_cityhash64(arbitrary, sizeof(arbitrary), &hash, NULL) == UASSET_OK);
+    CHECK(uasset_world_partition_cityhash64(arbitrary, sizeof(arbitrary), &hash, NULL) ==
+          UASSET_OK);
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
     CHECK(uasset_world_partition_cityhash64(NULL, 0U, &hash, NULL) == UASSET_OK);
     CHECK(hash == 0x9AE16A3B2F90404FULL);
-    CHECK(uasset_world_partition_cityhash64_with_seeds((const uint8_t*)"Actor", 5U, 123U, 456U, &hash,
-                                                   NULL) == UASSET_OK);
+    CHECK(uasset_world_partition_cityhash64_with_seeds((const uint8_t*)"Actor", 5U, 123U, 456U,
+                                                       &hash, NULL) == UASSET_OK);
     CHECK(hash == 0xEBDF6640BBCC264DULL);
-    CHECK(uasset_world_partition_cityhash64_with_seed(arbitrary, sizeof(arbitrary),
-                                                  0x07FE25948822802AULL, &hash, NULL) == UASSET_OK);
+    CHECK(uasset_world_partition_cityhash64_with_seed(
+              arbitrary, sizeof(arbitrary), 0x07FE25948822802AULL, &hash, NULL) == UASSET_OK);
     CHECK(hash == 0xD23D1291516935DEULL);
     CHECK(uasset_level_instance_id_hash(arbitrary, sizeof(arbitrary), (const uint8_t*)"Actor", 5U,
-                                    &hash, NULL) == UASSET_OK);
+                                        &hash, NULL) == UASSET_OK);
     CHECK(hash == 0xD23D1291516935DEULL);
 }
 
 static void test_actor_metadata(void) {
     uasset_actor_metadata* metadata = NULL;
-    CHECK(uasset_actor_metadata_parse("AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw==", &metadata, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_actor_metadata_parse("AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw==", &metadata,
+                                      NULL) == UASSET_OK);
     CHECK(metadata != NULL);
     if (metadata != NULL) {
         CHECK(uasset_actor_metadata_version_count(metadata) == 1U);
@@ -159,7 +164,7 @@ static void test_actor_metadata(void) {
         uint8_t opaque = 0U;
         uasset_string reason = {0};
         CHECK(uasset_world_partition_descriptor_classify(descriptor, descriptor_size, &version, 1U,
-                                                     &opaque, &reason, NULL) == UASSET_OK);
+                                                         &opaque, &reason, NULL) == UASSET_OK);
         CHECK(opaque == 1U && reason.data != NULL && reason.length > 0U);
         uasset_string_release(&reason);
 
@@ -187,21 +192,22 @@ static void test_actor_metadata(void) {
         uasset_actor_metadata_release(metadata);
     }
 
-    CHECK(uasset_actor_metadata_parse("AQAAAIYYHWCET2Ss3tMWqtbH6g0SAQAAREVTQw==", &metadata, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_actor_metadata_parse("AQAAAIYYHWCET2Ss3tMWqtbH6g0SAQAAREVTQw==", &metadata,
+                                      NULL) == UASSET_OK);
     if (metadata != NULL) {
         uasset_actor_metadata_version version;
         memset(&version, 0, sizeof(version));
         CHECK(uasset_actor_metadata_get_version(metadata, 0U, &version, NULL) == UASSET_OK);
         CHECK(version.version == 274);
         uint8_t opaque = 0U;
-        CHECK(uasset_world_partition_descriptor_classify(NULL, 0U, &version, 1U, &opaque, NULL, NULL) ==
-              UASSET_ERROR_UNSUPPORTED_VERSION);
+        CHECK(uasset_world_partition_descriptor_classify(NULL, 0U, &version, 1U, &opaque, NULL,
+                                                         NULL) == UASSET_ERROR_UNSUPPORTED_VERSION);
         uasset_actor_metadata_release(metadata);
     }
 
     metadata = NULL;
-    CHECK(uasset_actor_metadata_parse("not-base64!", &metadata, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_actor_metadata_parse("not-base64!", &metadata, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(metadata == NULL);
     CHECK(uasset_actor_metadata_parse("AAAA", &metadata, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(uasset_actor_metadata_parse(NULL, &metadata, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
@@ -215,7 +221,8 @@ static void test_world_level_helpers(void) {
         actor_guid[i] = (uint8_t)i;
     uint32_t words[8] = {0U};
     size_t consumed = 0U;
-    CHECK(uasset_actor_instance_guid_decode(0U, actor_guid, 32U, words, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_actor_instance_guid_decode(0U, actor_guid, 32U, words, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 32U);
     /* Word 0 is LE bytes 0..3 = 0x03020100. */
     CHECK(words[0] == 0x03020100U && words[4] == 0x13121110U && words[7] == 0x1F1E1D1CU);
@@ -223,18 +230,18 @@ static void test_world_level_helpers(void) {
           UASSET_ERROR_MALFORMED_STRUCTURE);
 
     uint32_t level_words[4] = {0U};
-    CHECK(uasset_level_instance_actor_guid_decode(0U, actor_guid, 16U, level_words, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_level_instance_actor_guid_decode(0U, actor_guid, 16U, level_words, &consumed,
+                                                  NULL) == UASSET_OK);
     CHECK(consumed == 16U && level_words[0] == 0x03020100U && level_words[3] == 0x0F0E0D0CU);
-    CHECK(uasset_level_instance_actor_guid_decode(0U, actor_guid, 15U, level_words, &consumed, NULL) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_level_instance_actor_guid_decode(0U, actor_guid, 15U, level_words, &consumed,
+                                                  NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     /* Count = 2, refs = -1 and 1. */
     uint8_t actors[12] = {2, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0};
     uasset_level_actors_info info;
     memset(&info, 0, sizeof(info));
-    CHECK(uasset_level_native_actors_decode(0U, actors, sizeof(actors), 0U, &info, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_level_native_actors_decode(0U, actors, sizeof(actors), 0U, &info, &consumed,
+                                            NULL) == UASSET_OK);
     CHECK(consumed == 12U && info.actor_count == 2U && info.actors_offset == 4U);
     int32_t ref = 0;
     CHECK(uasset_level_native_actor_ref(actors, sizeof(actors), 0U, 0U, &ref, NULL) == UASSET_OK &&
@@ -243,8 +250,8 @@ static void test_world_level_helpers(void) {
           ref == 1);
     CHECK(uasset_level_native_actor_ref(actors, sizeof(actors), 0U, 2U, &ref, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_level_native_actors_decode(0U, actors, sizeof(actors), 1U, &info, &consumed, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_level_native_actors_decode(0U, actors, sizeof(actors), 1U, &info, &consumed,
+                                            NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(uasset_level_native_actors_decode(0U, actors, 8U, 0U, &info, &consumed, NULL) ==
           UASSET_ERROR_MALFORMED_STRUCTURE);
 }
@@ -298,7 +305,8 @@ static void test_world_composition_tile(void) {
     pos += 4U;
     uasset_world_composition_tile* tile = NULL;
     size_t consumed = 0U;
-    CHECK(uasset_world_composition_tile_decode(0U, bytes, pos, 3U, &tile, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_world_composition_tile_decode(0U, bytes, pos, 3U, &tile, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == pos && tile != NULL);
     if (tile != NULL) {
         uasset_name_ref package_name;
@@ -409,8 +417,8 @@ static void test_world_composition_tile(void) {
     be32(swapped + spos, 1U);
     spos += 4U;
     uasset_world_composition_tile* swapped_tile = NULL;
-    CHECK(uasset_world_composition_tile_decode(1U, swapped, spos, 3U, &swapped_tile, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_world_composition_tile_decode(1U, swapped, spos, 3U, &swapped_tile, &consumed,
+                                               NULL) == UASSET_OK);
     CHECK(consumed == spos && swapped_tile != NULL);
     if (swapped_tile != NULL) {
         uasset_world_tile_info_data info;
@@ -421,17 +429,20 @@ static void test_world_composition_tile(void) {
               info.z_order == 9);
         uasset_world_tile_lod_info entry;
         memset(&entry, 0, sizeof(entry));
-        CHECK(uasset_world_composition_tile_get_lod_info(swapped_tile, 0U, &entry, NULL) == UASSET_OK);
+        CHECK(uasset_world_composition_tile_get_lod_info(swapped_tile, 0U, &entry, NULL) ==
+              UASSET_OK);
         CHECK(entry.relative_streaming_distance == 0x11223344 &&
               float_bits(entry.reserved0) == 0x01020304U &&
               float_bits(entry.reserved1) == 0x05060708U &&
               entry.reserved2 == (int32_t)0x090A0B0CU && entry.reserved3 == (int32_t)0x0D0E0F10U);
-        CHECK(uasset_world_composition_tile_get_lod_info(swapped_tile, 1U, &entry, NULL) == UASSET_OK);
+        CHECK(uasset_world_composition_tile_get_lod_info(swapped_tile, 1U, &entry, NULL) ==
+              UASSET_OK);
         CHECK(entry.relative_streaming_distance == -7 && float_bits(entry.reserved0) == 1U &&
               float_bits(entry.reserved1) == 2U && entry.reserved2 == 3 && entry.reserved3 == 4);
         uasset_world_composition_tile* sentinel = swapped_tile;
-        CHECK(uasset_world_composition_tile_decode(1U, swapped, spos - 5U, 3U, &swapped_tile, &consumed,
-                                               NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+        CHECK(uasset_world_composition_tile_decode(1U, swapped, spos - 5U, 3U, &swapped_tile,
+                                                   &consumed,
+                                                   NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
               swapped_tile == sentinel);
         CHECK(uasset_world_composition_tile_decode(1U, swapped, spos, 3U, NULL, &consumed, NULL) ==
               UASSET_ERROR_INVALID_ARGUMENT);
@@ -472,7 +483,8 @@ static void test_world_composition_tile(void) {
     lpos += 4U;
     le32(legacy + lpos, 0U); /* LOD package names count */
     lpos += 4U;
-    CHECK(uasset_world_composition_tile_decode(0U, legacy, lpos, 0U, &tile, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_world_composition_tile_decode(0U, legacy, lpos, 0U, &tile, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(tile != NULL && consumed == lpos);
     if (tile != NULL) {
         uasset_world_tile_info_data info;
@@ -501,8 +513,9 @@ static void test_world_composition_tile(void) {
     uasset_world_composition_tiles* tiles = NULL;
     size_t array_consumed = 77U;
     CHECK(uasset_world_composition_tiles_decode(0U, tile_array, apos, 3U, &tiles, &array_consumed,
-                                            NULL) == UASSET_OK);
-    CHECK(tiles != NULL && array_consumed == apos && uasset_world_composition_tiles_count(tiles) == 2U);
+                                                NULL) == UASSET_OK);
+    CHECK(tiles != NULL && array_consumed == apos &&
+          uasset_world_composition_tiles_count(tiles) == 2U);
     CHECK(uasset_world_composition_tiles_count(NULL) == 0U);
     if (tiles != NULL) {
         uasset_world_composition_tile* second = NULL;
@@ -525,18 +538,18 @@ static void test_world_composition_tile(void) {
         uasset_world_composition_tiles* sentinel_tiles = tiles;
         array_consumed = 55U;
         CHECK(uasset_world_composition_tiles_decode(0U, tile_array, apos - 1U, 3U, &sentinel_tiles,
-                                                &array_consumed,
-                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                                    &array_consumed,
+                                                    NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
               sentinel_tiles == tiles && array_consumed == 55U);
         CHECK(uasset_world_composition_tiles_decode(0U, tile_array, apos, 4U, &sentinel_tiles,
-                                                &array_consumed,
-                                                NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                                    &array_consumed,
+                                                    NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
               sentinel_tiles == tiles && array_consumed == 55U);
         uint8_t negative_count[4] = {0};
         le32(negative_count, (uint32_t)-1);
         CHECK(uasset_world_composition_tiles_decode(0U, negative_count, sizeof(negative_count), 3U,
-                                                &sentinel_tiles, &array_consumed,
-                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                                    &sentinel_tiles, &array_consumed,
+                                                    NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
               sentinel_tiles == tiles);
         uasset_world_composition_tiles_release(tiles);
     }
@@ -551,8 +564,8 @@ static void test_world_composition_tile(void) {
     sa_pos += spos;
     tiles = NULL;
     array_consumed = 0U;
-    CHECK(uasset_world_composition_tiles_decode(1U, swapped_array, sa_pos, 3U, &tiles, &array_consumed,
-                                            NULL) == UASSET_OK);
+    CHECK(uasset_world_composition_tiles_decode(1U, swapped_array, sa_pos, 3U, &tiles,
+                                                &array_consumed, NULL) == UASSET_OK);
     CHECK(tiles != NULL && array_consumed == sa_pos &&
           uasset_world_composition_tiles_count(tiles) == 1U);
     if (tiles != NULL) {
@@ -569,7 +582,7 @@ static void test_world_composition_tile(void) {
         uasset_world_composition_tiles_release(tiles);
     }
     CHECK(uasset_world_composition_tiles_decode(0U, tile_array, apos, 3U, NULL, &array_consumed,
-                                            NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_world_composition_tiles_decode(0U, tile_array, apos, 3U, &tiles, NULL, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_world_composition_tiles_decode(0U, NULL, 4U, 3U, &tiles, &array_consumed, NULL) ==
@@ -583,8 +596,8 @@ static void test_scheme_and_level_instance_identity(void) {
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 15, 0U, &scheme, NULL) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL);
-    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 99, 1U,
-                                           &scheme, NULL) == UASSET_OK &&
+    CHECK(uasset_ofpa_resolve_packaging_scheme(1U, UASSET_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 99,
+                                               1U, &scheme, NULL) == UASSET_OK &&
           scheme == UASSET_OFPA_PACKAGING_SCHEME_REDUCED);
     CHECK(uasset_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, NULL, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -597,11 +610,11 @@ static void test_scheme_and_level_instance_identity(void) {
     uint64_t non_game = 0U;
     uint64_t game = 0U;
     CHECK(uasset_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
-                                           sizeof(actor), pkg, sizeof(pkg), 0U, &non_game,
-                                           NULL) == UASSET_OK);
+                                               sizeof(actor), pkg, sizeof(pkg), 0U, &non_game,
+                                               NULL) == UASSET_OK);
     CHECK(uasset_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
-                                           sizeof(actor), pkg, sizeof(pkg), 1U, &game,
-                                           NULL) == UASSET_OK);
+                                               sizeof(actor), pkg, sizeof(pkg), 1U, &game,
+                                               NULL) == UASSET_OK);
     CHECK(non_game != game);
     uasset_level_instance_id left;
     uasset_level_instance_id right;
@@ -609,10 +622,10 @@ static void test_scheme_and_level_instance_identity(void) {
     memset(&right, 0, sizeof(right));
     uasset_name_ref actor_name = {10, 1};
     uasset_name_ref short_name = {20, 2};
-    CHECK(uasset_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg), actor_name,
-                                     short_name, 1U, &left, NULL) == UASSET_OK);
-    CHECK(uasset_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg), actor_name,
-                                     short_name, 1U, &right, NULL) == UASSET_OK);
+    CHECK(uasset_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg),
+                                         actor_name, short_name, 1U, &left, NULL) == UASSET_OK);
+    CHECK(uasset_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg),
+                                         actor_name, short_name, 1U, &right, NULL) == UASSET_OK);
     uint8_t equal = 0U;
     CHECK(uasset_level_instance_id_equals(&left, &right, &equal, NULL) == UASSET_OK && equal == 1U);
     CHECK(left.hash == game && left.has_hash == 1U && left.is_game_world == 1U);
@@ -627,7 +640,8 @@ static void test_scheme_and_level_instance_identity(void) {
     right = left;
     right.package_short_name.index += 1;
     CHECK(uasset_level_instance_id_equals(&left, &right, &equal, NULL) == UASSET_OK && equal == 0U);
-    CHECK(uasset_level_instance_id_equals(NULL, &right, &equal, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_level_instance_id_equals(NULL, &right, &equal, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_level_instance_validation_report* report = NULL;
     CHECK(uasset_package_validate_level_instance_guids(NULL, &report, NULL) ==

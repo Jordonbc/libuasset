@@ -58,8 +58,8 @@ static size_t build_fixture(uint8_t* bytes, size_t capacity, int swapped, int ha
     return pos;
 }
 
-static void check_decoded(const uasset_static_mesh_native_info* info, size_t prefix_size, int has_nav,
-                          int cooked) {
+static void check_decoded(const uasset_static_mesh_native_info* info, size_t prefix_size,
+                          int has_nav, int cooked) {
     CHECK(info->struct_size == sizeof(*info));
     CHECK(info->global_strip_flags == (uint8_t)GLOBAL_STRIP);
     CHECK(info->class_strip_flags == (uint8_t)CLASS_STRIP);
@@ -94,7 +94,7 @@ static void test_endian_and_gate_variants(void) {
                 uasset_static_mesh_native_info info;
                 memset(&info, 0, sizeof(info));
                 CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes),
-                                                   (uint8_t)has_nav, &info, NULL) == UASSET_OK);
+                                                       (uint8_t)has_nav, &info, NULL) == UASSET_OK);
                 check_decoded(&info, prefix_size, has_nav, cooked);
                 CHECK(info.has_opaque_tail == 1U);
                 CHECK(info.opaque_tail_size == FIXTURE_SIZE - prefix_size);
@@ -108,7 +108,7 @@ static void test_endian_and_gate_variants(void) {
 
                 memset(&info, 0, sizeof(info));
                 CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size,
-                                                   (uint8_t)has_nav, &info, NULL) == UASSET_OK);
+                                                       (uint8_t)has_nav, &info, NULL) == UASSET_OK);
                 check_decoded(&info, prefix_size, has_nav, cooked);
                 CHECK(info.has_opaque_tail == 0U);
                 CHECK(info.opaque_tail_offset == prefix_size);
@@ -136,7 +136,7 @@ static void test_strip_flag_classification_endian(void) {
         uasset_static_mesh_native_info info;
         memset(&info, 0, sizeof(info));
         CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
-                                           NULL) == UASSET_OK);
+                                               NULL) == UASSET_OK);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
               info.unknown_global_bits == expected_unknown && info.has_unknown_global_bits == 1U &&
@@ -155,20 +155,20 @@ static void test_errors_and_output_invariants(void) {
         memset(&sentinel, 0x5C, sizeof(sentinel));
         info = sentinel;
         CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, prefix_size - 1U, 1U, &info,
-                                           NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                               NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
 
         info = sentinel;
         CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, NULL,
-                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, NULL, sizeof(bytes), 1U, &info,
-                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               NULL) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
 
         bytes[2U + (swapped != 0 ? 3U : 0U)] = 2U; /* Invalid generic bool32 value. */
         info = sentinel;
         CHECK(uasset_static_mesh_native_decode((uint8_t)swapped, bytes, sizeof(bytes), 1U, &info,
-                                           NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                               NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
     }
 
@@ -179,12 +179,14 @@ static void test_errors_and_output_invariants(void) {
     info.prefix_size = 30U;
     info.opaque_tail_offset = 30U;
     info.has_opaque_tail = 1U;
-    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     info.has_opaque_tail = 0U;
     info.opaque_tail_size = 0U;
     CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_OK);
     info.opaque_tail_offset = 31U;
-    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_static_mesh_native_validate_uncooked(&info, NULL) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
 int main(void) {

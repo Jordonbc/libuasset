@@ -1,8 +1,8 @@
 #pragma once
 
-#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -172,7 +172,7 @@ inline Fixture make_fixture(const std::vector<std::string>& names,
     }
     std::uint32_t export_index = 0U;
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
         fixture.owner.reset();
         return fixture;
     }

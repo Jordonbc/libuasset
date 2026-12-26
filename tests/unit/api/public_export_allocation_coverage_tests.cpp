@@ -129,7 +129,7 @@ std::vector<std::string> split_lines(const std::string& text) {
 }
 
 bool parse_uasset_api_declaration(const std::string& declaration, std::string& return_type,
-                              std::string& function_name) {
+                                  std::string& function_name) {
     const std::size_t marker = declaration.find(kApiMarker);
     if (marker == std::string::npos) {
         return false;

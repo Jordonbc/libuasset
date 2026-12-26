@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/schema/schema_registry.h>
 
 #include <cstdint>
@@ -72,11 +72,13 @@ bool test_registry_native_object() {
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
     import.object_name.index = N_CORE;
-    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 0U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK &&
+          index == 0U);
     import.class_name.index = N_CLASS;
     import.object_name.index = N_STRUCT;
     import.outer_index = -1;
-    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK &&
+          index == 1U);
 
     Bytes payload;
     payload.push_back(0U); /* root class control */
@@ -122,7 +124,7 @@ bool test_registry_native_object() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK &&
+                                    nullptr) == UASSET_OK &&
           index == 0U);
 
     uasset_native_object* object = nullptr;
@@ -153,7 +155,7 @@ bool test_registry_native_object() {
         CHECK(uasset_schema_registry_register_field(registry, &registration, &error) == UASSET_OK);
     }
     CHECK(uasset_package_decode_native_object_with_registry(package.get(), 0U, registry, &object,
-                                                        &error) == UASSET_OK);
+                                                            &error) == UASSET_OK);
     uasset_native_object_info info{};
     CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
     CHECK(info.kind == UASSET_NATIVE_OBJECT_STRUCT && info.has_schema_list == 1U &&
@@ -162,21 +164,27 @@ bool test_registry_native_object() {
     CHECK(uasset_native_object_schema_node_count(object) == 3U);
     uasset_schema_node_info node{};
     CHECK(uasset_native_object_get_schema_node(object, 1U, &node, nullptr) == UASSET_OK);
-    CHECK(node.kind == UASSET_SCHEMA_FIELD && node.property_kind == UASSET_SCHEMA_PROPERTY_UNKNOWN &&
-          node.name.index == N_FIELDA && node.type_name.index == N_PLUGIN &&
+    CHECK(node.kind == UASSET_SCHEMA_FIELD &&
+          node.property_kind == UASSET_SCHEMA_PROPERTY_UNKNOWN && node.name.index == N_FIELDA &&
+          node.type_name.index == N_PLUGIN &&
           uasset_native_object_schema_node_extra_count(object, 1U) == 3U);
     uasset_schema_extra_info extra{};
-    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 0U, &extra, nullptr) == UASSET_OK &&
+    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 0U, &extra, nullptr) ==
+              UASSET_OK &&
           extra.unsigned_value == 0xCAFEBABEU);
-    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 1U, &extra, nullptr) == UASSET_OK &&
+    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 1U, &extra, nullptr) ==
+              UASSET_OK &&
           extra.unsigned_value == 5U);
-    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 2U, &extra, nullptr) == UASSET_OK &&
-          extra.child_node_index == 2U);
+    CHECK(uasset_native_object_get_schema_node_extra(object, 1U, 2U, &extra, nullptr) ==
+              UASSET_OK &&
+          extra.child_node_index == 2U && extra.struct_size == sizeof(extra) &&
+          extra.kind == UASSET_SCHEMA_EXTRA_NESTED_FIELD && extra.role == 3U);
     CHECK(uasset_native_object_get_schema_node(object, 2U, &node, nullptr) == UASSET_OK &&
           node.role == 3U && node.name.index == N_INNER_FIELD &&
           node.type_name.index == N_NESTED_PLUGIN &&
-          uasset_native_object_get_schema_node_extra(object, 2U, 0U, &extra, nullptr) == UASSET_OK &&
-          extra.signed_value == -3);
+          uasset_native_object_get_schema_node_extra(object, 2U, 0U, &extra, nullptr) ==
+              UASSET_OK &&
+          extra.signed_value == -3 && extra.kind == UASSET_SCHEMA_EXTRA_INT16);
     uasset_schema_registry_release(registry);
     uasset_native_object_release(object);
     return true;

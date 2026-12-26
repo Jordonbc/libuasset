@@ -7,12 +7,12 @@
 #include <string_view>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 
 #include "property/property_values.h"
 #include "property/property_values_detail.h"
-#include "property/values_internal.h"
 
 namespace {
 
@@ -25,6 +25,7 @@ using libuasset::Status;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::parse_public_value_type_descriptor;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
@@ -32,7 +33,6 @@ using libuasset::c_api_detail::tagged_error;
 using libuasset::value_detail::build_property_type_spec;
 using libuasset::value_detail::decode_tagged_field;
 using libuasset::value_detail::DecodeState;
-using libuasset::value_detail::parse_value_type_descriptor;
 using libuasset::value_detail::validate_decoded_value;
 
 constexpr const char* GSection = "container-schema";
@@ -88,8 +88,9 @@ Status resolve_legacy_type(PropertyTypeSpec& stored, const PropertyTypeSpec& sch
 } // namespace
 
 uasset_status uasset_package_decode_container_value_with_schema(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_value_type_desc* stored_schema, uasset_property_value** out_value, uasset_error* error) {
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_type_desc* stored_schema,
+    uasset_property_value** out_value, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -105,7 +106,7 @@ uasset_status uasset_package_decode_container_value_with_schema(
                                     GSection);
             }
             const ValueResult<PropertyTypeSpec> schema =
-                parse_value_type_descriptor(stored_schema, package->package.limits);
+                parse_public_value_type_descriptor(stored_schema, package->package.limits);
             if (!schema) {
                 return set_error(error, schema.error());
             }
@@ -154,13 +155,14 @@ uasset_status uasset_package_decode_container_value_with_schema(
             state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
             const ValueResult<std::uint32_t> root =
                 decode_tagged_field(state, tag, *stored, 0U, state.doc.value_bytes.size(),
-                                    UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, true, 0U);
+                                    libuasset::GValueNoIndex, libuasset::GValueRoleRoot, true, 0U);
             if (!root) {
                 return set_error(error, root.error());
             }
             validate_decoded_value(state, *root);
             state.doc.diagnostics = state.diagnostics.items();
-            std::unique_ptr<uasset_property_value> result = std::make_unique<uasset_property_value>();
+            std::unique_ptr<uasset_property_value> result =
+                std::make_unique<uasset_property_value>();
             result->document = std::move(state.doc);
             *out_value = result.release();
             return UASSET_OK;

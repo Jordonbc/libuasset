@@ -1,9 +1,9 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged_struct_writer.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -28,7 +28,8 @@ namespace {
 
 using Bytes = std::vector<std::uint8_t>;
 using PackageHandle = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
-using EditHandle = std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
+using EditHandle =
+    std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
 
 enum Name : std::int32_t {
     GStruct = RE_NAME + 1U,
@@ -120,8 +121,9 @@ Bytes body(const uasset_package* package, Variant variant) {
 
     std::uint8_t* encoded = nullptr;
     std::size_t size = 0;
-    CHECK(uasset_package_encode_tagged_struct_value(package, {RE_NONE, 0}, fields.data(), fields.size(),
-                                                &encoded, &size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_encode_tagged_struct_value(package, {RE_NONE, 0}, fields.data(),
+                                                    fields.size(), &encoded, &size,
+                                                    nullptr) == UASSET_OK);
     Bytes result;
     if (encoded != nullptr) {
         result.assign(encoded, encoded + size);
@@ -200,7 +202,8 @@ PackageHandle make_package(bool swapped) {
     package->package.summary.byte_swapped = swapped;
     const recon_bytes seed_value = re_nested_value("seed", swapped);
     const recon_bytes seed = re_export(&seed_value, swapped, 0, RE_INT, RE_FLAG_STANDARD, 0);
-    CHECK(re_add_exports(package.get(), &seed, GOpaqueBytes.data(), GOpaqueBytes.size()) == UASSET_OK);
+    CHECK(re_add_exports(package.get(), &seed, GOpaqueBytes.data(), GOpaqueBytes.size()) ==
+          UASSET_OK);
     constexpr std::array<const char*, 11> names{
         "StructProperty", "Record", "/Game/Synthetic", "Child",   "Nested",       "Enabled",
         "BoolProperty",   "Count",  "Label",           "Renamed", "FloatProperty"};
@@ -214,9 +217,9 @@ PackageHandle make_package(bool swapped) {
 
 /** Set an independently framed source body at its exact script length. */
 void set_source(uasset_package* package, const ExportWire& source) {
-    CHECK(uasset_package_set_export_payload(package, GFirstExport, source.raw.data, source.raw.size, 0,
-                                        static_cast<std::int64_t>(source.raw.script_end),
-                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, GFirstExport, source.raw.data, source.raw.size,
+                                            0, static_cast<std::int64_t>(source.raw.script_end),
+                                            nullptr) == UASSET_OK);
 }
 
 /** Reopen a written package with its stored hash checked. */
@@ -224,7 +227,8 @@ PackageHandle open(const char* path) {
     uasset_open_options options{};
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    PackageHandle package(uasset_package_open_file(path, &options, nullptr), uasset_package_release);
+    PackageHandle package(uasset_package_open_file(path, &options, nullptr),
+                          uasset_package_release);
     CHECK(package != nullptr);
     return package;
 }
@@ -246,8 +250,8 @@ Bytes payload(uasset_package* package, std::uint32_t index) {
 /** Capture a real library-issued edit token. */
 EditHandle prepare(uasset_package* package) {
     uasset_tagged_value_edit* raw = nullptr;
-    const uasset_status status =
-        uasset_package_prepare_tagged_value_edit(package, GFirstExport, GTargetOrdinal, &raw, nullptr);
+    const uasset_status status = uasset_package_prepare_tagged_value_edit(
+        package, GFirstExport, GTargetOrdinal, &raw, nullptr);
     CHECK(status == UASSET_OK && raw != nullptr);
     return EditHandle(raw, uasset_tagged_value_edit_release);
 }
@@ -257,12 +261,15 @@ void check_discovered(uasset_package* package, bool modern, std::uint8_t flags,
                       bool default_object = false) {
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* raw = nullptr;
-    CHECK(uasset_package_read_export_properties(package, GFirstExport, &frame, &raw, nullptr) == UASSET_OK);
-    const std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)> list(
-        raw, uasset_tagged_property_list_release);
+    CHECK(uasset_package_read_export_properties(package, GFirstExport, &frame, &raw, nullptr) ==
+          UASSET_OK);
+    const std::unique_ptr<uasset_tagged_property_list,
+                          decltype(&uasset_tagged_property_list_release)>
+        list(raw, uasset_tagged_property_list_release);
     CHECK(list != nullptr && uasset_tagged_property_list_count(list.get()) >= 1U);
     uasset_tagged_property_info property{};
-    CHECK(uasset_tagged_property_list_get(list.get(), GTargetOrdinal, &property, nullptr) == UASSET_OK);
+    CHECK(uasset_tagged_property_list_get(list.get(), GTargetOrdinal, &property, nullptr) ==
+          UASSET_OK);
     CHECK(property.root_type.index == GStruct && property.root_type.number == 0);
     CHECK((property.modern != 0) == modern && property.flags == flags);
     CHECK((property.skipped_serialize != 0) == (flags == GSkippedFlag));
@@ -276,16 +283,18 @@ void check_canonical_values(uasset_package* package, bool revised, bool swapped)
     uasset_tagged_property_list* tags = nullptr;
     CHECK(uasset_package_read_export_properties(package, GFirstExport, &frame, &tags, nullptr) ==
           UASSET_OK);
-    const std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)> list(
-        tags, uasset_tagged_property_list_release);
+    const std::unique_ptr<uasset_tagged_property_list,
+                          decltype(&uasset_tagged_property_list_release)>
+        list(tags, uasset_tagged_property_list_release);
     if (!list) {
         return;
     }
     uasset_property_value* raw = nullptr;
-    const uasset_status selected = revised ? uasset_package_decode_export_property_value(
-                                             package, GFirstExport, GTargetOrdinal, &raw, nullptr)
-                                       : uasset_package_decode_property_value(
-                                             package, &frame.stream, GTargetOrdinal, &raw, nullptr);
+    const uasset_status selected =
+        revised ? uasset_package_decode_export_property_value(package, GFirstExport, GTargetOrdinal,
+                                                              &raw, nullptr)
+                : uasset_package_decode_property_value(package, &frame.stream, GTargetOrdinal, &raw,
+                                                       nullptr);
     CHECK(selected == UASSET_OK);
     const std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)> values(
         raw, uasset_property_value_release);
@@ -300,17 +309,20 @@ void check_canonical_values(uasset_package* package, bool revised, bool swapped)
     CHECK(uasset_property_value_node_count(values.get()) == GNodes);
     CHECK(uasset_property_value_get_node(values.get(), GRootNode, &root, nullptr) == UASSET_OK &&
           root.kind == UASSET_VALUE_STRUCT && root.child_count == 2U);
-    CHECK(uasset_property_value_get_node(values.get(), root.first_child, &nested, nullptr) == UASSET_OK &&
+    CHECK(uasset_property_value_get_node(values.get(), root.first_child, &nested, nullptr) ==
+              UASSET_OK &&
           nested.kind == UASSET_VALUE_STRUCT && nested.child_count == 2U);
     CHECK(uasset_property_value_get_node(values.get(), nested.first_child, &enabled, nullptr) ==
               UASSET_OK &&
-          enabled.kind == UASSET_VALUE_BOOL && enabled.boolean == static_cast<std::uint8_t>(revised));
+          enabled.kind == UASSET_VALUE_BOOL &&
+          enabled.boolean == static_cast<std::uint8_t>(revised));
     CHECK(uasset_property_value_get_node(values.get(), enabled.next_sibling, &count, nullptr) ==
               UASSET_OK &&
           count.kind == UASSET_VALUE_INT32 && count.numeric.kind == UASSET_NUMERIC_INT32 &&
           count.numeric.value.i32 == (revised ? 0x54761231 : -42) && count.has_property_guid &&
           count.has_array_index && count.array_index == GArrayIndex);
-    CHECK(uasset_property_value_get_node(values.get(), nested.next_sibling, &label, nullptr) == UASSET_OK &&
+    CHECK(uasset_property_value_get_node(values.get(), nested.next_sibling, &label, nullptr) ==
+              UASSET_OK &&
           label.kind == UASSET_VALUE_NAME && label.has_name_ref &&
           label.name_ref.index == (revised ? GRenamed : GLabel) && label.name_ref.number == 3);
 
@@ -318,14 +330,15 @@ void check_canonical_values(uasset_package* package, bool revised, bool swapped)
     const uasset_status sibling =
         revised ? uasset_package_decode_export_property_value(
                       package, GFirstExport, GUnknownSiblingOrdinal, &raw_unknown, nullptr)
-                : uasset_package_decode_property_value(package, &frame.stream, GUnknownSiblingOrdinal,
-                                                   &raw_unknown, nullptr);
+                : uasset_package_decode_property_value(
+                      package, &frame.stream, GUnknownSiblingOrdinal, &raw_unknown, nullptr);
     CHECK(sibling == UASSET_OK);
     const std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)> unknown(
         raw_unknown, uasset_property_value_release);
     uasset_value_node_info fallback{};
     uasset_value_wire_view wire{};
-    CHECK(uasset_property_value_get_node(unknown.get(), GRootNode, &fallback, nullptr) == UASSET_OK &&
+    CHECK(uasset_property_value_get_node(unknown.get(), GRootNode, &fallback, nullptr) ==
+              UASSET_OK &&
           fallback.kind == UASSET_VALUE_UNKNOWN);
     CHECK(uasset_property_value_get_wire(unknown.get(), GRootNode, &wire, nullptr) == UASSET_OK &&
           wire.data != nullptr && (wire.swapped != 0) == swapped &&
@@ -368,8 +381,8 @@ void reject_legacy(const char* path, bool swapped) {
         const Bytes before = disk(path);
         uasset_tagged_value_edit* token = nullptr;
         CHECK(uasset_package_prepare_tagged_value_edit(loaded.get(), GFirstExport, GTargetOrdinal,
-                                                   &token,
-                                                   nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                       &token, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(token == nullptr && disk(path) == before);
         CHECK(
             std::ranges::equal(payload(loaded.get(), GFirstExport), std::span(out.data, out.size)));
@@ -443,14 +456,14 @@ void run(const char* path, bool swapped) {
         const Bytes mismatch = body(package.get(), variant);
         CHECK(mismatch.size() == original.size());
         CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), mismatch.data(),
-                                                 mismatch.size(),
-                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                     mismatch.size(),
+                                                     nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     }
     const Bytes opaque = with_unknown_descendant(proposed, swapped);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), opaque.data(),
-                                             opaque.size(),
-                                             nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                 opaque.size(),
+                                                 nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     Bytes malformed = proposed;
     if (malformed.size() >= RE_NAME_BYTES) {
@@ -458,21 +471,21 @@ void run(const char* path, bool swapped) {
         re_name(&invalid_none, GLabel, swapped);
         std::copy_n(invalid_none.data, RE_NAME_BYTES, malformed.end() - RE_NAME_BYTES);
         CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), malformed.data(),
-                                                 malformed.size(), nullptr) != UASSET_OK);
+                                                     malformed.size(), nullptr) != UASSET_OK);
         CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     }
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), proposed.data(),
-                                             proposed.size() - 1U,
-                                             nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                 proposed.size() - 1U,
+                                                 nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     const PackageHandle another = open(path);
     CHECK(uasset_package_apply_tagged_value_edit(another.get(), edit.get(), proposed.data(),
-                                             proposed.size(),
-                                             nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 proposed.size(),
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 
     const Bytes intermediate = body(package.get(), Variant::intermediate);
     const ExportWire intermediate_wire = export_wire(intermediate, swapped);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), intermediate.data(),
-                                             intermediate.size(), nullptr) == UASSET_OK);
+                                                 intermediate.size(), nullptr) == UASSET_OK);
     const EditHandle current = prepare(package.get());
     if (!current) {
         return;
@@ -481,31 +494,34 @@ void run(const char* path, bool swapped) {
     // A separate pending size change cannot piggyback on the edit. On refusal,
     // retain BOTH a genuine prior target override and the unrelated growth.
     CHECK(uasset_package_set_export_payload(package.get(), GLaterExport, GPriorResize.data(),
-                                        GPriorResize.size(), 0, 0, nullptr) == UASSET_OK);
+                                            GPriorResize.size(), 0, 0, nullptr) == UASSET_OK);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), current.get(), proposed.data(),
-                                             proposed.size(), nullptr) == UASSET_ERROR_PRESERVATION);
+                                                 proposed.size(),
+                                                 nullptr) == UASSET_ERROR_PRESERVATION);
     const Bytes preserved_override = payload(package.get(), GFirstExport);
     CHECK(std::ranges::equal(preserved_override,
                              std::span(intermediate_wire.raw.data, intermediate_wire.raw.size)));
     CHECK(preserved_override != original_export && disk(path) == before);
     CHECK(std::ranges::equal(payload(package.get(), GLaterExport), GPriorResize));
     CHECK(uasset_package_set_export_payload(package.get(), GLaterExport, GOpaqueBytes.data(),
-                                        GOpaqueBytes.size(), 0, 0, nullptr) == UASSET_OK);
+                                            GOpaqueBytes.size(), 0, 0, nullptr) == UASSET_OK);
 
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), current.get(), proposed.data(),
-                                             proposed.size(), nullptr) == UASSET_OK);
+                                                 proposed.size(), nullptr) == UASSET_OK);
     CHECK(std::ranges::equal(payload(package.get(), GFirstExport),
                              std::span(expected.raw.data, expected.raw.size)));
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), proposed.data(),
-                                             proposed.size(),
-                                             nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 proposed.size(),
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(disk(path) == before);
     CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) == UASSET_OK);
     package = open(path);
     if (package) {
         uasset_export_info written_first{}, written_later{};
-        CHECK(uasset_package_get_export(package.get(), GFirstExport, &written_first, nullptr) == UASSET_OK);
-        CHECK(uasset_package_get_export(package.get(), GLaterExport, &written_later, nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_export(package.get(), GFirstExport, &written_first, nullptr) ==
+              UASSET_OK);
+        CHECK(uasset_package_get_export(package.get(), GLaterExport, &written_later, nullptr) ==
+              UASSET_OK);
         CHECK(written_first.serial_offset == first.serial_offset &&
               written_first.serial_size == first.serial_size &&
               written_first.script_serialization_end_offset ==
@@ -532,8 +548,8 @@ void run(const char* path, bool swapped) {
         check_discovered(author.get(), true, flags);
         uasset_tagged_value_edit* sentinel = edit.get();
         CHECK(uasset_package_prepare_tagged_value_edit(author.get(), GFirstExport, GTargetOrdinal,
-                                                   &sentinel,
-                                                   nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                       &sentinel, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(sentinel == edit.get());
     }
     constexpr std::uint32_t GClassDefaultObject = 0x00000010U;
@@ -543,7 +559,8 @@ void run(const char* path, bool swapped) {
     check_discovered(author.get(), true, RE_FLAG_STANDARD, true);
     uasset_tagged_value_edit* sentinel = edit.get();
     CHECK(uasset_package_prepare_tagged_value_edit(author.get(), GFirstExport, GTargetOrdinal,
-                                               &sentinel, nullptr) == UASSET_ERROR_PRESERVATION);
+                                                   &sentinel,
+                                                   nullptr) == UASSET_ERROR_PRESERVATION);
     CHECK(sentinel == edit.get());
     reject_legacy(path, swapped);
 }

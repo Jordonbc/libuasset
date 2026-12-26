@@ -26,7 +26,8 @@ static void test_empty_schema(const uasset_package* package) {
     uasset_schema_node_info untouched = {0};
     untouched.array_dim = 77;
     uasset_error error = {0};
-    CHECK(uasset_schema_list_get_node(list, 1U, &untouched, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_schema_list_get_node(list, 1U, &untouched, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched.array_dim == 77);
     CHECK(uasset_schema_list_get_node(NULL, 0U, &untouched, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_schema_list_get_node(list, 0U, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
@@ -38,10 +39,13 @@ static void test_empty_schema(const uasset_package* package) {
     CHECK(uasset_schema_list_get_metadata_value(list, 0U, &value, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(value.data == (char*)(uintptr_t)1U && value.length == 123U);
-    CHECK(uasset_schema_list_get_metadata_value(list, 1U, &value, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_schema_list_get_metadata_value(list, 1U, &value, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(value.data == (char*)(uintptr_t)1U && value.length == 123U);
-    CHECK(uasset_schema_list_get_metadata_value(NULL, 0U, &value, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_schema_list_get_metadata_value(list, 0U, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_schema_list_get_metadata_value(NULL, 0U, &value, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_schema_list_get_metadata_value(list, 0U, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_schema_list_release(list);
 
     wire_init(&wire);
@@ -51,7 +55,7 @@ static void test_empty_schema(const uasset_package* package) {
     list = NULL;
     size_t consumed = 0U;
     CHECK(uasset_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, &list, &consumed,
-                                        NULL) == UASSET_OK);
+                                            NULL) == UASSET_OK);
     CHECK(list != NULL && consumed == WIRE_U32_SIZE);
     CHECK(uasset_schema_list_node_count(list) == 1U);
     uasset_schema_list_release(list);
@@ -314,7 +318,8 @@ static void test_enum_underlying(const uasset_package* package) {
     CHECK(field.has_object_ref == 1U && field.object_ref == 0);
     CHECK(field.first_child == 2U && field.child_count == 1U);
     const uasset_schema_node_info underlying = get_node_checked(list, 2U);
-    CHECK(underlying.role == UNDERLYING && underlying.property_kind == UASSET_SCHEMA_PROPERTY_INT32);
+    CHECK(underlying.role == UNDERLYING &&
+          underlying.property_kind == UASSET_SCHEMA_PROPERTY_INT32);
     CHECK(underlying.parent_index == 1U && underlying.name.index == N_UNDERLYING_FIELD);
     uasset_schema_list_release(list);
 }
@@ -489,20 +494,21 @@ static void test_null_arguments(const uasset_package* package) {
     uasset_schema_list* out_list = sentinel;
     size_t out_consumed = SIZE_MAX;
     uasset_error error = {0};
-    CHECK(uasset_package_decode_schema_list(NULL, wire.bytes, wire.pos, 1U, &out_list, &out_consumed,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_schema_list(NULL, wire.bytes, wire.pos, 1U, &out_list,
+                                            &out_consumed,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
     CHECK(uasset_package_decode_schema_list(package, NULL, wire.pos, 1U, &out_list, &out_consumed,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
     CHECK(uasset_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, NULL, &out_consumed,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out_consumed == SIZE_MAX);
     CHECK(uasset_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, &out_list, NULL,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel);
-    CHECK(uasset_package_decode_schema_list(package, NULL, 0U, 1U, &out_list, &out_consumed, &error) ==
-          UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_decode_schema_list(package, NULL, 0U, 1U, &out_list, &out_consumed,
+                                            &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
 }
 

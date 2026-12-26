@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/alignment_inspection.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <libuasset/advanced/package/offset_table.h>
 
@@ -66,8 +66,8 @@ static void test_loaded_layout_report(void) {
     entry.first_export_dependency = -1;
     uint32_t export_index = 0U;
     const uint8_t payload[PAYLOAD_BYTES] = {0x01U, 0x02U, 0x03U};
-    CHECK(uasset_package_add_export(source, &entry, payload, PAYLOAD_BYTES, &export_index, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(source, &entry, payload, PAYLOAD_BYTES, &export_index,
+                                    &error) == UASSET_OK);
     CHECK(uasset_package_set_primary_offset_table(source, 1U, &error) == UASSET_OK);
     uint8_t* bytes = NULL;
     size_t byte_size = 0U;
@@ -123,14 +123,17 @@ static void test_loaded_layout_report(void) {
     CHECK(find_span(package, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, export_index, &export_span));
     CHECK(export_span.offset == (uint64_t)export_info.serial_offset);
     CHECK(export_span.size == (uint64_t)export_info.serial_size);
-    CHECK(export_span.requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE && export_span.aligned == 1U);
+    CHECK(export_span.requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE &&
+          export_span.aligned == 1U);
 
     CHECK(uasset_package_validate_alignment(package, &error) == UASSET_OK);
     CHECK(uasset_package_alignment_span_count(NULL) == 0U);
-    CHECK(uasset_package_get_alignment_span(NULL, 0U, &summary, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_span(NULL, 0U, &summary, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_get_alignment_span(package, report.span_count, &summary, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_alignment_report(NULL, &report, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_report(NULL, &report, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_validate_alignment(NULL, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_release(package);
 }

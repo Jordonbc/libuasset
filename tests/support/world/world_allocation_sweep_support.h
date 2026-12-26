@@ -73,8 +73,8 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result =
-            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
+        SweepResult result = injected_call(
+            failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         CHECK(!result.escaped_exception);
         if (result.escaped_exception) {
             break;
@@ -291,8 +291,8 @@ class SyntheticPackage {
             entry.script_serialization_end_offset = script_end;
         }
         uint32_t index = UINT32_MAX;
-        if (uasset_package_add_export(package_.get(), &entry, payload.data(), payload.size(), &index,
-                                  nullptr) != UASSET_OK) {
+        if (uasset_package_add_export(package_.get(), &entry, payload.data(), payload.size(),
+                                      &index, nullptr) != UASSET_OK) {
             return UINT32_MAX;
         }
         return index;

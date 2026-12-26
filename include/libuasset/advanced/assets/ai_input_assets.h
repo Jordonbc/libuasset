@@ -39,10 +39,9 @@ typedef struct uasset_behavior_tree_fields_info {
  * on failure; error may be NULL. No subobject graph traversal or class
  * default resolution is inferred.
  */
-UASSET_API uasset_status uasset_package_decode_behavior_tree_fields(const uasset_package* package,
-                                                        uint32_t export_index,
-                                                        uasset_behavior_tree_fields_info* out,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_behavior_tree_fields(
+    const uasset_package* package, uint32_t export_index, uasset_behavior_tree_fields_info* out,
+    uasset_error* error);
 
 /**
  * Decoded tagged fields on a UBlackboardData export.
@@ -85,10 +84,9 @@ typedef struct uasset_blackboard_data_fields_info {
  * property types and malformed values fail. Outputs are unchanged on failure;
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_blackboard_data_fields(const uasset_package* package,
-                                                          uint32_t export_index,
-                                                          uasset_blackboard_data_fields_info* out,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_blackboard_data_fields(
+    const uasset_package* package, uint32_t export_index, uasset_blackboard_data_fields_info* out,
+    uasset_error* error);
 
 /** Fixed counts for decoded UInputAction instanced-reference arrays. */
 typedef struct uasset_input_action_info {
@@ -120,20 +118,25 @@ typedef struct uasset_input_action uasset_input_action;
  * on failure; release success with uasset_input_action_release. Trigger and
  * modifier subobject exports are referenced but not traversed or decoded.
  */
-UASSET_API uasset_status uasset_package_decode_input_action(const uasset_package* package, uint32_t export_index,
-                                                uasset_input_action** out, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_input_action(const uasset_package* package,
+                                                            uint32_t export_index,
+                                                            uasset_input_action** out,
+                                                            uasset_error* error);
 
 /** Copies fixed input-action metadata and counts. */
-UASSET_API uasset_status uasset_input_action_get_info(const uasset_input_action* action, uasset_input_action_info* out,
-                                          uasset_error* error);
+UASSET_API uasset_status uasset_input_action_get_info(const uasset_input_action* action,
+                                                      uasset_input_action_info* out,
+                                                      uasset_error* error);
 
 /** Copies one stored Triggers package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_input_action_get_trigger(const uasset_input_action* action, uint32_t index,
-                                             int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_input_action_get_trigger(const uasset_input_action* action,
+                                                         uint32_t index, int32_t* out_ref,
+                                                         uasset_error* error);
 
 /** Copies one stored Modifiers package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_input_action_get_modifier(const uasset_input_action* action, uint32_t index,
-                                              int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_input_action_get_modifier(const uasset_input_action* action,
+                                                          uint32_t index, int32_t* out_ref,
+                                                          uasset_error* error);
 
 /** Releases a decoded input-action handle. NULL is accepted. */
 UASSET_API void uasset_input_action_release(uasset_input_action* action);
@@ -177,10 +180,9 @@ typedef struct uasset_input_mapping_context_info {
  * or array-indexed fields, mismatched property types and malformed array
  * framing fail. Outputs are unchanged on failure; error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_input_mapping_context(const uasset_package* package,
-                                                         uint32_t export_index,
-                                                         uasset_input_mapping_context_info* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_input_mapping_context(
+    const uasset_package* package, uint32_t export_index, uasset_input_mapping_context_info* out,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

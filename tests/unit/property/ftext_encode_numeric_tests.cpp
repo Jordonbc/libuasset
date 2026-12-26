@@ -25,8 +25,8 @@ bool equal_bytes(const std::vector<std::uint8_t>& actual,
 }
 
 void append_number_options(std::vector<std::uint8_t>& out,
-                           const uasset_number_formatting_options& options, bool include_always_sign,
-                           bool swapped) {
+                           const uasset_number_formatting_options& options,
+                           bool include_always_sign, bool swapped) {
     if (include_always_sign)
         append_i32(out, options.always_sign != 0U ? 1U : 0U, swapped);
     append_i32(out, options.use_grouping != 0U ? 1U : 0U, swapped);
@@ -59,9 +59,9 @@ void test_numeric_histories() {
 
         Desc number = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_NUMBER);
         if (number && culture) {
-            CHECK(uasset_ftext_encode_desc_set_number_common(number.get(), source.data(), source.size(),
-                                                         1U, &options, culture.get(),
-                                                         nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_number_common(number.get(), source.data(),
+                                                             source.size(), 1U, &options,
+                                                             culture.get(), nullptr) == UASSET_OK);
             // Auto AlwaysSign gate fails closed when options are present.
             CHECK(encode(p, number.get()).status == UASSET_ERROR_SCHEMA_UNRESOLVED);
             uasset_ftext_decode_gates gates = make_gates();
@@ -80,8 +80,8 @@ void test_numeric_histories() {
         Desc percent = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_PERCENT);
         if (percent && culture) {
             CHECK(uasset_ftext_encode_desc_set_number_common(percent.get(), source.data(),
-                                                         source.size(), 0U, nullptr, culture.get(),
-                                                         nullptr) == UASSET_OK);
+                                                             source.size(), 0U, nullptr,
+                                                             culture.get(), nullptr) == UASSET_OK);
             Encoded encoded = encode(p, percent.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -97,8 +97,8 @@ void test_numeric_histories() {
             options.always_sign = 1U;
             options.always_sign_serialized = 1U;
             CHECK(uasset_ftext_encode_desc_set_number_common(signed_number.get(), source.data(),
-                                                         source.size(), 1U, &options, culture.get(),
-                                                         nullptr) == UASSET_OK);
+                                                             source.size(), 1U, &options,
+                                                             culture.get(), nullptr) == UASSET_OK);
             uasset_ftext_decode_gates gates = make_gates();
             gates.options_always_sign = 2U;
             Encoded encoded = encode(p, signed_number.get(), &gates);
@@ -116,9 +116,9 @@ void test_numeric_histories() {
         // SourceValue and CultureName are required.
         Desc no_source = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_NUMBER);
         if (no_source && culture) {
-            CHECK(uasset_ftext_encode_desc_set_number_common(no_source.get(), nullptr, 0U, 0U, nullptr,
-                                                         culture.get(),
-                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_ftext_encode_desc_set_number_common(no_source.get(), nullptr, 0U, 0U,
+                                                             nullptr, culture.get(), nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(encode(p, no_source.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
@@ -141,8 +141,8 @@ void test_currency_histories() {
             CHECK(uasset_ftext_encode_desc_set_currency_code(with_code.get(), usd.get(), nullptr) ==
                   UASSET_OK);
             CHECK(uasset_ftext_encode_desc_set_number_common(with_code.get(), source.data(),
-                                                         source.size(), 0U, nullptr, culture.get(),
-                                                         nullptr) == UASSET_OK);
+                                                             source.size(), 0U, nullptr,
+                                                             culture.get(), nullptr) == UASSET_OK);
             CHECK(encode(p, with_code.get()).status == UASSET_ERROR_SCHEMA_UNRESOLVED);
             uasset_ftext_decode_gates gates = make_gates();
             gates.currency_code_present = 2U;
@@ -162,8 +162,8 @@ void test_currency_histories() {
         Desc no_code = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_CURRENCY);
         if (no_code) {
             CHECK(uasset_ftext_encode_desc_set_number_common(no_code.get(), source.data(),
-                                                         source.size(), 0U, nullptr, culture.get(),
-                                                         nullptr) == UASSET_OK);
+                                                             source.size(), 0U, nullptr,
+                                                             culture.get(), nullptr) == UASSET_OK);
             uasset_ftext_decode_gates gates = make_gates();
             gates.currency_code_present = 1U;
             Encoded encoded = encode(p, no_code.get(), &gates);
@@ -196,7 +196,8 @@ void test_date_and_time_histories() {
         Desc date = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE);
         if (date) {
             CHECK(uasset_ftext_encode_desc_set_date_time(date.get(), GTicks, 4U, 0U, nullptr,
-                                                     zone.get(), culture.get(), nullptr) == UASSET_OK);
+                                                         zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             Encoded encoded = encode(p, date.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -212,14 +213,15 @@ void test_date_and_time_histories() {
         Desc old_date = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE);
         if (old_date) {
             CHECK(uasset_ftext_encode_desc_set_date_time(old_date.get(), GTicks, 1U, 0U, nullptr,
-                                                     zone.get(), culture.get(), nullptr) == UASSET_OK);
+                                                         zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             CHECK(encode(p, old_date.get()).status == UASSET_ERROR_UNSUPPORTED_VERSION);
         }
         Desc old_date_no_zone = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE);
         if (old_date_no_zone) {
             CHECK(uasset_ftext_encode_desc_set_date_time(old_date_no_zone.get(), GTicks, 1U, 0U,
-                                                     nullptr, nullptr, culture.get(),
-                                                     nullptr) == UASSET_OK);
+                                                         nullptr, nullptr, culture.get(),
+                                                         nullptr) == UASSET_OK);
             Encoded encoded = encode(p, old_date_no_zone.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -234,7 +236,8 @@ void test_date_and_time_histories() {
         Desc time = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_TIME);
         if (time) {
             CHECK(uasset_ftext_encode_desc_set_date_time(time.get(), GTicks, 0U, 3U, nullptr,
-                                                     zone.get(), culture.get(), nullptr) == UASSET_OK);
+                                                         zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             Encoded encoded = encode(p, time.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -247,15 +250,17 @@ void test_date_and_time_histories() {
         }
         Desc time_missing = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_TIME);
         if (time_missing) {
-            CHECK(uasset_ftext_encode_desc_set_date_time(time_missing.get(), GTicks, 0U, 3U, nullptr,
-                                                     nullptr, culture.get(), nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_date_time(time_missing.get(), GTicks, 0U, 3U,
+                                                         nullptr, nullptr, culture.get(),
+                                                         nullptr) == UASSET_OK);
             CHECK(encode(p, time_missing.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         // AsDateTime with Custom DateStyle and pattern.
         Desc date_time = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE_TIME);
         if (date_time) {
-            CHECK(uasset_ftext_encode_desc_set_date_time(date_time.get(), GTicks, 5U, 2U, pattern.get(),
-                                                     zone.get(), culture.get(), nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_date_time(date_time.get(), GTicks, 5U, 2U,
+                                                         pattern.get(), zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             Encoded encoded = encode(p, date_time.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -271,23 +276,23 @@ void test_date_and_time_histories() {
         Desc non_style_pattern = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE_TIME);
         if (non_style_pattern) {
             CHECK(uasset_ftext_encode_desc_set_date_time(non_style_pattern.get(), GTicks, 1U, 2U,
-                                                     pattern.get(), zone.get(), culture.get(),
-                                                     nullptr) == UASSET_OK);
+                                                         pattern.get(), zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             CHECK(encode(p, non_style_pattern.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         Desc custom_missing_pattern = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE_TIME);
         if (custom_missing_pattern) {
-            CHECK(uasset_ftext_encode_desc_set_date_time(custom_missing_pattern.get(), GTicks, 5U, 2U,
-                                                     nullptr, zone.get(), culture.get(),
-                                                     nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_date_time(custom_missing_pattern.get(), GTicks, 5U,
+                                                         2U, nullptr, zone.get(), culture.get(),
+                                                         nullptr) == UASSET_OK);
             CHECK(encode(p, custom_missing_pattern.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         // Invalid style rejected by the setter.
         Desc bad_style = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_AS_DATE);
         if (bad_style) {
             CHECK(uasset_ftext_encode_desc_set_date_time(bad_style.get(), GTicks, 6U, 0U, nullptr,
-                                                     zone.get(), culture.get(),
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                         zone.get(), culture.get(),
+                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
 }
@@ -307,9 +312,9 @@ void test_transform_and_table_histories() {
         // Transform history.
         Desc transform = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TRANSFORM);
         if (transform) {
-            CHECK(uasset_ftext_encode_desc_set_transform(transform.get(), nested_encoded.bytes.data(),
-                                                     nested_encoded.bytes.size(), 1U,
-                                                     nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_transform(
+                      transform.get(), nested_encoded.bytes.data(), nested_encoded.bytes.size(), 1U,
+                      nullptr) == UASSET_OK);
             Encoded encoded = encode(p, transform.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -333,7 +338,7 @@ void test_transform_and_table_histories() {
         Desc table = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY);
         if (table) {
             CHECK(uasset_ftext_encode_desc_set_string_table(table.get(), {N_TABLE, 0}, key.get(),
-                                                        nullptr) == UASSET_OK);
+                                                            nullptr) == UASSET_OK);
             Encoded encoded = encode(p, table.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -345,22 +350,23 @@ void test_transform_and_table_histories() {
         Desc bad_table = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY);
         if (bad_table) {
             CHECK(uasset_ftext_encode_desc_set_string_table(bad_table.get(), {999, 0}, key.get(),
-                                                        nullptr) == UASSET_OK);
+                                                            nullptr) == UASSET_OK);
             CHECK(encode(p, bad_table.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         Desc missing_table = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY);
         if (missing_table) {
             CHECK(encode(p, missing_table.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
-            CHECK(uasset_ftext_encode_desc_set_string_table(missing_table.get(), {N_TABLE, 0}, nullptr,
-                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_ftext_encode_desc_set_string_table(missing_table.get(), {N_TABLE, 0},
+                                                            nullptr, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
         // TextGenerator history with contents and None generator id.
         const std::uint8_t contents[] = {1U, 2U, 3U};
         Desc generator = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR);
         if (generator) {
             CHECK(uasset_ftext_encode_desc_set_text_generator(generator.get(), {N_GENERATOR, 0},
-                                                          contents, sizeof(contents),
-                                                          nullptr) == UASSET_OK);
+                                                              contents, sizeof(contents),
+                                                              nullptr) == UASSET_OK);
             Encoded encoded = encode(p, generator.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -372,8 +378,8 @@ void test_transform_and_table_histories() {
         }
         Desc empty_generator = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR);
         if (empty_generator) {
-            CHECK(uasset_ftext_encode_desc_set_text_generator(empty_generator.get(), {N_GENERATOR, 0},
-                                                          nullptr, 0U, nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_text_generator(
+                      empty_generator.get(), {N_GENERATOR, 0}, nullptr, 0U, nullptr) == UASSET_OK);
             Encoded encoded = encode(p, empty_generator.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -385,7 +391,7 @@ void test_transform_and_table_histories() {
         Desc none_generator = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR);
         if (none_generator) {
             CHECK(uasset_ftext_encode_desc_set_text_generator(none_generator.get(), {N_NONE, 0},
-                                                          nullptr, 0U, nullptr) == UASSET_OK);
+                                                              nullptr, 0U, nullptr) == UASSET_OK);
             Encoded encoded = encode(p, none_generator.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -396,8 +402,8 @@ void test_transform_and_table_histories() {
         Desc none_with_contents = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR);
         if (none_with_contents) {
             CHECK(uasset_ftext_encode_desc_set_text_generator(none_with_contents.get(), {N_NONE, 0},
-                                                          contents, sizeof(contents),
-                                                          nullptr) == UASSET_OK);
+                                                              contents, sizeof(contents),
+                                                              nullptr) == UASSET_OK);
             CHECK(encode(p, none_with_contents.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         Desc missing_generator = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR);

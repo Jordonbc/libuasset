@@ -54,6 +54,121 @@ locate_selected_value(const ObjectPropertySnapshot& snapshot, std::uint32_t ordi
 
 } // namespace
 
+DecodedValueClassification classify_decoded_value(const DecodedValueNode& node) noexcept {
+    DecodedValueClassification result;
+    switch (node.kind) {
+    case GValueKindNone:
+        result.category = DecodedValueCategory::none;
+        break;
+    case GValueKindBool:
+        result.category = DecodedValueCategory::boolean;
+        result.boolean = node.boolean != 0U;
+        break;
+    case GValueKindInt8:
+        result.category = DecodedValueCategory::integer;
+        result.signed_integer = node.numeric.value.i8;
+        break;
+    case GValueKindInt16:
+        result.category = DecodedValueCategory::integer;
+        result.signed_integer = node.numeric.value.i16;
+        break;
+    case GValueKindInt32:
+        result.category = DecodedValueCategory::integer;
+        result.signed_integer = node.numeric.value.i32;
+        break;
+    case GValueKindInt64:
+        result.category = DecodedValueCategory::integer;
+        result.signed_integer = node.numeric.value.i64;
+        break;
+    case GValueKindUint8:
+        result.category = DecodedValueCategory::unsigned_integer;
+        result.unsigned_integer = node.byte_value;
+        break;
+    case GValueKindUint16:
+        result.category = DecodedValueCategory::unsigned_integer;
+        result.unsigned_integer = node.numeric.value.u16;
+        break;
+    case GValueKindUint32:
+        result.category = DecodedValueCategory::unsigned_integer;
+        result.unsigned_integer = node.numeric.value.u32;
+        break;
+    case GValueKindUint64:
+        result.category = DecodedValueCategory::unsigned_integer;
+        result.unsigned_integer = node.numeric.value.u64;
+        break;
+    case GValueKindFloat:
+        result.category = DecodedValueCategory::floating_point;
+        result.floating_point = static_cast<double>(node.numeric.value.f32);
+        break;
+    case GValueKindDouble:
+        result.category = DecodedValueCategory::floating_point;
+        result.floating_point = node.numeric.value.f64;
+        break;
+    case GValueKindFstring:
+    case GValueKindUtf8String:
+    case GValueKindAnsiString:
+        result.category = DecodedValueCategory::string;
+        break;
+    case GValueKindName:
+        result.category = DecodedValueCategory::name;
+        result.has_name_text = true;
+        break;
+    case GValueKindEnum:
+        result.category = DecodedValueCategory::enum_value;
+        result.has_name_text = true;
+        break;
+    case GValueKindText:
+        result.category = DecodedValueCategory::text;
+        break;
+    case GValueKindObjectRef:
+    case GValueKindClassRef:
+    case GValueKindInterfaceRef:
+    case GValueKindWeakObjectRef:
+    case GValueKindLazyObjectRef:
+    case GValueKindSoftObjectRef:
+    case GValueKindSoftClassRef:
+        result.category = DecodedValueCategory::reference;
+        break;
+    case GValueKindDelegate:
+    case GValueKindMulticastInlineDelegate:
+    case GValueKindMulticastSparseDelegate:
+        result.category = DecodedValueCategory::delegate;
+        result.has_name_text = true;
+        break;
+    case GValueKindFieldPath:
+        result.category = DecodedValueCategory::field_path;
+        break;
+    case GValueKindStruct:
+        result.category = DecodedValueCategory::structure;
+        break;
+    case GValueKindArray:
+        result.category = DecodedValueCategory::array;
+        break;
+    case GValueKindSet:
+        result.category = DecodedValueCategory::set;
+        break;
+    case GValueKindMap:
+        result.category = DecodedValueCategory::map;
+        break;
+    case GValueKindMapPair:
+        result.category = DecodedValueCategory::map_entry;
+        break;
+    case GValueKindOptional:
+        result.category = DecodedValueCategory::optional;
+        break;
+    case GValueKindByteArray:
+        result.category = DecodedValueCategory::byte_array;
+        break;
+    case GValueKindUnknown:
+        result.category = DecodedValueCategory::unknown;
+        break;
+    default:
+        result.category = DecodedValueCategory::unknown;
+        break;
+    }
+    return result;
+}
+
 ValueResult<ObjectPropertySnapshot> read_object_property_snapshot(const Package& package,
                                                                   std::uint32_t export_index) {
     ValueResult<ObjectPropertyFrameRead> frame = read_export_property_frame(package, export_index);

@@ -210,7 +210,7 @@ Status decode_pin_ref_entry(BinaryReader& reader, const Package& package,
         return null_status;
     }
     if (is_null) {
-        out.kind = UASSET_BLUEPRINT_PIN_REF_NULL;
+        out.kind = BlueprintPinRefKind::null_reference;
         return {};
     }
     std::int32_t owning_node = 0;
@@ -229,42 +229,13 @@ Status decode_pin_ref_entry(BinaryReader& reader, const Package& package,
     if (!guid_status) {
         return guid_status;
     }
-    out.kind = UASSET_BLUEPRINT_PIN_REF_RECORD;
+    out.kind = BlueprintPinRefKind::record;
     out.owning_node = owning_node;
     out.pin_id = guid;
     return {};
 }
 
 } // namespace
-
-ValueResult<BlueprintFormat> parse_blueprint_format(const uasset_blueprint_format& format) {
-    const std::uint32_t minimum_size = static_cast<std::uint32_t>(sizeof(uasset_blueprint_format));
-    if (format.struct_size != 0U && format.struct_size < minimum_size) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "uasset_blueprint_format struct_size is smaller than the structure", GBlueprintSection));
-    }
-    if (format.swapped > 1U) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "uasset_blueprint_format swapped must be 0 or 1",
-                                          GBlueprintSection));
-    }
-    if (format.has_editor_only_data > 1U) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "uasset_blueprint_format has_editor_only_data must be 0 or 1",
-                                          GBlueprintSection));
-    }
-    BlueprintFormat result;
-    result.swapped = format.swapped != 0U;
-    result.file_version_ue4 = format.file_version_ue4;
-    result.blueprints_object_version = format.blueprints_object_version;
-    result.framework_object_version = format.framework_object_version;
-    result.release_object_version = format.release_object_version;
-    result.ue5_main_stream_version = format.ue5_main_stream_version;
-    result.ue5_release_stream_version = format.ue5_release_stream_version;
-    result.has_editor_only_data = format.has_editor_only_data != 0U;
-    return result;
-}
 
 ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& package,
                                                                std::span<const std::uint8_t> data,

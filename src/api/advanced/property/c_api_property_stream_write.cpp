@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/property_stream_write.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -52,8 +52,9 @@ bool name_ref_zero(const uasset_name_ref& ref) noexcept {
 }
 
 /** Builds a recursive type-name tree from a preorder node array. */
-Status build_type_node(const uasset_property_type_node* nodes, std::size_t count, std::size_t& cursor,
-                       std::size_t depth, std::size_t& total, TypeNameNode& out) {
+Status build_type_node(const uasset_property_type_node* nodes, std::size_t count,
+                       std::size_t& cursor, std::size_t depth, std::size_t& total,
+                       TypeNameNode& out) {
     if (depth > GMaxDescriptorDepth || cursor >= count || total >= count ||
         total >= GMaxDescriptorNodes) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
@@ -85,7 +86,8 @@ Status build_type_node(const uasset_property_type_node* nodes, std::size_t count
     return {};
 }
 
-Status build_type_tree(const uasset_property_type_node* nodes, std::size_t count, TypeNameNode& out) {
+Status build_type_tree(const uasset_property_type_node* nodes, std::size_t count,
+                       TypeNameNode& out) {
     if (nodes == nullptr || count == 0U || count > GMaxDescriptorNodes) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Property type-name nodes are required", GSection));
@@ -190,7 +192,7 @@ Status convert_tag_descriptor(const uasset_property_tag_desc* input, PropertyTag
 }
 
 uasset_status copy_buffer(const std::vector<std::uint8_t>& encoded, std::uint8_t** out_data,
-                      std::size_t* out_size, uasset_error* error) {
+                          std::size_t* out_size, uasset_error* error) {
     std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(encoded.size()));
     if (buffer == nullptr && !encoded.empty()) {
         return fail(error, UASSET_ERROR_INTERNAL, "Property stream output allocation failed");
@@ -206,9 +208,10 @@ uasset_status copy_buffer(const std::vector<std::uint8_t>& encoded, std::uint8_t
 } // namespace
 
 uasset_status uasset_package_encode_property_type_tree(const uasset_package* package,
-                                               const uasset_property_type_node* nodes,
-                                               std::size_t node_count, std::uint8_t** out_data,
-                                               std::size_t* out_size, uasset_error* error) {
+                                                       const uasset_property_type_node* nodes,
+                                                       std::size_t node_count,
+                                                       std::uint8_t** out_data,
+                                                       std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -232,9 +235,9 @@ uasset_status uasset_package_encode_property_type_tree(const uasset_package* pac
 }
 
 uasset_status uasset_package_encode_property_tag(const uasset_package* package,
-                                         const uasset_property_tag_desc* descriptor,
-                                         std::size_t value_size, std::uint8_t** out_data,
-                                         std::size_t* out_size, uasset_error* error) {
+                                                 const uasset_property_tag_desc* descriptor,
+                                                 std::size_t value_size, std::uint8_t** out_data,
+                                                 std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -261,9 +264,9 @@ uasset_status uasset_package_encode_property_tag(const uasset_package* package,
 }
 
 uasset_status uasset_package_encode_property_stream(const uasset_package* package,
-                                            const uasset_property_stream_desc* descriptor,
-                                            std::uint8_t** out_data, std::size_t* out_size,
-                                            uasset_error* error) {
+                                                    const uasset_property_stream_desc* descriptor,
+                                                    std::uint8_t** out_data, std::size_t* out_size,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -273,7 +276,8 @@ uasset_status uasset_package_encode_property_stream(const uasset_package* packag
                             "Missing package, stream descriptor or outputs");
             }
             if (descriptor->struct_size != sizeof(uasset_property_stream_desc)) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid property stream descriptor");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Invalid property stream descriptor");
             }
             if (descriptor->entry_count > 0U && descriptor->entries == nullptr) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing stream entries");
@@ -327,8 +331,9 @@ uasset_status uasset_package_encode_property_stream(const uasset_package* packag
 namespace {
 
 uasset_status apply_edit(uasset_package* package, std::uint32_t export_index, std::uint32_t ordinal,
-                     TaggedStreamEditOperation operation, const uasset_property_tag_desc* descriptor,
-                     const std::uint8_t* value, std::size_t value_size, uasset_error* error) {
+                         TaggedStreamEditOperation operation,
+                         const uasset_property_tag_desc* descriptor, const std::uint8_t* value,
+                         std::size_t value_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -356,26 +361,29 @@ uasset_status apply_edit(uasset_package* package, std::uint32_t export_index, st
 
 } // namespace
 
-uasset_status uasset_package_replace_tagged_property(uasset_package* package, std::uint32_t export_index,
-                                             std::uint32_t ordinal,
-                                             const uasset_property_tag_desc* descriptor,
-                                             const std::uint8_t* value, std::size_t value_size,
-                                             uasset_error* error) {
+uasset_status uasset_package_replace_tagged_property(uasset_package* package,
+                                                     std::uint32_t export_index,
+                                                     std::uint32_t ordinal,
+                                                     const uasset_property_tag_desc* descriptor,
+                                                     const std::uint8_t* value,
+                                                     std::size_t value_size, uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::replace,
                       descriptor, value, value_size, error);
 }
 
-uasset_status uasset_package_insert_tagged_property(uasset_package* package, std::uint32_t export_index,
-                                            std::uint32_t ordinal,
-                                            const uasset_property_tag_desc* descriptor,
-                                            const std::uint8_t* value, std::size_t value_size,
-                                            uasset_error* error) {
+uasset_status uasset_package_insert_tagged_property(uasset_package* package,
+                                                    std::uint32_t export_index,
+                                                    std::uint32_t ordinal,
+                                                    const uasset_property_tag_desc* descriptor,
+                                                    const std::uint8_t* value,
+                                                    std::size_t value_size, uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::insert, descriptor,
                       value, value_size, error);
 }
 
-uasset_status uasset_package_remove_tagged_property(uasset_package* package, std::uint32_t export_index,
-                                            std::uint32_t ordinal, uasset_error* error) {
+uasset_status uasset_package_remove_tagged_property(uasset_package* package,
+                                                    std::uint32_t export_index,
+                                                    std::uint32_t ordinal, uasset_error* error) {
     return apply_edit(package, export_index, ordinal, TaggedStreamEditOperation::remove, nullptr,
                       nullptr, 0U, error);
 }

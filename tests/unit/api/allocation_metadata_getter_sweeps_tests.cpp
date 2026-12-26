@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/alignment_inspection.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/advanced/validation/dependency_validation.h>
@@ -115,7 +115,8 @@ void test_summary_getters(uasset_package* package) {
     sweep_package_case<EngineOutputs>(
         "uasset_package_get_engine_version", package,
         [](uasset_package* p, EngineOutputs& o, uasset_error* e) {
-            return uasset_package_get_engine_version(p, UASSET_ENGINE_VERSION_SAVED, &o.info, &o.branch, e);
+            return uasset_package_get_engine_version(p, UASSET_ENGINE_VERSION_SAVED, &o.info,
+                                                     &o.branch, e);
         },
         [](const EngineOutputs& o, const SweepResult& r) { verify_string(o.branch, r); },
         [](EngineOutputs& o) { uasset_string_release(&o.branch); });
@@ -129,8 +130,8 @@ void test_summary_getters(uasset_package* package) {
     sweep_package_case<CompatibleOutputs>(
         "uasset_engine_version_is_compatible", package,
         [](uasset_package* p, CompatibleOutputs& o, uasset_error* e) {
-            const uasset_status status =
-                uasset_package_get_engine_version(p, UASSET_ENGINE_VERSION_SAVED, &o.left, &o.branch, e);
+            const uasset_status status = uasset_package_get_engine_version(
+                p, UASSET_ENGINE_VERSION_SAVED, &o.left, &o.branch, e);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -181,8 +182,8 @@ void test_generation_and_custom_versions(uasset_package* package) {
     sweep_package_case<CustomOutputs>(
         "uasset_package_get_custom_version", package,
         [](uasset_package* p, CustomOutputs& o, uasset_error* e) {
-            return uasset_package_get_custom_version(p, 0U, &o.info, &o.key, &o.friendly, &o.registered,
-                                                 e);
+            return uasset_package_get_custom_version(p, 0U, &o.info, &o.key, &o.friendly,
+                                                     &o.registered, e);
         },
         [](const CustomOutputs& o, const SweepResult& r) {
             verify_string(o.key, r);
@@ -284,7 +285,8 @@ void test_metadata_section_getters(uasset_package* package) {
     sweep_package_case<SearchableEntryOutputs>(
         "uasset_package_get_searchable_name_entry", package,
         [](uasset_package* p, SearchableEntryOutputs& o, uasset_error* e) {
-            return uasset_package_get_searchable_name_entry(p, 0U, &o.package_index, &o.name_count, e);
+            return uasset_package_get_searchable_name_entry(p, 0U, &o.package_index, &o.name_count,
+                                                            e);
         },
         [](const SearchableEntryOutputs&, const SweepResult&) {}, [](SearchableEntryOutputs&) {});
     const libuasset::FString original_searchable_name =
@@ -380,7 +382,8 @@ void test_metadata_section_getters(uasset_package* package) {
     sweep_package_case<ExportPathFindOutputs>(
         "uasset_package_find_export_by_path", package,
         [](uasset_package* p, ExportPathFindOutputs& o, uasset_error* e) {
-            return uasset_package_find_export_by_path(p, "/Game/Test.TestAsset", &o.found, &o.index, e);
+            return uasset_package_find_export_by_path(p, "/Game/Test.TestAsset", &o.found, &o.index,
+                                                      e);
         },
         [](const ExportPathFindOutputs&, const SweepResult&) {}, [](ExportPathFindOutputs&) {});
 }
@@ -562,7 +565,8 @@ void test_validation_reports(uasset_package* package) {
 int main() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     test_name_table_is_none_allocation_free();
     if (package != nullptr) {

@@ -1,8 +1,8 @@
-#include <libuasset/advanced/validation/validation_report.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/libuasset.h>
 
 #include <array>

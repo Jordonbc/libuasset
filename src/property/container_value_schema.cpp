@@ -13,19 +13,18 @@
 namespace libuasset::container_detail {
 namespace {
 
-using c_api_detail::numeric_type;
+constexpr std::uint32_t GAllowedStepFlags = GStepAllFlags;
 
-constexpr std::uint32_t GAllowedStepFlags =
-    UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM | UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD |
-    UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED | UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG;
-
-bool is_container_kind(std::uint32_t kind) noexcept {
-    return kind == UASSET_TYPED_CONTAINER_ARRAY || kind == UASSET_TYPED_CONTAINER_SET ||
-           kind == UASSET_TYPED_CONTAINER_MAP || kind == UASSET_TYPED_CONTAINER_OPTIONAL;
+bool is_container_kind(ContainerValueKind kind) noexcept {
+    return kind == ContainerValueKind::array || kind == ContainerValueKind::set ||
+           kind == ContainerValueKind::map || kind == ContainerValueKind::optional;
 }
 
-bool is_known_kind(std::uint32_t kind) noexcept {
-    return kind >= UASSET_TYPED_CONTAINER_NUMERIC && kind <= UASSET_TYPED_CONTAINER_STRUCT;
+bool is_known_kind(ContainerValueKind kind) noexcept {
+    return static_cast<std::uint32_t>(kind) >=
+               static_cast<std::uint32_t>(ContainerValueKind::numeric) &&
+           static_cast<std::uint32_t>(kind) <=
+               static_cast<std::uint32_t>(ContainerValueKind::structure);
 }
 
 bool is_object_type_name(std::string_view name) noexcept {
@@ -40,78 +39,77 @@ bool is_soft_path_type_name(std::string_view name) noexcept {
 }
 
 /** Resolves one explicit type name to its semantic kind. */
-ValueResult<std::uint32_t> kind_from_type_name(std::string_view name) {
+ValueResult<ContainerValueKind> kind_from_type_name(std::string_view name) {
     if (name == "ArrayProperty")
-        return UASSET_TYPED_CONTAINER_ARRAY;
+        return ContainerValueKind::array;
     if (name == "SetProperty")
-        return UASSET_TYPED_CONTAINER_SET;
+        return ContainerValueKind::set;
     if (name == "MapProperty")
-        return UASSET_TYPED_CONTAINER_MAP;
+        return ContainerValueKind::map;
     if (name == "OptionalProperty")
-        return UASSET_TYPED_CONTAINER_OPTIONAL;
+        return ContainerValueKind::optional;
     if (name == "OptionProperty") {
         return std::unexpected(
             container_error(ErrorCategory::unsupported_operation,
                             "OptionProperty layout is not specified for writing"));
     }
     if (name == "BoolProperty")
-        return UASSET_TYPED_CONTAINER_BOOL;
+        return ContainerValueKind::boolean;
     if (name == "NameProperty")
-        return UASSET_TYPED_CONTAINER_NAME;
+        return ContainerValueKind::name;
     if (name == "StrProperty")
-        return UASSET_TYPED_CONTAINER_FSTRING;
+        return ContainerValueKind::fstring;
     if (name == "ByteProperty")
-        return UASSET_TYPED_CONTAINER_BYTE;
+        return ContainerValueKind::byte;
     if (name == "EnumProperty")
-        return UASSET_TYPED_CONTAINER_ENUM;
+        return ContainerValueKind::enum_value;
     if (is_object_type_name(name))
-        return UASSET_TYPED_CONTAINER_OBJECT;
+        return ContainerValueKind::object;
     if (is_soft_path_type_name(name))
-        return UASSET_TYPED_CONTAINER_SOFT_PATH;
+        return ContainerValueKind::soft_path;
     if (name == "StructProperty")
-        return UASSET_TYPED_CONTAINER_STRUCT;
+        return ContainerValueKind::structure;
     if (numeric_type(name) != nullptr)
-        return UASSET_TYPED_CONTAINER_NUMERIC;
+        return ContainerValueKind::numeric;
     return std::unexpected(
         container_error(ErrorCategory::unsupported_operation, "Unsupported container leaf type"));
 }
 
 /** Returns the canonical type name for one kind, rejecting ambiguous combos. */
-ValueResult<std::string> canonical_type_name(std::uint32_t kind, std::uint32_t numeric_kind,
+ValueResult<std::string> canonical_type_name(ContainerValueKind kind, NumericKind numeric_kind,
                                              std::uint32_t flags) {
     switch (kind) {
-    case UASSET_TYPED_CONTAINER_NUMERIC: {
-        const c_api_detail::NumericType* type = numeric_type(numeric_kind);
+    case ContainerValueKind::numeric: {
+        const NumericType* type = numeric_type(numeric_kind);
         if (type == nullptr) {
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Unknown numeric leaf kind"));
         }
         return std::string(type->name);
     }
-    case UASSET_TYPED_CONTAINER_ARRAY:
+    case ContainerValueKind::array:
         return std::string("ArrayProperty");
-    case UASSET_TYPED_CONTAINER_SET:
+    case ContainerValueKind::set:
         return std::string("SetProperty");
-    case UASSET_TYPED_CONTAINER_MAP:
+    case ContainerValueKind::map:
         return std::string("MapProperty");
-    case UASSET_TYPED_CONTAINER_OPTIONAL:
+    case ContainerValueKind::optional:
         return std::string("OptionalProperty");
-    case UASSET_TYPED_CONTAINER_BOOL:
+    case ContainerValueKind::boolean:
         return std::string("BoolProperty");
-    case UASSET_TYPED_CONTAINER_NAME:
+    case ContainerValueKind::name:
         return std::string("NameProperty");
-    case UASSET_TYPED_CONTAINER_FSTRING:
+    case ContainerValueKind::fstring:
         return std::string("StrProperty");
-    case UASSET_TYPED_CONTAINER_BYTE:
-        return std::string((flags & UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM) != 0U ? "ByteProperty"
-                                                                             : "ByteProperty");
-    case UASSET_TYPED_CONTAINER_ENUM:
+    case ContainerValueKind::byte:
+        return std::string((flags & GStepFlagByteEnum) != 0U ? "ByteProperty" : "ByteProperty");
+    case ContainerValueKind::enum_value:
         return std::string("EnumProperty");
-    case UASSET_TYPED_CONTAINER_OBJECT:
+    case ContainerValueKind::object:
         return std::string("ObjectProperty");
-    case UASSET_TYPED_CONTAINER_SOFT_PATH:
+    case ContainerValueKind::soft_path:
         return std::string("SoftObjectProperty");
-    case UASSET_TYPED_CONTAINER_STRUCT:
+    case ContainerValueKind::structure:
         return std::string("StructProperty");
     default:
         return std::unexpected(
@@ -119,17 +117,17 @@ ValueResult<std::string> canonical_type_name(std::uint32_t kind, std::uint32_t n
     }
 }
 
-std::uint32_t child_arity(std::uint32_t kind) noexcept {
-    if (kind == UASSET_TYPED_CONTAINER_ARRAY || kind == UASSET_TYPED_CONTAINER_SET ||
-        kind == UASSET_TYPED_CONTAINER_OPTIONAL)
+std::uint32_t child_arity(ContainerValueKind kind) noexcept {
+    if (kind == ContainerValueKind::array || kind == ContainerValueKind::set ||
+        kind == ContainerValueKind::optional)
         return 1U;
-    if (kind == UASSET_TYPED_CONTAINER_MAP)
+    if (kind == ContainerValueKind::map)
         return 2U;
     return 0U;
 }
 
 /** Compiles one flat pre-order public schema step and its children. */
-ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container_schema_step> steps,
+ValueResult<TypeSpec> compile_public_step(std::span<const ContainerSchemaStep> steps,
                                           std::size_t& cursor, std::size_t depth) {
     if (cursor >= steps.size()) {
         return std::unexpected(
@@ -139,25 +137,25 @@ ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container
         return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                "Container nesting exceeds supported depth"));
     }
-    const uasset_typed_container_schema_step step = steps[cursor++];
+    const ContainerSchemaStep step = steps[cursor++];
     if ((step.flags & ~GAllowedStepFlags) != 0U) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Unknown container schema flag"));
     }
-    std::uint32_t kind = step.kind;
+    ContainerValueKind kind = step.kind;
     std::string_view explicit_name;
     if (step.type_name != nullptr) {
         explicit_name = step.type_name;
-        const ValueResult<std::uint32_t> derived = kind_from_type_name(explicit_name);
+        const ValueResult<ContainerValueKind> derived = kind_from_type_name(explicit_name);
         if (!derived) {
             return std::unexpected(derived.error());
         }
-        if (kind != 0U && kind != *derived &&
-            !(kind == UASSET_TYPED_CONTAINER_OBJECT && is_soft_path_type_name(explicit_name))) {
+        if (kind != ContainerValueKind::unset && kind != *derived &&
+            !(kind == ContainerValueKind::object && is_soft_path_type_name(explicit_name))) {
             return std::unexpected(container_error(
                 ErrorCategory::invalid_argument, "Schema kind does not match explicit type name"));
         }
-        if (kind == 0U) {
+        if (kind == ContainerValueKind::unset) {
             kind = *derived;
         }
     }
@@ -169,16 +167,26 @@ ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container
     type.kind = kind;
     type.flags = step.flags;
     type.struct_codec = step.struct_codec;
-    type.legacy_tag = step.legacy_tag;
-    if (kind == UASSET_TYPED_CONTAINER_NUMERIC) {
-        std::uint32_t numeric_kind = step.numeric_kind;
+    type.legacy_tag_present = step.legacy_tag_present;
+    type.legacy_property_name = step.legacy_property_name;
+    type.legacy_type_name = step.legacy_type_name;
+    type.legacy_inner_type_name = step.legacy_inner_type_name;
+    type.legacy_value_type_name = step.legacy_value_type_name;
+    type.legacy_struct_name = step.legacy_struct_name;
+    type.legacy_enum_name = step.legacy_enum_name;
+    type.legacy_has_property_guid = step.legacy_has_property_guid;
+    type.legacy_property_guid = step.legacy_property_guid;
+    type.legacy_has_struct_guid = step.legacy_has_struct_guid;
+    type.legacy_struct_guid = step.legacy_struct_guid;
+    if (kind == ContainerValueKind::numeric) {
+        NumericKind numeric_kind = step.numeric_kind;
         if (explicit_name.size() > 0U) {
-            const c_api_detail::NumericType* named = numeric_type(explicit_name);
+            const NumericType* named = numeric_type(explicit_name);
             if (named == nullptr) {
                 return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                        "Explicit type name is not numeric"));
             }
-            if (numeric_kind != 0U && numeric_kind != named->kind) {
+            if (numeric_kind != NumericKind::none && numeric_kind != named->kind) {
                 return std::unexpected(container_error(
                     ErrorCategory::invalid_argument, "Numeric kind does not match explicit name"));
             }
@@ -189,27 +197,26 @@ ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container
                 container_error(ErrorCategory::invalid_argument, "Unknown numeric leaf kind"));
         }
         type.numeric_kind = numeric_kind;
-    } else if (step.numeric_kind != 0U) {
+    } else if (step.numeric_kind != NumericKind::none) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Non-numeric schema step has a numeric kind"));
     }
-    if ((type.flags & UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM) != 0U && kind != UASSET_TYPED_CONTAINER_BYTE) {
+    if ((type.flags & GStepFlagByteEnum) != 0U && kind != ContainerValueKind::byte) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Byte enum flag requires ByteProperty"));
     }
-    if ((type.flags & (UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD |
-                       UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED)) != 0U &&
-        kind != UASSET_TYPED_CONTAINER_ARRAY && kind != UASSET_TYPED_CONTAINER_MAP) {
+    if ((type.flags & (GStepFlagOverrideRecord | GStepFlagOverrideOmitShadowed)) != 0U &&
+        kind != ContainerValueKind::array && kind != ContainerValueKind::map) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Override record flags require Array or Map"));
     }
-    if ((type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED) != 0U &&
-        (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) == 0U) {
+    if ((type.flags & GStepFlagOverrideOmitShadowed) != 0U &&
+        (type.flags & GStepFlagOverrideRecord) == 0U) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Omit-shadowed requires override record mode"));
     }
-    if ((type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U &&
-        kind != UASSET_TYPED_CONTAINER_ARRAY && kind != UASSET_TYPED_CONTAINER_OPTIONAL) {
+    if ((type.flags & GStepFlagLegacyInnerTag) != 0U && kind != ContainerValueKind::array &&
+        kind != ContainerValueKind::optional) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Legacy inner tag flag requires Array or Optional"));
     }
@@ -231,9 +238,8 @@ ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container
         }
         type.children.push_back(std::move(*child));
     }
-    if ((type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U &&
-        kind == UASSET_TYPED_CONTAINER_ARRAY &&
-        (type.children.empty() || type.children[0].kind != UASSET_TYPED_CONTAINER_STRUCT)) {
+    if ((type.flags & GStepFlagLegacyInnerTag) != 0U && kind == ContainerValueKind::array &&
+        (type.children.empty() || type.children[0].kind != ContainerValueKind::structure)) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument,
                             "Legacy array inner tag requires StructProperty elements"));
@@ -243,7 +249,7 @@ ValueResult<TypeSpec> compile_public_step(std::span<const uasset_typed_container
 
 /** Compiles one TypeNameNode tree (modern complete type tree). */
 ValueResult<TypeSpec> compile_tag_node(const TypeNameNode& node, std::size_t depth,
-                                       const uasset_typed_container_struct_codec* struct_codec) {
+                                       const ContainerStructCodec* struct_codec) {
     if (depth > GDefaultMaxContainerDepth) {
         return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                "Container nesting exceeds supported depth"));
@@ -252,41 +258,42 @@ ValueResult<TypeSpec> compile_tag_node(const TypeNameNode& node, std::size_t dep
         return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                "Container type name has a numeric suffix"));
     }
-    const ValueResult<std::uint32_t> kind = kind_from_type_name(node.name_text);
+    const ValueResult<ContainerValueKind> kind = kind_from_type_name(node.name_text);
     if (!kind) {
         return std::unexpected(kind.error());
     }
     TypeSpec type;
     type.kind = *kind;
     type.type_name = node.name_text;
-    if (type.kind == UASSET_TYPED_CONTAINER_STRUCT) {
+    if (type.kind == ContainerValueKind::structure) {
         if (node.children.size() > 2U) {
             return std::unexpected(
                 container_error(ErrorCategory::malformed_property,
                                 "StructProperty type tree has too many children"));
         }
-        type.struct_codec = struct_codec;
+        if (struct_codec != nullptr)
+            type.struct_codec = *struct_codec;
         return type;
     }
-    if (type.kind == UASSET_TYPED_CONTAINER_BYTE) {
+    if (type.kind == ContainerValueKind::byte) {
         if (node.children.size() > 1U) {
             return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                    "ByteProperty type tree has too many children"));
         }
         if (node.children.size() == 1U) {
-            type.flags |= UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM;
+            type.flags |= GStepFlagByteEnum;
         }
         return type;
     }
-    if (type.kind == UASSET_TYPED_CONTAINER_ENUM) {
+    if (type.kind == ContainerValueKind::enum_value) {
         if (node.children.size() > 2U) {
             return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                    "EnumProperty type tree has too many children"));
         }
         return type;
     }
-    if (type.kind == UASSET_TYPED_CONTAINER_NUMERIC) {
-        const c_api_detail::NumericType* numeric = numeric_type(node.name_text);
+    if (type.kind == ContainerValueKind::numeric) {
+        const NumericType* numeric = numeric_type(node.name_text);
         if (numeric == nullptr) {
             return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                    "Unknown numeric container leaf type"));
@@ -308,13 +315,13 @@ ValueResult<TypeSpec> compile_tag_node(const TypeNameNode& node, std::size_t dep
     return type;
 }
 
-Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_node> nodes,
+Status build_node(const TypeSpec& type, std::span<const ContainerNodeValue> nodes,
                   std::size_t& cursor, Value& out) {
     if (cursor >= nodes.size()) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Container value is missing a node"));
     }
-    const uasset_typed_container_node& node = nodes[cursor++];
+    const ContainerNodeValue& node = nodes[cursor++];
     if (node.kind != type.kind) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Container value node kind does not match schema"));
@@ -324,46 +331,44 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
     out.member_flags = node.member_flags;
     if (is_container_kind(type.kind)) {
         const std::uint32_t map_root_flags =
-            static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL) |
-            static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA);
-        const std::uint32_t array_root_flags =
-            static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA);
+            static_cast<std::uint32_t>(GValueFlagMapReplaceSentinel) |
+            static_cast<std::uint32_t>(GValueFlagOverrideDelta);
+        const std::uint32_t array_root_flags = static_cast<std::uint32_t>(GValueFlagOverrideDelta);
         const std::uint32_t allowed_root_flags =
-            type.kind == UASSET_TYPED_CONTAINER_MAP
+            type.kind == ContainerValueKind::map
                 ? map_root_flags
-                : (type.kind == UASSET_TYPED_CONTAINER_ARRAY ? array_root_flags : 0U);
+                : (type.kind == ContainerValueKind::array ? array_root_flags : 0U);
         if ((node.flags & ~allowed_root_flags) != 0U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Container node has invalid flags"));
         }
-        if ((node.flags & UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA) != 0U &&
-            (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) == 0U) {
+        if ((node.flags & GValueFlagOverrideDelta) != 0U &&
+            (type.flags & GStepFlagOverrideRecord) == 0U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Delta flag requires override record mode"));
         }
-        if ((node.flags & UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL) != 0U &&
-            (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U) {
+        if ((node.flags & GValueFlagMapReplaceSentinel) != 0U &&
+            (type.flags & GStepFlagOverrideRecord) != 0U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Map sentinel and override mode are exclusive"));
         }
         for (std::uint32_t child_index = 0U; child_index < node.child_count; ++child_index) {
-            if (type.kind == UASSET_TYPED_CONTAINER_MAP) {
+            if (type.kind == ContainerValueKind::map) {
                 if (cursor >= nodes.size()) {
                     return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                            "Map value is missing a child"));
                 }
-                const uasset_typed_container_node& direct = nodes[cursor];
-                if (direct.kind == UASSET_TYPED_CONTAINER_MAP_PAIR) {
-                    const uasset_typed_container_node pair_node = nodes[cursor++];
+                const ContainerNodeValue& direct = nodes[cursor];
+                if (direct.kind == ContainerValueKind::map_pair) {
+                    const ContainerNodeValue pair_node = nodes[cursor++];
                     std::size_t pair_cursor = cursor;
                     if (pair_node.child_count != 2U || pair_node.flags != 0U) {
                         return std::unexpected(
                             container_error(ErrorCategory::invalid_argument,
                                             "Map pair must have two children and no own flags"));
                     }
-                    const bool override_mode =
-                        (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
-                    const bool delta = (node.flags & UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA) != 0U;
+                    const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
+                    const bool delta = (node.flags & GValueFlagOverrideDelta) != 0U;
                     if (!override_mode) {
                         if (pair_node.member_flags != 0U) {
                             return std::unexpected(
@@ -378,11 +383,9 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                         }
                     } else {
                         const std::uint32_t pair_flags = pair_node.member_flags;
-                        const bool is_modified =
-                            pair_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED;
-                        const bool is_shadowed =
-                            pair_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED;
-                        const bool is_added = pair_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED;
+                        const bool is_modified = pair_flags == GValueFlagOverrideModified;
+                        const bool is_shadowed = pair_flags == GValueFlagOverrideShadowed;
+                        const bool is_added = pair_flags == GValueFlagOverrideAdded;
                         if (!is_modified && !is_shadowed && !is_added) {
                             return std::unexpected(container_error(
                                 ErrorCategory::invalid_argument,
@@ -390,7 +393,7 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                         }
                     }
                     Value pair;
-                    pair.kind = UASSET_TYPED_CONTAINER_MAP_PAIR;
+                    pair.kind = ContainerValueKind::map_pair;
                     pair.member_flags = pair_node.member_flags;
                     pair.children.resize(2U);
                     Status key_status =
@@ -413,14 +416,13 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                     out.children.push_back(std::move(pair));
                     continue;
                 }
-                const bool override_mode =
-                    (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
-                const bool delta = (node.flags & UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA) != 0U;
+                const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
+                const bool delta = (node.flags & GValueFlagOverrideDelta) != 0U;
                 const std::uint32_t override_removed_flags =
-                    static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL) |
-                    static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED);
+                    static_cast<std::uint32_t>(GValueFlagMapRemoval) |
+                    static_cast<std::uint32_t>(GValueFlagOverrideRemoved);
                 const std::uint32_t standard_removed_flags =
-                    static_cast<std::uint32_t>(UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL);
+                    static_cast<std::uint32_t>(GValueFlagMapRemoval);
                 const std::uint32_t required_flags =
                     override_mode ? (delta ? override_removed_flags : 0U) : standard_removed_flags;
                 if (override_mode && !delta) {
@@ -433,7 +435,7 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                         container_error(ErrorCategory::invalid_argument,
                                         "Map removal key has invalid membership flags"));
                 }
-                if ((node.flags & UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL) != 0U) {
+                if ((node.flags & GValueFlagMapReplaceSentinel) != 0U) {
                     return std::unexpected(
                         container_error(ErrorCategory::invalid_argument,
                                         "Map replacement sentinel cannot have removal keys"));
@@ -447,15 +449,14 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                 out.children.push_back(std::move(key));
                 continue;
             }
-            if (type.kind == UASSET_TYPED_CONTAINER_ARRAY) {
+            if (type.kind == ContainerValueKind::array) {
                 if (cursor >= nodes.size()) {
                     return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                            "Array value is missing a child"));
                 }
                 const std::uint32_t child_member_flags = nodes[cursor].member_flags;
-                const bool override_mode =
-                    (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
-                const bool delta = (node.flags & UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA) != 0U;
+                const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
+                const bool delta = (node.flags & GValueFlagOverrideDelta) != 0U;
                 if (!override_mode) {
                     if (child_member_flags != 0U) {
                         return std::unexpected(container_error(
@@ -469,11 +470,10 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                                             "Replacement array element cannot carry delta flags"));
                     }
                 } else {
-                    const bool valid =
-                        (child_member_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED) ||
-                        (child_member_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED) ||
-                        (child_member_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED) ||
-                        (child_member_flags == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED);
+                    const bool valid = (child_member_flags == GValueFlagOverrideRemoved) ||
+                                       (child_member_flags == GValueFlagOverrideModified) ||
+                                       (child_member_flags == GValueFlagOverrideShadowed) ||
+                                       (child_member_flags == GValueFlagOverrideAdded);
                     if (!valid) {
                         return std::unexpected(
                             container_error(ErrorCategory::invalid_argument,
@@ -489,14 +489,13 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                 out.children.push_back(std::move(child));
                 continue;
             }
-            if (type.kind == UASSET_TYPED_CONTAINER_SET) {
+            if (type.kind == ContainerValueKind::set) {
                 if (cursor >= nodes.size()) {
                     return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                            "Set value is missing a child"));
                 }
                 const std::uint32_t child_member_flags = nodes[cursor].member_flags;
-                if (child_member_flags != 0U &&
-                    child_member_flags != UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL) {
+                if (child_member_flags != 0U && child_member_flags != GValueFlagSetRemoval) {
                     return std::unexpected(
                         container_error(ErrorCategory::invalid_argument,
                                         "Set element has invalid membership flags"));
@@ -510,7 +509,7 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                 out.children.push_back(std::move(child));
                 continue;
             }
-            if (type.kind == UASSET_TYPED_CONTAINER_OPTIONAL) {
+            if (type.kind == ContainerValueKind::optional) {
                 if (node.child_count > 1U) {
                     return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                            "Optional requires zero or one child"));
@@ -540,54 +539,58 @@ Status build_node(const TypeSpec& type, std::span<const uasset_typed_container_n
                                                "Leaf node cannot carry children or own flags"));
     }
     switch (type.kind) {
-    case UASSET_TYPED_CONTAINER_NUMERIC:
-        if (node.value.numeric.kind != type.numeric_kind) {
+    case ContainerValueKind::numeric:
+        if (node.numeric.kind != type.numeric_kind) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Numeric value kind does not match schema"));
         }
-        out.numeric = node.value.numeric;
+        out.numeric = node.numeric;
         return {};
-    case UASSET_TYPED_CONTAINER_BOOL:
-        if (node.value.boolean > 1U) {
+    case ContainerValueKind::boolean:
+        if (node.boolean > 1U) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Nested BoolProperty must be zero or one"));
         }
-        out.boolean = node.value.boolean;
+        out.boolean = node.boolean;
         return {};
-    case UASSET_TYPED_CONTAINER_BYTE:
-        if ((type.flags & UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM) != 0U) {
-            out.name = {node.value.name.index, node.value.name.number};
+    case ContainerValueKind::byte:
+        if ((type.flags & GStepFlagByteEnum) != 0U) {
+            out.name = node.name;
         } else {
-            out.byte = node.value.byte;
+            out.byte = node.byte;
         }
         return {};
-    case UASSET_TYPED_CONTAINER_NAME:
-    case UASSET_TYPED_CONTAINER_ENUM:
-        out.name = {node.value.name.index, node.value.name.number};
+    case ContainerValueKind::name:
+    case ContainerValueKind::enum_value:
+        out.name = node.name;
         return {};
-    case UASSET_TYPED_CONTAINER_FSTRING:
-        if (node.value.fstring == nullptr) {
+    case ContainerValueKind::fstring:
+        if (node.fstring == nullptr) {
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Missing FString value"));
         }
-        out.fstring = node.value.fstring;
+        out.fstring = node.fstring;
         return {};
-    case UASSET_TYPED_CONTAINER_OBJECT:
-        out.package_index = node.value.package_index;
+    case ContainerValueKind::object:
+        out.package_index = node.package_index;
         return {};
-    case UASSET_TYPED_CONTAINER_STRUCT:
-        if (node.value.structure.size > 0U && node.value.structure.data == nullptr) {
+    case ContainerValueKind::structure:
+        if (!node.struct_data.empty() && node.struct_data.data() == nullptr) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Struct element bytes are missing"));
         }
-        out.structure = &node.value.structure;
+        out.struct_data = node.struct_data;
+        out.struct_context = node.struct_context;
         return {};
-    case UASSET_TYPED_CONTAINER_SOFT_PATH:
-        if (node.value.soft_path.sub_path_length > 0U && node.value.soft_path.sub_path == nullptr) {
+    case ContainerValueKind::soft_path:
+        if (!node.soft_path_sub_path.empty() && node.soft_path_sub_path.data() == nullptr) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Soft path subpath bytes are missing"));
         }
-        out.soft_path = &node.value.soft_path;
+        out.soft_path_table_index = node.soft_path_table_index;
+        out.soft_path_package_name = node.soft_path_package_name;
+        out.soft_path_asset_name = node.soft_path_asset_name;
+        out.soft_path_sub_path = node.soft_path_sub_path;
         return {};
     default:
         return std::unexpected(
@@ -620,27 +623,26 @@ Context make_context(const Package* package, bool swapped, const Limits* overrid
 
 bool schema_needs_package(const TypeSpec& type) noexcept {
     switch (type.kind) {
-    case UASSET_TYPED_CONTAINER_NAME:
-    case UASSET_TYPED_CONTAINER_ENUM:
-    case UASSET_TYPED_CONTAINER_OBJECT:
-    case UASSET_TYPED_CONTAINER_SOFT_PATH:
+    case ContainerValueKind::name:
+    case ContainerValueKind::enum_value:
+    case ContainerValueKind::object:
+    case ContainerValueKind::soft_path:
         return true;
-    case UASSET_TYPED_CONTAINER_FSTRING:
-    case UASSET_TYPED_CONTAINER_NUMERIC:
-    case UASSET_TYPED_CONTAINER_BOOL:
-    case UASSET_TYPED_CONTAINER_BYTE:
-    case UASSET_TYPED_CONTAINER_STRUCT:
+    case ContainerValueKind::fstring:
+    case ContainerValueKind::numeric:
+    case ContainerValueKind::boolean:
+    case ContainerValueKind::byte:
+    case ContainerValueKind::structure:
         break;
     default:
         break;
     }
-    if (type.kind == UASSET_TYPED_CONTAINER_ARRAY || type.kind == UASSET_TYPED_CONTAINER_OPTIONAL) {
-        if ((type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U)
+    if (type.kind == ContainerValueKind::array || type.kind == ContainerValueKind::optional) {
+        if ((type.flags & GStepFlagLegacyInnerTag) != 0U)
             return true;
     }
-    if (type.kind == UASSET_TYPED_CONTAINER_ARRAY || type.kind == UASSET_TYPED_CONTAINER_MAP) {
-        if ((type.flags & (UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD |
-                           UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED)) != 0U)
+    if (type.kind == ContainerValueKind::array || type.kind == ContainerValueKind::map) {
+        if ((type.flags & (GStepFlagOverrideRecord | GStepFlagOverrideOmitShadowed)) != 0U)
             return true;
     }
     for (const TypeSpec& child : type.children) {
@@ -650,7 +652,7 @@ bool schema_needs_package(const TypeSpec& type) noexcept {
     return false;
 }
 
-ValueResult<TypeSpec> compile_public_schema(std::span<const uasset_typed_container_schema_step> steps) {
+ValueResult<TypeSpec> compile_public_schema(std::span<const ContainerSchemaStep> steps) {
     if (steps.empty()) {
         return std::unexpected(
             container_error(ErrorCategory::invalid_argument, "Container schema is empty"));
@@ -672,7 +674,7 @@ ValueResult<TypeSpec> compile_public_schema(std::span<const uasset_typed_contain
 }
 
 ValueResult<TypeSpec> compile_tag_schema(const TypeNameNode& root,
-                                         const uasset_typed_container_struct_codec* struct_codec) {
+                                         const ContainerStructCodec* struct_codec) {
     ValueResult<TypeSpec> compiled = compile_tag_node(root, 0U, struct_codec);
     if (!compiled) {
         return std::unexpected(compiled.error());
@@ -684,7 +686,7 @@ ValueResult<TypeSpec> compile_tag_schema(const TypeNameNode& root,
     return compiled;
 }
 
-Status build_value_prefix(const TypeSpec& type, std::span<const uasset_typed_container_node> nodes,
+Status build_value_prefix(const TypeSpec& type, std::span<const ContainerNodeValue> nodes,
                           Value& out, std::size_t& consumed) {
     std::size_t cursor = 0U;
     Status build = build_node(type, nodes, cursor, out);
@@ -695,7 +697,7 @@ Status build_value_prefix(const TypeSpec& type, std::span<const uasset_typed_con
     return {};
 }
 
-Status build_value_from_nodes(const TypeSpec& type, std::span<const uasset_typed_container_node> nodes,
+Status build_value_from_nodes(const TypeSpec& type, std::span<const ContainerNodeValue> nodes,
                               Value& out) {
     std::size_t consumed = 0U;
     Status build = build_value_prefix(type, nodes, out, consumed);

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/tagged_struct_writer.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/tagged_struct_writer.h>
 
 #include <array>
 #include <cstdint>
@@ -78,8 +78,8 @@ std::vector<uint8_t> encode(const uasset_package* package, const uasset_tagged_s
     uint8_t* data = nullptr;
     size_t size = 0U;
     uasset_error error{};
-    const uasset_status status = uasset_package_encode_tagged_struct_value(package, {N_NONE, 0}, fields,
-                                                                   count, &data, &size, &error);
+    const uasset_status status = uasset_package_encode_tagged_struct_value(
+        package, {N_NONE, 0}, fields, count, &data, &size, &error);
     if (status_out != nullptr) {
         *status_out = status;
     }
@@ -265,8 +265,9 @@ void byte_string_and_object(bool swapped) {
     uint8_t* out = nullptr;
     size_t size = 55U;
     uasset_error error{};
-    CHECK(uasset_package_encode_tagged_struct_value(package.get(), {N_NONE, 0}, &fields[3], 1U, &out,
-                                                &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_tagged_struct_value(package.get(), {N_NONE, 0}, &fields[3], 1U,
+                                                    &out, &size,
+                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(out == nullptr && size == 55U);
 }
 

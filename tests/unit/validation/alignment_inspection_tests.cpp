@@ -137,7 +137,7 @@ std::vector<uasset_alignment_span_info> read_spans(const uasset_package* package
 }
 
 const uasset_alignment_span_info* find_span(const std::vector<uasset_alignment_span_info>& spans,
-                                        uint32_t kind, uint32_t item_index) {
+                                            uint32_t kind, uint32_t item_index) {
     for (const uasset_alignment_span_info& span : spans) {
         if (span.kind == kind && span.item_index == item_index) {
             return &span;
@@ -177,10 +177,12 @@ void test_span_inspection_and_report() {
               spans[1].requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE);
         CHECK(spans[2].kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY &&
               spans[2].offset == kPrimaryOffset && spans[2].size == kTableBlockBytes &&
-              spans[2].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE && spans[2].aligned == 1U);
+              spans[2].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE &&
+              spans[2].aligned == 1U);
         CHECK(spans[3].kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_OVERFLOW &&
               spans[3].offset == kOverflowOffset && spans[3].item_index == 0U &&
-              spans[3].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE && spans[3].aligned == 1U);
+              spans[3].requirement == UASSET_ALIGNMENT_REQUIREMENT_4_BYTE &&
+              spans[3].aligned == 1U);
         for (std::size_t index = 4U; index < spans.size(); ++index) {
             CHECK(spans[index].requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE &&
                   spans[index].aligned == 1U);
@@ -188,8 +190,10 @@ void test_span_inspection_and_report() {
     }
     const uasset_alignment_span_info* name = find_span(spans, UASSET_ALIGNMENT_SPAN_NAME_TABLE, 0U);
     CHECK(name != nullptr && name->offset == kNameOffset && name->size == kNameEnd - kNameOffset);
-    const uasset_alignment_span_info* payload0 = find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 0U);
-    const uasset_alignment_span_info* payload1 = find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 1U);
+    const uasset_alignment_span_info* payload0 =
+        find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 0U);
+    const uasset_alignment_span_info* payload1 =
+        find_span(spans, UASSET_ALIGNMENT_SPAN_EXPORT_PAYLOAD, 1U);
     CHECK(payload0 != nullptr && payload0->offset == kExportPayload0Offset &&
           payload0->size == kExportPayload0Size &&
           payload0->requirement == UASSET_ALIGNMENT_REQUIREMENT_NONE);
@@ -231,7 +235,7 @@ void test_unspecified_gap_not_classified_as_padding() {
     CHECK(report.offset_table_offset == kAlignedPadPrimaryOffset);
     bool has_padding = false;
     for (const libuasset::AlignmentSpan& span : report.spans) {
-        if (span.kind == UASSET_ALIGNMENT_SPAN_OFFSET_TABLE_PADDING) {
+        if (span.kind == libuasset::AlignmentSpanKind::offset_table_padding) {
             has_padding = true;
         }
     }
@@ -274,15 +278,19 @@ void test_invalid_arguments_and_non_source_package() {
     std::memset(&span, 0x5A, sizeof(span));
     const uasset_alignment_span_info sentinel_span = span;
     uasset_error error{};
-    CHECK(uasset_package_get_alignment_span(nullptr, 0U, &span, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_span(nullptr, 0U, &span, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&span, &sentinel_span, sizeof(span)) == 0);
-    CHECK(uasset_package_get_alignment_span(nullptr, 0U, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_span(nullptr, 0U, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_alignment_report_info report{};
     std::memset(&report, 0x5A, sizeof(report));
     const uasset_alignment_report_info sentinel_report = report;
-    CHECK(uasset_package_get_alignment_report(nullptr, &report, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_report(nullptr, &report, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&report, &sentinel_report, sizeof(report)) == 0);
-    CHECK(uasset_package_get_alignment_report(nullptr, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_report(nullptr, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_validate_alignment(nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
 
     CHECK(uasset_package_get_alignment_report(&handle, &report, &error) == UASSET_OK);
@@ -291,7 +299,8 @@ void test_invalid_arguments_and_non_source_package() {
     CHECK(report.offset_table_present == 0U && report.span_count == 0U);
     CHECK(report.file_size == 0U && report.summary_end_offset == 0U);
     CHECK(report.bulk_data_start_offset == -1);
-    CHECK(uasset_package_get_alignment_span(&handle, 0U, &span, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_alignment_span(&handle, 0U, &span, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&span, &sentinel_span, sizeof(span)) == 0);
     CHECK(uasset_package_validate_alignment(&handle, &error) == UASSET_OK);
 

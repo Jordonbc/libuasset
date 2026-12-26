@@ -83,7 +83,8 @@ uasset_package* open_unverified(const std::vector<std::uint8_t>& bytes) {
     uasset_open_options options;
     uasset_open_options_init(&options);
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::fprintf(stderr, "open failed: %s\n", error.message);
@@ -92,7 +93,7 @@ uasset_package* open_unverified(const std::vector<std::uint8_t>& bytes) {
 }
 
 uasset_validation_report* build_report(uasset_package* package, bool verify, bool use_options,
-                                   uasset_error* error = nullptr) {
+                                       uasset_error* error = nullptr) {
     uasset_validation_report* report = nullptr;
     if (!use_options) {
         CHECK(uasset_package_validate_layers(package, &report, error) == UASSET_OK);
@@ -107,7 +108,8 @@ uasset_validation_report* build_report(uasset_package* package, bool verify, boo
 }
 
 bool has_saved_hash_finding(const uasset_validation_report* report, const char* expected_category,
-                            uasset_severity severity, uasset_validation_finding_info* out_info = nullptr) {
+                            uasset_severity severity,
+                            uasset_validation_finding_info* out_info = nullptr) {
     bool found = false;
     const std::uint32_t count = uasset_validation_report_count(report);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -148,7 +150,8 @@ void check_valid_fixture(const Fixture& fixture) {
     CHECK(default_report != nullptr);
     if (default_report != nullptr) {
         uasset_validation_saved_hash_info info{};
-        CHECK(uasset_validation_report_saved_hash_info(default_report, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_validation_report_saved_hash_info(default_report, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
         CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_UNVERIFIED));
         CHECK(info.field_offset == kSavedHashOffset);
@@ -170,7 +173,8 @@ void check_valid_fixture(const Fixture& fixture) {
     CHECK(verified_report != nullptr);
     if (verified_report != nullptr) {
         uasset_validation_saved_hash_info info{};
-        CHECK(uasset_validation_report_saved_hash_info(verified_report, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_validation_report_saved_hash_info(verified_report, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_VERIFIED));
         CHECK(info.field_offset == kSavedHashOffset);
         CHECK(info.coverage_offset == 0U);
@@ -203,7 +207,8 @@ void test_hash_mismatch_opt_in_and_default_both_endians() {
         CHECK(default_report != nullptr);
         if (default_report != nullptr) {
             uasset_validation_saved_hash_info info{};
-            CHECK(uasset_validation_report_saved_hash_info(default_report, &info, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_saved_hash_info(default_report, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_UNVERIFIED));
             CHECK(all_zero_20(info.computed_hash));
             CHECK(!has_saved_hash_finding(default_report, "hash-mismatch", UASSET_SEVERITY_ERROR));
@@ -214,23 +219,26 @@ void test_hash_mismatch_opt_in_and_default_both_endians() {
         CHECK(verified_report != nullptr);
         if (verified_report != nullptr) {
             uasset_validation_saved_hash_info info{};
-            CHECK(uasset_validation_report_saved_hash_info(verified_report, &info, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_saved_hash_info(verified_report, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_MISMATCH));
             CHECK(info.coverage_size == fixture.hash_end);
             CHECK(std::memcmp(info.computed_hash, info.stored_hash, kSavedHashSize) != 0);
             uasset_validation_finding_info finding{};
             CHECK(has_saved_hash_finding(verified_report, "hash-mismatch", UASSET_SEVERITY_ERROR,
                                          &finding));
-            CHECK(
-                !has_saved_hash_finding(verified_report, "malformed-structure", UASSET_SEVERITY_ERROR));
+            CHECK(!has_saved_hash_finding(verified_report, "malformed-structure",
+                                          UASSET_SEVERITY_ERROR));
             CHECK(finding.layer == UASSET_VALIDATION_LAYER_STRUCTURAL);
             CHECK(finding.has_offset == 1U && finding.offset == kSavedHashOffset);
             CHECK(std::string(finding.path) == "summary.SavedHash");
             CHECK(std::string(finding.limit) == "blake3-20-match");
             uasset_validation_layer_info structural{};
-            CHECK(uasset_validation_report_layer_info(verified_report, UASSET_VALIDATION_LAYER_STRUCTURAL,
-                                                  &structural, nullptr) == UASSET_OK);
-            CHECK(structural.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
+            CHECK(uasset_validation_report_layer_info(verified_report,
+                                                      UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                                      &structural, nullptr) == UASSET_OK);
+            CHECK(structural.outcome ==
+                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
             uasset_validation_report_release(verified_report);
         }
         uasset_package_release(package);
@@ -251,7 +259,8 @@ void test_absent_and_unsupported_states_both_endians() {
         CHECK(absent_default != nullptr);
         if (absent_default != nullptr) {
             uasset_validation_saved_hash_info info{};
-            CHECK(uasset_validation_report_saved_hash_info(absent_default, &info, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_saved_hash_info(absent_default, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_ABSENT));
             CHECK(info.field_offset == 0U);
             CHECK(info.coverage_offset == 0U && info.coverage_size == 0U);
@@ -262,7 +271,8 @@ void test_absent_and_unsupported_states_both_endians() {
         CHECK(absent_verify != nullptr);
         if (absent_verify != nullptr) {
             uasset_validation_saved_hash_info info{};
-            CHECK(uasset_validation_report_saved_hash_info(absent_verify, &info, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_saved_hash_info(absent_verify, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_ABSENT));
             CHECK(!has_saved_hash_finding(absent_verify, "hash-mismatch", UASSET_SEVERITY_ERROR));
             uasset_validation_report_release(absent_verify);
@@ -291,7 +301,8 @@ void test_absent_and_unsupported_states_both_endians() {
                   UASSET_OK);
             CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_UNSUPPORTED));
             CHECK(info.coverage_size == fixture.hash_end);
-            CHECK(!has_saved_hash_finding(unsupported_report, "hash-mismatch", UASSET_SEVERITY_ERROR));
+            CHECK(!has_saved_hash_finding(unsupported_report, "hash-mismatch",
+                                          UASSET_SEVERITY_ERROR));
             uasset_validation_report_release(unsupported_report);
         }
         uasset_package_release(modified_package);
@@ -311,7 +322,8 @@ void test_invalid_coverage_bounds_both_endians() {
             CHECK(report != nullptr);
             if (report != nullptr) {
                 uasset_validation_saved_hash_info info{};
-                CHECK(uasset_validation_report_saved_hash_info(report, &info, nullptr) == UASSET_OK);
+                CHECK(uasset_validation_report_saved_hash_info(report, &info, nullptr) ==
+                      UASSET_OK);
                 CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_INVALID));
                 CHECK(info.field_offset == kInvalidFieldOffset);
                 CHECK(info.coverage_offset == 0U && info.coverage_size == 0U);
@@ -337,7 +349,8 @@ void test_invalid_coverage_bounds_both_endians() {
             CHECK(report != nullptr);
             if (report != nullptr) {
                 uasset_validation_saved_hash_info info{};
-                CHECK(uasset_validation_report_saved_hash_info(report, &info, nullptr) == UASSET_OK);
+                CHECK(uasset_validation_report_saved_hash_info(report, &info, nullptr) ==
+                      UASSET_OK);
                 CHECK(info.state == static_cast<std::uint32_t>(UASSET_SAVED_HASH_INVALID));
                 CHECK(info.field_offset == fixture.hash_end - 10U);
                 CHECK(info.coverage_size == 0U);
@@ -373,7 +386,7 @@ void test_options_validation_and_error_invariants() {
     uasset_validation_report_options small_options = options;
     small_options.struct_size = 1U;
     CHECK(uasset_package_validate_layers_with_options(package, nullptr, &small_options, &report,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel_report);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && error.severity == UASSET_SEVERITY_ERROR);
     CHECK(error.category[0] != '\0' && error.message[0] != '\0');
@@ -382,26 +395,27 @@ void test_options_validation_and_error_invariants() {
     bad_reserved.reserved[1] = 1U;
     report = sentinel_report;
     CHECK(uasset_package_validate_layers_with_options(package, nullptr, &bad_reserved, &report,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel_report);
 
     report = sentinel_report;
-    CHECK(uasset_package_validate_layers_with_options(nullptr, nullptr, &options, &report, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers_with_options(nullptr, nullptr, &options, &report,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel_report);
 
     report = sentinel_report;
-    CHECK(uasset_package_validate_layers_with_options(package, nullptr, &options, nullptr, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers_with_options(package, nullptr, &options, nullptr,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
 
     report = nullptr;
     error.code = UASSET_ERROR_INTERNAL;
     std::memset(error.message, 0, sizeof(error.message));
     error.message[0] = 'x';
-    CHECK(uasset_package_validate_layers_with_options(package, nullptr, &options, &report, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_validate_layers_with_options(package, nullptr, &options, &report,
+                                                      &error) == UASSET_OK);
     CHECK(report != nullptr);
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.message[0] == '\0');
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.message[0] == '\0');
     if (report == nullptr) {
         uasset_package_release(package);
         return;
@@ -426,7 +440,7 @@ void test_options_validation_and_error_invariants() {
 
     uasset_validation_report* default_report = nullptr;
     CHECK(uasset_package_validate_layers_with_options(package, nullptr, nullptr, &default_report,
-                                                  &error) == UASSET_OK);
+                                                      &error) == UASSET_OK);
     CHECK(default_report != nullptr);
     if (default_report != nullptr) {
         uasset_validation_saved_hash_info default_info{};

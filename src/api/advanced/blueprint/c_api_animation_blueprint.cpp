@@ -27,7 +27,8 @@ std::uint32_t animation_variant(std::uint32_t object_kind) noexcept {
 
 /** Copies one named boolean field into the typed info when present. */
 uasset_status read_animation_bool(const uasset_blueprint_object* object, std::uint32_t field_id,
-                              std::uint8_t* out_has, std::uint8_t* out_value, uasset_error* error) {
+                                  std::uint8_t* out_has, std::uint8_t* out_value,
+                                  uasset_error* error) {
     std::uint8_t value = 0U;
     std::uint8_t present = 0U;
     const uasset_status status =
@@ -43,7 +44,8 @@ uasset_status read_animation_bool(const uasset_blueprint_object* object, std::ui
 } // namespace
 
 uasset_status uasset_animation_blueprint_get_info(const uasset_blueprint_object* object,
-                                          uasset_animation_blueprint_info* out_info, uasset_error* error) {
+                                                  uasset_animation_blueprint_info* out_info,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -100,9 +102,10 @@ uasset_status uasset_animation_blueprint_get_info(const uasset_blueprint_object*
 }
 
 uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t export_index,
-                                      const uasset_blueprint_format* format,
-                                      const uasset_blueprint_object_context* context,
-                                      uasset_animation_blueprint_info* out_info, uasset_error* error) {
+                                              const uasset_blueprint_format* format,
+                                              const uasset_blueprint_object_context* context,
+                                              uasset_animation_blueprint_info* out_info,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -111,12 +114,13 @@ uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t 
                                     "Package and output are required", GSection);
             }
             uasset_blueprint_object* object = nullptr;
-            const uasset_status decode_status =
-                uasset_blueprint_decode_object(package, export_index, format, context, &object, error);
+            const uasset_status decode_status = uasset_blueprint_decode_object(
+                package, export_index, format, context, &object, error);
             if (decode_status != UASSET_OK) {
                 return decode_status;
             }
-            const uasset_status info_status = uasset_animation_blueprint_get_info(object, out_info, error);
+            const uasset_status info_status =
+                uasset_animation_blueprint_get_info(object, out_info, error);
             uasset_blueprint_object_release(object);
             return info_status;
         },
@@ -124,9 +128,10 @@ uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t 
 }
 
 uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_package* package,
-                                                     const uasset_blueprint_object* object,
-                                                     uint8_t* out_present, int32_t* out_ref,
-                                                     uasset_string* out_path, uasset_error* error) {
+                                                             const uasset_blueprint_object* object,
+                                                             uint8_t* out_present, int32_t* out_ref,
+                                                             uasset_string* out_path,
+                                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -136,7 +141,8 @@ uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_packag
                                     "Package, object and outputs are required", GSection);
             }
             uasset_animation_blueprint_info info{};
-            const uasset_status info_status = uasset_animation_blueprint_get_info(object, &info, error);
+            const uasset_status info_status =
+                uasset_animation_blueprint_get_info(object, &info, error);
             if (info_status != UASSET_OK) {
                 return info_status;
             }
@@ -154,8 +160,8 @@ uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_packag
             uasset_string path{};
             if (present != 0U && reference != 0) {
                 uasset_string resolved{};
-                status = uasset_package_resolve_reference(const_cast<uasset_package*>(package), reference,
-                                                      &resolved, error);
+                status = uasset_package_resolve_reference(const_cast<uasset_package*>(package),
+                                                          reference, &resolved, error);
                 if (status != UASSET_OK) {
                     return status;
                 }

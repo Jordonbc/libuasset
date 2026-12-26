@@ -1,6 +1,6 @@
 #include "support/allocation/allocation_assets_ai_table_fixtures.h"
-#include <libuasset/advanced/package/name_types.h>
 #include "support/allocation/allocation_assets_data_inspection_fixtures.h"
+#include <libuasset/advanced/package/name_types.h>
 
 #include <libuasset/advanced/assets/ai_input_assets.h>
 #include <libuasset/advanced/assets/data_asset.h>
@@ -28,8 +28,8 @@ void test_ai_package_decodes() {
         sweep_assets_case<BehaviorOutputs>(
             "uasset_package_decode_behavior_tree_fields", BehaviorOutputs{},
             [&behavior_package](BehaviorOutputs& out, uasset_error* error) {
-                return uasset_package_decode_behavior_tree_fields(behavior_package.get(), 0U, &out.info,
-                                                              error);
+                return uasset_package_decode_behavior_tree_fields(behavior_package.get(), 0U,
+                                                                  &out.info, error);
             },
             [](const BehaviorOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
@@ -51,7 +51,7 @@ void test_ai_package_decodes() {
             "uasset_package_decode_blackboard_data_fields", BlackboardOutputs{},
             [&blackboard_package](BlackboardOutputs& out, uasset_error* error) {
                 return uasset_package_decode_blackboard_data_fields(blackboard_package.get(), 0U,
-                                                                &out.info, error);
+                                                                    &out.info, error);
             },
             [](const BlackboardOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
@@ -73,8 +73,8 @@ void test_ai_package_decodes() {
         sweep_assets_case<MappingOutputs>(
             "uasset_package_decode_input_mapping_context", MappingOutputs{},
             [&mapping_package](MappingOutputs& out, uasset_error* error) {
-                return uasset_package_decode_input_mapping_context(mapping_package.get(), 0U, &out.info,
-                                                               error);
+                return uasset_package_decode_input_mapping_context(mapping_package.get(), 0U,
+                                                                   &out.info, error);
             },
             [](const MappingOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
@@ -96,7 +96,8 @@ void test_ai_package_decodes() {
         sweep_assets_case<ActionOutputs>(
             "uasset_package_decode_input_action", ActionOutputs{},
             [&action_package](ActionOutputs& out, uasset_error* error) {
-                return uasset_package_decode_input_action(action_package.get(), 0U, &out.action, error);
+                return uasset_package_decode_input_action(action_package.get(), 0U, &out.action,
+                                                          error);
             },
             [](const ActionOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.action != nullptr);
@@ -272,7 +273,7 @@ void test_data_table_rows_and_values() {
         "uasset_package_decode_data_table_row_values_resolved", ValuesOutputs{},
         [&package, rows](ValuesOutputs& out, uasset_error* error) {
             return uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U,
-                                                                    &out.values, error);
+                                                                        &out.values, error);
         },
         [](const ValuesOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.values != nullptr);
@@ -303,7 +304,7 @@ void test_data_table_rows_and_values() {
 
     uasset_data_table_row_values* values = nullptr;
     CHECK(uasset_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &values,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
     CHECK(values != nullptr);
     if (values != nullptr) {
         struct FieldOutputs {
@@ -314,8 +315,8 @@ void test_data_table_rows_and_values() {
         sweep_assets_case<FieldOutputs>(
             "uasset_data_table_row_values_get", FieldOutputs{},
             [values](FieldOutputs& out, uasset_error* error) {
-                return uasset_data_table_row_values_get(values, 0U, &out.schema_node, &out.tag_ordinal,
-                                                    &out.value, error);
+                return uasset_data_table_row_values_get(values, 0U, &out.schema_node,
+                                                        &out.tag_ordinal, &out.value, error);
             },
             [](const FieldOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.schema_node == ai_table::GSchemaIntNode);

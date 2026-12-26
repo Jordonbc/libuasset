@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -75,8 +75,8 @@ static int has_duplicate_map_diagnostic(uasset_package* package) {
         memset(&category, 0, sizeof(category));
         memset(&section, 0, sizeof(section));
         memset(&message, 0, sizeof(message));
-        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section, &message,
-                                             NULL) == UASSET_OK &&
+        if (uasset_package_get_diagnostic_detail(package, index, &info, &category, &section,
+                                                 &message, NULL) == UASSET_OK &&
             message.data != NULL && message.length > 0U &&
             strstr(message.data, "Duplicate map key") != NULL) {
             uasset_string_release(&category);
@@ -126,8 +126,8 @@ static int build_duplicate_map_package(uint8_t** out_bytes, size_t* out_size) {
     export_info.first_export_dependency = -1;
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = (int64_t)stream.pos;
-    if (uasset_package_add_export(package, &export_info, stream.bytes, stream.pos, &index, &error) !=
-        UASSET_OK) {
+    if (uasset_package_add_export(package, &export_info, stream.bytes, stream.pos, &index,
+                                  &error) != UASSET_OK) {
         uasset_package_release(package);
         return 0;
     }

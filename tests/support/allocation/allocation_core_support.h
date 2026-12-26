@@ -73,8 +73,8 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result =
-            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
+        SweepResult result = injected_call(
+            failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         if (result.status == UASSET_OK) {
             check(error.code == UASSET_OK, "error.code == UASSET_OK", __LINE__);
         } else if (!result.escaped_exception) {
@@ -285,13 +285,15 @@ inline CorePackageOwner make_core_enum_package() {
     import.class_name.index = 2;
     import.object_name.index = 5;
     std::uint32_t added = 0U;
-    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 0U) {
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK ||
+        added != 0U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }
     import.class_name.index = 3;
     import.object_name.index = 6;
     import.outer_index = -1;
-    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 1U) {
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK ||
+        added != 1U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }
     CoreBytes stream;
@@ -325,7 +327,7 @@ inline CorePackageOwner make_core_enum_package() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &added,
-                              nullptr) != UASSET_OK ||
+                                  nullptr) != UASSET_OK ||
         added != 0U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }

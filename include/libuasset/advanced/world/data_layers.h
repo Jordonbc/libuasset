@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_DATA_LAYERS_H
 #define LIBUASSET_ADVANCED_WORLD_DATA_LAYERS_H
 
-#include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -27,8 +27,9 @@ typedef enum uasset_data_layer_runtime_state {
  * classification and preserves no runtime state itself. On failure out_state
  * is unchanged.
  */
-UASSET_API uasset_status uasset_data_layer_runtime_state_from_cvar(int32_t cvar_value, uint32_t* out_state,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_data_layer_runtime_state_from_cvar(int32_t cvar_value,
+                                                                   uint32_t* out_state,
+                                                                   uasset_error* error);
 
 /** Non-fatal consistency findings for AWorldDataLayers stored membership. */
 #define UASSET_WORLD_DATA_LAYERS_ISSUE_DUPLICATE_INSTANCE_REF 0x00000001U
@@ -204,7 +205,8 @@ typedef struct uasset_world_data_layers_consistency_info {
 } uasset_world_data_layers_consistency_info;
 
 /** Opaque read-only cross-export data-layer membership report. */
-typedef struct uasset_world_data_layers_consistency_report uasset_world_data_layers_consistency_report;
+typedef struct uasset_world_data_layers_consistency_report
+    uasset_world_data_layers_consistency_report;
 
 /**
  * Collects package-local cross-export data-layer membership observations.
@@ -254,11 +256,12 @@ UASSET_API uint32_t uasset_world_data_layers_consistency_report_entry_count(
  */
 UASSET_API uasset_status uasset_world_data_layers_consistency_report_get_entry(
     const uasset_world_data_layers_consistency_report* report, uint32_t index,
-    uasset_data_layer_membership_entry_info* out_info, uasset_string* out_text, uasset_error* error);
+    uasset_data_layer_membership_entry_info* out_info, uasset_string* out_text,
+    uasset_error* error);
 
 /** Releases a cross-export consistency report. NULL is accepted. */
-UASSET_API void
-uasset_world_data_layers_consistency_report_release(uasset_world_data_layers_consistency_report* report);
+UASSET_API void uasset_world_data_layers_consistency_report_release(
+    uasset_world_data_layers_consistency_report* report);
 
 #ifdef __cplusplus
 }

@@ -36,7 +36,8 @@ bool valid_callback_size(std::uint32_t size, std::size_t expected) noexcept {
 } // namespace
 
 uasset_package* uasset_package_open_stream(const uasset_read_callbacks* callbacks,
-                                   const uasset_open_options* options, uasset_error* error) try {
+                                           const uasset_open_options* options,
+                                           uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -105,8 +106,9 @@ uasset_package* uasset_package_open_stream(const uasset_read_callbacks* callback
     return nullptr;
 }
 
-uasset_package* uasset_package_open_file_mapped(const char* path_utf8, const uasset_open_options* options,
-                                        uasset_error* error) try {
+uasset_package* uasset_package_open_file_mapped(const char* path_utf8,
+                                                const uasset_open_options* options,
+                                                uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -147,8 +149,10 @@ uint8_t uasset_package_is_memory_mapped(const uasset_package* package) {
     return package != nullptr && package->package.original_bytes.is_mapped() ? 1U : 0U;
 }
 
-uasset_status uasset_package_write_stream(uasset_package* package, const uasset_write_callbacks* callbacks,
-                                  const uasset_write_options* options, uasset_error* error) {
+uasset_status uasset_package_write_stream(uasset_package* package,
+                                          const uasset_write_callbacks* callbacks,
+                                          const uasset_write_options* options,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -162,9 +166,10 @@ uasset_status uasset_package_write_stream(uasset_package* package, const uasset_
             libuasset::WriteOptions write_options;
             const char* option_error = nullptr;
             if (!parse_write_options(options, write_options, &option_error)) {
-                return tagged_error(
-                    error, UASSET_ERROR_INVALID_ARGUMENT,
-                    option_error != nullptr ? option_error : "Invalid uasset_write_options", GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    option_error != nullptr ? option_error
+                                                            : "Invalid uasset_write_options",
+                                    GSection);
             }
             ValueResult<libuasset::WriteResult> serialized =
                 libuasset::serialize_package(package->package, write_options);
@@ -188,14 +193,15 @@ uasset_status uasset_package_write_stream(uasset_package* package, const uasset_
         GSection, "Unexpected stream write failure");
 }
 
-uasset_status uasset_package_get_original_bytes(const uasset_package* package, const uint8_t** out_data,
-                                        size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_get_original_bytes(const uasset_package* package,
+                                                const uint8_t** out_data, size_t* out_size,
+                                                uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, "raw-package", "Unexpected raw package query failure", [&]() -> uasset_status {
             if (package == nullptr || out_data == nullptr || out_size == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output pointers are required",
-                    "raw-package");
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package and output pointers are required", "raw-package");
             }
             const libuasset::ByteStorage& bytes = package->package.original_bytes;
             *out_data = bytes.empty() ? nullptr : bytes.data();

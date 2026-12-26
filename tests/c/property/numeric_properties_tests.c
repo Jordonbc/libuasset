@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/numeric.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -80,7 +80,8 @@ static void direct_codec(void) {
             uasset_numeric_value value = {0}, sentinel = {0};
             for (size_t j = 0; j < s->width; ++j)
                 wire[j] = s->le[swapped ? s->width - 1 - j : j];
-            CHECK(uasset_numeric_decode(s->kind, swapped, wire, s->width, &value, NULL) == UASSET_OK);
+            CHECK(uasset_numeric_decode(s->kind, swapped, wire, s->width, &value, NULL) ==
+                  UASSET_OK);
             CHECK(value.kind == s->kind);
             check_value(&value);
             memset(written, 0xa5, sizeof(written));
@@ -103,14 +104,16 @@ static void direct_codec(void) {
         uint8_t wire[] = {0, 0, 0x80, 0x7f};
         uasset_numeric_value v = {0};
         uasset_error e;
-        CHECK(uasset_numeric_decode(UASSET_NUMERIC_FLOAT, 0, wire, sizeof(wire), &v, &e) == UASSET_OK);
+        CHECK(uasset_numeric_decode(UASSET_NUMERIC_FLOAT, 0, wire, sizeof(wire), &v, &e) ==
+              UASSET_OK);
         CHECK(uasset_numeric_encode(&v, 1, wire, sizeof(wire), &e) == UASSET_OK);
         CHECK(wire[0] == 0x7f && wire[1] == 0x80 && wire[2] == 0 && wire[3] == 0);
         CHECK(uasset_numeric_decode(UINT32_MAX, 0, wire, sizeof(wire), &v, &e) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_numeric_decode(UASSET_NUMERIC_FLOAT, 2, wire, sizeof(wire), &v, &e) ==
               UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_numeric_encode(NULL, 0, wire, sizeof(wire), &e) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_numeric_encode(NULL, 0, wire, sizeof(wire), &e) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -196,7 +199,8 @@ static void package_roundtrip(void) {
     for (size_t i = 0; i < SAMPLE_COUNT; ++i) {
         const struct sample* s = &GSamples[i];
         uint8_t changed[8] = {0};
-        CHECK(uasset_package_get_numeric_property(package, &range, (uint32_t)i + 1, &v, &e) == UASSET_OK);
+        CHECK(uasset_package_get_numeric_property(package, &range, (uint32_t)i + 1, &v, &e) ==
+              UASSET_OK);
         CHECK(v.kind == s->kind);
         check_value(&v);
         v.kind = UINT32_MAX;
@@ -205,7 +209,8 @@ static void package_roundtrip(void) {
         memcpy(changed, s->le, s->width);
         changed[0] ^= 0x01U;
         CHECK(uasset_numeric_decode(s->kind, 0, changed, s->width, &v, &e) == UASSET_OK);
-        CHECK(uasset_package_set_numeric_property(package, &range, (uint32_t)i + 1, &v, &e) == UASSET_OK);
+        CHECK(uasset_package_set_numeric_property(package, &range, (uint32_t)i + 1, &v, &e) ==
+              UASSET_OK);
         expected[index_offsets[i]] ^= 0x01U;
     }
     CHECK(uasset_package_write_memory(package, NULL, &saved, &saved_size, &e) == UASSET_OK);
@@ -218,8 +223,8 @@ static void package_roundtrip(void) {
     {
         const uint8_t* read = NULL;
         size_t length = 0;
-        CHECK(uasset_package_get_export_payload(package, 0, &read, &length, &e) == UASSET_OK && read &&
-              length == at);
+        CHECK(uasset_package_get_export_payload(package, 0, &read, &length, &e) == UASSET_OK &&
+              read && length == at);
         if (read && length == at)
             CHECK(!memcmp(read, expected, at));
         CHECK(uasset_package_get_export(package, 0, &exp, &e) == UASSET_OK);

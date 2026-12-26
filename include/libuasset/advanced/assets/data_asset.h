@@ -2,11 +2,11 @@
 #define LIBUASSET_ADVANCED_ASSETS_DATA_ASSET_H
 
 #include <libuasset/advanced/assets/asset_types.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/property_stream_write.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -85,31 +85,35 @@ typedef struct uasset_data_asset_info {
  * On success *out owns a snapshot released with uasset_data_asset_release; outputs
  * are unchanged on failure.
  */
-UASSET_API uasset_status uasset_package_decode_data_asset(const uasset_package* package, uint32_t export_index,
-                                              uasset_data_asset** out, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_data_asset(const uasset_package* package,
+                                                          uint32_t export_index,
+                                                          uasset_data_asset** out,
+                                                          uasset_error* error);
 
 /** Releases a DataAsset snapshot. NULL is accepted. */
 UASSET_API void uasset_data_asset_release(uasset_data_asset* asset);
 
 /** Copies the decoded DataAsset summary. */
-UASSET_API uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset, uasset_data_asset_info* out,
-                                        uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset,
+                                                    uasset_data_asset_info* out,
+                                                    uasset_error* error);
 
 /** Copies the resolved export class path as an owned string. */
-UASSET_API uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset, uasset_string* out,
-                                              uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset,
+                                                          uasset_string* out, uasset_error* error);
 
 /** Copies the resolved export object name as an owned string. */
-UASSET_API uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset, uasset_string* out,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset,
+                                                           uasset_string* out, uasset_error* error);
 
 /** Copies the resolved export object path as an owned string. */
-UASSET_API uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset, uasset_string* out,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset,
+                                                           uasset_string* out, uasset_error* error);
 
 /** Copies the validated reflected property frame. */
 UASSET_API uasset_status uasset_data_asset_get_property_frame(const uasset_data_asset* asset,
-                                                  uasset_object_property_frame* out, uasset_error* error);
+                                                              uasset_object_property_frame* out,
+                                                              uasset_error* error);
 
 /** Returns the number of top-level reflected property tags, or 0 for NULL. */
 UASSET_API uint32_t uasset_data_asset_property_count(const uasset_data_asset* asset);
@@ -119,12 +123,15 @@ UASSET_API uint32_t uasset_data_asset_property_count(const uasset_data_asset* as
  *
  * Offsets are relative to the export payload, matching uasset_tagged_property_info.
  */
-UASSET_API uasset_status uasset_data_asset_get_property_info(const uasset_data_asset* asset, uint32_t ordinal,
-                                                 uasset_tagged_property_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_property_info(const uasset_data_asset* asset,
+                                                             uint32_t ordinal,
+                                                             uasset_tagged_property_info* out,
+                                                             uasset_error* error);
 
 /** Copies the resolved property name text for one tag ordinal. */
-UASSET_API uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset, uint32_t ordinal,
-                                                 uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset,
+                                                             uint32_t ordinal, uasset_string* out,
+                                                             uasset_error* error);
 
 /**
  * Finds the first top-level tag by resolved property name.
@@ -132,9 +139,9 @@ UASSET_API uasset_status uasset_data_asset_get_property_name(const uasset_data_a
  * Missing properties set *out_present to 0 and leave other outputs unchanged.
  * Duplicate tags are found in wire order; no defaults are fabricated.
  */
-UASSET_API uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, const char* name_utf8,
-                                             uint8_t* out_present, uint32_t* out_ordinal,
-                                             uasset_tagged_property_info* out_info, uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_find_property(
+    const uasset_data_asset* asset, const char* name_utf8, uint8_t* out_present,
+    uint32_t* out_ordinal, uasset_tagged_property_info* out_info, uasset_error* error);
 
 /**
  * Borrows exact raw serialized value bytes for one tag ordinal until release.
@@ -144,8 +151,10 @@ UASSET_API uasset_status uasset_data_asset_find_property(const uasset_data_asset
  * are unchanged on failure.
  */
 UASSET_API uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset* asset,
-                                                        uint32_t ordinal, const uint8_t** out_data,
-                                                        size_t* out_size, uasset_error* error);
+                                                                    uint32_t ordinal,
+                                                                    const uint8_t** out_data,
+                                                                    size_t* out_size,
+                                                                    uasset_error* error);
 
 /**
  * Decodes one tag value through the generic owned property-value snapshot path.
@@ -154,9 +163,10 @@ UASSET_API uasset_status uasset_data_asset_get_property_value_bytes(const uasset
  * layouts such as AssetBundleData are preserved as bounded opaque raw bytes in
  * the value snapshot or rejected by the generic decoder; no layout is guessed.
  */
-UASSET_API uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* asset, uint32_t ordinal,
-                                                     uasset_property_value** out_value,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* asset,
+                                                                 uint32_t ordinal,
+                                                                 uasset_property_value** out_value,
+                                                                 uasset_error* error);
 
 /**
  * Exposes the first tagged AssetBundleData property as opaque value bytes.
@@ -165,11 +175,10 @@ UASSET_API uasset_status uasset_data_asset_decode_property_value(const uasset_da
  * metadata and exact raw value bytes are returned without schema interpretation.
  * Outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* asset,
-                                                     uint8_t* out_present, uint32_t* out_ordinal,
-                                                     uasset_tagged_property_info* out_info,
-                                                     const uint8_t** out_data, size_t* out_size,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_data_asset_get_asset_bundle_data(
+    const uasset_data_asset* asset, uint8_t* out_present, uint32_t* out_ordinal,
+    uasset_tagged_property_info* out_info, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /**
  * Description of one UDataAsset/UPrimaryDataAsset export payload to encode.
@@ -209,10 +218,9 @@ typedef struct uasset_data_asset_payload_desc {
  * fields fail closed. On success release out_data with uasset_buffer_release;
  * on error both outputs remain unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_data_asset_payload(const uasset_package* package,
-                                                      const uasset_data_asset_payload_desc* desc,
-                                                      uint8_t** out_data, size_t* out_size,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_data_asset_payload(
+    const uasset_package* package, const uasset_data_asset_payload_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

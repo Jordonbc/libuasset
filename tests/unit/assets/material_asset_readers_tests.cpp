@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdio>
@@ -116,14 +116,15 @@ void test_cached_stream_decoding() {
         }
         CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
     }
-    CHECK(uasset_package_decode_material_interface_cached_stream(
-              nullptr, nullptr, 0U, 0U, nullptr, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_material_interface_cached_stream(nullptr, nullptr, 0U, 0U, nullptr,
+                                                                 nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_release(package);
 }
 
 /** Adds one local export referring to an import class. */
-bool add_export(uasset_package* package, int32_t class_index, uint32_t object_name, int32_t outer_index,
-                uint32_t* out_index) {
+bool add_export(uasset_package* package, int32_t class_index, uint32_t object_name,
+                int32_t outer_index, uint32_t* out_index) {
     const uint8_t payload[1] = {0U};
     uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
@@ -131,8 +132,8 @@ bool add_export(uasset_package* package, int32_t class_index, uint32_t object_na
     entry.outer_index = outer_index;
     entry.object_name.index = static_cast<int32_t>(object_name);
     entry.first_export_dependency = -1;
-    return uasset_package_add_export(package, &entry, payload, sizeof(payload), out_index, nullptr) ==
-           UASSET_OK;
+    return uasset_package_add_export(package, &entry, payload, sizeof(payload), out_index,
+                                     nullptr) == UASSET_OK;
 }
 
 void test_editor_only_data_lookup() {
@@ -180,13 +181,13 @@ void test_editor_only_data_lookup() {
     uint8_t present = 9U;
     uint32_t found = 99U;
     CHECK(uasset_package_find_material_editor_only_data_export(package.get(), 0U, &present, &found,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
     CHECK(present == 1U && found == 3U);
 
     present = 9U;
     found = 99U;
     CHECK(uasset_package_find_material_editor_only_data_export(package.get(), 1U, &present, &found,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
     CHECK(present == 0U && found == 0U);
 
     present = 9U;
@@ -195,14 +196,14 @@ void test_editor_only_data_lookup() {
               package.get(), 4U, &present, &found, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(present == 9U && found == 99U);
 
-    CHECK(uasset_package_find_material_editor_only_data_export(package.get(), 99U, &present, &found,
-                                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_find_material_editor_only_data_export(nullptr, 0U, &present, &found,
-                                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_find_material_editor_only_data_export(package.get(), 0U, nullptr, &found,
-                                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_find_material_editor_only_data_export(package.get(), 0U, &present, nullptr,
-                                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_material_editor_only_data_export(
+              package.get(), 99U, &present, &found, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_material_editor_only_data_export(
+              nullptr, 0U, &present, &found, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_material_editor_only_data_export(
+              package.get(), 0U, nullptr, &found, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_find_material_editor_only_data_export(
+              package.get(), 0U, &present, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_cached_stream_export_decode() {
@@ -224,8 +225,8 @@ void test_cached_stream_export_decode() {
     }
     uasset_material_cached_stream_export_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_package_decode_material_interface_cached_stream_export(package.get(), 0U, 1U, &info,
-                                                                    nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_material_interface_cached_stream_export(
+              package.get(), 0U, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.export_index == 0U &&
           info.has_saved_cached_data == 1U && info.saved_cached_data == 1U &&
           info.has_cached_stream == 1U);
@@ -238,8 +239,8 @@ void test_cached_stream_export_decode() {
           info.opaque_tail_size == 1U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_package_decode_material_interface_cached_stream_export(package.get(), 0U, 0U, &info,
-                                                                    nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_material_interface_cached_stream_export(
+              package.get(), 0U, 0U, &info, nullptr) == UASSET_OK);
     CHECK(info.has_saved_cached_data == 0U && info.saved_cached_data == 0U &&
           info.has_cached_stream == 0U && info.cached_stream_offset == 0U &&
           info.consumed_size == 0U && info.opaque_tail_offset == info.native_tail_offset &&
@@ -303,8 +304,8 @@ void test_material_subobjects() {
 
     uasset_material_interface_subobjects_info summary;
     std::memset(&summary, 0, sizeof(summary));
-    CHECK(uasset_package_get_material_interface_subobjects_info(package.get(), 0U, &summary, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_material_interface_subobjects_info(package.get(), 0U, &summary,
+                                                                nullptr) == UASSET_OK);
     CHECK(summary.struct_size == sizeof(summary) && summary.material_export_index == 0U &&
           summary.subobject_count == 2U && summary.editor_only_data_count == 1U);
 
@@ -333,14 +334,14 @@ void test_material_subobjects() {
 
     CHECK(uasset_package_get_material_interface_subobject(package.get(), 0U, 2U, &child, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_material_interface_subobjects_info(package.get(), 9U, &summary, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_material_interface_subobjects_info(
+              package.get(), 9U, &summary, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_get_material_interface_subobjects_info(nullptr, 0U, &summary, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_material_interface_subobjects_info(package.get(), 0U, nullptr, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_material_interface_subobject(package.get(), 0U, 0U, nullptr, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_material_interface_subobjects_info(
+              package.get(), 0U, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_material_interface_subobject(
+              package.get(), 0U, 0U, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 constexpr std::uint32_t kEndianVariantCount = 2U;
@@ -446,7 +447,8 @@ void test_material_instance_cached_stream_export() {
             no_interface_package->package.summary.byte_swapped = swapped;
             std::memset(&info, 0, sizeof(info));
             CHECK(uasset_package_decode_material_instance_cached_stream_export(
-                      no_interface_package.get(), kExportIndex, 0U, 1U, &info, nullptr) == UASSET_OK);
+                      no_interface_package.get(), kExportIndex, 0U, 1U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_interface_saved_cached_data == 0U &&
                   info.has_interface_cached_stream == 0U);
             CHECK(info.interface_cached_stream_offset == 0U &&
@@ -474,7 +476,8 @@ void test_material_instance_cached_stream_export() {
             no_instance_package->package.summary.byte_swapped = swapped;
             std::memset(&info, 0, sizeof(info));
             CHECK(uasset_package_decode_material_instance_cached_stream_export(
-                      no_instance_package.get(), kExportIndex, 1U, 0U, &info, nullptr) == UASSET_OK);
+                      no_instance_package.get(), kExportIndex, 1U, 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.has_interface_saved_cached_data == 1U &&
                   info.has_interface_cached_stream == 1U);
             CHECK(info.interface_cached_stream_length == interface_stream.size());

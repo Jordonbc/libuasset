@@ -208,7 +208,8 @@ static void test_tv10_exact_semantic_vectors(void) {
     CHECK(pv_child(&fixture, 1U, &decoded) == UASSET_OK && decoded != NULL);
     if (decoded != NULL) {
         uasset_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == UASSET_VALUE_ARRAY && info.element_count == 2U && info.child_count == 2U);
+        CHECK(info.kind == UASSET_VALUE_ARRAY && info.element_count == 2U &&
+              info.child_count == 2U);
         CHECK(node_at(decoded, child_at(decoded, info, 0U)).numeric.value.i32 == 1);
         CHECK(node_at(decoded, child_at(decoded, info, 1U)).numeric.value.i32 == 2);
         uasset_property_value_release(decoded);
@@ -496,7 +497,8 @@ static void test_aliases_and_tagged_core_structs(void) {
         uasset_string text = {0};
         const uint32_t package_name = named_child(decoded, info, "PackageName");
         CHECK(package_name != UASSET_VALUE_NO_INDEX &&
-              uasset_property_value_get_name_text(decoded, package_name, &text, NULL) == UASSET_OK &&
+              uasset_property_value_get_name_text(decoded, package_name, &text, NULL) ==
+                  UASSET_OK &&
               pv_text_equals(&text, "Package"));
         const uint32_t asset_name = named_child(decoded, info, "AssetName");
         CHECK(asset_name != UASSET_VALUE_NO_INDEX &&

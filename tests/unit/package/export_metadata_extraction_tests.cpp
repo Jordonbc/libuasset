@@ -63,8 +63,7 @@ void test_malformed_script_spans_and_streams() {
     const std::int64_t original_end = entry.script_serialization_end_offset;
 
     entry.has_script_offsets = false;
-    libuasset::ExportClassMetadata metadata =
-        libuasset::extract_export_class_metadata(package, 0U);
+    libuasset::ExportClassMetadata metadata = libuasset::extract_export_class_metadata(package, 0U);
     CHECK(metadata.parent_class_state == libuasset::ExportMetadataState::unsupported);
     CHECK(metadata.generated_class_state == libuasset::ExportMetadataState::unsupported);
 

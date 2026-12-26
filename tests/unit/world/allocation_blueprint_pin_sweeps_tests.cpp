@@ -86,8 +86,8 @@ int main() {
         "uasset_blueprint_decode_pin_type",
         [package, &fixture](PinTypeOutputs& o, uasset_error* e) {
             return uasset_blueprint_decode_pin_type(package, fixture.pin_type_bytes.data(),
-                                                fixture.pin_type_bytes.size(), &fixture.format,
-                                                &o.type, &o.consumed, e);
+                                                    fixture.pin_type_bytes.size(), &fixture.format,
+                                                    &o.type, &o.consumed, e);
         },
         [&fixture](const PinTypeOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -101,8 +101,8 @@ int main() {
         "uasset_blueprint_decode_pin_ref",
         [package, &fixture](PinRefOutputs& o, uasset_error* e) {
             return uasset_blueprint_decode_pin_ref(package, fixture.pin_ref_bytes.data(),
-                                               fixture.pin_ref_bytes.size(), &fixture.format,
-                                               &o.ref, &o.consumed, e);
+                                                   fixture.pin_ref_bytes.size(), &fixture.format,
+                                                   &o.ref, &o.consumed, e);
         },
         [&fixture](const PinRefOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -115,9 +115,9 @@ int main() {
     sweep_case<RefListOutputs>(
         "uasset_blueprint_decode_pin_ref_array",
         [package, &fixture](RefListOutputs& o, uasset_error* e) {
-            return uasset_blueprint_decode_pin_ref_array(package, fixture.pin_ref_array_bytes.data(),
-                                                     fixture.pin_ref_array_bytes.size(),
-                                                     &fixture.format, &o.list, &o.consumed, e);
+            return uasset_blueprint_decode_pin_ref_array(
+                package, fixture.pin_ref_array_bytes.data(), fixture.pin_ref_array_bytes.size(),
+                &fixture.format, &o.list, &o.consumed, e);
         },
         [&fixture](const RefListOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -131,8 +131,8 @@ int main() {
     std::size_t consumed = 0U;
     uasset_error error{};
     CHECK(uasset_blueprint_decode_pin_ref_array(package, fixture.pin_ref_array_bytes.data(),
-                                            fixture.pin_ref_array_bytes.size(), &fixture.format,
-                                            &ref_list, &consumed, &error) == UASSET_OK);
+                                                fixture.pin_ref_array_bytes.size(), &fixture.format,
+                                                &ref_list, &consumed, &error) == UASSET_OK);
     CHECK(ref_list != nullptr);
     if (ref_list != nullptr) {
         free_case<RefEntryOutputs>(
@@ -152,8 +152,8 @@ int main() {
         "uasset_blueprint_decode_pin",
         [package, &fixture](PinOutputs& o, uasset_error* e) {
             return uasset_blueprint_decode_pin(package, fixture.pin_body_bytes.data(),
-                                           fixture.pin_body_bytes.size(), &fixture.format, &o.pin,
-                                           &o.consumed, e);
+                                               fixture.pin_body_bytes.size(), &fixture.format,
+                                               &o.pin, &o.consumed, e);
         },
         [&fixture](const PinOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -167,8 +167,8 @@ int main() {
         "uasset_blueprint_decode_pin_array",
         [package, &fixture](PinListOutputs& o, uasset_error* e) {
             return uasset_blueprint_decode_pin_array(package, fixture.pin_array_bytes.data(),
-                                                 fixture.pin_array_bytes.size(), &fixture.format,
-                                                 &o.list, &o.consumed, e);
+                                                     fixture.pin_array_bytes.size(),
+                                                     &fixture.format, &o.list, &o.consumed, e);
         },
         [&fixture](const PinListOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -181,8 +181,8 @@ int main() {
     uasset_blueprint_pin_list* pin_list = nullptr;
     consumed = 0U;
     CHECK(uasset_blueprint_decode_pin_array(package, fixture.pin_array_bytes.data(),
-                                        fixture.pin_array_bytes.size(), &fixture.format, &pin_list,
-                                        &consumed, &error) == UASSET_OK);
+                                            fixture.pin_array_bytes.size(), &fixture.format,
+                                            &pin_list, &consumed, &error) == UASSET_OK);
     CHECK(pin_list != nullptr);
     if (pin_list != nullptr) {
         free_case<PinPointerOutputs>(
@@ -213,9 +213,9 @@ int main() {
     sweep_case<NodePinsExplicitOutputs>(
         "uasset_blueprint_decode_node_pins_explicit",
         [package, &fixture](NodePinsExplicitOutputs& o, uasset_error* e) {
-            return uasset_blueprint_decode_node_pins_explicit(package, fixture.node_export,
-                                                          fixture.node_pins_offset, &fixture.format,
-                                                          &o.list, &o.consumed, e);
+            return uasset_blueprint_decode_node_pins_explicit(
+                package, fixture.node_export, fixture.node_pins_offset, &fixture.format, &o.list,
+                &o.consumed, e);
         },
         [](const NodePinsExplicitOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -228,8 +228,8 @@ int main() {
     sweep_case<NodePinsAutoOutputs>(
         "uasset_blueprint_decode_node_pins_auto",
         [package, &fixture](NodePinsAutoOutputs& o, uasset_error* e) {
-            return uasset_blueprint_decode_node_pins_auto(package, fixture.node_export, &fixture.format,
-                                                      &o.list, &o.offset, e);
+            return uasset_blueprint_decode_node_pins_auto(package, fixture.node_export,
+                                                          &fixture.format, &o.list, &o.offset, e);
         },
         [&fixture](const NodePinsAutoOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {

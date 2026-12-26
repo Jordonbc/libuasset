@@ -9,6 +9,7 @@
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 namespace {
 
@@ -63,8 +64,9 @@ uasset_status report_framing_error(uasset_error* error, const Error& source) {
 }
 
 /** Decode all recognized members before trusting any one member's offsets. */
-uasset_status read_members(const Package& package, const ParsedTaggedExport& nested, std::size_t start,
-                       bool float_variant, LocatedTransform& result, uasset_error* error) {
+uasset_status read_members(const Package& package, const ParsedTaggedExport& nested,
+                           std::size_t start, bool float_variant, LocatedTransform& result,
+                           uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : nested.stream.properties) {
         if (tag.terminator)
@@ -97,7 +99,7 @@ uasset_status read_members(const Package& package, const ParsedTaggedExport& nes
                 static_cast<uint32_t>(package.byte_swapped)};
             const uasset_status decoded =
                 uasset_float_struct_decode(&member.format, nested.payload.data() + member.offset,
-                                       member.size, &(result.decoded.*(field.slot)), error);
+                                           member.size, &(result.decoded.*(field.slot)), error);
             if (decoded != UASSET_OK)
                 return decoded;
             result.decoded.present |= field.member;
@@ -109,7 +111,8 @@ uasset_status read_members(const Package& package, const ParsedTaggedExport& nes
 
 /** Parse only the caller-supplied outer range and the selected nested tag. */
 uasset_status locate_transform(const Package& package, const uasset_tagged_stream_range& outer,
-                           uint32_t property_index, LocatedTransform& result, uasset_error* error) {
+                               uint32_t property_index, LocatedTransform& result,
+                               uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed)
         return report_framing_error(error, parsed.error());
@@ -117,7 +120,8 @@ uasset_status locate_transform(const Package& package, const uasset_tagged_strea
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION, "Unknown outer property tag flags");
     const std::vector<TaggedPropertyTag>& properties = parsed->stream.properties;
     if (property_index >= properties.size() || properties[property_index].terminator)
-        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Transform property index is out of range");
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Transform property index is out of range");
     const TaggedPropertyTag& tag = properties[property_index];
     std::string identity_text;
     std::string_view type = stock_struct_identity(tag);
@@ -139,7 +143,7 @@ uasset_status locate_transform(const Package& package, const uasset_tagged_strea
                     "Selected property is not a supported stock nested tagged transform");
 
     const uasset_tagged_stream_range range{outer.offset + tag.value_offset, tag.value_size,
-                                       outer.export_index, 0};
+                                           outer.export_index, 0};
     const ValueResult<ParsedTaggedExport> nested = parse_tagged_export(package, range);
     if (!nested)
         return report_framing_error(error, nested.error());
@@ -153,14 +157,17 @@ uasset_status locate_transform(const Package& package, const uasset_tagged_strea
 
 } // namespace
 
-uasset_status uasset_package_get_tagged_transform(uasset_package* package, const uasset_tagged_stream_range* outer,
-                                          uint32_t property_index, uasset_tagged_transform_value* out,
-                                          uasset_error* error) {
+uasset_status uasset_package_get_tagged_transform(uasset_package* package,
+                                                  const uasset_tagged_stream_range* outer,
+                                                  uint32_t property_index,
+                                                  uasset_tagged_transform_value* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
             LocatedTransform result;
             const uasset_status status =
                 locate_transform(package->package, *outer, property_index, result, error);
@@ -172,15 +179,16 @@ uasset_status uasset_package_get_tagged_transform(uasset_package* package, const
 }
 
 uasset_status uasset_package_set_tagged_transform_member(uasset_package* package,
-                                                 const uasset_tagged_stream_range* outer,
-                                                 uint32_t property_index, uint32_t member,
-                                                 const uasset_float_struct_value* value,
-                                                 uasset_error* error) {
+                                                         const uasset_tagged_stream_range* outer,
+                                                         uint32_t property_index, uint32_t member,
+                                                         const uasset_float_struct_value* value,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !value)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or value");
             std::size_t index = 0;
             while (index < std::size(GFields) && GFields[index].member != member)
                 ++index;

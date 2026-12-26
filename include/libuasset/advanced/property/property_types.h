@@ -138,7 +138,8 @@ typedef struct uasset_property_type_descriptor_info {
  * UASSET_ERROR_INVALID_ARGUMENT and leave out unchanged. error may be NULL.
  */
 UASSET_API uasset_status uasset_property_type_classify_name(const char* type_name,
-                                                uasset_property_type_name_info* out, uasset_error* error);
+                                                            uasset_property_type_name_info* out,
+                                                            uasset_error* error);
 
 /**
  * Recursively validate a caller-supplied property type descriptor tree.
@@ -156,9 +157,9 @@ UASSET_API uasset_status uasset_property_type_classify_name(const char* type_nam
  * malformed descriptor trees return UASSET_ERROR_INVALID_ARGUMENT. out is unchanged
  * on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_property_type_validate_descriptor(const uasset_value_type_desc* descriptor,
-                                                      uasset_property_type_descriptor_info* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_property_type_validate_descriptor(
+    const uasset_value_type_desc* descriptor, uasset_property_type_descriptor_info* out,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

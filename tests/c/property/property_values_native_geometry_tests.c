@@ -40,7 +40,8 @@ static const char* const GNames[] = {"StructProperty",
                                      "BoxExtent",
                                      "SphereRadius"};
 
-static void node_at(const uasset_property_value* value, uint32_t index, uasset_value_node_info* out) {
+static void node_at(const uasset_property_value* value, uint32_t index,
+                    uasset_value_node_info* out) {
     memset(out, 0, sizeof(*out));
     CHECK(uasset_property_value_get_node(value, index, out, NULL) == UASSET_OK);
 }

@@ -79,7 +79,8 @@ static int has_warning_containing(const uasset_property_value* value, const char
     for (uint32_t index = 0; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
         uasset_string message = {0};
-        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, NULL) == UASSET_OK) {
+        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, NULL) ==
+            UASSET_OK) {
             const int match = severity == UASSET_SEVERITY_WARNING && message.data != NULL &&
                               strstr(message.data, needle) != NULL;
             uasset_string_release(&message);
@@ -90,7 +91,8 @@ static int has_warning_containing(const uasset_property_value* value, const char
     return 0;
 }
 
-static int list_has_warning_containing(const uasset_tagged_property_list* list, const char* needle) {
+static int list_has_warning_containing(const uasset_tagged_property_list* list,
+                                       const char* needle) {
     const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
@@ -107,8 +109,8 @@ static int list_has_warning_containing(const uasset_tagged_property_list* list, 
     return 0;
 }
 
-static int list_has_diagnostic_containing(const uasset_tagged_property_list* list, uasset_severity wanted,
-                                          const char* needle) {
+static int list_has_diagnostic_containing(const uasset_tagged_property_list* list,
+                                          uasset_severity wanted, const char* needle) {
     const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;

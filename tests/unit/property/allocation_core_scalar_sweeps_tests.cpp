@@ -37,7 +37,7 @@ constexpr std::int32_t kUe5PreLwc = 1003;
 constexpr const char* kLongText = "AllocationFailureLongCoreScalarText";
 constexpr const char* kBranchName = "++UE5+AllocationFailure";
 constexpr uasset_custom_version_key kCustomVersionKey{0x11223344U, 0x55667788U, 0x99AABBCCU,
-                                                  0xDDEEFF00U};
+                                                      0xDDEEFF00U};
 
 void append_u16(CoreBytes& out, std::uint16_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFFU));
@@ -77,8 +77,8 @@ CoreBytes make_utf8_wire(const char* text) {
 
 void sweep_fstring_exports() {
     CoreBytes ansi(kLongText, kLongText + std::strlen(kLongText));
-    const uasset_fstring_view create_view{static_cast<std::uint32_t>(UASSET_FSTRING_ANSI), ansi.size(),
-                                      ansi.data(), nullptr};
+    const uasset_fstring_view create_view{static_cast<std::uint32_t>(UASSET_FSTRING_ANSI),
+                                          ansi.size(), ansi.data(), nullptr};
     struct FStringOutputs {
         uasset_fstring_value* value = nullptr;
     };
@@ -123,8 +123,8 @@ void sweep_fstring_exports() {
     sweep_core_operation<ValidationOutputs>(
         "uasset_fstring_validate_wire", ValidationOutputs{},
         [&wire](ValidationOutputs& o, uasset_error* e) {
-            return uasset_fstring_validate_wire(0U, wire.data(), wire.size(), 0U, &o.info, &o.consumed,
-                                            e);
+            return uasset_fstring_validate_wire(0U, wire.data(), wire.size(), 0U, &o.info,
+                                                &o.consumed, e);
         },
         [](ValidationOutputs&) {});
 
@@ -133,7 +133,7 @@ void sweep_fstring_exports() {
         "uasset_utf8_string_validate_wire", ValidationOutputs{},
         [&utf8](ValidationOutputs& o, uasset_error* e) {
             return uasset_utf8_string_validate_wire(0U, utf8.data(), utf8.size(), 0U, &o.info,
-                                                &o.consumed, e);
+                                                    &o.consumed, e);
         },
         [](ValidationOutputs&) {});
 
@@ -155,7 +155,7 @@ void sweep_engine_version_and_custom_versions() {
         "uasset_engine_version_decode", EngineOutputs{},
         [&wire](EngineOutputs& o, uasset_error* e) {
             return uasset_engine_version_decode(0U, wire.data(), wire.size(), &o.info, &o.branch,
-                                            &o.consumed, e);
+                                                &o.consumed, e);
         },
         [](EngineOutputs& o) { uasset_string_release(&o.branch); });
 
@@ -164,7 +164,8 @@ void sweep_engine_version_and_custom_versions() {
     if (warmup == nullptr) {
         return;
     }
-    CHECK(uasset_package_declare_custom_version(warmup.get(), kCustomVersionKey, 7, nullptr) == UASSET_OK);
+    CHECK(uasset_package_declare_custom_version(warmup.get(), kCustomVersionKey, 7, nullptr) ==
+          UASSET_OK);
     warmup.reset();
     sweep_core_status_retaining("uasset_custom_version_register", [](uasset_error* e) {
         return uasset_custom_version_register(kCustomVersionKey, kLongText, 7, 1U, e);
@@ -189,7 +190,7 @@ void sweep_container_encoding() {
         "uasset_encode_container_value", EncodeOutputs{},
         [&schema, &nodes](EncodeOutputs& o, uasset_error* e) {
             return uasset_encode_container_value(schema.data(), schema.size(), nodes.data(),
-                                             nodes.size(), 0U, nullptr, &o.data, &o.size, e);
+                                                 nodes.size(), 0U, nullptr, &o.data, &o.size, e);
         },
         [](EncodeOutputs& o) { uasset_buffer_release(o.data); });
 }
@@ -206,20 +207,23 @@ void check_scalar_exports_allocation_free() {
     });
     const std::uint8_t archive_true[4] = {1U, 0U, 0U, 0U};
     check_zero_allocations("uasset_archive_bool_decode", [&]() -> uasset_status {
-        return uasset_archive_bool_decode(0U, archive_true, sizeof(archive_true), &bool_out, nullptr);
+        return uasset_archive_bool_decode(0U, archive_true, sizeof(archive_true), &bool_out,
+                                          nullptr);
     });
 
     std::array<std::uint8_t, 12U> core_wire{};
     uasset_core_struct_value core_value{};
     check_zero_allocations("uasset_core_struct_wire_size", [&]() -> uasset_status {
-        return uasset_core_struct_wire_size(UASSET_CORE_INT_VECTOR) == 12U ? UASSET_OK : UASSET_ERROR_INTERNAL;
+        return uasset_core_struct_wire_size(UASSET_CORE_INT_VECTOR) == 12U ? UASSET_OK
+                                                                           : UASSET_ERROR_INTERNAL;
     });
     check_zero_allocations("uasset_core_struct_decode", [&]() -> uasset_status {
-        return uasset_core_struct_decode(UASSET_CORE_INT_VECTOR, 0U, core_wire.data(), core_wire.size(),
-                                     &core_value, nullptr);
+        return uasset_core_struct_decode(UASSET_CORE_INT_VECTOR, 0U, core_wire.data(),
+                                         core_wire.size(), &core_value, nullptr);
     });
     check_zero_allocations("uasset_core_struct_encode", [&]() -> uasset_status {
-        return uasset_core_struct_encode(&core_value, 0U, core_wire.data(), core_wire.size(), nullptr);
+        return uasset_core_struct_encode(&core_value, 0U, core_wire.data(), core_wire.size(),
+                                         nullptr);
     });
 
     std::uint32_t crc = 0U;
@@ -227,7 +231,8 @@ void check_scalar_exports_allocation_free() {
         return uasset_crc32_mpeg(archive_true, sizeof(archive_true), 0xFFFFFFFFU, &crc, nullptr);
     });
 
-    const uasset_float_struct_format float_format{UASSET_FLOAT_STRUCT_VECTOR3F, kUe4Current, kUe5None, 0U};
+    const uasset_float_struct_format float_format{UASSET_FLOAT_STRUCT_VECTOR3F, kUe4Current,
+                                                  kUe5None, 0U};
     std::array<std::uint8_t, 12U> float_wire{};
     uasset_float_struct_value float_value{};
     std::size_t float_size = 0U;
@@ -236,14 +241,15 @@ void check_scalar_exports_allocation_free() {
     });
     check_zero_allocations("uasset_float_struct_decode", [&]() -> uasset_status {
         return uasset_float_struct_decode(&float_format, float_wire.data(), float_wire.size(),
-                                      &float_value, nullptr);
+                                          &float_value, nullptr);
     });
     check_zero_allocations("uasset_float_struct_encode", [&]() -> uasset_status {
         return uasset_float_struct_encode(&float_format, &float_value, float_wire.data(),
-                                      float_wire.size(), nullptr);
+                                          float_wire.size(), nullptr);
     });
 
-    const uasset_float_struct_format lwc_format{UASSET_FLOAT_STRUCT_VECTOR, kUe4Current, kUe5PreLwc, 0U};
+    const uasset_float_struct_format lwc_format{UASSET_FLOAT_STRUCT_VECTOR, kUe4Current, kUe5PreLwc,
+                                                0U};
     uasset_float_struct_value lwc_input{};
     lwc_input.kind = UASSET_FLOAT_STRUCT_VECTOR;
     lwc_input.component_width = UASSET_FLOAT_STRUCT_BINARY32;
@@ -252,7 +258,8 @@ void check_scalar_exports_allocation_free() {
         return uasset_lwc_promote_float_struct(&lwc_format, &lwc_input, &lwc_output, nullptr);
     });
 
-    const uasset_native_geometry_format geometry_format{UASSET_NATIVE_MATRIX44F, kUe4Current, kUe5None, 0U};
+    const uasset_native_geometry_format geometry_format{UASSET_NATIVE_MATRIX44F, kUe4Current,
+                                                        kUe5None, 0U};
     std::array<std::uint8_t, 64U> geometry_wire{};
     uasset_native_geometry_value geometry_value{};
     std::size_t geometry_size = 0U;
@@ -261,30 +268,32 @@ void check_scalar_exports_allocation_free() {
     });
     check_zero_allocations("uasset_native_geometry_decode", [&]() -> uasset_status {
         return uasset_native_geometry_decode(&geometry_format, geometry_wire.data(),
-                                         geometry_wire.size(), &geometry_value, nullptr);
+                                             geometry_wire.size(), &geometry_value, nullptr);
     });
     check_zero_allocations("uasset_native_geometry_encode", [&]() -> uasset_status {
-        return uasset_native_geometry_encode(&geometry_format, &geometry_value, geometry_wire.data(),
-                                         geometry_wire.size(), nullptr);
+        return uasset_native_geometry_encode(&geometry_format, &geometry_value,
+                                             geometry_wire.data(), geometry_wire.size(), nullptr);
     });
-    const uasset_native_geometry_format geometry_lwc{UASSET_NATIVE_MATRIX, kUe4Current, kUe5PreLwc, 0U};
+    const uasset_native_geometry_format geometry_lwc{UASSET_NATIVE_MATRIX, kUe4Current, kUe5PreLwc,
+                                                     0U};
     uasset_native_geometry_value geometry_input{};
     geometry_input.kind = UASSET_NATIVE_MATRIX;
     geometry_input.component_width = UASSET_FLOAT_STRUCT_BINARY32;
     uasset_native_geometry_value geometry_output{};
     check_zero_allocations("uasset_lwc_promote_native_geometry", [&]() -> uasset_status {
         return uasset_lwc_promote_native_geometry(&geometry_lwc, &geometry_input, &geometry_output,
-                                              nullptr);
+                                                  nullptr);
     });
 
     uasset_numeric_value numeric_out{};
     check_zero_allocations("uasset_numeric_decode", [&]() -> uasset_status {
-        return uasset_numeric_decode(UASSET_NUMERIC_INT32, 0U, archive_true, 4U, &numeric_out, nullptr);
+        return uasset_numeric_decode(UASSET_NUMERIC_INT32, 0U, archive_true, 4U, &numeric_out,
+                                     nullptr);
     });
     std::array<std::uint8_t, 4U> numeric_wire{};
     check_zero_allocations("uasset_numeric_encode", [&]() -> uasset_status {
         return uasset_numeric_encode(&numeric_out, 0U, numeric_wire.data(), numeric_wire.size(),
-                                 nullptr);
+                                     nullptr);
     });
     std::size_t array_size = 0U;
     check_zero_allocations("uasset_numeric_array_wire_size", [&]() -> uasset_status {
@@ -294,12 +303,13 @@ void check_scalar_exports_allocation_free() {
     array_wire[0] = 1U;
     std::uint32_t array_count = 0U;
     check_zero_allocations("uasset_numeric_array_decode", [&]() -> uasset_status {
-        return uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 0U, array_wire.data(), array_wire.size(),
-                                       &numeric_out, 1U, &array_count, nullptr);
+        return uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 0U, array_wire.data(),
+                                           array_wire.size(), &numeric_out, 1U, &array_count,
+                                           nullptr);
     });
     check_zero_allocations("uasset_numeric_array_encode", [&]() -> uasset_status {
-        return uasset_numeric_array_encode(UASSET_NUMERIC_INT32, 0U, &numeric_out, 1U, array_wire.data(),
-                                       array_wire.size(), nullptr);
+        return uasset_numeric_array_encode(UASSET_NUMERIC_INT32, 0U, &numeric_out, 1U,
+                                           array_wire.data(), array_wire.size(), nullptr);
     });
 
     const std::uint8_t strip_wire[2] = {0x03U, 0x07U};
@@ -307,33 +317,35 @@ void check_scalar_exports_allocation_free() {
     std::size_t strip_consumed = 0U;
     check_zero_allocations("uasset_strip_data_flags_decode", [&]() -> uasset_status {
         return uasset_strip_data_flags_decode(strip_wire, sizeof(strip_wire), &strip_out,
-                                          &strip_consumed, nullptr);
+                                              &strip_consumed, nullptr);
     });
 
     const CoreBytes expression_wire(28U, 0U);
     uasset_expression_input_info expression_info{};
     std::size_t expression_consumed = 0U;
     check_zero_allocations("uasset_expression_input_decode", [&]() -> uasset_status {
-        return uasset_expression_input_decode(0U, expression_wire.data(), expression_wire.size(), 0U,
-                                          0U, &expression_info, &expression_consumed, nullptr);
+        return uasset_expression_input_decode(0U, expression_wire.data(), expression_wire.size(),
+                                              0U, 0U, &expression_info, &expression_consumed,
+                                              nullptr);
     });
 
     check_zero_allocations("uasset_object_paths_equal", [&]() -> uasset_status {
         std::uint8_t equal = 0U;
-        return uasset_object_paths_equal("/Game/AllocationFailure", "/game/allocationfailure", &equal,
-                                     nullptr);
+        return uasset_object_paths_equal("/Game/AllocationFailure", "/game/allocationfailure",
+                                         &equal, nullptr);
     });
 
     uasset_property_type_name_info type_name_info{};
     check_zero_allocations("uasset_property_type_classify_name", [&]() -> uasset_status {
         return uasset_property_type_classify_name("IntProperty", &type_name_info, nullptr);
     });
-    const uasset_value_type_desc descriptor{static_cast<std::uint32_t>(sizeof(uasset_value_type_desc)),
-                                        "IntProperty",
-                                        0U,
-                                        nullptr,
-                                        0U,
-                                        {0U, 0U, 0U}};
+    const uasset_value_type_desc descriptor{
+        static_cast<std::uint32_t>(sizeof(uasset_value_type_desc)),
+        "IntProperty",
+        0U,
+        nullptr,
+        0U,
+        {0U, 0U, 0U}};
     uasset_property_type_descriptor_info descriptor_info{};
     check_zero_allocations("uasset_property_type_validate_descriptor", [&]() -> uasset_status {
         return uasset_property_type_validate_descriptor(&descriptor, &descriptor_info, nullptr);

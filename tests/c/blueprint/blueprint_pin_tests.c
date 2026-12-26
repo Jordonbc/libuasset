@@ -1,6 +1,6 @@
 #include <libuasset/advanced/blueprint/blueprint.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -95,7 +95,8 @@ static uasset_package* make_package(void) {
         return NULL;
     uint32_t index = 0U;
     for (uint32_t i = 0U; i < N_COUNT; ++i) {
-        CHECK(uasset_package_add_name(package, GNames[i], &index, &error) == UASSET_OK && index == i);
+        CHECK(uasset_package_add_name(package, GNames[i], &index, &error) == UASSET_OK &&
+              index == i);
     }
     uasset_import_info import = {0};
     import.class_package.index = N_CORE;
@@ -111,8 +112,8 @@ static uasset_package* make_package(void) {
     export_info.class_index = -2;
     export_info.object_name.index = N_ASSET;
     export_info.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(package, &export_info, payload, sizeof payload, &index, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_package_add_export(package, &export_info, payload, sizeof payload, &index,
+                                    &error) == UASSET_OK &&
           index == 0U);
     return package;
 }
@@ -200,8 +201,8 @@ static void test_pin_body(uint8_t swapped, uint32_t editor_data) {
     put_pin_body(&wire, editor_data);
     uasset_blueprint_pin out = {0};
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed,
+                                      NULL) == UASSET_OK);
     CHECK(consumed == wire.size && out.struct_size == (uint32_t)sizeof out && out.is_null == 0U);
     CHECK(out.owning_node == -1);
     check_guid(out.pin_id, 0x11U, 0x22U, 0x33U, 0x44U);
@@ -266,8 +267,8 @@ static void test_pin_array(void) {
     put_pin_body_guid(&wire, 0U, 0xC1U, 0xC2U, 0xC3U, 0xC4U, 0U);
     uasset_blueprint_pin_list* list = NULL;
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin_array(package, wire.data, wire.size, &format, &list, &consumed,
-                                        NULL) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_array(package, wire.data, wire.size, &format, &list,
+                                            &consumed, NULL) == UASSET_OK);
     CHECK(list != NULL && consumed == wire.size && uasset_blueprint_pin_list_count(list) == 2U);
     const uasset_blueprint_pin* first = uasset_blueprint_pin_list_get(list, 0U);
     CHECK(first != NULL && first->is_null == 1U && first->struct_size == (uint32_t)sizeof *first);
@@ -289,8 +290,8 @@ static void test_pin_flag_bits(void) {
     put_pin_body_guid(&wire, 1U, 0x11U, 0x22U, 0x33U, 0x44U, 0x7FFU);
     uasset_blueprint_pin out = {0};
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed,
+                                      NULL) == UASSET_OK);
     CHECK(consumed == wire.size && out.has_flags == 1U && out.flags == 0x7FFU);
     CHECK(out.is_hidden == 1U && out.is_not_connectable == 1U &&
           out.is_default_value_read_only == 1U && out.is_default_value_ignored == 1U &&
@@ -301,8 +302,8 @@ static void test_pin_flag_bits(void) {
     wire.size = 0U;
     put_pin_body_guid(&wire, 1U, 0x11U, 0x22U, 0x33U, 0x44U, 0U);
     consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed,
+                                      NULL) == UASSET_OK);
     CHECK(consumed == wire.size && out.has_flags == 1U && out.flags == 0U && out.is_hidden == 0U &&
           out.is_not_connectable == 0U && out.is_default_value_read_only == 0U &&
           out.is_default_value_ignored == 0U && out.is_advanced_view == 0U &&
@@ -321,33 +322,33 @@ static void test_pin_rejections(void) {
     size_t consumed = 99U;
     uasset_blueprint_format pre_324 = format;
     pre_324.file_version_ue4 = 323;
-    CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &pre_324, &out, &consumed, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &pre_324, &out, &consumed,
+                                      NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(consumed == 99U && out.struct_size == 0U);
 
     uasset_blueprint_format bad_editor = format;
     bad_editor.has_editor_only_data = 2U;
     CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &bad_editor, &out, &consumed,
-                                  NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                      NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_pin(NULL, body.data, body.size, &format, &out, &consumed, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_pin(package, NULL, 0U, &format, &out, &consumed, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, NULL, &out, &consumed, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &format, NULL, &consumed, NULL) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &format, NULL, &consumed,
+                                      NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_pin(package, body.data, body.size, &format, &out, NULL, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_blueprint_decode_pin(package, body.data, body.size - 1U, &format, &out, &consumed,
-                                  NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                      NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(consumed == 99U && out.struct_size == 0U);
 
     test_wire bad_index = {0};
     put_i32(&bad_index, 2);
     put_guid(&bad_index, 1U, 2U, 3U, 4U);
-    CHECK(uasset_blueprint_decode_pin(package, bad_index.data, bad_index.size, &format, &out, &consumed,
-                                  NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_blueprint_decode_pin(package, bad_index.data, bad_index.size, &format, &out,
+                                      &consumed, NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
 
     test_wire mismatch = {0};
     put_i32(&mismatch, 1);
@@ -358,22 +359,22 @@ static void test_pin_rejections(void) {
     uasset_blueprint_pin_list* list = NULL;
     consumed = 99U;
     CHECK(uasset_blueprint_decode_pin_array(package, mismatch.data, mismatch.size, &format, &list,
-                                        &consumed, NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                            &consumed, NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(list == NULL && consumed == 99U);
 
     test_wire bad_count = {0};
     put_i32(&bad_count, -1);
     CHECK(uasset_blueprint_decode_pin_array(package, bad_count.data, bad_count.size, &format, &list,
-                                        &consumed, NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                            &consumed, NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     test_wire over_cap = {0};
     put_i32(&over_cap, 65537);
     CHECK(uasset_blueprint_decode_pin_array(package, over_cap.data, over_cap.size, &format, &list,
-                                        &consumed, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                            &consumed, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
 
     test_wire empty = {0};
     put_i32(&empty, 0);
-    CHECK(uasset_blueprint_decode_pin_array(package, empty.data, empty.size, &format, &list, &consumed,
-                                        NULL) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_array(package, empty.data, empty.size, &format, &list,
+                                            &consumed, NULL) == UASSET_OK);
     CHECK(list != NULL && uasset_blueprint_pin_list_count(list) == 0U && consumed == 4U);
     uasset_blueprint_pin_list_release(list);
     uasset_package_release(package);

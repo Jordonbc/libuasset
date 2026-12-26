@@ -161,22 +161,24 @@ typedef struct uasset_asset_preservation_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/structure/inspection error.
  */
-UASSET_API uasset_status uasset_package_inspect_asset_preservation(const uasset_package* package,
-                                                       uint32_t export_index,
-                                                       uasset_asset_preservation_report** out_report,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_inspect_asset_preservation(
+    const uasset_package* package, uint32_t export_index,
+    uasset_asset_preservation_report** out_report, uasset_error* error);
 
 /** Copies the preservation summary. out is unchanged on error. */
-UASSET_API uasset_status uasset_asset_preservation_get_info(const uasset_asset_preservation_report* report,
-                                                uasset_asset_preservation_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_asset_preservation_get_info(const uasset_asset_preservation_report* report,
+                                   uasset_asset_preservation_info* out, uasset_error* error);
 
 /** Copies the raw package summary metadata captured for the report. */
 UASSET_API uasset_status uasset_asset_preservation_get_summary_metadata(
-    const uasset_asset_preservation_report* report, uasset_package_summary_metadata* out, uasset_error* error);
+    const uasset_asset_preservation_report* report, uasset_package_summary_metadata* out,
+    uasset_error* error);
 
 /** Copies the existing asset export inspection snapshot used by the report. */
 UASSET_API uasset_status uasset_asset_preservation_get_asset_inspection(
-    const uasset_asset_preservation_report* report, uasset_asset_export_inspection* out, uasset_error* error);
+    const uasset_asset_preservation_report* report, uasset_asset_export_inspection* out,
+    uasset_error* error);
 
 /**
  * Borrows the exact retained export payload bytes.
@@ -194,9 +196,9 @@ UASSET_API uasset_status uasset_asset_preservation_get_export_payload(
  * Returns UNSUPPORTED_OPERATION when the export was not framed. The pointer is
  * valid until report release; outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_asset_preservation_get_tagged_stream(const uasset_asset_preservation_report* report,
-                                                         const uint8_t** out_data, size_t* out_size,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_tagged_stream(
+    const uasset_asset_preservation_report* report, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /**
  * Borrows the exact retained opaque native block bytes.
@@ -204,9 +206,9 @@ UASSET_API uasset_status uasset_asset_preservation_get_tagged_stream(const uasse
  * Returns UNSUPPORTED_OPERATION when inspection reported no opaque block. The
  * pointer is valid until report release; outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_asset_preservation_get_opaque_native(const uasset_asset_preservation_report* report,
-                                                         const uint8_t** out_data, size_t* out_size,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_asset_preservation_get_opaque_native(
+    const uasset_asset_preservation_report* report, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Returns the number of copied custom-version entries, or 0 for NULL. */
 UASSET_API uint32_t
@@ -219,9 +221,9 @@ uasset_asset_preservation_custom_version_count(const uasset_asset_preservation_r
  * uasset_string_release. Outputs remain unchanged on error.
  */
 UASSET_API uasset_status uasset_asset_preservation_get_custom_version(
-    const uasset_asset_preservation_report* report, uint32_t index, uasset_custom_version_info* out_info,
-    uasset_string* out_key, uasset_string* out_friendly_name, uasset_string* out_registered_name,
-    uasset_error* error);
+    const uasset_asset_preservation_report* report, uint32_t index,
+    uasset_custom_version_info* out_info, uasset_string* out_key, uasset_string* out_friendly_name,
+    uasset_string* out_registered_name, uasset_error* error);
 
 /** Releases a preservation report. NULL is accepted. */
 UASSET_API void uasset_asset_preservation_report_release(uasset_asset_preservation_report* report);

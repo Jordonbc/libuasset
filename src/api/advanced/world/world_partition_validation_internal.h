@@ -11,16 +11,28 @@
 #include <libuasset/advanced/world/world_partition_registry.h>
 #include <libuasset/libuasset.h>
 
+#include "world/world_partition_actor_descriptor.h"
+#include "world/world_partition_versions.h"
+
 namespace libuasset::c_api_detail {
+
+/**
+ * Translates the public gate-version struct into the private record.
+ *
+ * @param versions Public ABI gate-version record.
+ * @return Equivalent private gate-version record.
+ */
+libuasset::WorldPartitionVersions
+translate_world_partition_versions(const uasset_world_partition_versions& versions) noexcept;
 
 /** One decoded actor descriptor observed while scanning package metadata. */
 struct ActorDescriptorRecord {
     /** Registry match metadata identifying the descriptor object. */
     uasset_actor_registry_match_info match_info{};
     /** Decoded descriptor field summary. */
-    uasset_wp_actor_descriptor_info info{};
+    libuasset::WpActorDescriptorInfo info{};
     /** Stored DataLayers FName references when requested by the scan. */
-    std::vector<uasset_name_ref> data_layers;
+    std::vector<libuasset::NameRef> data_layers;
 };
 
 /** Aggregate outcome of scanning package-local actor registry descriptors. */
@@ -42,8 +54,8 @@ struct ActorDescriptorScan {
  * @param error Optional error output.
  * @return UASSET_OK, or the name-resolution failure status.
  */
-uasset_status resolve_name_text(const uasset_package* package, uasset_name_ref name, std::string& out,
-                                uasset_error* error);
+uasset_status resolve_name_text(const uasset_package* package, uasset_name_ref name,
+                                std::string& out, uasset_error* error);
 
 /**
  * Returns true when a class reference resolves to the exact class or derives locally from it.
@@ -83,8 +95,8 @@ bool export_class_is_or_derives(const uasset_package* package, const uasset_obje
  * @return UASSET_OK, or the first discovery/metadata/decode failure.
  */
 uasset_status scan_package_actor_descriptors(const uasset_package* package,
-                                             const uasset_world_partition_versions* versions,
-                                             bool collect_data_layer_names, ActorDescriptorScan& out,
-                                             uasset_error* error);
+                                             const libuasset::WorldPartitionVersions* versions,
+                                             bool collect_data_layer_names,
+                                             ActorDescriptorScan& out, uasset_error* error);
 
 } // namespace libuasset::c_api_detail

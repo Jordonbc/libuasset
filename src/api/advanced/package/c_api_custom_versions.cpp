@@ -20,12 +20,13 @@ uasset_status allocation_error(uasset_error* error) noexcept {
 }
 } // namespace
 
-uasset_status uasset_package_find_custom_version(const uasset_package* package, uasset_custom_version_key key,
-                                         uint8_t* out_found, int32_t* out_version,
-                                         uasset_error* error) try {
+uasset_status uasset_package_find_custom_version(const uasset_package* package,
+                                                 uasset_custom_version_key key, uint8_t* out_found,
+                                                 int32_t* out_version, uasset_error* error) try {
     uasset_error_clear(error);
     if (package == nullptr || out_found == nullptr || out_version == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Package and both custom version outputs are required");
     }
     const std::optional<std::int32_t> stored =
@@ -39,16 +40,18 @@ uasset_status uasset_package_find_custom_version(const uasset_package* package, 
     return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              "custom-versions");
 } catch (...) {
-    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected failure reading custom version",
-                             "custom-versions");
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                             "Unexpected failure reading custom version", "custom-versions");
 }
 
-uasset_status uasset_package_custom_version_at_least(const uasset_package* package, uasset_custom_version_key key,
-                                             int32_t threshold, uint8_t* out_at_least,
-                                             uasset_error* error) try {
+uasset_status uasset_package_custom_version_at_least(const uasset_package* package,
+                                                     uasset_custom_version_key key,
+                                                     int32_t threshold, uint8_t* out_at_least,
+                                                     uasset_error* error) try {
     uasset_error_clear(error);
     if (package == nullptr || out_at_least == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
                                  "Package and custom version gate output are required");
     }
     const CustomVersionEntry* entry = package->package.summary.custom_versions.find(guid(key));
@@ -67,13 +70,13 @@ uasset_status uasset_package_custom_version_at_least(const uasset_package* packa
 }
 
 uasset_status uasset_custom_version_register(uasset_custom_version_key key, const char* name,
-                                     int32_t latest_supported, uint8_t has_latest_supported,
-                                     uasset_error* error) try {
+                                             int32_t latest_supported, uint8_t has_latest_supported,
+                                             uasset_error* error) try {
     uasset_error_clear(error);
     if (name == nullptr || name[0] == '\0') {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Custom version registration requires a non-empty name",
-                                 "custom-versions");
+        return make_error_status(
+            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+            "Custom version registration requires a non-empty name", "custom-versions");
     }
     std::string descriptor_name(name);
     const Status status = register_custom_version(guid(key), std::move(descriptor_name),
@@ -92,12 +95,13 @@ uasset_status uasset_custom_version_register(uasset_custom_version_key key, cons
                              "Unexpected failure registering custom version", "custom-versions");
 }
 
-uasset_status uasset_package_declare_custom_version(uasset_package* package, uasset_custom_version_key key,
-                                            int32_t version, uasset_error* error) try {
+uasset_status uasset_package_declare_custom_version(uasset_package* package,
+                                                    uasset_custom_version_key key, int32_t version,
+                                                    uasset_error* error) try {
     uasset_error_clear(error);
     if (package == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package is required");
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument, "Package is required");
     }
     Package& p = package->package;
     if (!p.programmatic || !p.exports.entries().empty()) {
@@ -112,13 +116,14 @@ uasset_status uasset_package_declare_custom_version(uasset_package* package, uas
         if (*existing == version) {
             return UASSET_OK;
         }
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "A different custom version is already declared for this GUID",
-                                 "custom-versions");
+        return make_error_status(
+            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+            "A different custom version is already declared for this GUID", "custom-versions");
     }
     if (versions.size() >= ParseLimits{}.max_section_entries) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Too many custom versions", "custom-versions");
+        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument, "Too many custom versions",
+                                 "custom-versions");
     }
     const Status valid = validate_custom_version(id, version, nullptr);
     if (!valid) {

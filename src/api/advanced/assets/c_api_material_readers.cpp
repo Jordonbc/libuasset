@@ -31,9 +31,9 @@ constexpr const char* GEditorOnlyDataSuffix = "EditorOnlyData";
 
 /** Decodes one gated cached-data bool and following nested tagged struct stream. */
 uasset_status decode_cached_stream(const uasset_package* package, const uint8_t* data, size_t size,
-                               uint8_t has_saved_cached_data_gate,
-                               uasset_material_cached_stream_info* out, size_t* out_consumed,
-                               uasset_error* error) {
+                                   uint8_t has_saved_cached_data_gate,
+                                   uasset_material_cached_stream_info* out, size_t* out_consumed,
+                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -91,15 +91,17 @@ uasset_status decode_cached_stream(const uasset_package* package, const uint8_t*
 
 /** Returns true when a class family owns a material EditorOnlyData subobject. */
 bool supports_editor_only_data(uint32_t family) {
-    return family == UASSET_ASSET_FAMILY_MATERIAL_INTERFACE || family == UASSET_ASSET_FAMILY_MATERIAL ||
+    return family == UASSET_ASSET_FAMILY_MATERIAL_INTERFACE ||
+           family == UASSET_ASSET_FAMILY_MATERIAL ||
            family == UASSET_ASSET_FAMILY_MATERIAL_FUNCTION;
 }
 
 } // namespace
 
 uasset_status uasset_package_decode_material_interface_cached_stream(
-    const uasset_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
-    uasset_material_cached_stream_info* out, size_t* out_consumed, uasset_error* error) {
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uint8_t has_saved_cached_data_gate, uasset_material_cached_stream_info* out,
+    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -109,11 +111,10 @@ uasset_status uasset_package_decode_material_interface_cached_stream(
         GSection, "Unexpected material interface cached stream decode failure");
 }
 
-uasset_status uasset_package_decode_material_instance_cached_stream(const uasset_package* package,
-                                                            const uint8_t* data, size_t size,
-                                                            uint8_t has_saved_cached_data_gate,
-                                                            uasset_material_cached_stream_info* out,
-                                                            size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_package_decode_material_instance_cached_stream(
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uint8_t has_saved_cached_data_gate, uasset_material_cached_stream_info* out,
+    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -124,10 +125,10 @@ uasset_status uasset_package_decode_material_instance_cached_stream(const uasset
 }
 
 uasset_status uasset_package_find_material_editor_only_data_export(const uasset_package* package,
-                                                           uint32_t material_export_index,
-                                                           uint8_t* out_present,
-                                                           uint32_t* out_export_index,
-                                                           uasset_error* error) {
+                                                                   uint32_t material_export_index,
+                                                                   uint8_t* out_present,
+                                                                   uint32_t* out_export_index,
+                                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -283,9 +284,9 @@ uasset_status uasset_package_decode_material_interface_cached_stream_export(
 }
 
 uasset_status uasset_package_decode_material_instance_cached_stream_export(
-    const uasset_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
-    uint8_t has_saved_cached_data_gate, uasset_material_instance_cached_stream_export_info* out,
-    uasset_error* error) {
+    const uasset_package* package, uint32_t export_index,
+    uint8_t has_interface_saved_cached_data_gate, uint8_t has_saved_cached_data_gate,
+    uasset_material_instance_cached_stream_export_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -460,11 +461,9 @@ uasset_status uasset_package_get_material_interface_subobjects_info(
         GSection, "Unexpected material subobject summary failure");
 }
 
-uasset_status uasset_package_get_material_interface_subobject(const uasset_package* package,
-                                                      uint32_t material_export_index,
-                                                      uint32_t index,
-                                                      uasset_material_interface_subobject_info* out,
-                                                      uasset_error* error) {
+uasset_status uasset_package_get_material_interface_subobject(
+    const uasset_package* package, uint32_t material_export_index, uint32_t index,
+    uasset_material_interface_subobject_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -539,7 +538,8 @@ uasset_status uasset_package_get_material_interface_subobject(const uasset_packa
             result.object_name.number = child.object_name.number;
             result.is_editor_only_data =
                 libuasset::package_ascii_name_equal(*child_name, expected_name) ? 1U : 0U;
-            const uasset_status name_status = make_uasset_string(*child_name, &result.name_text, error);
+            const uasset_status name_status =
+                make_uasset_string(*child_name, &result.name_text, error);
             if (name_status != UASSET_OK) {
                 return name_status;
             }

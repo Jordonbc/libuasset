@@ -185,7 +185,7 @@ struct KeyHookState {
 };
 
 inline uasset_status key_hook(void* user_data, const std::uint8_t* data, std::size_t available,
-                          std::size_t* consumed, uasset_string* out_text, uasset_error* error) {
+                              std::size_t* consumed, uasset_string* out_text, uasset_error* error) {
     KeyHookState* state = static_cast<KeyHookState*>(user_data);
     (void)data;
     (void)error;

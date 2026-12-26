@@ -97,10 +97,10 @@ typedef struct uasset_string_wire_validation_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                          uint64_t max_payload_units,
-                                          uasset_string_wire_validation_info* out, size_t* out_consumed,
-                                          uasset_error* error);
+UASSET_API uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uint8_t* data,
+                                                      size_t size, uint64_t max_payload_units,
+                                                      uasset_string_wire_validation_info* out,
+                                                      size_t* out_consumed, uasset_error* error);
 
 /**
  * Validates one FUtf8String compact wire value and reports raw retention metadata.
@@ -122,10 +122,11 @@ UASSET_API uasset_status uasset_fstring_validate_wire(uint8_t swapped, const uin
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                              uint64_t max_payload_units,
-                                              uasset_string_wire_validation_info* out,
-                                              size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data,
+                                                          size_t size, uint64_t max_payload_units,
+                                                          uasset_string_wire_validation_info* out,
+                                                          size_t* out_consumed,
+                                                          uasset_error* error);
 
 #ifdef __cplusplus
 }

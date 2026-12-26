@@ -1,6 +1,6 @@
 #include "support/api/c_abi_acceptance_fixture.h"
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/container_semantics.h>
@@ -76,12 +76,13 @@ static uasset_package* reopen(const uint8_t* data, size_t size) {
     return package;
 }
 
-static uasset_tagged_property_list* discover(uasset_package* package, uasset_object_property_frame* frame,
-                                         uint32_t export_index) {
+static uasset_tagged_property_list*
+discover(uasset_package* package, uasset_object_property_frame* frame, uint32_t export_index) {
     uasset_tagged_property_list* list = NULL;
     memset(frame, 0, sizeof(*frame));
     uasset_error error = {0};
-    CHECK(uasset_package_read_export_properties(package, export_index, frame, &list, &error) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(package, export_index, frame, &list, &error) ==
+              UASSET_OK &&
           list != NULL);
     CHECK(frame->stream.offset == 0U);
     if (error.code != UASSET_OK)
@@ -117,12 +118,13 @@ static void check_invariants(uasset_package* package, const uint8_t opaque[4],
           info.script_serialization_end_offset < info.serial_size);
     const uint8_t* raw = NULL;
     size_t size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 2U, &raw, &size, NULL) == UASSET_OK && raw != NULL &&
-          size == (size_t)info.script_serialization_end_offset + 4U);
+    CHECK(uasset_package_get_export_payload(package, 2U, &raw, &size, NULL) == UASSET_OK &&
+          raw != NULL && size == (size_t)info.script_serialization_end_offset + 4U);
     CHECK(raw[(size_t)info.script_serialization_end_offset] == 0U);
     const uint8_t* unrelated = NULL;
     size_t unrelated_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 1U, &unrelated, &unrelated_size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(package, 1U, &unrelated, &unrelated_size, NULL) ==
+              UASSET_OK &&
           unrelated != NULL && unrelated_size >= 30U && memcmp(unrelated + 26U, opaque, 4U) == 0);
     uasset_object_property_frame bool_frame = {0};
     uasset_tagged_property_list* bool_list = discover(package, &bool_frame, 0U);
@@ -178,8 +180,9 @@ static void run_proof_workflow(int swapped) {
     numbers_tag.name.index = N_NUMBERS;
     numbers_tag.type_nodes = int_nodes;
     numbers_tag.type_node_count = 2U;
-    CHECK(uasset_package_replace_tagged_property(package, 0U, numbers, &numbers_tag, modified_numbers,
-                                             modified_numbers_size, &error) == UASSET_OK);
+    CHECK(uasset_package_replace_tagged_property(package, 0U, numbers, &numbers_tag,
+                                                 modified_numbers, modified_numbers_size,
+                                                 &error) == UASSET_OK);
     uasset_buffer_release(modified_numbers);
 
     const uasset_property_type_node str_nodes[1] = {{{N_STR_PROPERTY, 0}, 0}};
@@ -194,7 +197,7 @@ static void run_proof_workflow(int swapped) {
     hello[5] = 'e';
     hello[6] = 0U;
     CHECK(uasset_package_insert_tagged_property(package, 0U, 4U, &extra_tag, hello, sizeof(hello),
-                                            &error) == UASSET_OK);
+                                                &error) == UASSET_OK);
     list = discover(package, &frame, 0U);
     CHECK(list != NULL && uasset_tagged_property_list_count(list) == 5U);
     uasset_tagged_property_list_release(list);
@@ -210,15 +213,15 @@ static void run_proof_workflow(int swapped) {
     caption_tag.type_nodes = str_nodes;
     caption_tag.type_node_count = 1U;
     CHECK(uasset_package_replace_tagged_property(package, 0U, caption, &caption_tag, long_text,
-                                             sizeof(long_text), &error) == UASSET_OK);
+                                                 sizeof(long_text), &error) == UASSET_OK);
 
     frame = (uasset_object_property_frame){0};
     list = discover(package, &frame, 0U);
     uasset_tagged_property_list_release(list);
     const uasset_tagged_stream_range range = {0U, frame.stream.length, 0U, 1U};
     CHECK(uasset_package_edit_container_value(package, &range, numbers, NULL,
-                                          UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 2U, 0U, &insert_node,
-                                          1U, &error) == UASSET_OK);
+                                              UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 2U, 0U,
+                                              &insert_node, 1U, &error) == UASSET_OK);
     frame = (uasset_object_property_frame){0};
     list = discover(package, &frame, 0U);
     uasset_tagged_property_list_release(list);
@@ -227,7 +230,7 @@ static void run_proof_workflow(int swapped) {
     destination.type_name = "Int64Property";
     uasset_property_value* converted = NULL;
     CHECK(uasset_package_convert_property_value(package, &frame.stream, counter, &destination, NULL,
-                                            &converted, &error) == UASSET_OK);
+                                                &converted, &error) == UASSET_OK);
     CHECK(converted != NULL);
     uasset_property_value_release(converted);
 
@@ -244,16 +247,17 @@ static void run_proof_workflow(int swapped) {
         uasset_tagged_property_list_release(list);
         const uasset_tagged_stream_range reopened_range = {0U, frame.stream.length, 0U, 1U};
         uasset_fstring_value* text = NULL;
-        CHECK(uasset_package_get_fstring_property(package, &reopened_range, caption, &text, &error) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_get_fstring_property(package, &reopened_range, caption, &text,
+                                                  &error) == UASSET_OK &&
               text != NULL);
         uasset_fstring_view view = {0};
-        CHECK(uasset_fstring_get_view(text, &view, &error) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
-              view.units == 10U && view.ansi != NULL && memcmp(view.ansi, "Content", 7U) == 0);
+        CHECK(uasset_fstring_get_view(text, &view, &error) == UASSET_OK &&
+              view.form == UASSET_FSTRING_ANSI && view.units == 10U && view.ansi != NULL &&
+              memcmp(view.ansi, "Content", 7U) == 0);
         uasset_fstring_release(text);
         uasset_numeric_value got = {0};
-        CHECK(uasset_package_get_numeric_property(package, &reopened_range, counter, &got, &error) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_get_numeric_property(package, &reopened_range, counter, &got,
+                                                  &error) == UASSET_OK &&
               got.kind == UASSET_NUMERIC_INT64 && got.value.i64 == 7);
         size_t second_size = 0U;
         uint8_t* second = serialize(package, &second_size);
@@ -271,7 +275,8 @@ static void run_workflow(int swapped) {
     size_t initial_size = 0U;
     size_t script_end = 0U;
     uint8_t opaque[4] = {0};
-    uasset_test_build_c_abi_acceptance_package(swapped, &initial, &initial_size, &script_end, opaque);
+    uasset_test_build_c_abi_acceptance_package(swapped, &initial, &initial_size, &script_end,
+                                               opaque);
     CHECK(initial != NULL && initial_size > 0U && script_end > 0U);
     if (!initial) {
         return;
@@ -306,11 +311,13 @@ static void run_workflow(int swapped) {
     /* Step 3: scalar, string, reference, struct (native Guid) and container edits. */
     uasset_error error = {0};
     const uasset_numeric_value replacement = {UASSET_NUMERIC_INT32, {.i32 = 91}};
-    CHECK(uasset_package_set_numeric_property(package, &frame.stream, counter, &replacement, &error) ==
+    CHECK(uasset_package_set_numeric_property(package, &frame.stream, counter, &replacement,
+                                              &error) == UASSET_OK);
+    CHECK(uasset_package_set_bool_property(package, &bool_frame.stream, enabled, 0U, &error) ==
           UASSET_OK);
-    CHECK(uasset_package_set_bool_property(package, &bool_frame.stream, enabled, 0U, &error) == UASSET_OK);
     CHECK(uasset_package_set_object_ref_property(package, &frame.stream, reference,
-                                             UASSET_REFERENCE_PROPERTY_OBJECT, -1, &error) == UASSET_OK);
+                                                 UASSET_REFERENCE_PROPERTY_OBJECT, -1,
+                                                 &error) == UASSET_OK);
     uasset_core_struct_value guid = {0};
     guid.kind = UASSET_CORE_GUID;
     guid.value.guid_words[0] = 0x11223344U;
@@ -318,7 +325,7 @@ static void run_workflow(int swapped) {
     guid.value.guid_words[2] = 0x99AABBCBU;
     guid.value.guid_words[3] = 0xDDEEFF00U;
     CHECK(uasset_package_set_native_core_struct_property(package, &bool_frame.stream, id, &guid,
-                                                     &error) == UASSET_OK);
+                                                         &error) == UASSET_OK);
     const uasset_typed_container_schema_step schema[2] = {
         {UASSET_TYPED_CONTAINER_ARRAY, 0U, 0U, "ArrayProperty", NULL, NULL},
         {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", NULL, NULL}};
@@ -359,15 +366,17 @@ static void run_workflow(int swapped) {
     CHECK(list != NULL && find_ordinal(list, N_CAPTION) == 0U);
     uasset_tagged_property_list_release(list);
     uasset_fstring_value* text = NULL;
-    CHECK(uasset_package_get_fstring_property(package, &range, caption, &text, &error) == UASSET_OK &&
+    CHECK(uasset_package_get_fstring_property(package, &range, caption, &text, &error) ==
+              UASSET_OK &&
           text != NULL);
     uasset_fstring_view text_view = {0};
     CHECK(uasset_fstring_get_view(text, &text_view, &error) == UASSET_OK &&
-          text_view.form == UASSET_FSTRING_ANSI && text_view.units == 2U && text_view.ansi != NULL &&
-          memcmp(text_view.ansi, "Hi", 2U) == 0);
+          text_view.form == UASSET_FSTRING_ANSI && text_view.units == 2U &&
+          text_view.ansi != NULL && memcmp(text_view.ansi, "Hi", 2U) == 0);
     uasset_fstring_release(text);
     uasset_numeric_value got = {0};
-    CHECK(uasset_package_get_numeric_property(package, &range, counter, &got, &error) == UASSET_OK &&
+    CHECK(uasset_package_get_numeric_property(package, &range, counter, &got, &error) ==
+              UASSET_OK &&
           got.kind == UASSET_NUMERIC_INT32 && got.value.i32 == 91);
     uasset_object_property_frame bool_frame_after = {0};
     uasset_tagged_property_list* bool_list_after = discover(package, &bool_frame_after, 0U);
@@ -375,11 +384,12 @@ static void run_workflow(int swapped) {
     uasset_tagged_property_list_release(bool_list_after);
     const uasset_tagged_stream_range bool_range = {0U, bool_frame_after.stream.length, 0U, 1U};
     uint8_t flag = 99U;
-    CHECK(uasset_package_get_bool_property(package, &bool_range, enabled, &flag, &error) == UASSET_OK &&
+    CHECK(uasset_package_get_bool_property(package, &bool_range, enabled, &flag, &error) ==
+              UASSET_OK &&
           flag == 0U);
     uasset_core_struct_value got_guid = {0};
-    CHECK(uasset_package_get_native_core_struct_property(package, &bool_range, id, &got_guid, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_package_get_native_core_struct_property(package, &bool_range, id, &got_guid,
+                                                         &error) == UASSET_OK &&
           got_guid.kind == UASSET_CORE_GUID && got_guid.value.guid_words[0] == 0x11223344U);
     CHECK(uasset_property_value_get_node(NULL, 0U, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
 

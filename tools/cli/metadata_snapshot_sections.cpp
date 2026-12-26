@@ -123,7 +123,7 @@ bool collect_gatherable_text(uasset_package* package, PackageSnapshot& out, uass
         uasset_error local;
         uasset_error_clear(&local);
         if (uasset_package_get_gatherable_text_entry(package, index, &info, &namespace_name,
-                                                 &source_string, &local) != UASSET_OK) {
+                                                     &source_string, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -144,9 +144,9 @@ bool collect_gatherable_text(uasset_package* package, PackageSnapshot& out, uass
             uasset_string dev_notes{};
             uasset_error context_error;
             uasset_error_clear(&context_error);
-            if (uasset_package_get_gatherable_text_context(package, index, context_index, &context_info,
-                                                       &key_name, &site_description, &dev_notes,
-                                                       &context_error) != UASSET_OK) {
+            if (uasset_package_get_gatherable_text_context(
+                    package, index, context_index, &context_info, &key_name, &site_description,
+                    &dev_notes, &context_error) != UASSET_OK) {
                 error = context_error;
                 return false;
             }
@@ -156,8 +156,8 @@ bool collect_gatherable_text(uasset_package* package, PackageSnapshot& out, uass
             context.site_description = take_string(site_description);
             context.dev_notes = take_string(dev_notes);
             if (!collect_loc_metadata_object(package, index, context_index,
-                                             UASSET_LOC_METADATA_CONTEXT_INFO, context.info_metadata,
-                                             error) ||
+                                             UASSET_LOC_METADATA_CONTEXT_INFO,
+                                             context.info_metadata, error) ||
                 !collect_loc_metadata_object(package, index, context_index,
                                              UASSET_LOC_METADATA_CONTEXT_KEY, context.key_metadata,
                                              error)) {
@@ -170,7 +170,8 @@ bool collect_gatherable_text(uasset_package* package, PackageSnapshot& out, uass
     return true;
 }
 
-bool collect_import_type_hierarchies(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+bool collect_import_type_hierarchies(uasset_package* package, PackageSnapshot& out,
+                                     uasset_error& error) {
     const std::uint32_t count = uasset_package_import_type_hierarchy_count(package);
     out.import_type_hierarchies.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -178,8 +179,8 @@ bool collect_import_type_hierarchies(uasset_package* package, PackageSnapshot& o
         std::uint32_t super_count = 0U;
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_import_type_hierarchy_entry(package, index, &package_index, &super_count,
-                                                       &local) != UASSET_OK) {
+        if (uasset_package_get_import_type_hierarchy_entry(package, index, &package_index,
+                                                           &super_count, &local) != UASSET_OK) {
             error = local;
             return false;
         }
@@ -202,9 +203,9 @@ bool collect_import_type_hierarchies(uasset_package* package, PackageSnapshot& o
             uasset_string class_package_name{};
             uasset_error resource_error;
             uasset_error_clear(&resource_error);
-            if (uasset_package_get_import_type_resource(package, index, resource_index, &type_name,
-                                                    &package_name, &class_name, &class_package_name,
-                                                    &resource_error) != UASSET_OK) {
+            if (uasset_package_get_import_type_resource(
+                    package, index, resource_index, &type_name, &package_name, &class_name,
+                    &class_package_name, &resource_error) != UASSET_OK) {
                 error = resource_error;
                 return false;
             }
@@ -242,7 +243,8 @@ bool collect_offset_table(uasset_package* package, PackageSnapshot& out, uasset_
         std::uint64_t offset = 0U;
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_offset_table_nested_offset(package, index, &offset, &local) != UASSET_OK) {
+        if (uasset_package_get_offset_table_nested_offset(package, index, &offset, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -251,14 +253,16 @@ bool collect_offset_table(uasset_package* package, PackageSnapshot& out, uasset_
     return true;
 }
 
-bool collect_preload_dependencies(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
+bool collect_preload_dependencies(uasset_package* package, PackageSnapshot& out,
+                                  uasset_error& error) {
     const std::uint32_t count = uasset_package_preload_dependency_count(package);
     out.preload_dependencies.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
         std::int32_t dependency = 0;
         uasset_error local;
         uasset_error_clear(&local);
-        if (uasset_package_get_preload_dependency(package, index, &dependency, &local) != UASSET_OK) {
+        if (uasset_package_get_preload_dependency(package, index, &dependency, &local) !=
+            UASSET_OK) {
             error = local;
             return false;
         }
@@ -284,7 +288,8 @@ bool collect_section_snapshots(uasset_package* package, PackageSnapshot& out, ua
 bool collect_registry_bitsets(uasset_package* package, PackageSnapshot& out, uasset_error& error) {
     const BitsetTarget targets[2] = {
         {UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, &out.import_used_in_game_words},
-        {UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, &out.soft_package_used_in_game_words},
+        {UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME,
+         &out.soft_package_used_in_game_words},
     };
     for (const BitsetTarget& target : targets) {
         const std::uint32_t count =
@@ -295,7 +300,7 @@ bool collect_registry_bitsets(uasset_package* package, PackageSnapshot& out, uas
             uasset_error local;
             uasset_error_clear(&local);
             if (uasset_package_get_asset_registry_bitset_word(package, target.kind, index, &word,
-                                                          &local) != UASSET_OK) {
+                                                              &local) != UASSET_OK) {
                 error = local;
                 return false;
             }

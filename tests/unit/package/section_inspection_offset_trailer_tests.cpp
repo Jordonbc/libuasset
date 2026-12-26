@@ -122,7 +122,8 @@ std::vector<std::uint8_t> build_offset_table_block(bool byte_swapped) {
 bool find_section(const std::vector<std::uint8_t>& bytes, const char* wanted,
                   uasset_section_info& out) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     if (package == nullptr) {
         return false;
     }
@@ -175,8 +176,8 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
                                    std::uint64_t table_offset, bool byte_swapped) {
     uasset_error error{};
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
-        bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_OFFSET_TABLE), nullptr,
-        &error);
+        bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_OFFSET_TABLE),
+        nullptr, &error);
     CHECK(inspection != nullptr);
     if (inspection == nullptr) {
         std::cerr << "offset table inspection failed: " << error.message << "\n";
@@ -191,14 +192,16 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
     CHECK(summary.byte_swapped == (byte_swapped ? 1U : 0U));
     CHECK(uasset_package_inspection_offset_table_row_count(inspection) == 2U);
     uasset_offset_table_row_info row{};
-    CHECK(uasset_package_inspection_get_offset_table_row(inspection, 0U, &row, &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_offset_table_row(inspection, 0U, &row, &error) ==
+          UASSET_OK);
     CHECK(row.struct_size == static_cast<std::uint32_t>(sizeof(row)));
     CHECK(std::memcmp(row.fourcc, kFirstRowFourCC, kFourCCBytes) == 0);
     CHECK(row.reserved_field == kFirstRowReserved);
     CHECK(row.reserved_padding == 0U);
     CHECK(row.offset == kFirstRowOffset);
     CHECK(row.size == kFirstRowSize);
-    CHECK(uasset_package_inspection_get_offset_table_row(inspection, 1U, &row, &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_offset_table_row(inspection, 1U, &row, &error) ==
+          UASSET_OK);
     CHECK(std::memcmp(row.fourcc, kSecondRowFourCC, kFourCCBytes) == 0);
     CHECK(row.reserved_field == 0U);
     CHECK(row.offset == kSecondRowOffset);
@@ -206,12 +209,13 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
     CHECK(uasset_package_inspection_offset_table_nested_offset_count(inspection) == 1U);
     std::uint64_t nested_offset = 0U;
     CHECK(uasset_package_inspection_get_offset_table_nested_offset(inspection, 0U, &nested_offset,
-                                                               &error) == UASSET_OK);
+                                                                   &error) == UASSET_OK);
     CHECK(nested_offset == table_offset);
     CHECK(uasset_package_inspection_offset_table_range_count(inspection) == 1U);
     uasset_offset_table_range_info range{};
     std::memset(&range, kSentinelByte, sizeof(range));
-    CHECK(uasset_package_inspection_get_offset_table_range(inspection, 0U, &range, &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_offset_table_range(inspection, 0U, &range, &error) ==
+          UASSET_OK);
     CHECK(range.struct_size == static_cast<std::uint32_t>(sizeof(range)));
     CHECK(range.reserved0 == 0U);
     CHECK(range.offset == table_offset);
@@ -274,7 +278,7 @@ void test_trailer_selection() {
     uasset_trailer_entry_info entry_info{};
     uasset_string mode_name{};
     CHECK(uasset_package_inspection_get_trailer_entry(inspection, 0U, &entry_info, &mode_name,
-                                                  &error) == UASSET_OK);
+                                                      &error) == UASSET_OK);
     CHECK(entry_info.struct_size == static_cast<std::uint32_t>(sizeof(entry_info)));
     CHECK(entry_info.flags == kExpectedEntryFlags);
     CHECK(entry_info.filter_flags == kExpectedFilterFlags);
@@ -291,8 +295,8 @@ void test_trailer_selection() {
 
     const std::vector<std::uint8_t> swapped = test_fixtures::build_metadata_rich_package_swapped();
     inspection = uasset_package_inspection_open_memory(
-        swapped.data(), swapped.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr,
-        &error);
+        swapped.data(), swapped.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER),
+        nullptr, &error);
     CHECK(inspection != nullptr);
     if (inspection == nullptr) {
         return;
@@ -322,8 +326,8 @@ void test_selected_unselected_failures() {
     CHECK(patch_offset_table(patched, false, table_offset));
     write_u8(patched, table_offset, static_cast<std::uint8_t>('X'));
     uasset_package_inspection* trailer_only = uasset_package_inspection_open_memory(
-        patched.data(), patched.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr,
-        &error);
+        patched.data(), patched.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER),
+        nullptr, &error);
     CHECK(trailer_only != nullptr);
     if (trailer_only != nullptr) {
         uasset_package_inspection_summary summary{};
@@ -337,9 +341,10 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(trailer_only);
     }
     error = {};
-    CHECK(uasset_package_inspection_open_memory(patched.data(), patched.size(),
-                                            static_cast<std::uint32_t>(UASSET_INSPECTION_OFFSET_TABLE),
-                                            nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              patched.data(), patched.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_OFFSET_TABLE), nullptr,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -363,25 +368,25 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(names_only);
     }
     error = {};
-    CHECK(uasset_package_inspection_open_memory(bad_trailer.data(), bad_trailer.size(),
-                                            static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER),
-                                            nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_trailer.data(), bad_trailer.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr, &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 
     std::vector<std::uint8_t> bad_end_tag = base;
     write_u32(bad_end_tag, trailer_section.offset - 4U, 0U, false);
-    names_only = uasset_package_inspection_open_memory(bad_end_tag.data(), bad_end_tag.size(),
-                                                   static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES),
-                                                   nullptr, &error);
+    names_only = uasset_package_inspection_open_memory(
+        bad_end_tag.data(), bad_end_tag.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES),
+        nullptr, &error);
     CHECK(names_only != nullptr);
     if (names_only != nullptr) {
         uasset_package_inspection_release(names_only);
     }
     error = {};
-    CHECK(uasset_package_inspection_open_memory(bad_end_tag.data(), bad_end_tag.size(),
-                                            static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER),
-                                            nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_end_tag.data(), bad_end_tag.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr, &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 }
@@ -395,8 +400,8 @@ void test_failure_outputs() {
     CHECK(uasset_package_inspection_trailer_entry_count(nullptr) == 0U);
 
     uasset_package_inspection* names_only = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES), nullptr,
-        &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES),
+        nullptr, &error);
     CHECK(names_only != nullptr);
     if (names_only != nullptr) {
         uasset_offset_table_row_info row{};
@@ -426,7 +431,7 @@ void test_failure_outputs() {
         const uasset_trailer_entry_info entry_sentinel = entry_info;
         uasset_string mode_name{};
         CHECK(uasset_package_inspection_get_trailer_entry(names_only, 0U, &entry_info, &mode_name,
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&entry_info, &entry_sentinel, sizeof(entry_info)) == 0);
         CHECK(mode_name.data == nullptr && mode_name.length == 0U);
         uasset_package_inspection_release(names_only);
@@ -434,7 +439,8 @@ void test_failure_outputs() {
 
     const std::vector<std::uint8_t> f1 = test_fixtures::build_f1_package();
     uasset_package_inspection* absent_trailer = uasset_package_inspection_open_memory(
-        f1.data(), f1.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr, &error);
+        f1.data(), f1.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER), nullptr,
+        &error);
     CHECK(absent_trailer != nullptr);
     if (absent_trailer != nullptr) {
         uasset_package_inspection_summary summary{};
@@ -447,8 +453,9 @@ void test_failure_outputs() {
         CHECK(uasset_package_inspection_trailer_entry_count(absent_trailer) == 0U);
         uasset_trailer_entry_info entry_info{};
         uasset_string mode_name{};
-        CHECK(uasset_package_inspection_get_trailer_entry(absent_trailer, 0U, &entry_info, &mode_name,
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_trailer_entry(absent_trailer, 0U, &entry_info,
+                                                          &mode_name,
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_inspection_release(absent_trailer);
     }
 
@@ -487,18 +494,19 @@ void test_failure_outputs() {
         uasset_offset_table_row_info row{};
         std::memset(&row, kSentinelByte, sizeof(row));
         const uasset_offset_table_row_info row_sentinel = row;
-        CHECK(uasset_package_inspection_get_offset_table_row(offset_rows, kInvalidRowIndex, &row,
-                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_offset_table_row(
+                  offset_rows, kInvalidRowIndex, &row, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&row, &row_sentinel, sizeof(row)) == 0);
         uasset_offset_table_range_info range{};
         std::memset(&range, kSentinelByte, sizeof(range));
         const uasset_offset_table_range_info range_sentinel = range;
-        CHECK(uasset_package_inspection_get_offset_table_range(offset_rows, kInvalidNestedIndex, &range,
-                                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_offset_table_range(offset_rows, kInvalidNestedIndex,
+                                                               &range, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&range, &range_sentinel, sizeof(range)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
-        CHECK(uasset_package_inspection_get_offset_table_nested_offset(offset_rows, kInvalidNestedIndex,
-                                                                   &nested_offset, &error) ==
+        CHECK(uasset_package_inspection_get_offset_table_nested_offset(
+                  offset_rows, kInvalidNestedIndex, &nested_offset, &error) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(nested_offset == kSentinelOffset);
         uasset_package_inspection_release(offset_rows);
@@ -522,8 +530,8 @@ void test_failure_outputs() {
         const uasset_trailer_entry_info info_sentinel = info;
         uasset_string mode_name{};
         CHECK(uasset_package_inspection_get_trailer_entry(trailer_loaded, kInvalidTrailerEntryIndex,
-                                                      &info, &mode_name,
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                          &info, &mode_name,
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
         CHECK(mode_name.data == nullptr && mode_name.length == 0U);
         uasset_package_inspection_release(trailer_loaded);

@@ -145,7 +145,7 @@ void test_metadata_getter_sweeps(uasset_package* package) {
         "uasset_package_get_gatherable_text_context", package,
         [](uasset_package* p, GatherableContextOutputs& o, uasset_error* e) {
             return uasset_package_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.key, &o.site,
-                                                          &o.notes, e);
+                                                              &o.notes, e);
         },
         [](const GatherableContextOutputs& o, const SweepResult& r) {
             verify_string(o.key, r);
@@ -183,7 +183,7 @@ void test_metadata_getter_sweeps(uasset_package* package) {
         "uasset_package_get_import_type_resource", package,
         [](uasset_package* p, FourStrings& o, uasset_error* e) {
             return uasset_package_get_import_type_resource(p, 0U, 0U, &o.first, &o.second, &o.third,
-                                                       &o.fourth, e);
+                                                           &o.fourth, e);
         },
         [](const FourStrings& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -275,7 +275,7 @@ void test_actor_metadata_sweeps(uasset_package* package) {
         "uasset_package_find_actor_registry_metadata", package,
         [](uasset_package* p, FindOutputs& o, uasset_error* e) {
             return uasset_package_find_actor_registry_metadata(p, &o.found, &o.index, &o.class_path,
-                                                           &o.metadata, e);
+                                                               &o.metadata, e);
         },
         [](const FindOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -329,8 +329,8 @@ void test_inspection_string_sweeps(const uasset_package_inspection* inspection) 
     sweep_package_case<SoftObjectPathOutputs>(
         "uasset_package_inspection_get_soft_object_path", inspection,
         [](const uasset_package_inspection* p, SoftObjectPathOutputs& o, uasset_error* e) {
-            return uasset_package_inspection_get_soft_object_path(p, 0U, &o.info, &o.first, &o.second,
-                                                              &o.third, e);
+            return uasset_package_inspection_get_soft_object_path(p, 0U, &o.info, &o.first,
+                                                                  &o.second, &o.third, e);
         },
         [](const SoftObjectPathOutputs& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -387,8 +387,8 @@ void test_inspection_string_sweeps(const uasset_package_inspection* inspection) 
     sweep_package_case<GatherableOutputs>(
         "uasset_package_inspection_get_gatherable_text", inspection,
         [](const uasset_package_inspection* p, GatherableOutputs& o, uasset_error* e) {
-            return uasset_package_inspection_get_gatherable_text(p, 0U, &o.info, &o.first, &o.second,
-                                                             e);
+            return uasset_package_inspection_get_gatherable_text(p, 0U, &o.info, &o.first,
+                                                                 &o.second, e);
         },
         [](const GatherableOutputs& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -408,8 +408,8 @@ void test_inspection_string_sweeps(const uasset_package_inspection* inspection) 
     sweep_package_case<GatherContextOutputs>(
         "uasset_package_inspection_get_gatherable_text_context", inspection,
         [](const uasset_package_inspection* p, GatherContextOutputs& o, uasset_error* e) {
-            return uasset_package_inspection_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.first,
-                                                                     &o.second, &o.third, e);
+            return uasset_package_inspection_get_gatherable_text_context(
+                p, 0U, 0U, &o.info, &o.first, &o.second, &o.third, e);
         },
         [](const GatherContextOutputs& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -537,13 +537,15 @@ void test_open_variant_sweeps(const std::vector<std::uint8_t>& bytes, const char
     uasset_parse_limits limits{};
     uasset_parse_limits_init(&limits);
     const long baseline = live_allocations();
-    sweep_package_pointer("uasset_package_open_memory_with_limits", baseline, [&](uasset_error* error) {
-        return uasset_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, &limits,
-                                                  error);
-    });
-    sweep_package_pointer("uasset_package_open_file_with_limits", baseline, [&](uasset_error* error) {
-        return uasset_package_open_file_with_limits(input_path, nullptr, &limits, error);
-    });
+    sweep_package_pointer("uasset_package_open_memory_with_limits", baseline,
+                          [&](uasset_error* error) {
+                              return uasset_package_open_memory_with_limits(
+                                  bytes.data(), bytes.size(), nullptr, &limits, error);
+                          });
+    sweep_package_pointer(
+        "uasset_package_open_file_with_limits", baseline, [&](uasset_error* error) {
+            return uasset_package_open_file_with_limits(input_path, nullptr, &limits, error);
+        });
     sweep_package_pointer("uasset_package_open_file_mapped", baseline, [&](uasset_error* error) {
         return uasset_package_open_file_mapped(input_path, nullptr, error);
     });
@@ -553,7 +555,8 @@ void test_open_variant_sweeps(const std::vector<std::uint8_t>& bytes, const char
 /** Sweeps trailer payload validation and trailer-entry extraction exports. */
 void test_trailer_sweeps(const std::vector<std::uint8_t>& bytes) {
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -629,8 +632,8 @@ int main(int argc, char** argv) {
         uasset_package_release(package);
     }
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
-        metadata.data(), metadata.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
-        &open_error);
+        metadata.data(), metadata.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL),
+        nullptr, &open_error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         test_inspection_string_sweeps(inspection);

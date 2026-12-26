@@ -8,13 +8,13 @@
 
 #include "support/api/c_abi_acceptance_fixture.h"
 
-#define CHECK(expression) \
-do { \
-if (!(expression)) { \
-fprintf(stderr, "line %d: %s\n", __LINE__, #expression); \
-++GFailures; \
-} \
-} while (0)
+#define CHECK(expression)                                                                          \
+    do {                                                                                           \
+        if (!(expression)) {                                                                       \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #expression);                               \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
 
 static unsigned GFailures;
 
@@ -65,8 +65,8 @@ static void check_package_metadata(uasset_package* package) {
 static void check_object_metadata(uasset_package* package) {
     uasset_error error = {0};
     uasset_object_metadata metadata = {0};
-    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_EXPORT, 2U, &metadata, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_EXPORT, 2U, &metadata,
+                                             &error) == UASSET_OK);
     CHECK(metadata.kind == UASSET_OBJECT_EXPORT && metadata.index == 2U);
     CHECK(string_equals(&metadata.name, "Asset"));
     CHECK(string_equals(&metadata.path, "/Game/Test.Asset"));
@@ -74,8 +74,8 @@ static void check_object_metadata(uasset_package* package) {
     release_metadata(&metadata);
 
     memset(&metadata, 0, sizeof(metadata));
-    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_IMPORT, 1U, &metadata, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_object_metadata(package, UASSET_OBJECT_IMPORT, 1U, &metadata,
+                                             &error) == UASSET_OK);
     CHECK(metadata.kind == UASSET_OBJECT_IMPORT && metadata.index == 1U);
     CHECK(string_equals(&metadata.name, "Object"));
     CHECK(string_equals(&metadata.path, "/Script/CoreUObject.Object"));
@@ -376,23 +376,23 @@ static void write_and_reopen(uasset_package* package, int swapped) {
     }
     uasset_property_snapshot_release(snapshot);
     {
-uasset_property_snapshot* bool_snapshot = NULL;
-CHECK(uasset_package_read_properties(reopened, 0U, &bool_snapshot, &error) == UASSET_OK);
-CHECK(bool_snapshot != NULL && uasset_property_snapshot_count(bool_snapshot) == 2U);
-if (bool_snapshot != NULL) {
-uasset_value_tree* bool_tree = NULL;
-CHECK(uasset_property_snapshot_decode(reopened, bool_snapshot, 0U, &bool_tree, &error) ==
-UASSET_OK);
-if (bool_tree != NULL) {
-uasset_value_node node = {0};
-CHECK(uasset_value_tree_get_node(bool_tree, 0U, &node, &error) == UASSET_OK);
-CHECK(node.category == UASSET_VALUE_CATEGORY_BOOL && node.boolean == 1U);
-uasset_value_tree_release(bool_tree);
-}
-uasset_property_snapshot_release(bool_snapshot);
-}
-}
-uasset_package_release(reopened);
+        uasset_property_snapshot* bool_snapshot = NULL;
+        CHECK(uasset_package_read_properties(reopened, 0U, &bool_snapshot, &error) == UASSET_OK);
+        CHECK(bool_snapshot != NULL && uasset_property_snapshot_count(bool_snapshot) == 2U);
+        if (bool_snapshot != NULL) {
+            uasset_value_tree* bool_tree = NULL;
+            CHECK(uasset_property_snapshot_decode(reopened, bool_snapshot, 0U, &bool_tree,
+                                                  &error) == UASSET_OK);
+            if (bool_tree != NULL) {
+                uasset_value_node node = {0};
+                CHECK(uasset_value_tree_get_node(bool_tree, 0U, &node, &error) == UASSET_OK);
+                CHECK(node.category == UASSET_VALUE_CATEGORY_BOOL && node.boolean == 1U);
+                uasset_value_tree_release(bool_tree);
+            }
+            uasset_property_snapshot_release(bool_snapshot);
+        }
+    }
+    uasset_package_release(reopened);
 }
 
 static void put_u32(uint8_t* out, size_t* at, uint32_t value) {
@@ -414,8 +414,9 @@ static void put_type(uint8_t* out, size_t* at, uint32_t index, uint32_t children
 
 static void test_nested_numeric_edit(void) {
     static const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "MyStruct",
-        "/Game/Test", "Data", "IntProperty", "Value", "StructProperty", "Other"};
+        "None",     "/Script/CoreUObject", "Package", "Class",       "Object", "Asset",
+        "MyStruct", "/Game/Test",          "Data",    "IntProperty", "Value",  "StructProperty",
+        "Other"};
     uasset_package* package = uasset_package_create(NULL);
     CHECK(package != NULL);
     if (package == NULL) {
@@ -513,29 +514,26 @@ static void test_nested_numeric_edit(void) {
     uasset_property_snapshot* identical_snapshot = NULL;
     CHECK(uasset_package_read_properties(package, 0U, &identical_snapshot, &error) == UASSET_OK);
     CHECK(identical_snapshot != NULL);
-    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, identical_snapshot, tree,
-                                                               1U, &edit, &error) ==
-          UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(
+              package, identical_snapshot, tree, 1U, &edit, &error) == UASSET_ERROR_PRESERVATION);
     uasset_property_snapshot_release(identical_snapshot);
     CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree, 0U, &edit,
-                                                               &error) != UASSET_OK);
+                                                             &error) != UASSET_OK);
     CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree, 1U, &edit,
-                                                               &error) == UASSET_OK);
+                                                             &error) == UASSET_OK);
     uasset_property_snapshot* fresh_snapshot = NULL;
     CHECK(uasset_package_read_properties(package, 0U, &fresh_snapshot, &error) == UASSET_OK);
     CHECK(fresh_snapshot != NULL);
-    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot, tree, 1U,
-                                                               &edit, &error) ==
-          UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_property_snapshot_apply_nested_numeric_edit(
+              package, fresh_snapshot, tree, 1U, &edit, &error) == UASSET_ERROR_PRESERVATION);
     uasset_value_tree* fresh_tree = NULL;
     if (fresh_snapshot != NULL) {
         CHECK(uasset_property_snapshot_decode(package, fresh_snapshot, 0U, &fresh_tree, &error) ==
               UASSET_OK);
         CHECK(fresh_tree != NULL);
         edit.integer = 88;
-        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
-                                                                   fresh_tree, 1U, &edit,
-                                                                   &error) == UASSET_OK);
+        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(
+                  package, fresh_snapshot, fresh_tree, 1U, &edit, &error) == UASSET_OK);
     }
     uasset_value_tree_release(fresh_tree);
     uasset_property_snapshot_release(fresh_snapshot);
@@ -547,12 +545,10 @@ static void test_nested_numeric_edit(void) {
               UASSET_OK);
         edit.integer = 22;
         CHECK(fresh_tree != NULL);
+        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(
+                  package, fresh_snapshot, fresh_tree, 2U, &edit, &error) == UASSET_OK);
         CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
-                                                                   fresh_tree, 2U, &edit,
-                                                                   &error) == UASSET_OK);
-        CHECK(uasset_property_snapshot_apply_nested_numeric_edit(package, fresh_snapshot,
-                                                                   fresh_tree, 2U, &edit,
-                                                                   &error) ==
+                                                                 fresh_tree, 2U, &edit, &error) ==
               UASSET_ERROR_PRESERVATION);
     }
     uasset_value_tree_release(fresh_tree);
@@ -619,8 +615,7 @@ static void check_fstring_resize_round_trip(int swapped) {
     edit.struct_size = sizeof(edit);
     edit.kind = UASSET_PROPERTY_EDIT_STRING;
     edit.text = "Enlarged text";
-    CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error) ==
-          UASSET_OK);
+    CHECK(uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error) == UASSET_OK);
     uasset_property_snapshot_release(snapshot);
     if (error.code != 0U) {
         uasset_package_release(package);
@@ -708,7 +703,8 @@ static void check_bool_round_trip(uasset_package* package) {
     edit.kind = UASSET_PROPERTY_EDIT_BOOL;
 
     edit.boolean = 0U;
-    uasset_status apply_false = uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
+    uasset_status apply_false =
+        uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
     if (apply_false != UASSET_OK) {
         fprintf(stderr, "bool false edit failed: %s\n", error.message);
     }
@@ -721,7 +717,8 @@ static void check_bool_round_trip(uasset_package* package) {
     CHECK(snapshot != NULL);
     if (snapshot != NULL) {
         edit.boolean = 1U;
-        uasset_status apply_true = uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
+        uasset_status apply_true =
+            uasset_property_snapshot_apply_edit(package, snapshot, 0U, &edit, &error);
         if (apply_true != UASSET_OK) {
             fprintf(stderr, "bool true edit failed: %s\n", error.message);
         }

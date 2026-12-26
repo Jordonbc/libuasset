@@ -73,14 +73,14 @@ typedef struct uasset_world_data_layers_info {
 } uasset_world_data_layers_info;
 
 /** Decodes AWorldDataLayers reflected fields. */
-UASSET_API uasset_status uasset_package_decode_world_data_layers(const uasset_package* package,
-                                                     uint32_t export_index,
-                                                     uasset_world_data_layers_fields** out_fields,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_data_layers(
+    const uasset_package* package, uint32_t export_index,
+    uasset_world_data_layers_fields** out_fields, uasset_error* error);
 
 /** Copies fixed AWorldDataLayers summary. */
-UASSET_API uasset_status uasset_world_data_layers_get_info(const uasset_world_data_layers_fields* fields,
-                                               uasset_world_data_layers_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_world_data_layers_get_info(const uasset_world_data_layers_fields* fields,
+                                  uasset_world_data_layers_info* out, uasset_error* error);
 
 /** Copies one DataLayerInstances set object-reference package index. */
 UASSET_API uasset_status uasset_world_data_layers_get_data_layer_instance(
@@ -150,28 +150,28 @@ typedef struct uasset_level_streaming_info {
 } uasset_level_streaming_info;
 
 /** Decodes ULevelStreaming reflected fields from its tagged property stream. */
-UASSET_API uasset_status uasset_package_decode_level_streaming(const uasset_package* package, uint32_t export_index,
-                                                   uasset_level_streaming_fields** out_fields,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_level_streaming(
+    const uasset_package* package, uint32_t export_index,
+    uasset_level_streaming_fields** out_fields, uasset_error* error);
 
 /** Copies fixed ULevelStreaming summary. */
-UASSET_API uasset_status uasset_level_streaming_get_info(const uasset_level_streaming_fields* fields,
-                                             uasset_level_streaming_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_level_streaming_get_info(const uasset_level_streaming_fields* fields,
+                                uasset_level_streaming_info* out, uasset_error* error);
 
 /** Copies one LODPackageNames FName reference. */
-UASSET_API uasset_status uasset_level_streaming_get_lod_name(const uasset_level_streaming_fields* fields,
-                                                 uint32_t index, uasset_name_ref* out_name,
-                                                 uasset_error* error);
+UASSET_API uasset_status
+uasset_level_streaming_get_lod_name(const uasset_level_streaming_fields* fields, uint32_t index,
+                                    uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies WorldAsset soft path sub-path text. */
-UASSET_API uasset_status uasset_level_streaming_get_world_asset_subpath(const uasset_level_streaming_fields* fields,
-                                                            uasset_string* out_subpath,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_level_streaming_get_world_asset_subpath(
+    const uasset_level_streaming_fields* fields, uasset_string* out_subpath, uasset_error* error);
 
 /** Copies raw LevelTransform struct wire bytes when tagged decoding was unavailable. */
-UASSET_API uasset_status uasset_level_streaming_get_transform_raw(const uasset_level_streaming_fields* fields,
-                                                      const uint8_t** out_data, size_t* out_size,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_level_streaming_get_transform_raw(
+    const uasset_level_streaming_fields* fields, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Releases ULevelStreaming handle. NULL is accepted. */
 UASSET_API void uasset_level_streaming_release(uasset_level_streaming_fields* fields);
@@ -221,10 +221,9 @@ typedef struct uasset_world_settings_info {
 } uasset_world_settings_info;
 
 /** Decodes AWorldSettings reflected fields and WorldSettingVer presence. */
-UASSET_API uasset_status uasset_package_decode_world_settings(const uasset_package* package, uint32_t export_index,
-                                                  uasset_world_settings_info* out_info,
-                                                  uint8_t* out_world_setting_ver_found,
-                                                  int32_t* out_world_setting_ver, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_settings(
+    const uasset_package* package, uint32_t export_index, uasset_world_settings_info* out_info,
+    uint8_t* out_world_setting_ver_found, int32_t* out_world_setting_ver, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -131,12 +131,13 @@ bool derive_offsets(const libuasset::Package& package, uint32_t export_index,
 } // namespace
 
 uasset_status uasset_kismet_decode_bytecode(uasset_package* package, uint32_t export_index,
-                                    uasset_kismet_bytecode** out, uasset_error* error) {
+                                            uasset_kismet_bytecode** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             uasset_native_object* raw_native = nullptr;
             const uasset_status decoded =
@@ -180,7 +181,8 @@ uasset_status uasset_kismet_decode_bytecode(uasset_package* package, uint32_t ex
 }
 
 uasset_status uasset_kismet_bytecode_get_info(const uasset_kismet_bytecode* bytecode,
-                                      uasset_kismet_bytecode_info* out, uasset_error* error) {
+                                              uasset_kismet_bytecode_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -220,8 +222,9 @@ uasset_status uasset_kismet_bytecode_get_info(const uasset_kismet_bytecode* byte
         GSection, "Unexpected Kismet bytecode info failure");
 }
 
-uasset_status uasset_kismet_bytecode_get_bytes(const uasset_kismet_bytecode* bytecode, const uint8_t** out_data,
-                                       size_t* out_size, uasset_error* error) {
+uasset_status uasset_kismet_bytecode_get_bytes(const uasset_kismet_bytecode* bytecode,
+                                               const uint8_t** out_data, size_t* out_size,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -237,9 +240,10 @@ uasset_status uasset_kismet_bytecode_get_bytes(const uasset_kismet_bytecode* byt
 }
 
 uasset_status uasset_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
-                                              uint32_t script_bytecode_size,
-                                              uint32_t serialized_script_size,
-                                              uasset_kismet_framing_validation* out, uasset_error* error) {
+                                                      uint32_t script_bytecode_size,
+                                                      uint32_t serialized_script_size,
+                                                      uasset_kismet_framing_validation* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

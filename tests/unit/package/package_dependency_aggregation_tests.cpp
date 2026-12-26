@@ -178,12 +178,13 @@ void test_dependency_aggregation() {
     CHECK(uasset_package_dependency_count(&handle, UASSET_DEPENDENCY_HARD) ==
           static_cast<uint32_t>(set->hard_packages.size()));
     uasset_string name{};
-    CHECK(uasset_package_get_dependency(&handle, UASSET_DEPENDENCY_HARD, 0, &name, &error) == UASSET_OK);
+    CHECK(uasset_package_get_dependency(&handle, UASSET_DEPENDENCY_HARD, 0, &name, &error) ==
+          UASSET_OK);
     CHECK(name.data != nullptr && std::string(name.data, name.length) == "/Game/External");
     uasset_string_release(&name);
     CHECK(uasset_package_dependency_count(&handle, static_cast<uasset_dependency_class>(99)) == 0U);
     CHECK(uasset_package_get_dependency(&handle, static_cast<uasset_dependency_class>(99), 0, &name,
-                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_dependency_edge_count(&handle) == 2U);
     uasset_dependency_edge_info edge{};
     uasset_string target{};

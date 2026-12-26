@@ -18,6 +18,7 @@ enum class ObjectValueEditKind : std::uint8_t {
     floating_point = 3,
     string = 4,
     name = 5,
+    reference = 6,
 };
 
 /** Private semantic value; the stored tag selects and validates the exact width/type. */
@@ -29,6 +30,10 @@ struct ObjectValueEditValue {
     double floating_point = 0.0;
     FString string;
     NameRef name{};
+    /** True when a reference edit requests the null package index. */
+    bool reference_is_null = false;
+    /** Canonical package object path resolved against the live package tables. */
+    std::string reference_path;
 };
 
 /** Typed replacement bound to one discovered ordinal in a retained object snapshot. */
@@ -41,25 +46,25 @@ struct ObjectValueEdit {
 };
 
 /**
- * Applies one fixed-width bool, numeric, FString, or FName edit to a selected
- * top-level property.
+ * Applies one fixed-width bool, numeric, FString, FName or package-index
+ * reference edit to a selected top-level property.
  *
  * The package is re-read at the snapshot's export. The complete authoritative
  * stream and selected tag+value identity/position must still match the retained
  * snapshot. An unrelated change anywhere in that stream is stale and refused.
- * Unsupported encodings, stale snapshots, mismatched value kinds, and package
- * proof failures leave the package unchanged. Resized FString values use the
- * proof-gated private reconstruction seam; same-size leaves retain the fixed-width
- * path. Nested, container, skipped and extended values are refused. Caller code
- * must independently validate an originating owner token before invoking this
- * private seam.
+ * Unsupported encodings, stale snapshots, mismatched value kinds, unresolved
+ * reference paths, lazy retargets without GUID proof and package proof failures
+ * leave the package unchanged. Resized FString values use the proof-gated private
+ * reconstruction seam; same-size leaves retain the fixed-width path. Nested,
+ * container, skipped and extended values are refused. Caller code must
+ * independently validate an originating owner token before invoking this seam.
  */
 Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& snapshot,
                                const ObjectValueEdit& edit);
 
 /** Applies one numeric leaf edit inside the proved root struct of a decoded tree. */
 Status apply_object_nested_numeric_edit(Package& package, const ObjectPropertySnapshot& snapshot,
-                                         const DecodedPropertyValue& document,
-                                         std::uint32_t node_index, const ObjectValueEdit& edit);
+                                        const DecodedPropertyValue& document,
+                                        std::uint32_t node_index, const ObjectValueEdit& edit);
 
 } // namespace libuasset

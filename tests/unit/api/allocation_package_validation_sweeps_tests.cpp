@@ -77,7 +77,8 @@ void sweep_validation_exports(const uasset_package* package) {
     sweep_package_case<ConsistencyOutputs>(
         "uasset_package_validate_data_layer_membership_consistency", package,
         [](const uasset_package* p, ConsistencyOutputs& o, uasset_error* e) {
-            return uasset_package_validate_data_layer_membership_consistency(p, nullptr, &o.report, e);
+            return uasset_package_validate_data_layer_membership_consistency(p, nullptr, &o.report,
+                                                                             e);
         },
         [](const ConsistencyOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -139,8 +140,8 @@ void sweep_validation_exports(const uasset_package* package) {
     sweep_package_case<ExternalOutputs>(
         "uasset_package_validate_ofpa_external_packages", package,
         [](const uasset_package* p, ExternalOutputs& o, uasset_error* e) {
-            return uasset_package_validate_ofpa_external_packages(p, nullptr, &report_package_present,
-                                                              nullptr, &o.report, e);
+            return uasset_package_validate_ofpa_external_packages(
+                p, nullptr, &report_package_present, nullptr, &o.report, e);
         },
         [](const ExternalOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -247,7 +248,7 @@ void sweep_data_table_exports() {
         "uasset_package_decode_data_table_header", package.get(),
         [](const uasset_package* p, HeaderOutputs& o, uasset_error* e) {
             return uasset_package_decode_data_table_header(p, 0U, &o.num_rows, &o.data_offset,
-                                                       &o.data_size, &o.is_opaque, e);
+                                                           &o.data_size, &o.is_opaque, e);
         },
         [](const HeaderOutputs&, const SweepResult&) {}, [](HeaderOutputs&) {});
 
@@ -307,30 +308,32 @@ void sweep_data_table_exports() {
     sweep_package_case<SchemaOutputs>(
         "uasset_package_decode_schema_list", package.get(),
         [&schema_bytes](const uasset_package* p, SchemaOutputs& o, uasset_error* e) {
-            return uasset_package_decode_schema_list(p, schema_bytes.data(), schema_bytes.size(), 1U,
-                                                 &o.schema, &o.consumed, e);
+            return uasset_package_decode_schema_list(p, schema_bytes.data(), schema_bytes.size(),
+                                                     1U, &o.schema, &o.consumed, e);
         },
         verify_schema, cleanup_schema);
     sweep_package_case<SchemaOutputs>(
         "uasset_package_decode_schema_list_with_registry", package.get(),
         [&schema_bytes](const uasset_package* p, SchemaOutputs& o, uasset_error* e) {
             return uasset_package_decode_schema_list_with_registry(p, nullptr, schema_bytes.data(),
-                                                               schema_bytes.size(), 1U, &o.schema,
-                                                               &o.consumed, e);
+                                                                   schema_bytes.size(), 1U,
+                                                                   &o.schema, &o.consumed, e);
         },
         verify_schema, cleanup_schema);
 
     uasset_data_table_rows* rows = nullptr;
     {
         uasset_error rows_error{};
-        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, &rows_error) == UASSET_OK);
+        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, &rows_error) ==
+              UASSET_OK);
     }
     uasset_schema_list* schema = nullptr;
     {
         size_t consumed = 0U;
         uasset_error schema_error{};
-        CHECK(uasset_package_decode_schema_list(package.get(), schema_bytes.data(), schema_bytes.size(),
-                                            1U, &schema, &consumed, &schema_error) == UASSET_OK);
+        CHECK(uasset_package_decode_schema_list(package.get(), schema_bytes.data(),
+                                                schema_bytes.size(), 1U, &schema, &consumed,
+                                                &schema_error) == UASSET_OK);
     }
     CHECK(rows != nullptr && schema != nullptr);
     if (rows != nullptr && schema != nullptr) {
@@ -340,7 +343,8 @@ void sweep_data_table_exports() {
         sweep_package_case<RowValuesOutputs>(
             "uasset_package_decode_data_table_row_values", package.get(),
             [rows, schema](const uasset_package* p, RowValuesOutputs& o, uasset_error* e) {
-                return uasset_package_decode_data_table_row_values(p, rows, 0U, schema, &o.values, e);
+                return uasset_package_decode_data_table_row_values(p, rows, 0U, schema, &o.values,
+                                                                   e);
             },
             [](const RowValuesOutputs& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -420,7 +424,7 @@ void sweep_property_search(const uasset_package* package) {
         "uasset_package_find_asset_tagged_property", package,
         [](const uasset_package* p, FindOutputs& o, uasset_error* e) {
             return uasset_package_find_asset_tagged_property(p, 0U, "ParentClass", &o.present,
-                                                         &o.ordinal, &o.info, e);
+                                                             &o.ordinal, &o.info, e);
         },
         [](const FindOutputs&, const SweepResult&) {}, [](FindOutputs&) {});
 
@@ -439,8 +443,8 @@ void sweep_property_search(const uasset_package* package) {
             }
             const uasset_tagged_stream_range range = frame.stream;
             uasset_tagged_property_list_release(frame_list);
-            return uasset_package_read_tagged_properties(const_cast<uasset_package*>(p), &range, &o.list,
-                                                     e);
+            return uasset_package_read_tagged_properties(const_cast<uasset_package*>(p), &range,
+                                                         &o.list, e);
         },
         [](const TaggedListOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -459,7 +463,8 @@ void sweep_property_search(const uasset_package* package) {
 /** Sweeps direct tagged value decoding variants over the F6 string property. */
 void sweep_property_value_decode_variants(const std::vector<std::uint8_t>& f6) {
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(f6.data(), f6.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(f6.data(), f6.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -467,7 +472,8 @@ void sweep_property_value_decode_variants(const std::vector<std::uint8_t>& f6) {
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* list = nullptr;
     uasset_error read_error{};
-    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) == UASSET_OK);
+    CHECK(uasset_package_read_export_properties(package, 0U, &frame, &list, &read_error) ==
+          UASSET_OK);
     if (list != nullptr) {
         uasset_tagged_property_list_release(list);
         const uasset_tagged_stream_range range = frame.stream;
@@ -496,7 +502,7 @@ void sweep_property_value_decode_variants(const std::vector<std::uint8_t>& f6) {
             "uasset_package_decode_property_value_with_options", package,
             [range](const uasset_package* p, ValueOutputs& o, uasset_error* e) {
                 return uasset_package_decode_property_value_with_options(p, &range, 0U, nullptr,
-                                                                     &o.value, e);
+                                                                         &o.value, e);
             },
             verify_value, cleanup_value);
         uasset_value_type_desc destination{};
@@ -505,15 +511,15 @@ void sweep_property_value_decode_variants(const std::vector<std::uint8_t>& f6) {
         sweep_package_case<ValueOutputs>(
             "uasset_package_decode_property_value_as", package,
             [range, &destination](const uasset_package* p, ValueOutputs& o, uasset_error* e) {
-                return uasset_package_decode_property_value_as(p, &range, 0U, &destination, &o.value,
-                                                           e);
+                return uasset_package_decode_property_value_as(p, &range, 0U, &destination,
+                                                               &o.value, e);
             },
             verify_value, cleanup_value);
         sweep_package_case<ValueOutputs>(
             "uasset_package_decode_property_value_as_with_options", package,
             [range, &destination](const uasset_package* p, ValueOutputs& o, uasset_error* e) {
-                return uasset_package_decode_property_value_as_with_options(p, &range, 0U, &destination,
-                                                                        nullptr, &o.value, e);
+                return uasset_package_decode_property_value_as_with_options(
+                    p, &range, 0U, &destination, nullptr, &o.value, e);
             },
             verify_value, cleanup_value);
         sweep_package_case<ValueOutputs>(

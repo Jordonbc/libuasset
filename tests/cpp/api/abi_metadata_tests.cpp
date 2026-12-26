@@ -1,10 +1,10 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
-#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <cmath>
@@ -47,7 +47,8 @@ void test_rich_package_metadata() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     uasset_error error;
     uasset_error_clear(&error);
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "open failed: " << error.message << "\n";
@@ -151,29 +152,33 @@ void test_rich_package_metadata() {
     uasset_engine_version_info saved{};
     uasset_string branch{};
     CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, &saved, &branch,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     CHECK(saved.present != 0U && saved.major == 5U && saved.minor == 9U && saved.patch == 0U);
     CHECK(saved.changelist == 381232U && saved.changelist_number == 381232U);
     CHECK(take_string(branch) == "+++UE5+Release-5.9");
     uasset_engine_version_info compatible{};
-    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_COMPATIBLE, &compatible, &branch,
-                                        &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_COMPATIBLE, &compatible,
+                                            &branch, &error) == UASSET_OK);
     CHECK(compatible.present != 0U && compatible.major == 5U && compatible.minor == 8U &&
           compatible.patch == 1U);
     CHECK(compatible.changelist_number == 360000U);
     CHECK(take_string(branch) == "+++UE5+Release-5.8");
-    CHECK(uasset_package_get_engine_version(package, static_cast<uasset_engine_version_kind>(7), &saved,
-                                        &branch, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_engine_version(package, static_cast<uasset_engine_version_kind>(7),
+                                            &saved, &branch,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&branch);
 
     uasset_guid_info guid{};
     uasset_string formatted{};
-    CHECK(uasset_package_get_guid(package, UASSET_GUID_LEGACY, &guid, &formatted, &error) == UASSET_OK);
+    CHECK(uasset_package_get_guid(package, UASSET_GUID_LEGACY, &guid, &formatted, &error) ==
+          UASSET_OK);
     CHECK(guid.present == 0U && take_string(formatted).empty());
-    CHECK(uasset_package_get_guid(package, UASSET_GUID_PERSISTENT, &guid, &formatted, &error) == UASSET_OK);
+    CHECK(uasset_package_get_guid(package, UASSET_GUID_PERSISTENT, &guid, &formatted, &error) ==
+          UASSET_OK);
     CHECK(guid.present != 0U);
     CHECK(take_string(formatted) == "AABBCCDD-1122-3344-5566-778899AABBCC");
-    CHECK(uasset_package_get_guid(package, UASSET_GUID_OWNER, &guid, &formatted, &error) == UASSET_OK);
+    CHECK(uasset_package_get_guid(package, UASSET_GUID_OWNER, &guid, &formatted, &error) ==
+          UASSET_OK);
     CHECK(guid.present == 0U);
     uasset_string_release(&formatted);
 
@@ -181,7 +186,8 @@ void test_rich_package_metadata() {
     uasset_generation_info generation{};
     CHECK(uasset_package_get_generation(package, 1U, &generation, &error) == UASSET_OK);
     CHECK(generation.export_count == 2 && generation.name_count == 24);
-    CHECK(uasset_package_get_generation(package, 2U, &generation, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_generation(package, 2U, &generation, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     CHECK(uasset_package_custom_version_count(package) == 3U);
     uasset_custom_version_info custom{};
@@ -189,7 +195,7 @@ void test_rich_package_metadata() {
     uasset_string friendly{};
     uasset_string registered{};
     CHECK(uasset_package_get_custom_version(package, 2U, &custom, &key, &friendly, &registered,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     CHECK(custom.version == 192);
     CHECK(custom.has_friendly_name == 0U);
     CHECK(custom.is_registered != 0U);
@@ -203,7 +209,8 @@ void test_rich_package_metadata() {
     std::int32_t chunk_id = 0;
     CHECK(uasset_package_get_chunk_id(package, 0U, &chunk_id, &error) == UASSET_OK);
     CHECK(chunk_id == 101);
-    CHECK(uasset_package_get_chunk_id(package, 1U, &chunk_id, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_chunk_id(package, 1U, &chunk_id, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string additional{};
     CHECK(uasset_package_get_additional_package(package, 0U, &additional, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -213,8 +220,8 @@ void test_rich_package_metadata() {
     uasset_string object_path{};
     uasset_string class_name{};
     std::uint32_t tag_count = 0U;
-    CHECK(uasset_package_get_asset_registry_object(package, 0U, &object_path, &class_name, &tag_count,
-                                               &error) == UASSET_OK);
+    CHECK(uasset_package_get_asset_registry_object(package, 0U, &object_path, &class_name,
+                                                   &tag_count, &error) == UASSET_OK);
     CHECK(take_string(object_path) == "/Game/Test/TestAsset");
     CHECK(take_string(class_name) == "Blueprint");
     CHECK(tag_count == 2U);
@@ -235,14 +242,15 @@ void test_rich_package_metadata() {
     uasset_name_ref extra_name{};
     std::uint32_t extra_flags = 0U;
     CHECK(uasset_package_get_asset_registry_extra_dependency(package, 0U, &extra_name, &extra_flags,
-                                                         &error) == UASSET_OK);
+                                                             &error) == UASSET_OK);
     CHECK(extra_flags == 3U);
     CHECK(uasset_package_resolve_name(package, extra_name, &text, &error) == UASSET_OK);
     CHECK(take_string(text) == "DepPkg");
     uasset_string_release(&text);
 
     CHECK(uasset_package_metadata_object_count(package) == 1U);
-    CHECK(uasset_package_get_metadata_object(package, 0U, &object_path, &tag_count, &error) == UASSET_OK);
+    CHECK(uasset_package_get_metadata_object(package, 0U, &object_path, &tag_count, &error) ==
+          UASSET_OK);
     CHECK(take_string(object_path) == "/Game/Test.TestAsset:Sub/Path");
     CHECK(tag_count == 1U);
     CHECK(uasset_package_get_metadata_object_tag(package, 0U, 0U, &tag_key, &tag_value, &error) ==
@@ -261,8 +269,8 @@ void test_rich_package_metadata() {
     CHECK(uasset_package_searchable_name_entry_count(package) == 1U);
     std::int32_t package_index = 0;
     std::uint32_t name_count = 0U;
-    CHECK(uasset_package_get_searchable_name_entry(package, 0U, &package_index, &name_count, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_searchable_name_entry(package, 0U, &package_index, &name_count,
+                                                   &error) == UASSET_OK);
     CHECK(package_index == 2 && name_count == 1U);
     CHECK(uasset_package_get_searchable_name(package, 0U, 0U, &text, &error) == UASSET_OK);
     CHECK(take_string(text) == "SearchableName");
@@ -272,7 +280,7 @@ void test_rich_package_metadata() {
     uasset_string thumbnail_class{};
     uasset_string thumbnail_path{};
     CHECK(uasset_package_get_thumbnail(package, 0U, &thumbnail, &thumbnail_class, &thumbnail_path,
-                                   &error) == UASSET_OK);
+                                       &error) == UASSET_OK);
     CHECK(thumbnail.width == 64 && thumbnail.height == 32 && thumbnail.is_jpeg != 0U);
     CHECK(thumbnail.compressed_size == 4U);
     CHECK(take_string(thumbnail_class) == "Blueprint");
@@ -309,20 +317,21 @@ void test_rich_package_metadata() {
     uasset_export_metadata metadata{};
     uasset_string parent_class{};
     uasset_string generated_class{};
-    CHECK(uasset_package_get_export_metadata(package, 0U, &metadata, &parent_class, &generated_class,
-                                         &error) == UASSET_OK);
+    CHECK(uasset_package_get_export_metadata(package, 0U, &metadata, &parent_class,
+                                             &generated_class, &error) == UASSET_OK);
     CHECK(metadata.parent_class_state == static_cast<std::uint8_t>(UASSET_METADATA_PRESENT));
     CHECK(metadata.generated_class_state == static_cast<std::uint8_t>(UASSET_METADATA_PRESENT));
     CHECK(take_string(parent_class) == "/Script/Engine.Actor");
     CHECK(take_string(generated_class) == "/Game/Test.TestAsset_C");
-    CHECK(uasset_package_get_export_metadata(package, 1U, &metadata, &parent_class, &generated_class,
-                                         &error) == UASSET_OK);
+    CHECK(uasset_package_get_export_metadata(package, 1U, &metadata, &parent_class,
+                                             &generated_class, &error) == UASSET_OK);
     CHECK(metadata.parent_class_state == static_cast<std::uint8_t>(UASSET_METADATA_ABSENT));
     CHECK(metadata.generated_class_state == static_cast<std::uint8_t>(UASSET_METADATA_ABSENT));
     uasset_string_release(&parent_class);
     uasset_string_release(&generated_class);
-    CHECK(uasset_package_get_export_metadata(package, 2U, &metadata, &parent_class, &generated_class,
-                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_export_metadata(package, 2U, &metadata, &parent_class,
+                                             &generated_class,
+                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&parent_class);
     uasset_string_release(&generated_class);
 
@@ -331,7 +340,7 @@ void test_rich_package_metadata() {
     uasset_string section{};
     uasset_string message{};
     CHECK(uasset_package_get_diagnostic_detail(package, 0U, &diagnostic_info, &category, &section,
-                                           &message, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               &message, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&category);
     uasset_string_release(&section);
     uasset_string_release(&message);
@@ -343,7 +352,8 @@ void test_rich_package_metadata() {
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_get_section(package, 0U, nullptr, &section_info, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_section(package, 0U, &text, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_section(package, 0U, &text, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&text);
     uasset_package_release(package);
 }
@@ -354,7 +364,8 @@ void test_export_metadata_requires_exact_script_end() {
     constexpr std::int64_t kOneBytePastTerminator = 1;
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -364,8 +375,8 @@ void test_export_metadata_requires_exact_script_end() {
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0;
     CHECK(uasset_package_get_export(package, kExportIndex, &info, &error) == UASSET_OK);
-    CHECK(uasset_package_get_export_payload(package, kExportIndex, &payload, &payload_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, kExportIndex, &payload, &payload_size,
+                                            &error) == UASSET_OK);
     const std::int64_t end = info.script_serialization_end_offset;
     const bool has_byte_after_script =
         payload != nullptr && end > 0 && static_cast<std::uint64_t>(end) < payload_size;
@@ -373,16 +384,18 @@ void test_export_metadata_requires_exact_script_end() {
     if (has_byte_after_script) {
         const std::vector<std::uint8_t> unchanged_payload(payload, payload + payload_size);
         CHECK(uasset_package_set_export_payload(package, kExportIndex, unchanged_payload.data(),
-                                            unchanged_payload.size(),
-                                            info.script_serialization_start_offset,
-                                            end + kOneBytePastTerminator, &error) == UASSET_OK);
+                                                unchanged_payload.size(),
+                                                info.script_serialization_start_offset,
+                                                end + kOneBytePastTerminator, &error) == UASSET_OK);
         uasset_export_metadata metadata{};
         uasset_string parent_class{};
         uasset_string generated_class{};
         CHECK(uasset_package_get_export_metadata(package, kExportIndex, &metadata, &parent_class,
-                                             &generated_class, &error) == UASSET_OK);
-        CHECK(metadata.parent_class_state == static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE));
-        CHECK(metadata.generated_class_state == static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE));
+                                                 &generated_class, &error) == UASSET_OK);
+        CHECK(metadata.parent_class_state ==
+              static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE));
+        CHECK(metadata.generated_class_state ==
+              static_cast<std::uint8_t>(UASSET_METADATA_UNAVAILABLE));
         CHECK(take_string(parent_class).empty());
         CHECK(take_string(generated_class).empty());
     }
@@ -393,7 +406,8 @@ void test_gatherable_and_extra_metadata() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     uasset_error error;
     uasset_error_clear(&error);
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -404,14 +418,14 @@ void test_gatherable_and_extra_metadata() {
     uasset_string namespace_name{};
     uasset_string source_string{};
     CHECK(uasset_package_get_gatherable_text_entry(package, 0U, &text_info, &namespace_name,
-                                               &source_string, &error) == UASSET_OK);
+                                                   &source_string, &error) == UASSET_OK);
     CHECK(text_info.struct_size == static_cast<std::uint32_t>(sizeof(uasset_gatherable_text_info)));
     CHECK(text_info.context_count == 1U && text_info.source_metadata_entry_count == 4U);
     CHECK(take_string(namespace_name) == "TestNS");
     CHECK(take_string(source_string) == "Hello %s");
     CHECK(uasset_package_get_gatherable_text_entry(package, 1U, &text_info, &namespace_name,
-                                               &source_string,
-                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                   &source_string,
+                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&namespace_name);
     uasset_string_release(&source_string);
 
@@ -420,7 +434,8 @@ void test_gatherable_and_extra_metadata() {
     uasset_string site_description{};
     uasset_string dev_notes{};
     CHECK(uasset_package_get_gatherable_text_context(package, 0U, 0U, &context_info, &key_name,
-                                                 &site_description, &dev_notes, &error) == UASSET_OK);
+                                                     &site_description, &dev_notes,
+                                                     &error) == UASSET_OK);
     CHECK(context_info.is_editor_only == 0U && context_info.is_optional != 0U &&
           context_info.has_dev_notes == 0U);
     CHECK(context_info.info_metadata_entry_count == 1U &&
@@ -428,8 +443,8 @@ void test_gatherable_and_extra_metadata() {
     CHECK(take_string(key_name) == "KeyA" && take_string(site_description) == "SiteA");
     CHECK(take_string(dev_notes).empty());
     CHECK(uasset_package_get_gatherable_text_context(package, 0U, 1U, &context_info, &key_name,
-                                                 &site_description, &dev_notes,
-                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                     &site_description, &dev_notes,
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&key_name);
     uasset_string_release(&site_description);
     uasset_string_release(&dev_notes);
@@ -437,63 +452,63 @@ void test_gatherable_and_extra_metadata() {
     uasset_loc_metadata_value_info meta_info{};
     uasset_string meta_key{};
     uasset_string meta_string{};
-    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr,
-                                                  0U, &meta_info, &meta_key, &meta_string,
-                                                  &error) == UASSET_OK);
+    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE,
+                                                      nullptr, 0U, &meta_info, &meta_key,
+                                                      &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_OBJECT));
     CHECK(meta_info.entry_count == 4U && meta_info.element_count == 0U);
     CHECK(take_string(meta_key).empty() && take_string(meta_string).empty());
 
     const std::uint32_t flag_path[1] = {0U};
     CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE,
-                                                  flag_path, 1U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+                                                      flag_path, 1U, &meta_info, &meta_key,
+                                                      &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_BOOL));
     CHECK(meta_info.bool_value != 0U);
     CHECK(take_string(meta_key) == "Flag" && take_string(meta_string).empty());
 
     const std::uint32_t list_path[1] = {2U};
     CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE,
-                                                  list_path, 1U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+                                                      list_path, 1U, &meta_info, &meta_key,
+                                                      &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_ARRAY));
     CHECK(meta_info.element_count == 2U && meta_info.entry_count == 0U);
     CHECK(take_string(meta_key) == "List" && take_string(meta_string).empty());
 
     const std::uint32_t nested_path[3] = {2U, 1U, 0U};
     CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE,
-                                                  nested_path, 3U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+                                                      nested_path, 3U, &meta_info, &meta_key,
+                                                      &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_BOOL));
     CHECK(meta_info.bool_value == 0U);
     CHECK(take_string(meta_key) == "Nested" && take_string(meta_string).empty());
 
     const std::uint32_t number_path[2] = {3U, 0U};
     CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE,
-                                                  number_path, 2U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+                                                      number_path, 2U, &meta_info, &meta_key,
+                                                      &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_STRING));
     CHECK(take_string(meta_key) == "Number" && take_string(meta_string) == "42");
 
     const std::uint32_t entry_path[1] = {0U};
-    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_CONTEXT_INFO,
-                                                  entry_path, 1U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+    CHECK(uasset_package_get_gatherable_text_metadata(
+              package, 0U, 0U, UASSET_LOC_METADATA_CONTEXT_INFO, entry_path, 1U, &meta_info,
+              &meta_key, &meta_string, &error) == UASSET_OK);
     CHECK(take_string(meta_key) == "Info" && take_string(meta_string) == "InfoVal");
-    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_CONTEXT_KEY,
-                                                  entry_path, 1U, &meta_info, &meta_key,
-                                                  &meta_string, &error) == UASSET_OK);
+    CHECK(uasset_package_get_gatherable_text_metadata(
+              package, 0U, 0U, UASSET_LOC_METADATA_CONTEXT_KEY, entry_path, 1U, &meta_info,
+              &meta_key, &meta_string, &error) == UASSET_OK);
     CHECK(meta_info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_BOOL));
     CHECK(meta_info.bool_value != 0U && take_string(meta_key) == "KeyMeta");
     CHECK(uasset_package_get_gatherable_text_metadata(
               package, 0U, 0U, static_cast<uasset_loc_metadata_slot>(9), nullptr, 0U, &meta_info,
               &meta_key, &meta_string, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 1U, UASSET_LOC_METADATA_CONTEXT_INFO,
-                                                  nullptr, 0U, &meta_info, &meta_key, &meta_string,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_gatherable_text_metadata(package, 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr,
-                                                  1U, &meta_info, &meta_key, &meta_string,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_gatherable_text_metadata(
+              package, 0U, 1U, UASSET_LOC_METADATA_CONTEXT_INFO, nullptr, 0U, &meta_info, &meta_key,
+              &meta_string, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_gatherable_text_metadata(
+              package, 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 1U, &meta_info, &meta_key,
+              &meta_string, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     const std::uint32_t invalid_path[2] = {0U, 0U};
     CHECK(uasset_package_get_gatherable_text_metadata(
               package, 0U, 0U, UASSET_LOC_METADATA_SOURCE, invalid_path, 2U, &meta_info, &meta_key,
@@ -505,21 +520,22 @@ void test_gatherable_and_extra_metadata() {
     std::int32_t package_index = 0;
     std::uint32_t super_count = 0U;
     CHECK(uasset_package_get_import_type_hierarchy_entry(package, 0U, &package_index, &super_count,
-                                                     &error) == UASSET_OK);
+                                                         &error) == UASSET_OK);
     CHECK(package_index == 2 && super_count == 1U);
     uasset_string type_name{};
     uasset_string package_name{};
     uasset_string class_name{};
     uasset_string class_package_name{};
     CHECK(uasset_package_get_import_type_resource(package, 0U, 0U, &type_name, &package_name,
-                                              &class_name, &class_package_name, &error) == UASSET_OK);
+                                                  &class_name, &class_package_name,
+                                                  &error) == UASSET_OK);
     CHECK(take_string(type_name) == "TestAsset_C");
     CHECK(take_string(package_name) == "/Game/Test");
     CHECK(take_string(class_name) == "Blueprint");
     CHECK(take_string(class_package_name) == "/Script/Engine");
     CHECK(uasset_package_get_import_type_resource(package, 0U, 1U, &type_name, &package_name,
-                                              &class_name, &class_package_name,
-                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  &class_name, &class_package_name,
+                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string_release(&type_name);
     uasset_string_release(&package_name);
     uasset_string_release(&class_name);
@@ -528,7 +544,8 @@ void test_gatherable_and_extra_metadata() {
     CHECK(uasset_package_offset_table_row_count(package) == 0U);
     CHECK(uasset_package_offset_table_nested_offset_count(package) == 0U);
     uasset_offset_table_row_info row{};
-    CHECK(uasset_package_get_offset_table_row(package, 0U, &row, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_offset_table_row(package, 0U, &row, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     std::uint64_t nested_offset = 0U;
     CHECK(uasset_package_get_offset_table_nested_offset(package, 0U, &nested_offset, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -544,7 +561,8 @@ void test_gatherable_and_extra_metadata() {
               package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 1U);
     std::uint32_t word = 0U;
     CHECK(uasset_package_get_asset_registry_bitset_word(
-              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) == UASSET_OK);
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
+          UASSET_OK);
     CHECK(word == 0x2AU);
     CHECK(uasset_package_get_asset_registry_bitset_word(
               package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &word, &error) ==
@@ -555,9 +573,9 @@ void test_gatherable_and_extra_metadata() {
               package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
           UASSET_OK);
     CHECK(word == 1U);
-    CHECK(uasset_package_get_asset_registry_bitset_word(package,
-                                                    static_cast<uasset_asset_registry_bitset>(7), 0U,
-                                                    &word, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_asset_registry_bitset_word(
+              package, static_cast<uasset_asset_registry_bitset>(7), 0U, &word, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_release(package);
 }
 
@@ -565,7 +583,8 @@ void test_warning_diagnostic_detail() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error;
     uasset_error_clear(&error);
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -577,8 +596,8 @@ void test_warning_diagnostic_detail() {
     uasset_string category{};
     uasset_string section{};
     uasset_string message{};
-    CHECK(uasset_package_get_diagnostic_detail(package, 0U, &diagnostic, &category, &section, &message,
-                                           &error) == UASSET_OK);
+    CHECK(uasset_package_get_diagnostic_detail(package, 0U, &diagnostic, &category, &section,
+                                               &message, &error) == UASSET_OK);
     CHECK(diagnostic.severity == UASSET_SEVERITY_WARNING);
     CHECK(diagnostic.has_offset != 0U && diagnostic.offset == 24U);
     CHECK(take_string(category) == "hash-mismatch");

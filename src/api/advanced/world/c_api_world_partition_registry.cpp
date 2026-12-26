@@ -43,8 +43,8 @@ struct MatchRecord {
 };
 
 /** Builds a structured per-match error without aborting the discovery pass. */
-uasset_status record_error(MatchRecord& record, uasset_status code, libuasset::ErrorCategory category,
-                       const char* message) {
+uasset_status record_error(MatchRecord& record, uasset_status code,
+                           libuasset::ErrorCategory category, const char* message) {
     record.status = libuasset::c_api_detail::make_error_status(&record.match_error, code, category,
                                                                message, GSection);
     record.match_error.no_output = 1U;
@@ -135,9 +135,10 @@ struct uasset_actor_registry_discovery {
     uasset_actor_registry_discovery_info info{};
 };
 
-uasset_status uasset_package_discover_actor_registry_metadata(const uasset_package* package,
-                                                      uasset_actor_registry_discovery** out_discovery,
-                                                      uasset_error* error) {
+uasset_status
+uasset_package_discover_actor_registry_metadata(const uasset_package* package,
+                                                uasset_actor_registry_discovery** out_discovery,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -184,9 +185,10 @@ uasset_status uasset_package_discover_actor_registry_metadata(const uasset_packa
         GSection, "Unexpected actor registry discovery failure");
 }
 
-uasset_status uasset_actor_registry_discovery_get_info(const uasset_actor_registry_discovery* discovery,
-                                               uasset_actor_registry_discovery_info* out_info,
-                                               uasset_error* error) {
+uasset_status
+uasset_actor_registry_discovery_get_info(const uasset_actor_registry_discovery* discovery,
+                                         uasset_actor_registry_discovery_info* out_info,
+                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -201,16 +203,15 @@ uasset_status uasset_actor_registry_discovery_get_info(const uasset_actor_regist
         GSection, "Unexpected actor registry discovery info read failure");
 }
 
-uint32_t uasset_actor_registry_discovery_match_count(const uasset_actor_registry_discovery* discovery) {
+uint32_t
+uasset_actor_registry_discovery_match_count(const uasset_actor_registry_discovery* discovery) {
     return discovery == nullptr ? 0U : discovery->info.match_count;
 }
 
-uasset_status uasset_actor_registry_discovery_get_match(const uasset_actor_registry_discovery* discovery,
-                                                std::uint32_t match_index,
-                                                uasset_actor_registry_match_info* out_info,
-                                                uasset_string* out_class_path,
-                                                uasset_actor_metadata** out_metadata,
-                                                uasset_error* out_match_error, uasset_error* error) {
+uasset_status uasset_actor_registry_discovery_get_match(
+    const uasset_actor_registry_discovery* discovery, std::uint32_t match_index,
+    uasset_actor_registry_match_info* out_info, uasset_string* out_class_path,
+    uasset_actor_metadata** out_metadata, uasset_error* out_match_error, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -229,7 +230,8 @@ uasset_status uasset_actor_registry_discovery_get_match(const uasset_actor_regis
             }
             uasset_string local_text{};
             if (out_class_path != nullptr) {
-                const uasset_status text_status = make_uasset_string(record.class_path, &local_text, error);
+                const uasset_status text_status =
+                    make_uasset_string(record.class_path, &local_text, error);
                 if (text_status != UASSET_OK) {
                     return text_status;
                 }

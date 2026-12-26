@@ -81,7 +81,8 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
     const bool hashes_serialized =
         package.summary.versions.ue4_at_least(libuasset::ue4_version::kNameHashesSerialized);
     NameTableAnalysis result;
-    result.info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_name_table_diagnostics_info));
+    result.info.struct_size =
+        static_cast<std::uint32_t>(sizeof(uasset_name_table_diagnostics_info));
     result.info.file_version_ue4 = package.summary.versions.ue4;
     result.info.comparison_mode =
         static_cast<std::uint32_t>(case_preserving ? UASSET_NAME_TABLE_COMPARISON_CASE_SENSITIVE
@@ -147,9 +148,10 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
 
 } // namespace
 
-uasset_status uasset_package_get_name_table_diagnostics(const uasset_package* package,
-                                                        uasset_name_table_diagnostics_info* out_info,
-                                                        uasset_error* error) {
+uasset_status
+uasset_package_get_name_table_diagnostics(const uasset_package* package,
+                                          uasset_name_table_diagnostics_info* out_info,
+                                          uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected name table diagnostics failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -191,8 +193,8 @@ uint32_t uasset_package_name_count(uasset_package* package) {
     return package == nullptr ? 0U : static_cast<uint32_t>(package->package.names.entries().size());
 }
 
-uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_index, uasset_string* out_string,
-                                      uasset_error* error) {
+uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_index,
+                                      uasset_string* out_string, uasset_error* error) {
     return guard_c_api_operation(
         error, "package", "Unexpected package name query failure", [&]() -> uasset_status {
             if (package == nullptr || out_string == nullptr) {
@@ -207,13 +209,14 @@ uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_ind
                                          ErrorCategory::invalid_argument,
                                          "Name index is out of range");
             }
-            const uasset_status status = make_uasset_string(entry->name.to_utf8(), out_string, error);
+            const uasset_status status =
+                make_uasset_string(entry->name.to_utf8(), out_string, error);
             return status;
         });
 }
 
-uasset_status uasset_package_resolve_name(uasset_package* package, uasset_name_ref name, uasset_string* out_string,
-                                          uasset_error* error) {
+uasset_status uasset_package_resolve_name(uasset_package* package, uasset_name_ref name,
+                                          uasset_string* out_string, uasset_error* error) {
     return guard_c_api_operation(
         error, "package", "Unexpected display name resolution failure", [&]() -> uasset_status {
             if (package == nullptr || out_string == nullptr) {
@@ -234,11 +237,10 @@ uasset_status uasset_package_resolve_name(uasset_package* package, uasset_name_r
         });
 }
 
-uasset_status uasset_package_add_name(uasset_package* package, const char* utf8_name, uint32_t* out_name_index,
-                                      uasset_error* error) {
+uasset_status uasset_package_add_name(uasset_package* package, const char* utf8_name,
+                                      uint32_t* out_name_index, uasset_error* error) {
     return guard_c_api_operation(
-        error, "package-mutations", "Unexpected name table append failure",
-        [&]() -> uasset_status {
+        error, "package-mutations", "Unexpected name table append failure", [&]() -> uasset_status {
             if (package == nullptr || utf8_name == nullptr || out_name_index == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,

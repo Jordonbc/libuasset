@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
@@ -134,8 +134,9 @@ libuasset::Status read_class_path(libuasset::BinaryReader& reader,
 } // namespace
 
 uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                         uasset_wp_cell_data_info* out, uasset_string* out_debug_name,
-                                         size_t* out_consumed, uasset_error* error) {
+                                                 uasset_wp_cell_data_info* out,
+                                                 uasset_string* out_debug_name,
+                                                 size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -169,8 +170,8 @@ uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t*
 }
 
 uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                        uasset_wp_data_layer_names** out_names, size_t* out_consumed,
-                                        uasset_error* error) {
+                                                uasset_wp_data_layer_names** out_names,
+                                                size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -219,8 +220,8 @@ uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* 
         },
         GWpRuntimeSection, "Unexpected DataLayerInstanceNames decode failure");
 }
-uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names, uint8_t* out_flag,
-                                      uasset_error* error) {
+uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names,
+                                              uint8_t* out_flag, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -237,8 +238,9 @@ uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* 
 uint32_t uasset_wp_data_layer_names_count(const uasset_wp_data_layer_names* names) {
     return names == nullptr ? 0U : static_cast<uint32_t>(names->names.size());
 }
-uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names, uint32_t index,
-                                     uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names,
+                                             uint32_t index, uasset_name_ref* out_name,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -258,9 +260,9 @@ void uasset_wp_data_layer_names_release(uasset_wp_data_layer_names* names) {
 }
 
 uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
-    const uasset_package* package, const uint8_t* data, size_t size, uasset_wp_cell_mapping_info* out_info,
-    size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
-    uasset_error* error) {
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uasset_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
+    size_t* out_opaque_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -357,7 +359,7 @@ RuntimeValueOwner own_runtime_value(uasset_property_value* value) noexcept {
 }
 
 uasset_status decode_runtime_bool(PropertyAccessor& accessor, const char* field, std::uint8_t& has,
-                              std::uint8_t& value, uasset_error* error) {
+                                  std::uint8_t& value, uasset_error* error) {
     uasset_property_value* raw = nullptr;
     bool found = false;
     const uasset_status status = accessor.decode(field, &raw, found, error);
@@ -378,8 +380,8 @@ uasset_status decode_runtime_bool(PropertyAccessor& accessor, const char* field,
 }
 
 uasset_status decode_runtime_guid(PropertyAccessor& accessor, const uasset_package* package,
-                              const char* field, std::uint8_t& has, std::uint32_t out_words[4],
-                              uasset_error* error) {
+                                  const char* field, std::uint8_t& has, std::uint32_t out_words[4],
+                                  uasset_error* error) {
     uasset_property_value* raw = nullptr;
     bool found = false;
     const uasset_status status = accessor.decode(field, &raw, found, error);
@@ -389,8 +391,8 @@ uasset_status decode_runtime_guid(PropertyAccessor& accessor, const uasset_packa
     const RuntimeValueOwner owner = own_runtime_value(raw);
     uasset_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK || wire.data == nullptr ||
-        wire.size != GGuidBytes) {
+    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK ||
+        wire.data == nullptr || wire.size != GGuidBytes) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "FGuid property value is not sixteen wire bytes", GWpRuntimeSection);
     }
@@ -410,19 +412,21 @@ uasset_status decode_runtime_guid(PropertyAccessor& accessor, const uasset_packa
 }
 
 /** Reads the exact stored value bytes of one named top-level property. */
-uasset_status read_raw_property(const uasset_package* package, uint32_t export_index, const char* field,
-                            bool& found, std::span<const std::uint8_t>& out, uasset_error* error) {
+uasset_status read_raw_property(const uasset_package* package, uint32_t export_index,
+                                const char* field, bool& found, std::span<const std::uint8_t>& out,
+                                uasset_error* error) {
     found = false;
     out = {};
     const libuasset::Package& source = package->package;
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* list = nullptr;
-    const uasset_status status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                               export_index, &frame, &list, error);
+    const uasset_status status = uasset_package_read_export_properties(
+        const_cast<uasset_package*>(package), export_index, &frame, &list, error);
     if (status != UASSET_OK) {
         return status;
     }
-    const std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>
+    const std::unique_ptr<uasset_tagged_property_list,
+                          decltype(&uasset_tagged_property_list_release)>
         owner(list, &uasset_tagged_property_list_release);
     std::span<const std::uint8_t> payload;
     if (!source.get_export_payload(export_index, payload)) {
@@ -432,7 +436,8 @@ uasset_status read_raw_property(const uasset_package* package, uint32_t export_i
     const std::uint32_t count = uasset_tagged_property_list_count(list);
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
         uasset_tagged_property_info property{};
-        const uasset_status get_status = uasset_tagged_property_list_get(list, ordinal, &property, error);
+        const uasset_status get_status =
+            uasset_tagged_property_list_get(list, ordinal, &property, error);
         if (get_status != UASSET_OK) {
             return get_status;
         }
@@ -493,25 +498,26 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
             status = decode_runtime_bool(accessor, "bIsAlwaysLoaded", info.has_is_always_loaded,
                                          info.is_always_loaded, error);
             status = status == UASSET_OK ? decode_runtime_bool(accessor, "bIsSpatiallyLoaded",
-                                                           info.has_is_spatially_loaded,
-                                                           info.is_spatially_loaded, error)
-                                     : status;
+                                                               info.has_is_spatially_loaded,
+                                                               info.is_spatially_loaded, error)
+                                         : status;
             status = status == UASSET_OK ? decode_runtime_bool(accessor, "bClientOnlyVisible",
-                                                           info.has_client_only_visible,
-                                                           info.client_only_visible, error)
-                                     : status;
-            status = status == UASSET_OK ? decode_runtime_bool(accessor, "bIsHLOD", info.has_is_hlod,
-                                                           info.is_hlod, error)
-                                     : status;
+                                                               info.has_client_only_visible,
+                                                               info.client_only_visible, error)
+                                         : status;
+            status = status == UASSET_OK
+                         ? decode_runtime_bool(accessor, "bIsHLOD", info.has_is_hlod, info.is_hlod,
+                                               error)
+                         : status;
             status = status == UASSET_OK
                          ? decode_runtime_bool(accessor, "bIsCustomHLODPlaceholderCell",
                                                info.has_is_custom_hlod_placeholder_cell,
                                                info.is_custom_hlod_placeholder_cell, error)
                          : status;
             status = status == UASSET_OK ? decode_runtime_bool(accessor, "bBlockOnSlowLoading",
-                                                           info.has_block_on_slow_loading,
-                                                           info.block_on_slow_loading, error)
-                                     : status;
+                                                               info.has_block_on_slow_loading,
+                                                               info.block_on_slow_loading, error)
+                                         : status;
             if (status != UASSET_OK) {
                 return status;
             }
@@ -641,8 +647,9 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
         },
         GWpRuntimeSection, "Unexpected runtime cell property decode failure");
 }
-uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell, uasset_wp_runtime_cell_info* out,
-                                      uasset_error* error) {
+uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell,
+                                              uasset_wp_runtime_cell_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -656,8 +663,8 @@ uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell
         },
         GWpRuntimeSection, "Unexpected runtime cell info read failure");
 }
-uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtime_cell* cell, uint8_t* out_flag,
-                                                  uasset_error* error) {
+uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtime_cell* cell,
+                                                          uint8_t* out_flag, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -674,8 +681,9 @@ uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtim
 uint32_t uasset_wp_runtime_cell_data_layer_count(const uasset_wp_runtime_cell* cell) {
     return cell == nullptr ? 0U : static_cast<uint32_t>(cell->data_layer_names.size());
 }
-uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell, uint32_t index,
-                                            uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell,
+                                                    uint32_t index, uasset_name_ref* out_name,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -690,8 +698,8 @@ uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell
         GWpRuntimeSection, "Unexpected DataLayers name read failure");
 }
 uasset_status uasset_wp_runtime_cell_get_debug_color_raw(const uasset_wp_runtime_cell* cell,
-                                                 const uint8_t** out_data, size_t* out_size,
-                                                 uasset_error* error) {
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

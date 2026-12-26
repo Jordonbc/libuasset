@@ -68,14 +68,14 @@ constexpr TypeEntry GTypes[] = {
      GTypeIsTag | GTypeHasValueEncoding},
     {"ObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE, "ObjectProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"WeakObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE, "WeakObjectProperty",
-     GTypeIsTag | GTypeHasValueEncoding},
-    {"LazyObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE, "LazyObjectProperty",
-     GTypeIsTag | GTypeHasValueEncoding},
+    {"WeakObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE,
+     "WeakObjectProperty", GTypeIsTag | GTypeHasValueEncoding},
+    {"LazyObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE,
+     "LazyObjectProperty", GTypeIsTag | GTypeHasValueEncoding},
     {"InterfaceProperty", UASSET_PROPERTY_TYPE_ENCODING_INTERFACE_REFERENCE, "InterfaceProperty",
      GTypeIsTag | GTypeHasValueEncoding},
-    {"SoftObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
-     GTypeIsTag | GTypeHasValueEncoding},
+    {"SoftObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE,
+     "SoftObjectProperty", GTypeIsTag | GTypeHasValueEncoding},
     {"DelegateProperty", UASSET_PROPERTY_TYPE_ENCODING_DELEGATE, "DelegateProperty",
      GTypeIsTag | GTypeHasValueEncoding},
     {"MulticastInlineDelegateProperty", UASSET_PROPERTY_TYPE_ENCODING_MULTICAST_INLINE_DELEGATE,
@@ -98,8 +98,8 @@ constexpr TypeEntry GTypes[] = {
      GTypeIsDescriptor | GTypeHasValueEncoding},
     {"SoftClassProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_CLASS_REFERENCE, "SoftObjectProperty",
      GTypeIsDescriptor | GTypeHasValueEncoding},
-    {"AssetObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE, "SoftObjectProperty",
-     GTypeIsLegacyAlias | GTypeHasValueEncoding},
+    {"AssetObjectProperty", UASSET_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE,
+     "SoftObjectProperty", GTypeIsLegacyAlias | GTypeHasValueEncoding},
     {"OptionProperty", UASSET_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty",
      GTypeIsLegacyAlias | GTypeIsSchemaOnly},
     {"VerseClassProperty", UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN, nullptr,
@@ -266,7 +266,8 @@ Status validate_property_node(const uasset_value_type_desc* descriptor, std::uin
                 return invalid_descriptor("VerseStringProperty has too many children");
             }
             for (std::uint32_t index = 0U; index < descriptor->child_count; ++index) {
-                uasset_property_type_encoding child_encoding = UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
+                uasset_property_type_encoding child_encoding =
+                    UASSET_PROPERTY_TYPE_ENCODING_UNKNOWN;
                 bool child_byte_enum = false;
                 const Status child =
                     validate_property_node(&descriptor->children[index], depth + 1U, state,
@@ -408,8 +409,9 @@ Status validate_property_node(const uasset_value_type_desc* descriptor, std::uin
 }
 } // namespace
 
-uasset_status uasset_property_type_classify_name(const char* type_name, uasset_property_type_name_info* out,
-                                         uasset_error* error) {
+uasset_status uasset_property_type_classify_name(const char* type_name,
+                                                 uasset_property_type_name_info* out,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -442,8 +444,8 @@ uasset_status uasset_property_type_classify_name(const char* type_name, uasset_p
 }
 
 uasset_status uasset_property_type_validate_descriptor(const uasset_value_type_desc* descriptor,
-                                               uasset_property_type_descriptor_info* out,
-                                               uasset_error* error) {
+                                                       uasset_property_type_descriptor_info* out,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

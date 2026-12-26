@@ -81,7 +81,7 @@ void test_sound_wave_native_decode() {
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
     CHECK(uasset_sound_wave_native_decode(0U, legacy_tail.data(), legacy_tail.size(), 1U, &info,
-                                      &consumed, nullptr) == UASSET_OK);
+                                          &consumed, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && consumed == legacy_tail.size());
     CHECK(info.flags == uncooked_flags && info.unknown_flags == kUnknownFlag &&
           info.has_unknown_flags == 1U && info.is_cooked == 0U &&
@@ -101,7 +101,7 @@ void test_sound_wave_native_decode() {
         build_wave_tail(false, kOwnerLoadingFlag, false, {});
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_sound_wave_native_decode(0U, plain_tail.data(), plain_tail.size(), 0U, &info,
-                                      &consumed, nullptr) == UASSET_OK);
+                                          &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == plain_tail.size() && info.cue_points_offset == 4U &&
           info.compressed_data_guid_offset == 4U && info.opaque_payload_size == 0U &&
           info.has_opaque_payload == 0U && info.has_legacy_compression_name == 0U);
@@ -111,7 +111,7 @@ void test_sound_wave_native_decode() {
         build_wave_tail(true, kOwnerLoadingFlag | (2U << kLoadingShift), true, opaque);
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_sound_wave_native_decode(1U, swapped_tail.data(), swapped_tail.size(), 1U, &info,
-                                      &consumed, nullptr) == UASSET_OK);
+                                          &consumed, nullptr) == UASSET_OK);
     CHECK(info.flags == (kOwnerLoadingFlag | (2U << kLoadingShift)) &&
           info.loading_behavior == 2U && info.legacy_compression_index == 3 &&
           info.compressed_data_guid_words[3] == kGuidD && info.opaque_payload_size == 3U);
@@ -120,31 +120,31 @@ void test_sound_wave_native_decode() {
         build_wave_tail(false, kCookedFlag, false, opaque);
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_sound_wave_native_decode(0U, cooked_tail.data(), cooked_tail.size(), 0U, &info,
-                                      &consumed, nullptr) == UASSET_OK);
+                                          &consumed, nullptr) == UASSET_OK);
     CHECK(info.is_cooked == 1U);
     CHECK(uasset_sound_wave_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
     CHECK(uasset_sound_wave_validate_uncooked(nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 
     std::vector<std::uint8_t> truncated = legacy_tail;
     truncated.resize(kLegacyPrefixBytes + kGuidBytes - 1U);
-    CHECK(uasset_sound_wave_native_decode(0U, truncated.data(), truncated.size(), 1U, &info, &consumed,
-                                      nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_sound_wave_native_decode(0U, truncated.data(), truncated.size(), 1U, &info,
+                                          &consumed, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     std::vector<std::uint8_t> shorter_opaque = legacy_tail;
     shorter_opaque.erase(shorter_opaque.begin() + static_cast<std::ptrdiff_t>(kLegacyPrefixBytes));
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_sound_wave_native_decode(0U, shorter_opaque.data(), shorter_opaque.size(), 1U, &info,
-                                      &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_sound_wave_native_decode(0U, shorter_opaque.data(), shorter_opaque.size(), 1U,
+                                          &info, &consumed, nullptr) == UASSET_OK);
     CHECK(info.cue_points_offset == kLegacyPrefixBytes &&
           info.compressed_data_guid_offset == kLegacyPrefixBytes + 2U &&
           info.opaque_payload_size == 2U && info.compressed_data_guid_words[0] == kGuidA &&
           info.compressed_data_guid_words[3] == kGuidD);
     const std::uint8_t short_bytes[4] = {0U, 0U, 0U, 0U};
-    CHECK(uasset_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, &info, &consumed,
-                                      nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, &info,
+                                          &consumed, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(uasset_sound_wave_native_decode(0U, nullptr, 1U, 0U, &info, &consumed, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, nullptr, &consumed,
-                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, nullptr,
+                                          &consumed, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_sound_cue_native_decode() {
@@ -157,8 +157,8 @@ void test_sound_cue_native_decode() {
     uasset_sound_cue_native_info info;
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
-    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, &info, &consumed, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, &info, &consumed,
+                                         nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && consumed == 6U && info.has_strip_and_graph == 1U &&
           info.global_strip_flags == kStripGlobal && info.class_strip_flags == kStripClass &&
           info.sound_cue_graph_ref == static_cast<int32_t>(kCueGraphRef));
@@ -166,8 +166,8 @@ void test_sound_cue_native_decode() {
           info.has_opaque_tail == 1U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 0U, &info, &consumed, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 0U, &info, &consumed,
+                                         nullptr) == UASSET_OK);
     CHECK(consumed == 0U && info.has_strip_and_graph == 0U && info.opaque_tail_offset == 0U &&
           info.opaque_tail_size == cue.size() && info.has_opaque_tail == 1U);
     CHECK(uasset_sound_cue_native_decode(0U, cue.data(), 5U, 1U, &info, &consumed, nullptr) ==
@@ -179,12 +179,12 @@ void test_sound_cue_native_decode() {
     put_u32_swapped(swapped, kAssetGuidW);
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_sound_cue_native_decode(1U, swapped.data(), swapped.size(), 1U, &info, &consumed,
-                                     nullptr) == UASSET_OK);
+                                         nullptr) == UASSET_OK);
     CHECK(consumed == 6U && info.sound_cue_graph_ref == static_cast<int32_t>(kAssetGuidW));
     CHECK(uasset_sound_cue_native_decode(0U, nullptr, 1U, 1U, &info, &consumed, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, nullptr, &consumed, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, nullptr, &consumed,
+                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_audio_asset_classify() {
@@ -291,7 +291,7 @@ void test_package_audio_export() {
         uasset_audio_export_inspection info;
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_package_inspect_audio_export(base_tail_package.get(), 0U, 0U, 0U, &info,
-                                              nullptr) == UASSET_OK);
+                                                  nullptr) == UASSET_OK);
         CHECK(info.has_native_tail == 1U && info.has_unexpected_native_tail == 1U);
     }
 
@@ -304,8 +304,8 @@ void test_package_audio_export() {
     if (cooked_package != nullptr) {
         uasset_audio_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_audio_export(cooked_package.get(), 0U, 0U, 0U, &info, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_inspect_audio_export(cooked_package.get(), 0U, 0U, 0U, &info,
+                                                  nullptr) == UASSET_OK);
         CHECK(info.sound_wave.is_cooked == 1U);
         CHECK(uasset_sound_wave_validate_uncooked(&info.sound_wave, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_COOKED);
@@ -319,8 +319,8 @@ void test_package_audio_export() {
     if (texture_package != nullptr) {
         uasset_audio_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_audio_export(texture_package.get(), 0U, 0U, 0U, &info, nullptr) ==
-              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_inspect_audio_export(texture_package.get(), 0U, 0U, 0U, &info,
+                                                  nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 

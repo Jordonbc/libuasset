@@ -42,8 +42,10 @@ typedef struct uasset_world_prefix_info {
  * normal tagged property APIs with the returned bounds or
  * uasset_package_read_export_properties for reflected properties. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_world_prefix(uasset_package* package, uint32_t export_index,
-                                                uasset_world_prefix_info* out_info, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_prefix(uasset_package* package,
+                                                            uint32_t export_index,
+                                                            uasset_world_prefix_info* out_info,
+                                                            uasset_error* error);
 
 #ifdef __cplusplus
 }

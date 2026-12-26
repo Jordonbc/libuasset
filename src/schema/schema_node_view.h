@@ -19,9 +19,8 @@ struct SchemaNodeView {
 };
 
 /** Returns the schema package owning one node, or fallback when unspecified. */
-inline const Package& schema_package_for_node(
-    const std::vector<const Package*>* schema_packages, std::uint32_t node_index,
-    const Package& fallback) {
+inline const Package& schema_package_for_node(const std::vector<const Package*>* schema_packages,
+                                              std::uint32_t node_index, const Package& fallback) {
     if (schema_packages != nullptr && node_index < schema_packages->size() &&
         (*schema_packages)[node_index] != nullptr) {
         return *(*schema_packages)[node_index];
@@ -31,7 +30,7 @@ inline const Package& schema_package_for_node(
 
 /** Returns true when two package-local references name the same FName identity. */
 inline bool name_refs_match(const Package& schema_package, const NameRef& schema_name,
-    const Package& payload_package, const NameRef& tag_name) {
+                            const Package& payload_package, const NameRef& tag_name) {
     if (&schema_package == &payload_package) {
         return schema_name.index == tag_name.index && schema_name.number == tag_name.number;
     }

@@ -73,8 +73,8 @@ typedef struct uasset_compressed_buffer_info {
  * UASSET_ERROR_INVALID_ARGUMENT. error may be NULL.
  */
 UASSET_API uasset_status uasset_compressed_buffer_decode(const uint8_t* data, size_t size,
-                                             uasset_compressed_buffer_info* out, size_t* out_consumed,
-                                             uasset_error* error);
+                                                         uasset_compressed_buffer_info* out,
+                                                         size_t* out_consumed, uasset_error* error);
 
 /**
  * Computes the FCompressedBuffer CRC variant used by compressed payloads.
@@ -85,8 +85,8 @@ UASSET_API uasset_status uasset_compressed_buffer_decode(const uint8_t* data, si
  * bytes [8, 64) reproduces the stored FCompressedBuffer CRC; Oodle/LZ4 include
  * the following big-endian block-size table as method metadata.
  */
-UASSET_API uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
-                               uasset_error* error);
+UASSET_API uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial,
+                                           uint32_t* out, uasset_error* error);
 
 /**
  * Decodes and validates the encoded FCompressedBuffer of one local trailer entry.
@@ -96,10 +96,9 @@ UASSET_API uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uin
  * CRC-32 and block-table validation follow uasset_compressed_buffer_decode; no
  * decompression is performed. On failure out is unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_trailer_compressed_buffer(const uasset_package* package,
-                                                             uint32_t entry_index,
-                                                             uasset_compressed_buffer_info* out,
-                                                             uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_trailer_compressed_buffer(
+    const uasset_package* package, uint32_t entry_index, uasset_compressed_buffer_info* out,
+    uasset_error* error);
 
 /**
  * Locates one validated block inside an FCompressedBuffer.
@@ -117,9 +116,10 @@ UASSET_API uasset_status uasset_package_decode_trailer_compressed_buffer(const u
  * @param out_size Optional destination receiving block size.
  * @param error Optional structured error output.
  */
-UASSET_API uasset_status uasset_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
-                                                uint64_t* out_offset, uint64_t* out_size,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_compressed_buffer_get_block(const uint8_t* data, size_t size,
+                                                            uint32_t index, uint64_t* out_offset,
+                                                            uint64_t* out_size,
+                                                            uasset_error* error);
 
 /**
  * Encodes one complete uncompressed FCompressedBuffer (method None).
@@ -132,11 +132,10 @@ UASSET_API uasset_status uasset_compressed_buffer_get_block(const uint8_t* data,
  * Outputs remain unchanged on failure; out must hold at least 64 + raw_size
  * bytes.
  */
-UASSET_API uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size,
-                                                  uint8_t compressor, uint8_t compression_level,
-                                                  uint8_t block_size_exponent, uint8_t* out,
-                                                  size_t out_capacity, size_t* out_consumed,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_compressed_buffer_encode_none(
+    const uint8_t* raw, size_t raw_size, uint8_t compressor, uint8_t compression_level,
+    uint8_t block_size_exponent, uint8_t* out, size_t out_capacity, size_t* out_consumed,
+    uasset_error* error);
 
 /**
  * Verifies the stored BLAKE3 raw-content hash for an uncompressed buffer.
@@ -153,8 +152,9 @@ UASSET_API uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw
  * @param error Optional structured error output.
  */
 UASSET_API uasset_status uasset_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
-                                                      size_t* out_consumed, uint8_t* out_matches,
-                                                      uasset_error* error);
+                                                                  size_t* out_consumed,
+                                                                  uint8_t* out_matches,
+                                                                  uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/data_table_inspection.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 
 #include <cstdint>
@@ -153,7 +153,8 @@ bool make_fixture(Fixture& fixture, bool swapped, FixtureMode mode) {
     fixture.package->package.summary.byte_swapped = swapped;
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(uasset_package_add_name(fixture.package.get(), GNames[index], &added, nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_name(fixture.package.get(), GNames[index], &added, nullptr) ==
+              UASSET_OK);
         CHECK(added == index);
     }
     uasset_import_info import;
@@ -164,7 +165,8 @@ bool make_fixture(Fixture& fixture, bool swapped, FixtureMode mode) {
     import.package_name.index = N_ENGINE;
     import.has_package_name = 1U;
     std::uint32_t import_index = 0U;
-    CHECK(uasset_package_add_import(fixture.package.get(), &import, &import_index, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_import(fixture.package.get(), &import, &import_index, nullptr) ==
+          UASSET_OK);
 
     Bytes tags;
     if (mode == FIXTURE_NORMAL) {
@@ -231,7 +233,7 @@ bool make_fixture(Fixture& fixture, bool swapped, FixtureMode mode) {
     entry.script_serialization_end_offset = static_cast<std::int64_t>(fixture.script_end);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(fixture.package.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
+                                    fixture.payload.size(), &export_index, nullptr) == UASSET_OK);
     return true;
 }
 
@@ -250,7 +252,8 @@ bool bytes_are(const std::uint8_t* data, size_t size, const Bytes& expected) {
 void check_property_value(uasset_data_table_inspection* report, std::uint32_t index,
                           std::uint32_t expected_kind, const std::string& expected_text) {
     uasset_property_value* value = nullptr;
-    CHECK(uasset_data_table_inspection_get_property_value(report, index, &value, nullptr) == UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_property_value(report, index, &value, nullptr) ==
+          UASSET_OK);
     CHECK(value != nullptr);
     if (value == nullptr) {
         return;
@@ -284,7 +287,8 @@ void test_normal(bool swapped) {
         return;
     }
     uasset_data_table_inspection* report = nullptr;
-    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) ==
+          UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
@@ -315,14 +319,15 @@ void test_normal(bool swapped) {
         UASSET_DATA_TABLE_INSPECTION_RAW_PROPERTY_VALUES_PRESERVED |
         UASSET_DATA_TABLE_INSPECTION_UNCLASSIFIED_PROPERTIES_PRESENT |
         UASSET_DATA_TABLE_INSPECTION_DATA_SECTION_PRESENT |
-        UASSET_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID | UASSET_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED;
+        UASSET_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID |
+        UASSET_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED;
     CHECK((info.flags & expected_flags) == expected_flags);
     CHECK((info.flags & UASSET_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_NULL) == 0U);
 
     const std::uint32_t expected_roles[5] = {
         UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT, UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT_PATH_NAME,
-        UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT_NAME_DEPRECATED, UASSET_DATA_TABLE_PROPERTY_UNCLASSIFIED,
-        UASSET_DATA_TABLE_PROPERTY_UNCLASSIFIED};
+        UASSET_DATA_TABLE_PROPERTY_ROW_STRUCT_NAME_DEPRECATED,
+        UASSET_DATA_TABLE_PROPERTY_UNCLASSIFIED, UASSET_DATA_TABLE_PROPERTY_UNCLASSIFIED};
     const char* const expected_names[5] = {
         "RowStruct", "RowStructPathName", "RowStructName_DEPRECATED", "ImportOptions", "CustomRaw"};
     const char* const expected_types[5] = {"ObjectProperty", "StrProperty", "NameProperty",
@@ -332,22 +337,24 @@ void test_normal(bool swapped) {
     for (std::uint32_t index = 0U; index < 5U; ++index) {
         uasset_data_table_property_info property;
         std::memset(&property, 0, sizeof(property));
-        CHECK(uasset_data_table_inspection_get_property(report, index, &property, nullptr) == UASSET_OK);
+        CHECK(uasset_data_table_inspection_get_property(report, index, &property, nullptr) ==
+              UASSET_OK);
         CHECK(property.struct_size == sizeof(property) && property.ordinal == index &&
               property.role == expected_roles[index]);
         CHECK(property.has_decoded_value == 1U &&
               property.value_decode_status == static_cast<std::uint32_t>(UASSET_OK));
         uasset_string name = {nullptr, 0U};
-        CHECK(uasset_data_table_inspection_get_property_name(report, index, &name, nullptr) == UASSET_OK);
+        CHECK(uasset_data_table_inspection_get_property_name(report, index, &name, nullptr) ==
+              UASSET_OK);
         CHECK(string_is(&name, expected_names[index]));
         uasset_string type_name = {nullptr, 0U};
-        CHECK(uasset_data_table_inspection_get_property_type_name(report, index, &type_name, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_data_table_inspection_get_property_type_name(report, index, &type_name,
+                                                                  nullptr) == UASSET_OK);
         CHECK(string_is(&type_name, expected_types[index]));
         const std::uint8_t* raw = nullptr;
         size_t raw_size = 0U;
         CHECK(uasset_data_table_inspection_get_property_raw_value(report, index, &raw, &raw_size,
-                                                              nullptr) == UASSET_OK);
+                                                                  nullptr) == UASSET_OK);
         if (expected_raw[index] != nullptr) {
             CHECK(bytes_are(raw, raw_size, *expected_raw[index]));
         } else {
@@ -364,8 +371,8 @@ void test_normal(bool swapped) {
 
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size,
+                                                            nullptr) == UASSET_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
 
     CHECK(uasset_data_table_inspection_row_count(report) == 1U);
@@ -381,8 +388,8 @@ void test_normal(bool swapped) {
     CHECK(string_is(&row_name, "Row1"));
     const std::uint8_t* row_data = nullptr;
     size_t row_size = 0U;
-    CHECK(uasset_data_table_inspection_get_row_raw_bytes(report, 0U, &row_data, &row_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_row_raw_bytes(report, 0U, &row_data, &row_size,
+                                                         nullptr) == UASSET_OK);
     CHECK(bytes_are(row_data, row_size, fixture.row_bytes));
 
     uasset_data_table_property_info invalid_property;
@@ -406,7 +413,8 @@ void test_null_row_struct(bool swapped) {
         return;
     }
     uasset_data_table_inspection* report = nullptr;
-    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) ==
+          UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
@@ -420,8 +428,8 @@ void test_null_row_struct(bool swapped) {
     CHECK(info.num_rows == 0 && info.row_count == 0U && info.rows_framing_valid == 1U);
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size,
+                                                            nullptr) == UASSET_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
     uasset_data_table_inspection_release(report);
 }
@@ -433,7 +441,8 @@ void test_bad_row_struct(bool swapped) {
         return;
     }
     uasset_data_table_inspection* report = nullptr;
-    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_inspect_data_table(fixture.package.get(), 0U, &report, nullptr) ==
+          UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr) {
         return;
@@ -444,13 +453,14 @@ void test_bad_row_struct(bool swapped) {
     CHECK(info.has_row_struct == 1U && info.row_struct_is_reference == 0U &&
           info.row_struct_is_null == 0U && info.row_struct_package_index == 0);
     CHECK(info.rows_framing_valid == 0U &&
-          info.rows_decode_status == static_cast<std::uint32_t>(UASSET_ERROR_UNSUPPORTED_OPERATION));
+          info.rows_decode_status ==
+              static_cast<std::uint32_t>(UASSET_ERROR_UNSUPPORTED_OPERATION));
     CHECK(info.data_section_preserved == 1U &&
           info.data_section_size == fixture.data_section.size());
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_data_table_inspection_get_data_section_raw(report, &section, &section_size,
+                                                            nullptr) == UASSET_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
     check_property_value(report, 0U, UASSET_VALUE_INT32, "");
     uasset_data_table_inspection_release(report);
@@ -465,7 +475,8 @@ void test_invalid_arguments() {
     CHECK(report == sentinel);
     uasset_data_table_inspection_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_data_table_inspection_get_info(nullptr, &info, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_table_inspection_get_info(nullptr, &info, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(info.struct_size == 0U);
     const std::uint8_t* data = nullptr;
     size_t size = 0U;

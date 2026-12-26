@@ -24,16 +24,18 @@ typedef struct uasset_tagged_value_edit uasset_tagged_value_edit;
  * reconstruction paths also reject unknown sibling values.
  * On error out remains unchanged. Release the snapshot with
  * uasset_tagged_value_edit_release. */
-UASSET_API uasset_status uasset_package_prepare_tagged_value_edit(uasset_package* package, uint32_t export_index,
-                                                      uint32_t ordinal, uasset_tagged_value_edit** out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_prepare_tagged_value_edit(uasset_package* package,
+                                                                  uint32_t export_index,
+                                                                  uint32_t ordinal,
+                                                                  uasset_tagged_value_edit** out,
+                                                                  uasset_error* error);
 
 /** Borrow the captured original value (without its property tag) until edit
  * is released. The immutable bytes remain readable if the package is closed.
  * Both outputs remain unchanged on error. */
-UASSET_API uasset_status uasset_tagged_value_edit_get_original_value(const uasset_tagged_value_edit* edit,
-                                                         const uint8_t** out_data, size_t* out_size,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_tagged_value_edit_get_original_value(
+    const uasset_tagged_value_edit* edit, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Apply a complete detached value in the originating live package's byte
  * order and existing schema. Closing that handle invalidates its snapshots
@@ -50,10 +52,9 @@ UASSET_API uasset_status uasset_tagged_value_edit_get_original_value(const uasse
  * framing or name references use UASSET_ERROR_MALFORMED_PROPERTY; primitive
  * failures keep their existing codec status. Rediscover after
  * success before preparing another edit. */
-UASSET_API uasset_status uasset_package_apply_tagged_value_edit(uasset_package* package,
-                                                    const uasset_tagged_value_edit* edit,
-                                                    const uint8_t* value, size_t value_size,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_apply_tagged_value_edit(
+    uasset_package* package, const uasset_tagged_value_edit* edit, const uint8_t* value,
+    size_t value_size, uasset_error* error);
 
 /** Release a snapshot; NULL is accepted. */
 UASSET_API void uasset_tagged_value_edit_release(uasset_tagged_value_edit* edit);

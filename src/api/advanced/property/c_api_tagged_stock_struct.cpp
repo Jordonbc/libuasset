@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/tagged_stock_struct.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/tagged_stock_struct.h>
 
 #include <cstdint>
 #include <cstring>
@@ -19,7 +19,7 @@ using libuasset::TaggedPropertyTag;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
-using libuasset::c_api_detail::stock_struct_named;
+using libuasset::property_detail::stock_struct_named;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "tagged-stock-struct";
@@ -85,10 +85,10 @@ uasset_name_ref stored_identity(const TaggedPropertyTag& tag) noexcept {
 } // namespace
 
 uasset_status uasset_package_classify_tagged_stock_struct(const uasset_package* package,
-                                                  const uasset_tagged_stream_range* stream,
-                                                  std::uint32_t property_ordinal,
-                                                  uasset_tagged_stock_struct_info* out,
-                                                  uasset_error* error) {
+                                                          const uasset_tagged_stream_range* stream,
+                                                          std::uint32_t property_ordinal,
+                                                          uasset_tagged_stock_struct_info* out,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

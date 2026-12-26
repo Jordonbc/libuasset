@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/scalar_property.h>
 
@@ -22,8 +22,8 @@ using Bytes = std::vector<std::uint8_t>;
 using Package = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 using Snapshot =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using ScalarSnapshot =
-    std::unique_ptr<uasset_scalar_property_snapshot, decltype(&uasset_scalar_property_snapshot_release)>;
+using ScalarSnapshot = std::unique_ptr<uasset_scalar_property_snapshot,
+                                       decltype(&uasset_scalar_property_snapshot_release)>;
 
 enum Names { none, core, package, cls, object, health, int_property, asset, derived, other };
 enum class ClassShape { exact, derived_type, spoofed_outer, wrong_metaclass, numbered };
@@ -66,8 +66,8 @@ bool save(uasset_package* source, Bytes& out) {
         std::fprintf(stderr, "save: %s\n", error.message);
         return false;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> buffer(data,
-                                                                             uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> buffer(
+        data, uasset_buffer_release);
     out.assign(data, data + size);
     return true;
 }
@@ -95,7 +95,8 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
     outer.class_name.index = package;
     outer.class_package.index = core;
     outer.object_name.index = shape == ClassShape::spoofed_outer ? other : core;
-    if (uasset_package_add_import(source.get(), &outer, &index, nullptr) != UASSET_OK || index != 0) {
+    if (uasset_package_add_import(source.get(), &outer, &index, nullptr) != UASSET_OK ||
+        index != 0) {
         return false;
     }
     uasset_import_info type{};
@@ -110,7 +111,8 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
         type.has_package_name = 1;
         type.package_name.index = core;
     }
-    if (uasset_package_add_import(source.get(), &type, &index, nullptr) != UASSET_OK || index != 1) {
+    if (uasset_package_add_import(source.get(), &type, &index, nullptr) != UASSET_OK ||
+        index != 1) {
         return false;
     }
     uasset_export_info entry{};
@@ -119,7 +121,7 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
     entry.object_flags = cdo ? 0x10U : 0U;
     entry.first_export_dependency = -1;
     return uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,
-                                 nullptr) == UASSET_OK &&
+                                     nullptr) == UASSET_OK &&
            save(source.get(), serialized);
 }
 
@@ -158,7 +160,8 @@ bool refuses_reused_package_address(const uasset_package& model) {
     first.package = model.package;
     const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(&first);
     uasset_scalar_property_snapshot* old_handle = nullptr;
-    const uasset_status old_status = uasset_package_read_export_scalar(&first, 0, 0, &old_handle, nullptr);
+    const uasset_status old_status =
+        uasset_package_read_export_scalar(&first, 0, 0, &old_handle, nullptr);
     const ScalarSnapshot old(old_handle, uasset_scalar_property_snapshot_release);
     uasset_scalar_property_info info{};
     if (old_status != UASSET_OK ||
@@ -172,7 +175,8 @@ bool refuses_reused_package_address(const uasset_package& model) {
     const uasset_status new_status =
         uasset_package_read_export_scalar(&replacement_owner, 0, 0, &new_handle, nullptr);
     const ScalarSnapshot current(new_handle, uasset_scalar_property_snapshot_release);
-    if (new_status != UASSET_OK || reinterpret_cast<std::uintptr_t>(&replacement_owner) != address) {
+    if (new_status != UASSET_OK ||
+        reinterpret_cast<std::uintptr_t>(&replacement_owner) != address) {
         return false;
     }
     // This is a live replacement object at the exact same address with the
@@ -183,10 +187,12 @@ bool refuses_reused_package_address(const uasset_package& model) {
 }
 
 bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_bytes,
-             uasset_status expected, bool swapped = false, bool with_guid = false, bool empty = false) {
+             uasset_status expected, bool swapped = false, bool with_guid = false,
+             bool empty = false) {
     uasset_error error{};
-    Package loaded(uasset_package_open_memory(serialized.data(), serialized.size(), nullptr, &error),
-                   uasset_package_release);
+    Package loaded(
+        uasset_package_open_memory(serialized.data(), serialized.size(), nullptr, &error),
+        uasset_package_release);
     if (!loaded) {
         std::fprintf(stderr, "%.*s open: %s\n", static_cast<int>(label.size()), label.data(),
                      error.message);
@@ -195,7 +201,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
     uasset_object_property_frame frame{};
     frame.native_tail_offset = 0xbeef;
     uasset_tagged_property_list* list = nullptr;
-    const auto status = uasset_package_read_export_properties(loaded.get(), 0, &frame, &list, &error);
+    const auto status =
+        uasset_package_read_export_properties(loaded.get(), 0, &frame, &list, &error);
     const Snapshot properties(list, uasset_tagged_property_list_release);
     if (status != expected) {
         std::fprintf(stderr, "%.*s discovery: status %d, expected %d; %s\n",
@@ -220,9 +227,10 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
     }
     uasset_tagged_property_info info{};
     uasset_numeric_value value{};
-    if (uasset_tagged_property_list_get(properties.get(), 0, &info, &error) != UASSET_OK || info.modern ||
-        !info.has_value_bytes || info.value_size != 4 ||
-        uasset_package_get_numeric_property(loaded.get(), &frame.stream, 0, &value, &error) != UASSET_OK ||
+    if (uasset_tagged_property_list_get(properties.get(), 0, &info, &error) != UASSET_OK ||
+        info.modern || !info.has_value_bytes || info.value_size != 4 ||
+        uasset_package_get_numeric_property(loaded.get(), &frame.stream, 0, &value, &error) !=
+            UASSET_OK ||
         value.kind != UASSET_NUMERIC_INT32 || value.value.i32 != 0x12345678) {
         return false;
     }
@@ -247,7 +255,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
         return false;
     }
     value.value.i32 = 0x01020304;
-    if (uasset_package_set_numeric_property(loaded.get(), &frame.stream, 0, &value, &error) != UASSET_OK) {
+    if (uasset_package_set_numeric_property(loaded.get(), &frame.stream, 0, &value, &error) !=
+        UASSET_OK) {
         return false;
     }
     Bytes after;
@@ -264,7 +273,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
     std::copy(value_bytes.begin(), value_bytes.end(),
               expected_wire.begin() + static_cast<std::ptrdiff_t>(info.value_offset));
     if (!moved ||
-        uasset_package_get_export_payload(moved.get(), 0, &payload, &moved_size, &error) != UASSET_OK ||
+        uasset_package_get_export_payload(moved.get(), 0, &payload, &moved_size, &error) !=
+            UASSET_OK ||
         !payload || moved_size != expected_wire.size() ||
         !std::equal(expected_wire.begin(), expected_wire.end(), payload)) {
         return false;
@@ -273,7 +283,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
     const auto rediscovered =
         uasset_package_read_export_properties(moved.get(), 0, &frame, &list, &error);
     const Snapshot new_properties(list, uasset_tagged_property_list_release);
-    return rediscovered == UASSET_OK && uasset_tagged_property_list_count(new_properties.get()) == 1 &&
+    return rediscovered == UASSET_OK &&
+           uasset_tagged_property_list_count(new_properties.get()) == 1 &&
            uasset_package_get_numeric_property(moved.get(), &frame.stream, 0, &value, nullptr) ==
                UASSET_OK &&
            value.kind == UASSET_NUMERIC_INT32 && value.value.i32 == 0x01020304;
@@ -286,7 +297,8 @@ bool positive(const std::filesystem::path& output_dir) {
                 const auto payload = wire(endian, guid);
                 Bytes serialized;
                 if (!encode(payload, version, endian, ClassShape::exact, false, serialized) ||
-                    !inspect("exact legacy UObject", serialized, payload, UASSET_OK, endian, guid)) {
+                    !inspect("exact legacy UObject", serialized, payload, UASSET_OK, endian,
+                             guid)) {
                     return false;
                 }
                 if (version == 1009 && guid && !output_dir.empty()) {
@@ -305,7 +317,8 @@ bool positive(const std::filesystem::path& output_dir) {
     const auto payload = wire(false, false, true);
     Bytes serialized;
     return encode(payload, 1009, false, ClassShape::exact, false, serialized) &&
-           inspect("genuine legacy empty stream", serialized, payload, UASSET_OK, false, false, true);
+           inspect("genuine legacy empty stream", serialized, payload, UASSET_OK, false, false,
+                   true);
 }
 
 bool negative() {

@@ -140,12 +140,12 @@ Status attach_enum_resolution(DecodeState& state, std::uint32_t node_index,
     DecodedValueNode& node = state.doc.nodes[node_index];
     const std::string text = node_name_text(state, node);
     const bool is_none = state.package.names.is_none(reference);
-    uasset_enum_resolved_value resolved{};
+    EnumResolvedValue resolved{};
     resolve_enum_text(text, is_none, index, resolved);
-    node.numeric.kind = UASSET_NUMERIC_INT64;
+    node.numeric.kind = NumericKind::int64;
     node.numeric.value.i64 = resolved.value;
-    node.flags |= UASSET_VALUE_FLAG_ENUM_RESOLVED;
-    if (resolved.resolution == UASSET_ENUM_RESOLUTION_FALLBACK) {
+    node.flags |= GValueFlagEnumResolved;
+    if (resolved.resolution == EnumResolution::fallback) {
         state.diagnostics.warning(
             ErrorCategory::schema_unresolved,
             "Stored enum name is unknown; resolved to the schema fallback value", GEnumSection,
@@ -253,7 +253,7 @@ ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& r
             return std::unexpected(enum_value_error(read.error()));
         }
         const ValueResult<std::uint32_t> created =
-            state.create_node(parent, UASSET_VALUE_UINT8, role, 0);
+            state.create_node(parent, GValueKindUint8, role, 0);
         if (!created) {
             return std::unexpected(created.error());
         }
@@ -268,7 +268,7 @@ ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& r
     if (!reference) {
         return std::unexpected(reference.error());
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_ENUM, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, GValueKindEnum, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -327,7 +327,7 @@ ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& r
     if (!reference) {
         return std::unexpected(reference.error());
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_ENUM, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, GValueKindEnum, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }

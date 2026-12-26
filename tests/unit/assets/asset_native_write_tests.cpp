@@ -1,10 +1,10 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/audio_assets.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
 #include <libuasset/advanced/assets/static_mesh_reader.h>
 #include <libuasset/advanced/assets/texture_readers.h>
+#include <libuasset/advanced/package/name_table.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -159,8 +159,8 @@ void test_texture_export_writer() {
         desc.is_texture2d = 1U;
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(uasset_package_encode_texture_export_payload(old.get(), &desc, &raw, &size, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_encode_texture_export_payload(old.get(), &desc, &raw, &size,
+                                                           nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_none(expected, false);
         append_marker(expected, false, nullptr, false);
@@ -224,7 +224,7 @@ void test_static_mesh_export_writer() {
             uint8_t* raw = nullptr;
             size_t size = 0U;
             CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size,
-                                                               nullptr) == UASSET_OK);
+                                                                   nullptr) == UASSET_OK);
             std::vector<uint8_t> expected;
             append_root(expected, swapped, 1018U);
             append_none(expected, swapped);
@@ -248,17 +248,17 @@ void test_static_mesh_export_writer() {
         uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
         size_t size = 77U;
         uasset_error error{};
-        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-                  UASSET_ERROR_INVALID_ARGUMENT &&
+        CHECK(uasset_package_encode_static_mesh_export_payload(
+                  p.get(), &desc, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
               raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
         desc.nav_collision_ref = 0;
         desc.opaque_tail_size = 1U;
-        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_static_mesh_export_payload(
+                  p.get(), &desc, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         desc.opaque_tail_size = 0U;
         desc.has_nav_collision_ref = 2U;
-        CHECK(uasset_package_encode_static_mesh_export_payload(p.get(), &desc, &raw, &size, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_static_mesh_export_payload(
+                  p.get(), &desc, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -281,8 +281,8 @@ void test_audio_export_writer() {
         wave.opaque_payload_size = sizeof(payload);
         uint8_t* raw = nullptr;
         size_t size = 0U;
-        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size,
+                                                              nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -296,8 +296,8 @@ void test_audio_export_writer() {
         wave.has_legacy_compression_name = 1U;
         wave.legacy_compression_name = {N_LEGACY_COMPRESSION, 1};
         wave.is_class_default_object = 1U;
-        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_encode_sound_wave_export_payload(p.get(), &wave, &raw, &size,
+                                                              nullptr) == UASSET_OK);
         expected.clear();
         append_root(expected, swapped, 1018U);
         append_none(expected, swapped);
@@ -385,7 +385,7 @@ void test_material_record_codecs() {
         uint8_t* raw = nullptr;
         size_t size = 0U;
         CHECK(uasset_material_shader_maps_encode(swapped ? 1U : 0U, blocks, sizes, 3U, &raw, &size,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         i32(expected, 3, swapped);
         i32(expected, 3, swapped);
@@ -406,8 +406,8 @@ void test_material_record_codecs() {
         desc.mask_b = 4;
         desc.mask_a = 5;
         desc.pins_store_fname = 1U;
-        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size,
+                                                    nullptr) == UASSET_OK);
         expected.clear();
         i32(expected, -3, swapped);
         i32(expected, 2, swapped);
@@ -426,8 +426,8 @@ void test_material_record_codecs() {
         desc.use_constant = 1U;
         desc.opaque_tail = tail;
         desc.opaque_tail_size = sizeof(tail);
-        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_expression_input_prefix_encode(swapped ? 1U : 0U, &desc, &raw, &size,
+                                                    nullptr) == UASSET_OK);
         expected.clear();
         i32(expected, 7, swapped);
         i32(expected, -1, swapped);
@@ -450,7 +450,7 @@ void test_material_record_codecs() {
     CHECK(uasset_material_shader_maps_encode(0U, huge_blocks, huge, 1U, &raw, &size, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_material_shader_maps_encode(0U, nullptr, nullptr, (1U << 20) + 1U, &raw, &size,
-                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_expression_input_write_desc expr{};
     expr.struct_size = sizeof(expr);
     expr.opaque_tail_size = 1U;
@@ -480,22 +480,22 @@ void test_material_cached_and_bool_records() {
         // Gate clear emits no bytes but succeeds with released-safe allocation.
         uint8_t* raw = nullptr;
         size_t size = 99U;
-        CHECK(uasset_package_encode_material_cached_stream(p.get(), 0U, 0U, nullptr, 0U, &raw, &size,
-                                                       nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_material_cached_stream(p.get(), 0U, 0U, nullptr, 0U, &raw,
+                                                           &size, nullptr) == UASSET_OK);
         CHECK(size == 0U);
         Buffer empty_owner(raw, uasset_buffer_release);
         raw = nullptr;
         size = 0U;
-        CHECK(uasset_package_encode_material_cached_stream(p.get(), 1U, 0U, nullptr, 0U, &raw, &size,
-                                                       nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_material_cached_stream(p.get(), 1U, 0U, nullptr, 0U, &raw,
+                                                           &size, nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         i32(expected, 0, swapped);
         CHECK(equal_bytes(take_bytes(raw, size), expected));
         raw = nullptr;
         size = 0U;
         CHECK(uasset_package_encode_material_cached_stream(p.get(), 1U, 1U, cached_none.data(),
-                                                       cached_none.size(), &raw, &size,
-                                                       nullptr) == UASSET_OK);
+                                                           cached_none.size(), &raw, &size,
+                                                           nullptr) == UASSET_OK);
         expected.clear();
         i32(expected, 1, swapped);
         append_none(expected, swapped);
@@ -510,15 +510,17 @@ void test_material_cached_and_bool_records() {
     uint8_t* raw = reinterpret_cast<uint8_t*>(0x1);
     size_t size = 77U;
     uasset_error error{};
-    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 0U, 1U, nullptr, 0U, &raw,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 1U, 1U, nullptr, 0U, &raw,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 0U, 1U, nullptr, 0U,
+                                                       &raw, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 1U, 1U, nullptr, 0U,
+                                                       &raw, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     std::vector<uint8_t> trailing = cached_none;
     trailing.push_back(0U);
     CHECK(uasset_package_encode_material_cached_stream(error_package.get(), 1U, 1U, trailing.data(),
-                                                   trailing.size(), &raw, &size,
-                                                   &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                       trailing.size(), &raw, &size,
+                                                       &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 77U);
     // Standalone bForceNaniteUsage bool and legacy FColor word encoders.
     for (uint8_t swapped = 0U; swapped <= 1U; ++swapped) {
@@ -529,7 +531,7 @@ void test_material_cached_and_bool_records() {
         i32(expected, 1, swapped != 0U);
         CHECK(std::memcmp(out, expected.data(), 4U) == 0);
         CHECK(uasset_material_expression_legacy_color_encode(swapped, 0x11223344U, out, sizeof(out),
-                                                         nullptr) == UASSET_OK);
+                                                             nullptr) == UASSET_OK);
         expected.clear();
         word(expected, 0x11223344U, swapped != 0U);
         CHECK(std::memcmp(out, expected.data(), 4U) == 0);

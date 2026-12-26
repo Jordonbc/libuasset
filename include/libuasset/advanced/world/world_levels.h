@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_WORLD_WORLD_LEVELS_H
 #define LIBUASSET_ADVANCED_WORLD_WORLD_LEVELS_H
 
-#include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/fstring.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -34,9 +34,11 @@ typedef struct uasset_world_native uasset_world_native;
  * specified. Persistent/level/current references are validated against the
  * package tables. Release success with uasset_world_native_release.
  */
-UASSET_API uasset_status uasset_package_decode_world_native(const uasset_package* package, uint32_t export_index,
-                                                uint32_t archive_mode, uasset_world_native** out,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_native(const uasset_package* package,
+                                                            uint32_t export_index,
+                                                            uint32_t archive_mode,
+                                                            uasset_world_native** out,
+                                                            uasset_error* error);
 
 /** Returns the PersistentLevel package index or 0 for NULL. */
 UASSET_API int32_t uasset_world_native_persistent_level(const uasset_world_native* native);
@@ -45,15 +47,16 @@ UASSET_API int32_t uasset_world_native_persistent_level(const uasset_world_nativ
 UASSET_API uint32_t uasset_world_native_level_count(const uasset_world_native* native);
 
 /** Copies one Levels array package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_world_native_get_level_ref(const uasset_world_native* native, uint32_t index,
-                                               int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_world_native_get_level_ref(const uasset_world_native* native,
+                                                           uint32_t index, int32_t* out_ref,
+                                                           uasset_error* error);
 
 /** Returns the CurrentLevel package index (non-loading mode), or 0. */
 UASSET_API int32_t uasset_world_native_current_level(const uasset_world_native* native);
 
 /** Copies the decoded URL string as UTF-8 (empty for loading mode). */
-UASSET_API uasset_status uasset_world_native_get_url(const uasset_world_native* native, uasset_string* out_url,
-                                         uasset_error* error);
+UASSET_API uasset_status uasset_world_native_get_url(const uasset_world_native* native,
+                                                     uasset_string* out_url, uasset_error* error);
 
 /** Returns the payload-relative byte offset after the native prefix. */
 UASSET_API uint64_t uasset_world_native_native_end_offset(const uasset_world_native* native);
@@ -73,11 +76,10 @@ UASSET_API void uasset_world_native_release(uasset_world_native* native);
  * Only the prefix is emitted; script offsets and package layout remain the
  * package writer's responsibility. Outputs unchanged on failure.
  */
-UASSET_API uasset_status uasset_package_encode_world_native(const uasset_package* package, uint32_t archive_mode,
-                                                int32_t persistent_level, const int32_t* level_refs,
-                                                size_t level_count, int32_t current_level,
-                                                const uasset_fstring_value* url, uint8_t** out_data,
-                                                size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_world_native(
+    const uasset_package* package, uint32_t archive_mode, int32_t persistent_level,
+    const int32_t* level_refs, size_t level_count, int32_t current_level,
+    const uasset_fstring_value* url, uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /** Fixed summary of decoded UWorld member reference arrays. */
 typedef struct uasset_world_members_info {
@@ -114,26 +116,28 @@ typedef struct uasset_world_members uasset_world_members;
  * corresponding has flag zero. Outputs are unchanged on failure. Release
  * success with uasset_world_members_release.
  */
-UASSET_API uasset_status uasset_package_decode_world_members(const uasset_package* package, uint32_t export_index,
-                                                 uasset_world_members** out_members, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_members(const uasset_package* package,
+                                                             uint32_t export_index,
+                                                             uasset_world_members** out_members,
+                                                             uasset_error* error);
 
 /** Copies fixed world member counts and presence flags. */
 UASSET_API uasset_status uasset_world_members_get_info(const uasset_world_members* members,
-                                           uasset_world_members_info* out, uasset_error* error);
+                                                       uasset_world_members_info* out,
+                                                       uasset_error* error);
 
 /** Copies one StreamingLevels package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_world_members_get_streaming_level(const uasset_world_members* members,
-                                                      uint32_t index, int32_t* out_ref,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_world_members_get_streaming_level(
+    const uasset_world_members* members, uint32_t index, int32_t* out_ref, uasset_error* error);
 
 /** Copies one ExtraReferencedObjects package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_world_members_get_extra_referenced_object(const uasset_world_members* members,
-                                                              uint32_t index, int32_t* out_ref,
-                                                              uasset_error* error);
+UASSET_API uasset_status uasset_world_members_get_extra_referenced_object(
+    const uasset_world_members* members, uint32_t index, int32_t* out_ref, uasset_error* error);
 
 /** Copies one editor-only Layers package index. Out unchanged on error. */
-UASSET_API uasset_status uasset_world_members_get_layer(const uasset_world_members* members, uint32_t index,
-                                            int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_world_members_get_layer(const uasset_world_members* members,
+                                                        uint32_t index, int32_t* out_ref,
+                                                        uasset_error* error);
 
 /** Releases a world members handle. NULL is accepted. */
 UASSET_API void uasset_world_members_release(uasset_world_members* members);
@@ -221,8 +225,10 @@ typedef struct uasset_level_reflected_info {
  * outputs unchanged. Native ActorFolders/PIE/navigation ordering remains
  * unspecified and is not inferred here.
  */
-UASSET_API uasset_status uasset_package_decode_level_reflected(const uasset_package* package, uint32_t export_index,
-                                                   uasset_level_reflected_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_level_reflected(const uasset_package* package,
+                                                               uint32_t export_index,
+                                                               uasset_level_reflected_info* out,
+                                                               uasset_error* error);
 
 /** Opaque variable payloads decoded from ULevel reflected properties. */
 typedef struct uasset_level_reflected_extras uasset_level_reflected_extras;
@@ -235,10 +241,9 @@ typedef struct uasset_level_reflected_extras uasset_level_reflected_extras;
  * absent properties yield empty payloads. Outputs unchanged on failure.
  * Release success with uasset_level_reflected_extras_release.
  */
-UASSET_API uasset_status uasset_package_decode_level_reflected_extras(const uasset_package* package,
-                                                          uint32_t export_index,
-                                                          uasset_level_reflected_extras** out_extras,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_level_reflected_extras(
+    const uasset_package* package, uint32_t export_index,
+    uasset_level_reflected_extras** out_extras, uasset_error* error);
 
 /** Borrows the exact stored NavDataChunks value bytes (may be NULL/0 when absent). */
 UASSET_API uasset_status uasset_level_reflected_extras_get_nav_data_chunks_raw(
@@ -315,16 +320,20 @@ typedef struct uasset_actor_fields uasset_actor_fields;
  * has flags zero. Outputs are unchanged on failure. Release success with
  * uasset_actor_fields_release.
  */
-UASSET_API uasset_status uasset_package_decode_actor_fields(const uasset_package* package, uint32_t export_index,
-                                                uasset_actor_fields** out_actor, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_actor_fields(const uasset_package* package,
+                                                            uint32_t export_index,
+                                                            uasset_actor_fields** out_actor,
+                                                            uasset_error* error);
 
 /** Copies fixed decoded AActor fields. */
-UASSET_API uasset_status uasset_actor_fields_get_info(const uasset_actor_fields* actor, uasset_actor_fields_info* out,
-                                          uasset_error* error);
+UASSET_API uasset_status uasset_actor_fields_get_info(const uasset_actor_fields* actor,
+                                                      uasset_actor_fields_info* out,
+                                                      uasset_error* error);
 
 /** Copies one Tags FName reference. Out unchanged on error. */
-UASSET_API uasset_status uasset_actor_fields_get_tag(const uasset_actor_fields* actor, uint32_t index,
-                                         uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_actor_fields_get_tag(const uasset_actor_fields* actor,
+                                                     uint32_t index, uasset_name_ref* out_name,
+                                                     uasset_error* error);
 
 /** Releases an actor fields handle. NULL is accepted. */
 UASSET_API void uasset_actor_fields_release(uasset_actor_fields* actor);
@@ -358,10 +367,9 @@ typedef struct uasset_actor_component_fields_info {
  * an unspecified legacy fixup) and bIsEditorOnly. Missing properties succeed
  * with has flags zero. Outputs are unchanged on failure.
  */
-UASSET_API uasset_status uasset_package_decode_actor_component_fields(const uasset_package* package,
-                                                          uint32_t export_index,
-                                                          uasset_actor_component_fields_info* out,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_actor_component_fields(
+    const uasset_package* package, uint32_t export_index, uasset_actor_component_fields_info* out,
+    uasset_error* error);
 
 /** Decoded ULevel Actors TArray prefix metadata. */
 typedef struct uasset_level_actors_info {
@@ -383,16 +391,18 @@ typedef struct uasset_level_actors_info {
  * on-disk layout differs and is not fully specified. The entire array must fit
  * within the supplied bytes; out_consumed reports exact bytes consumed.
  */
-UASSET_API uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                               uint8_t legacy_trans_array,
-                                               uasset_level_actors_info* out, size_t* out_consumed,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* data,
+                                                           size_t size, uint8_t legacy_trans_array,
+                                                           uasset_level_actors_info* out,
+                                                           size_t* out_consumed,
+                                                           uasset_error* error);
 
 /**
  * Reads one actor package index from decoded ULevel Actors bytes.
  */
-UASSET_API uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size, uint8_t swapped,
-                                           uint32_t index, int32_t* out_ref, uasset_error* error);
+UASSET_API uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size,
+                                                       uint8_t swapped, uint32_t index,
+                                                       int32_t* out_ref, uasset_error* error);
 
 /**
  * Decodes FActorInstanceGuid: two consecutive 16-byte FGuid values.
@@ -400,17 +410,20 @@ UASSET_API uasset_status uasset_level_native_actor_ref(const uint8_t* data, size
  * Output words 0..3 are ActorGuid A..D and words 4..7 are ActorInstanceGuid
  * A..D. Consumes exactly 32 bytes.
  */
-UASSET_API uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                               uint32_t* out_guid_words, size_t* out_consumed,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* data,
+                                                           size_t size, uint32_t* out_guid_words,
+                                                           size_t* out_consumed,
+                                                           uasset_error* error);
 
 /**
  * Decodes ALevelInstance::LevelInstanceActorGuid (one FGuid) from a verified
  * byte range. Consumes exactly 16 bytes.
  */
-UASSET_API uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* data,
-                                                     size_t size, uint32_t* out_guid_words,
-                                                     size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped,
+                                                                 const uint8_t* data, size_t size,
+                                                                 uint32_t* out_guid_words,
+                                                                 size_t* out_consumed,
+                                                                 uasset_error* error);
 
 /**
  * Computes FLevelInstanceID::Hash from container and actor-name hash inputs.
@@ -421,10 +434,11 @@ UASSET_API uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped
  * formula includes the short package name bytes in that input. Container ID
  * bytes are the 16-byte FActorContainerID FGuid serialization.
  */
-UASSET_API uasset_status uasset_level_instance_id_hash(const uint8_t* container_id, size_t container_size,
-                                           const uint8_t* actor_fname_bytes,
-                                           size_t actor_fname_size, uint64_t* out_hash,
-                                           uasset_error* error);
+UASSET_API uasset_status uasset_level_instance_id_hash(const uint8_t* container_id,
+                                                       size_t container_size,
+                                                       const uint8_t* actor_fname_bytes,
+                                                       size_t actor_fname_size, uint64_t* out_hash,
+                                                       uasset_error* error);
 
 /** Structured FLevelInstanceID identity fields and hash. */
 typedef struct uasset_level_instance_id {
@@ -468,21 +482,19 @@ UASSET_API uasset_status uasset_level_instance_id_hash_policy(
  * uasset_level_instance_id_hash_policy with is_game_world. Output unchanged on
  * error.
  */
-UASSET_API uasset_status uasset_level_instance_id_build(const uint32_t container_id_words[4],
-                                            const uint8_t* actor_fname_bytes,
-                                            size_t actor_fname_size,
-                                            const uint8_t* package_short_name_bytes,
-                                            size_t package_short_name_size, uasset_name_ref actor_name,
-                                            uasset_name_ref package_short_name, uint8_t is_game_world,
-                                            uasset_level_instance_id* out_id, uasset_error* error);
+UASSET_API uasset_status uasset_level_instance_id_build(
+    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes, size_t actor_fname_size,
+    const uint8_t* package_short_name_bytes, size_t package_short_name_size,
+    uasset_name_ref actor_name, uasset_name_ref package_short_name, uint8_t is_game_world,
+    uasset_level_instance_id* out_id, uasset_error* error);
 
 /**
  * Compares two FLevelInstanceID values including Hash, ContainerID, ActorName
  * and PackageShortName. out_equal receives 1 on equality and 0 otherwise.
  */
 UASSET_API uasset_status uasset_level_instance_id_equals(const uasset_level_instance_id* left,
-                                             const uasset_level_instance_id* right, uint8_t* out_equal,
-                                             uasset_error* error);
+                                                         const uasset_level_instance_id* right,
+                                                         uint8_t* out_equal, uasset_error* error);
 
 /**
  * Looks up the WorldSettingVer custom version in a package.
@@ -490,9 +502,8 @@ UASSET_API uasset_status uasset_level_instance_id_equals(const uasset_level_inst
  * Key words are 0x1ED048F4, 0x2F2E4C68, 0x89D053A4, 0xF18F102D. Outputs are
  * unchanged when the package is NULL.
  */
-UASSET_API uasset_status uasset_package_get_world_setting_custom_version(const uasset_package* package,
-                                                             uint8_t* out_found,
-                                                             int32_t* out_version, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_world_setting_custom_version(
+    const uasset_package* package, uint8_t* out_found, int32_t* out_version, uasset_error* error);
 
 #ifdef __cplusplus
 }

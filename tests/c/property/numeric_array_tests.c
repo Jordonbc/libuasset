@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/array.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/array.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -46,7 +46,8 @@ static void raw_tests(void) {
                 wire[kHeaderBytes + width + j] = scalar[1][offset];
             }
             entries[0].kind = entries[2].kind = 99;
-            CHECK(uasset_numeric_array_decode(kind, swapped, wire, exact, NULL, 0, &n, NULL) == UASSET_OK &&
+            CHECK(uasset_numeric_array_decode(kind, swapped, wire, exact, NULL, 0, &n, NULL) ==
+                      UASSET_OK &&
                   n == 2);
             n = 99;
             CHECK(uasset_numeric_array_decode(kind, swapped, wire, exact, entries, 1, &n, NULL) ==
@@ -66,8 +67,8 @@ static void raw_tests(void) {
                       UASSET_ERROR_INVALID_ARGUMENT &&
                   memcmp(out, before, sizeof(out)) == 0);
             n = entries[0].kind = 99;
-            CHECK(uasset_numeric_array_decode(kind, swapped, wire, exact + 1, entries, 3, &n, NULL) ==
-                      UASSET_ERROR_MALFORMED_PROPERTY &&
+            CHECK(uasset_numeric_array_decode(kind, swapped, wire, exact + 1, entries, 3, &n,
+                                              NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
                   n == 99 && entries[0].kind == 99);
             for (size_t j = 0; j < exact; ++j)
                 CHECK(uasset_numeric_array_decode(kind, swapped, wire, j, NULL, 0, &n, NULL) ==
@@ -77,26 +78,28 @@ static void raw_tests(void) {
     }
     uint8_t empty[4] = {0xde, 0xad, 0xbe, 0xef};
     uint32_t count = 99;
-    CHECK(uasset_numeric_array_encode(UASSET_NUMERIC_INT32, 1, NULL, 0, empty, sizeof(empty), NULL) ==
-          UASSET_OK);
+    CHECK(uasset_numeric_array_encode(UASSET_NUMERIC_INT32, 1, NULL, 0, empty, sizeof(empty),
+                                      NULL) == UASSET_OK);
     CHECK(empty[0] == 0 && empty[1] == 0 && empty[2] == 0 && empty[3] == 0);
-    CHECK(uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 1, empty, sizeof(empty), NULL, 0, &count,
-                                  NULL) == UASSET_OK &&
+    CHECK(uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 1, empty, sizeof(empty), NULL, 0,
+                                      &count, NULL) == UASSET_OK &&
           count == 0);
     const uint8_t bad[][4] = {{255, 255, 255, 255}, {1, 0, 0, 1}, {255, 255, 255, 127}};
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         count = 99;
-        CHECK(uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 0, bad[i], 4, NULL, 0, &count, NULL) ==
-                  UASSET_ERROR_MALFORMED_PROPERTY &&
+        CHECK(uasset_numeric_array_decode(UASSET_NUMERIC_INT32, 0, bad[i], 4, NULL, 0, &count,
+                                          NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
               count == 99);
     }
     size_t size = 99;
-    CHECK(uasset_numeric_array_wire_size(UASSET_NUMERIC_DOUBLE, 16777216, &size, NULL) == UASSET_OK &&
+    CHECK(uasset_numeric_array_wire_size(UASSET_NUMERIC_DOUBLE, 16777216, &size, NULL) ==
+              UASSET_OK &&
           size == 134217732);
     CHECK(uasset_numeric_array_wire_size(UASSET_NUMERIC_DOUBLE, 16777217, &size, NULL) ==
               UASSET_ERROR_INVALID_ARGUMENT &&
           size == 134217732);
-    CHECK(uasset_numeric_array_wire_size(UINT32_MAX, 0, &size, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_numeric_array_wire_size(UINT32_MAX, 0, &size, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           size == 134217732);
 }
 
@@ -127,7 +130,8 @@ static size_t emit(uint8_t* b, uint8_t inner, uint8_t flags, int count, int delt
     return size + b[32];
 }
 
-static uasset_package* make_asset(const uint8_t* data, size_t n, const uasset_tagged_stream_range* range) {
+static uasset_package* make_asset(const uint8_t* data, size_t n,
+                                  const uasset_tagged_stream_range* range) {
     const char* names[] = {
         "None",   "/Script/CoreUObject", "Package",     "Class",         "Object", "Values",
         "Points", "ArrayProperty",       "IntProperty", "ObjectProperty"};
@@ -187,10 +191,12 @@ static void package_test(void) {
         return;
     uint32_t count = 99, kind = 99;
     uasset_numeric_value values[2] = {0};
-    CHECK(uasset_package_get_numeric_array(p, &range, 0, NULL, 0, &count, &kind, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_numeric_array(p, &range, 0, NULL, 0, &count, &kind, NULL) ==
+              UASSET_OK &&
           count == 0 && kind == UASSET_NUMERIC_INT32);
     CHECK(uasset_package_set_numeric_array(p, &range, 0, kind, NULL, 0, NULL) == UASSET_OK);
-    CHECK(uasset_package_get_numeric_array(p, &range, 1, values, 2, &count, &kind, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_numeric_array(p, &range, 1, values, 2, &count, &kind, NULL) ==
+              UASSET_OK &&
           count == 2 && kind == UASSET_NUMERIC_INT32 && values[0].value.i32 == 13 &&
           values[1].value.i32 == 27);
     CHECK(uasset_package_set_numeric_array(p, &range, 1, kind, values, 1, NULL) ==
@@ -202,26 +208,28 @@ static void package_test(void) {
         CHECK(uasset_package_get_numeric_array(p, &range, i, values, 2, &count, &kind, NULL) ==
                   UASSET_ERROR_UNSUPPORTED_OPERATION &&
               count == 99 && kind == 99);
-        CHECK(uasset_package_set_numeric_array(p, &range, i, UASSET_NUMERIC_INT32, values, 2, NULL) ==
-              UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_set_numeric_array(p, &range, i, UASSET_NUMERIC_INT32, values, 2,
+                                               NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
     const uint8_t* bytes = NULL;
     size_t n = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &n, NULL) == UASSET_OK && bytes && n == size &&
-          !memcmp(bytes, export_bytes, size));
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &n, NULL) == UASSET_OK && bytes &&
+          n == size && !memcmp(bytes, export_bytes, size));
     values[0].value.i32 = 5;
     values[1].value.i32 = 17;
-    CHECK(uasset_package_set_numeric_array(p, &range, 1, UASSET_NUMERIC_INT32, values, 2, NULL) == UASSET_OK);
+    CHECK(uasset_package_set_numeric_array(p, &range, 1, UASSET_NUMERIC_INT32, values, 2, NULL) ==
+          UASSET_OK);
     p = write_reopen(p);
     if (!p)
         return;
     export_bytes[value_offset + 4] = 5;
     export_bytes[value_offset + 8] = 17;
-    CHECK(uasset_package_get_numeric_array(p, &range, 1, values, 2, &count, &kind, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_numeric_array(p, &range, 1, values, 2, &count, &kind, NULL) ==
+              UASSET_OK &&
           count == 2 && kind == UASSET_NUMERIC_INT32 && values[0].value.i32 == 5 &&
           values[1].value.i32 == 17);
-    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &n, NULL) == UASSET_OK && bytes && n == size &&
-          !memcmp(bytes, export_bytes, size));
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &n, NULL) == UASSET_OK && bytes &&
+          n == size && !memcmp(bytes, export_bytes, size));
     uasset_export_info info = {0};
     CHECK(uasset_package_get_export(p, 0, &info, NULL) == UASSET_OK && info.has_script_offsets &&
           info.script_serialization_start_offset == (int64_t)range.offset &&
@@ -240,14 +248,15 @@ static void unsupported(uint8_t flags, int delta, uasset_status expected) {
     value.kind = UASSET_NUMERIC_INT32;
     value.value.i32 = 99;
     uint32_t count = 99, kind = 99;
-    CHECK(uasset_package_get_numeric_array(p, &range, 0, &value, 1, &count, &kind, NULL) == expected &&
+    CHECK(uasset_package_get_numeric_array(p, &range, 0, &value, 1, &count, &kind, NULL) ==
+              expected &&
           value.value.i32 == 99 && count == 99 && kind == 99);
     CHECK(uasset_package_set_numeric_array(p, &range, 0, UASSET_NUMERIC_INT32, &value, 1, NULL) ==
           expected);
     const uint8_t* after = NULL;
     size_t len = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &after, &len, NULL) == UASSET_OK && after && len == n &&
-          !memcmp(after, bytes, n));
+    CHECK(uasset_package_get_export_payload(p, 0, &after, &len, NULL) == UASSET_OK && after &&
+          len == n && !memcmp(after, bytes, n));
     uasset_package_release(p);
 }
 

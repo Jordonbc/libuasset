@@ -1,10 +1,10 @@
 #include <libuasset/advanced/assets/data_asset.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/blueprint/animation_blueprint.h>
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/metadata_views.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/section_inspection.h>
 #include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/property/soft_path.h>
@@ -47,8 +47,9 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_error_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.no_output == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.no_output == 0U);
 }
 
 void check_structured_failure(const uasset_error& error, uasset_status expected) {
@@ -76,11 +77,13 @@ void test_summary_and_verse_cells() {
     CHECK(cells.struct_size == sizeof(cells));
 
     set_stale_error(error);
-    CHECK(uasset_package_get_summary_metadata(nullptr, &metadata, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_summary_metadata(nullptr, &metadata, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 
     set_stale_error(error);
-    CHECK(uasset_package_get_verse_cell_summary(nullptr, &cells, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_verse_cell_summary(nullptr, &cells, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 }
 
@@ -104,21 +107,23 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
     uasset_string path{};
     uint32_t tag_count = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_get_metadata_object(package.get(), 0U, &path, &tag_count, &error) == UASSET_OK);
+    CHECK(uasset_package_get_metadata_object(package.get(), 0U, &path, &tag_count, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&path);
 
     uasset_string tag_key{};
     uasset_string tag_value{};
     set_stale_error(error);
-    CHECK(uasset_package_get_metadata_object_tag(package.get(), 0U, 0U, &tag_key, &tag_value, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_metadata_object_tag(package.get(), 0U, 0U, &tag_key, &tag_value,
+                                                 &error) == UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&tag_key);
     uasset_string_release(&tag_value);
 
     set_stale_error(error);
-    CHECK(uasset_package_get_metadata_root(package.get(), 0U, &tag_key, &tag_value, &error) == UASSET_OK);
+    CHECK(uasset_package_get_metadata_root(package.get(), 0U, &tag_key, &tag_value, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&tag_key);
     uasset_string_release(&tag_value);
@@ -133,7 +138,8 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
     CHECK(std::memcmp(&sentinel_key, &before_key, sizeof(sentinel_key)) == 0);
 
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
-        bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr, &error);
+        bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
+        &error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         uasset_string name{};
@@ -144,20 +150,20 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
 
         set_stale_error(error);
         CHECK(uasset_package_inspection_get_metadata_object(inspection, 0U, &path, &tag_count,
-                                                        &error) == UASSET_OK);
+                                                            &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&path);
 
         set_stale_error(error);
         CHECK(uasset_package_inspection_get_metadata_object_tag(inspection, 0U, 0U, &tag_key,
-                                                            &tag_value, &error) == UASSET_OK);
+                                                                &tag_value, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&tag_key);
         uasset_string_release(&tag_value);
 
         set_stale_error(error);
         CHECK(uasset_package_inspection_get_metadata_root(inspection, 0U, &tag_key, &tag_value,
-                                                      &error) == UASSET_OK);
+                                                          &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&tag_key);
         uasset_string_release(&tag_value);
@@ -167,7 +173,7 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
         uasset_string thumbnail_path{};
         set_stale_error(error);
         CHECK(uasset_package_inspection_get_thumbnail(inspection, 0U, &thumbnail, &thumbnail_class,
-                                                  &thumbnail_path, &error) == UASSET_OK);
+                                                      &thumbnail_path, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&thumbnail_class);
         uasset_string_release(&thumbnail_path);
@@ -176,8 +182,8 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
         uasset_string tile_layer{};
         uasset_string tile_parent{};
         set_stale_error(error);
-        CHECK(uasset_package_inspection_world_tile_info(inspection, &tile, &tile_layer, &tile_parent,
-                                                    &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_world_tile_info(inspection, &tile, &tile_layer,
+                                                        &tile_parent, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&tile_layer);
         uasset_string_release(&tile_parent);
@@ -187,8 +193,8 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
         uint32_t registry_tags = 0U;
         set_stale_error(error);
         CHECK(uasset_package_inspection_get_asset_registry_object(inspection, 0U, &registry_path,
-                                                              &registry_class, &registry_tags,
-                                                              &error) == UASSET_OK);
+                                                                  &registry_class, &registry_tags,
+                                                                  &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&registry_path);
         uasset_string_release(&registry_class);
@@ -196,15 +202,15 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
         uasset_string registry_key{};
         uasset_string registry_value{};
         set_stale_error(error);
-        CHECK(uasset_package_inspection_get_asset_registry_tag(inspection, 0U, 0U, &registry_key,
-                                                           &registry_value, &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_get_asset_registry_tag(
+                  inspection, 0U, 0U, &registry_key, &registry_value, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&registry_key);
         uasset_string_release(&registry_value);
 
         set_stale_error(error);
-        CHECK(uasset_package_inspection_get_metadata_object(inspection, 99U, &path, &tag_count,
-                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_metadata_object(
+                  inspection, 99U, &path, &tag_count, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_inspection_release(inspection);
     }
@@ -215,8 +221,8 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
     CHECK(names_only != nullptr);
     if (names_only != nullptr) {
         set_stale_error(error);
-        CHECK(uasset_package_inspection_get_metadata_object(names_only, 0U, &path, &tag_count,
-                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_metadata_object(
+                  names_only, 0U, &path, &tag_count, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_inspection_release(names_only);
     }
@@ -244,7 +250,7 @@ void test_ownership_and_validation_reports(const std::vector<std::uint8_t>& byte
         uasset_world_ownership_finding_info finding{};
         set_stale_error(error);
         CHECK(uasset_world_ownership_report_get_finding(ownership, UINT32_MAX, &finding, &detail,
-                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
         check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
         uasset_world_ownership_report_release(ownership);
     }
@@ -261,8 +267,8 @@ void test_ownership_and_validation_reports(const std::vector<std::uint8_t>& byte
     if (validation != nullptr) {
         uasset_validation_layer_info layer{};
         set_stale_error(error);
-        CHECK(uasset_validation_report_layer_info(validation, UASSET_VALIDATION_LAYER_STRUCTURAL, &layer,
-                                              &error) == UASSET_OK);
+        CHECK(uasset_validation_report_layer_info(validation, UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                                  &layer, &error) == UASSET_OK);
         check_error_cleared(error);
         set_stale_error(error);
         CHECK(uasset_validation_report_layer_info(validation, 99U, &layer, &error) ==
@@ -276,12 +282,14 @@ void test_data_asset_and_animation_failure_paths() {
     uasset_error error{};
     uasset_data_asset_info asset_info{};
     set_stale_error(error);
-    CHECK(uasset_data_asset_get_info(nullptr, &asset_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_asset_get_info(nullptr, &asset_info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_string path{};
     set_stale_error(error);
-    CHECK(uasset_data_asset_get_class_path(nullptr, &path, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_data_asset_get_class_path(nullptr, &path, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_animation_blueprint_info animation{};
@@ -313,7 +321,8 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
     uasset_string section_name{};
     uasset_section_info section{};
     set_stale_error(error);
-    CHECK(uasset_package_get_section(package.get(), 0U, &section_name, &section, &error) == UASSET_OK);
+    CHECK(uasset_package_get_section(package.get(), 0U, &section_name, &section, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&section_name);
 
@@ -335,18 +344,20 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
 
     uasset_engine_version_info version{};
     set_stale_error(error);
-    CHECK(uasset_package_get_engine_version(package.get(), UASSET_ENGINE_VERSION_SAVED, &version, &text,
-                                        &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version(package.get(), UASSET_ENGINE_VERSION_SAVED, &version,
+                                            &text, &error) == UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&text);
     uint8_t compatible = 0U;
     set_stale_error(error);
-    CHECK(uasset_engine_version_is_compatible(&version, &version, &compatible, &error) == UASSET_OK);
+    CHECK(uasset_engine_version_is_compatible(&version, &version, &compatible, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
 
     uasset_guid_info guid{};
     set_stale_error(error);
-    CHECK(uasset_package_get_guid(package.get(), UASSET_GUID_PERSISTENT, &guid, &text, &error) == UASSET_OK);
+    CHECK(uasset_package_get_guid(package.get(), UASSET_GUID_PERSISTENT, &guid, &text, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&text);
 
@@ -363,7 +374,7 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
         uasset_string registered{};
         set_stale_error(error);
         CHECK(uasset_package_get_custom_version(package.get(), 0U, &custom, &key, &friendly,
-                                            &registered, &error) == UASSET_OK);
+                                                &registered, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&key);
         uasset_string_release(&friendly);
@@ -389,12 +400,13 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
     CHECK(uasset_package_get_package_name(nullptr, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
-    CHECK(uasset_package_get_engine_version(package.get(), static_cast<uasset_engine_version_kind>(99),
-                                        &version, &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_engine_version(package.get(),
+                                            static_cast<uasset_engine_version_kind>(99), &version,
+                                            &text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
-    CHECK(uasset_package_get_guid(package.get(), static_cast<uasset_guid_kind>(99), &guid, &text, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_guid(package.get(), static_cast<uasset_guid_kind>(99), &guid, &text,
+                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
     uasset_custom_version_info custom_info{};
@@ -402,8 +414,8 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
     uasset_string custom_friendly{};
     uasset_string custom_registered{};
     CHECK(uasset_package_get_custom_version(package.get(), 99U, &custom_info, &custom_key,
-                                        &custom_friendly, &custom_registered,
-                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &custom_friendly, &custom_registered,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 }
 
@@ -423,14 +435,14 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     if (uasset_package_asset_registry_object_count(package.get()) > 0U) {
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_object(package.get(), 0U, &first, &second, &count,
-                                                   &error) == UASSET_OK);
+                                                       &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&first);
         uasset_string_release(&second);
         if (count > 0U) {
             set_stale_error(error);
             CHECK(uasset_package_get_asset_registry_tag(package.get(), 0U, 0U, &first, &second,
-                                                    &error) == UASSET_OK);
+                                                        &error) == UASSET_OK);
             check_error_cleared(error);
             uasset_string_release(&first);
             uasset_string_release(&second);
@@ -441,7 +453,7 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
         uint32_t flags = 0U;
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_extra_dependency(package.get(), 0U, &name, &flags,
-                                                             &error) == UASSET_OK);
+                                                                 &error) == UASSET_OK);
         check_error_cleared(error);
     }
     set_stale_error(error);
@@ -453,11 +465,12 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
         int32_t package_index = 0;
         set_stale_error(error);
         CHECK(uasset_package_get_searchable_name_entry(package.get(), 0U, &package_index, &count,
-                                                   &error) == UASSET_OK);
+                                                       &error) == UASSET_OK);
         check_error_cleared(error);
         if (count > 0U) {
             set_stale_error(error);
-            CHECK(uasset_package_get_searchable_name(package.get(), 0U, 0U, &first, &error) == UASSET_OK);
+            CHECK(uasset_package_get_searchable_name(package.get(), 0U, 0U, &first, &error) ==
+                  UASSET_OK);
             check_error_cleared(error);
             uasset_string_release(&first);
         }
@@ -465,15 +478,16 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     if (uasset_package_thumbnail_count(package.get()) > 0U) {
         uasset_thumbnail_info thumbnail{};
         set_stale_error(error);
-        CHECK(uasset_package_get_thumbnail(package.get(), 0U, &thumbnail, &first, &second, &error) ==
-              UASSET_OK);
+        CHECK(uasset_package_get_thumbnail(package.get(), 0U, &thumbnail, &first, &second,
+                                           &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&first);
         uasset_string_release(&second);
     }
     uasset_world_tile_info tile{};
     set_stale_error(error);
-    CHECK(uasset_package_get_world_tile_info(package.get(), &tile, &first, &second, &error) == UASSET_OK);
+    CHECK(uasset_package_get_world_tile_info(package.get(), &tile, &first, &second, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     uasset_string_release(&first);
     uasset_string_release(&second);
@@ -490,7 +504,8 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     if (trailer.entry_count > 0U) {
         uasset_trailer_entry_info entry{};
         set_stale_error(error);
-        CHECK(uasset_package_get_trailer_entry(package.get(), 0U, &entry, &first, &error) == UASSET_OK);
+        CHECK(uasset_package_get_trailer_entry(package.get(), 0U, &entry, &first, &error) ==
+              UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&first);
     }
@@ -498,7 +513,7 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
         uasset_export_metadata metadata{};
         set_stale_error(error);
         CHECK(uasset_package_get_export_metadata(package.get(), 0U, &metadata, &first, &second,
-                                             &error) == UASSET_OK);
+                                                 &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_string_release(&first);
         uasset_string_release(&second);
@@ -517,8 +532,8 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     const uasset_string before_message = message;
     set_stale_error(error);
     CHECK(uasset_package_get_diagnostic_detail(package.get(), UINT32_MAX, &diagnostic, &category,
-                                           &section, &message,
-                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               &section, &message,
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&diagnostic, &before_diagnostic, sizeof(diagnostic)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
@@ -526,7 +541,7 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     CHECK(message.data == before_message.data && message.length == before_message.length);
     set_stale_error(error);
     CHECK(uasset_package_get_diagnostic_detail(package.get(), 0U, &diagnostic, &category, &section,
-                                           nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&diagnostic, &before_diagnostic, sizeof(diagnostic)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
@@ -535,7 +550,7 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
     uasset_thumbnail_info thumbnail_info{};
     set_stale_error(error);
     CHECK(uasset_package_get_thumbnail(package.get(), UINT32_MAX, &thumbnail_info, nullptr, nullptr,
-                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 }
 
@@ -563,31 +578,33 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
     CHECK(uasset_package_get_details(package.get(), &details, &error) == UASSET_OK);
     if (details.additional_package_count > 0U) {
         set_stale_error(error);
-        CHECK(uasset_package_get_additional_package_view(package.get(), 0U, &view, &error) == UASSET_OK);
+        CHECK(uasset_package_get_additional_package_view(package.get(), 0U, &view, &error) ==
+              UASSET_OK);
         check_error_cleared(error);
     }
     if (uasset_package_searchable_name_entry_count(package.get()) > 0U) {
         set_stale_error(error);
-        CHECK(uasset_package_get_searchable_name_view(package.get(), 0U, 0U, &view, &error) == UASSET_OK);
+        CHECK(uasset_package_get_searchable_name_view(package.get(), 0U, 0U, &view, &error) ==
+              UASSET_OK);
         check_error_cleared(error);
     }
     uint32_t tag_count = 0U;
     if (uasset_package_asset_registry_object_count(package.get()) > 0U) {
         set_stale_error(error);
         CHECK(uasset_package_get_asset_registry_object_views(package.get(), 0U, &view, &second,
-                                                         &tag_count, &error) == UASSET_OK);
+                                                             &tag_count, &error) == UASSET_OK);
         check_error_cleared(error);
         if (tag_count > 0U) {
             set_stale_error(error);
             CHECK(uasset_package_get_asset_registry_tag_views(package.get(), 0U, 0U, &view, &second,
-                                                          &error) == UASSET_OK);
+                                                              &error) == UASSET_OK);
             check_error_cleared(error);
         }
     }
     if (uasset_package_metadata_object_count(package.get()) > 0U) {
         set_stale_error(error);
         CHECK(uasset_package_get_metadata_object_tag_views(package.get(), 0U, 0U, &view, &second,
-                                                       &error) == UASSET_OK);
+                                                           &error) == UASSET_OK);
         check_error_cleared(error);
     }
     if (uasset_package_metadata_root_count(package.get()) > 0U) {
@@ -599,12 +616,12 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
     if (uasset_package_gatherable_text_count(package.get()) > 0U) {
         set_stale_error(error);
         CHECK(uasset_package_get_gatherable_text_entry_views(package.get(), 0U, &view, &second,
-                                                         &error) == UASSET_OK);
+                                                             &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_fstring_view third{};
         set_stale_error(error);
-        CHECK(uasset_package_get_gatherable_text_context_views(package.get(), 0U, 0U, &view, &second,
-                                                           &third, &error) == UASSET_OK);
+        CHECK(uasset_package_get_gatherable_text_context_views(
+                  package.get(), 0U, 0U, &view, &second, &third, &error) == UASSET_OK);
         check_error_cleared(error);
         uasset_loc_metadata_value_info metadata{};
         set_stale_error(error);
@@ -615,7 +632,8 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
     }
     if (uasset_package_thumbnail_count(package.get()) > 0U) {
         set_stale_error(error);
-        CHECK(uasset_package_get_thumbnail_views(package.get(), 0U, &view, &second, &error) == UASSET_OK);
+        CHECK(uasset_package_get_thumbnail_views(package.get(), 0U, &view, &second, &error) ==
+              UASSET_OK);
         check_error_cleared(error);
     }
     set_stale_error(error);
@@ -626,40 +644,42 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
         uasset_fstring_view fourth{};
         set_stale_error(error);
         CHECK(uasset_package_get_import_type_resource_views(package.get(), 0U, 0U, &view, &second,
-                                                        &third, &fourth, &error) == UASSET_OK);
+                                                            &third, &fourth, &error) == UASSET_OK);
         check_error_cleared(error);
     }
     if (uasset_package_asset_registry_extra_dependency_count(package.get()) > 0U) {
         uint32_t flags = 0U;
         set_stale_error(error);
-        CHECK(uasset_package_get_asset_registry_extra_dependency_views(package.get(), 0U, &view, &flags,
-                                                                   &error) == UASSET_OK);
+        CHECK(uasset_package_get_asset_registry_extra_dependency_views(
+                  package.get(), 0U, &view, &flags, &error) == UASSET_OK);
         check_error_cleared(error);
     }
     if (uasset_package_custom_version_count(package.get()) > 0U) {
         uasset_custom_version_info custom{};
         set_stale_error(error);
         CHECK(uasset_package_get_custom_version_views(package.get(), 0U, &custom, &view, &second,
-                                                  &error) == UASSET_OK);
+                                                      &error) == UASSET_OK);
         check_error_cleared(error);
     }
     set_stale_error(error);
-    CHECK(uasset_package_get_engine_version_branch_view(package.get(), UASSET_ENGINE_VERSION_SAVED, &view,
-                                                    &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version_branch_view(package.get(), UASSET_ENGINE_VERSION_SAVED,
+                                                        &view, &error) == UASSET_OK);
     check_error_cleared(error);
 
     set_stale_error(error);
-    CHECK(uasset_package_get_name_view(nullptr, 0U, &view, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_name_view(nullptr, 0U, &view, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
-    CHECK(uasset_package_get_metadata_object_tag_views(package.get(), UINT32_MAX, 0U, &view, &second,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_metadata_object_tag_views(package.get(), UINT32_MAX, 0U, &view,
+                                                       &second,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     uasset_loc_metadata_value_info metadata{};
     set_stale_error(error);
     CHECK(uasset_package_get_gatherable_text_metadata_views(
-              package.get(), 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 1U, &metadata, &view, &second,
-              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+              package.get(), 0U, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 1U, &metadata, &view,
+              &second, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
 }
 

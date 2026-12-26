@@ -24,16 +24,16 @@ extern "C" {
  * The raw wire codecs do not call this. This is not a package migration,
  * a tag change, a downgrade or a reconstruction of a tagged transform.
  * error may be NULL. */
-UASSET_API uasset_status uasset_lwc_promote_float_struct(const uasset_float_struct_format* source_format,
-                                             const uasset_float_struct_value* value,
-                                             uasset_float_struct_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_lwc_promote_float_struct(
+    const uasset_float_struct_format* source_format, const uasset_float_struct_value* value,
+    uasset_float_struct_value* out, uasset_error* error);
 
 /** Same explicit widening policy for row-major FMatrix or packed FBox;
  * the latter's raw IsValid byte is preserved. Matrix44f and Box3f are
  * refused. No change to source bytes or to the output on failure. */
-UASSET_API uasset_status uasset_lwc_promote_native_geometry(const uasset_native_geometry_format* source_format,
-                                                const uasset_native_geometry_value* value,
-                                                uasset_native_geometry_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_lwc_promote_native_geometry(
+    const uasset_native_geometry_format* source_format, const uasset_native_geometry_value* value,
+    uasset_native_geometry_value* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

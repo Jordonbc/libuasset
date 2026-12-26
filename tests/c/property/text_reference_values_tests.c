@@ -98,7 +98,8 @@ static void test_text_currency_and_date(void) {
     uasset_value_node_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_UNKNOWN && uasset_property_value_diagnostic_count(decoded) > 0U);
+    CHECK(info.kind == UASSET_VALUE_UNKNOWN &&
+          uasset_property_value_diagnostic_count(decoded) > 0U);
     uasset_property_value_release(decoded);
 
     /* Explicit gate decodes the stored CurrencyCode layout. */
@@ -109,7 +110,7 @@ static void test_text_currency_and_date(void) {
     size_t consumed = 0;
     decoded = NULL;
     CHECK(uasset_package_decode_ftext_value(fixture.package, currency_value, currency_size, &gates,
-                                        &decoded, &consumed, NULL) == UASSET_OK &&
+                                            &decoded, &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == currency_size);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
@@ -141,7 +142,8 @@ static void test_number_formatting_and_lazy_annotation(void) {
     }
     uint32_t masked = 0U;
     CHECK(uasset_ftext_mask_save_only_flags(0x1fU, &masked, NULL) == UASSET_OK && masked == 0x0bU);
-    CHECK(uasset_ftext_mask_save_only_flags(0x20U, &masked, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_ftext_mask_save_only_flags(0x20U, &masked, NULL) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           masked == 0x0bU);
     /* Little-endian: AlwaysSign=1, UseGrouping=1, Rounding=6, four int32. */
     const uint8_t options[] = {1, 0, 0, 0, 1, 0, 0, 0, 6, 1, 0, 0, 0,
@@ -149,32 +151,32 @@ static void test_number_formatting_and_lazy_annotation(void) {
     uasset_number_formatting_options decoded;
     memset(&decoded, 0x5a, sizeof(decoded));
     size_t consumed = 0;
-    CHECK(uasset_ftext_decode_number_formatting_options(package, options, sizeof(options), 1, &decoded,
-                                                    &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_ftext_decode_number_formatting_options(package, options, sizeof(options), 1,
+                                                        &decoded, &consumed, NULL) == UASSET_OK);
     CHECK(consumed == sizeof(options) && decoded.always_sign == 1 && decoded.use_grouping == 1 &&
           decoded.rounding_mode == 6 && decoded.minimum_integral_digits == 1 &&
           decoded.maximum_integral_digits == 2 && decoded.minimum_fractional_digits == 3 &&
           decoded.maximum_fractional_digits == 4);
     const uint8_t bad_rounding[] = {0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    CHECK(uasset_ftext_decode_number_formatting_options(package, bad_rounding, sizeof(bad_rounding), 0,
-                                                    &decoded, &consumed,
-                                                    NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_ftext_decode_number_formatting_options(package, bad_rounding, sizeof(bad_rounding),
+                                                        0, &decoded, &consumed,
+                                                        NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     const uint8_t bad_bool[] = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     CHECK(uasset_ftext_decode_number_formatting_options(package, bad_bool, sizeof(bad_bool), 0,
-                                                    &decoded, &consumed,
-                                                    NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                        &decoded, &consumed,
+                                                        NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
 
     const uint8_t absent[] = {0, 0, 0, 0};
     uasset_lazy_guid_annotation annotation;
     memset(&annotation, 0x33, sizeof(annotation));
     CHECK(uasset_package_decode_lazy_guid_annotation(package, absent, sizeof(absent), &annotation,
-                                                 NULL) == UASSET_OK);
+                                                     NULL) == UASSET_OK);
     CHECK(annotation.has_guid == 0 && annotation.consumed == 4);
     const uint8_t present[] = {1,    0,    0,    0,    0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66,
                                0x55, 0xcc, 0xbb, 0xaa, 0x99, 0x00, 0xff, 0xee, 0xdd, 0x7f};
     CHECK(uasset_package_decode_lazy_guid_annotation(package, present, sizeof(present), &annotation,
-                                                 NULL) == UASSET_OK);
+                                                     NULL) == UASSET_OK);
     CHECK(annotation.has_guid == 1 && annotation.consumed == 20 &&
           annotation.guid_words[0] == 0x11223344U && annotation.guid_words[1] == 0x55667788U &&
           annotation.guid_words[2] == 0x99aabbccU && annotation.guid_words[3] == 0xddeeff00U);
@@ -182,12 +184,12 @@ static void test_number_formatting_and_lazy_annotation(void) {
     uasset_lazy_guid_annotation unavailable;
     memset(&unavailable, 0x44, sizeof(unavailable));
     CHECK(uasset_package_decode_lazy_guid_annotation(package, bad_marker, sizeof(bad_marker),
-                                                 &unavailable,
-                                                 NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                     &unavailable,
+                                                     NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     uint8_t zero_guid[20] = {1, 0, 0, 0};
     CHECK(uasset_package_decode_lazy_guid_annotation(package, zero_guid, sizeof(zero_guid),
-                                                 &unavailable,
-                                                 NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                     &unavailable,
+                                                     NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unavailable.has_guid == 0x44);
     uasset_package_release(package);
 }
@@ -246,18 +248,19 @@ static void test_reference_delegate_fieldpath_properties(void) {
     uasset_script_delegate_value delegate;
     memset(&delegate, 0, sizeof(delegate));
     CHECK(uasset_package_get_delegate_property(fixture.package, &fixture.range, 0, NULL, &delegate,
-                                           NULL) == UASSET_OK);
+                                               NULL) == UASSET_OK);
     CHECK(delegate.package_index == 0 && delegate.is_unbound == 1 &&
           delegate.function_name.index == 0);
     uasset_script_delegate_value_release(&delegate);
     const uint8_t payload_marker[] = {0, 0, 0, 0, 1, 0, 0, 0};
     size_t consumed = 0;
-    CHECK(uasset_package_decode_script_delegate(fixture.package, payload_marker, sizeof(payload_marker),
-                                            NULL, &delegate, &consumed, NULL) != UASSET_OK);
+    CHECK(uasset_package_decode_script_delegate(fixture.package, payload_marker,
+                                                sizeof(payload_marker), NULL, &delegate, &consumed,
+                                                NULL) != UASSET_OK);
 
     uasset_delegate_list_value* list = NULL;
     CHECK(uasset_package_get_multicast_delegate_property(fixture.package, &fixture.range, 1, NULL,
-                                                     &list, NULL) == UASSET_OK &&
+                                                         &list, NULL) == UASSET_OK &&
           list != NULL);
     CHECK(uasset_delegate_list_count(list) == 1U);
     const uasset_script_delegate_value* entry = NULL;
@@ -270,8 +273,8 @@ static void test_reference_delegate_fieldpath_properties(void) {
     list = NULL;
     const uint8_t negative_count[] = {0xff, 0xff, 0xff, 0xff};
     CHECK(uasset_package_decode_multicast_delegate(fixture.package, negative_count,
-                                               sizeof(negative_count), NULL, &list,
-                                               NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                   sizeof(negative_count), NULL, &list,
+                                                   NULL) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(list == NULL);
 
     uasset_field_path_value* path = NULL;
@@ -291,20 +294,21 @@ static void test_reference_delegate_fieldpath_properties(void) {
 
     uasset_reference_property_value reference;
     memset(&reference, 0, sizeof(reference));
-    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 3, &reference,
-                                                  NULL) == UASSET_OK);
+    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 3,
+                                                      &reference, NULL) == UASSET_OK);
     CHECK(reference.property_kind == UASSET_REFERENCE_PROPERTY_OBJECT &&
           reference.package_index == -2 && reference.reference_kind == UASSET_REFERENCE_IMPORT &&
           reference.table_index == 1);
-    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 4, &reference,
-                                                  NULL) == UASSET_OK);
+    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 4,
+                                                      &reference, NULL) == UASSET_OK);
     CHECK(reference.property_kind == UASSET_REFERENCE_PROPERTY_INTERFACE &&
           reference.package_index == 0 && reference.reference_kind == UASSET_REFERENCE_NULL &&
           reference.table_index == -1);
-    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 5, &reference,
-                                                  NULL) == UASSET_OK);
-    CHECK(reference.property_kind == UASSET_REFERENCE_PROPERTY_CLASS && reference.package_index == 1 &&
-          reference.reference_kind == UASSET_REFERENCE_EXPORT && reference.table_index == 0);
+    CHECK(uasset_package_get_reference_property_value(fixture.package, &fixture.range, 5,
+                                                      &reference, NULL) == UASSET_OK);
+    CHECK(reference.property_kind == UASSET_REFERENCE_PROPERTY_CLASS &&
+          reference.package_index == 1 && reference.reference_kind == UASSET_REFERENCE_EXPORT &&
+          reference.table_index == 0);
     pv_release(&fixture);
 }
 

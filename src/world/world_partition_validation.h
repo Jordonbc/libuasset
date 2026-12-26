@@ -7,7 +7,7 @@
 #include <string_view>
 
 #include "package/package.h"
-#include <libuasset/advanced/world/world_partition_descriptor.h>
+#include "world/world_partition_versions.h"
 
 namespace libuasset {
 
@@ -25,7 +25,7 @@ std::string package_component_from_path(std::string_view path);
  * @param versions Explicit gate structure to inspect.
  * @return True when fortnite main/season, UE5 release and UE5 main are all present.
  */
-bool has_descriptor_gate_streams(const uasset_world_partition_versions& versions) noexcept;
+bool has_descriptor_gate_streams(const WorldPartitionVersions& versions) noexcept;
 
 /** Returns the next super reference for one package index during a class chain walk. */
 using ClassSuperResolver =
@@ -41,8 +41,7 @@ using ClassSuperResolver =
  * @return True when the class chain contains base_path.
  */
 bool class_ref_is_or_derives(const Package& package, std::int32_t class_ref,
-                             std::string_view base_path,
-                             const ClassSuperResolver& next_super);
+                             std::string_view base_path, const ClassSuperResolver& next_super);
 
 /**
  * Returns true when an export's class is or derives locally from base_path.
@@ -54,7 +53,6 @@ bool class_ref_is_or_derives(const Package& package, std::int32_t class_ref,
  * @return True when the export class chain contains base_path.
  */
 bool export_class_is_or_derives(const Package& package, std::uint32_t export_index,
-                                std::string_view base_path,
-                                const ClassSuperResolver& next_super);
+                                std::string_view base_path, const ClassSuperResolver& next_super);
 
 } // namespace libuasset

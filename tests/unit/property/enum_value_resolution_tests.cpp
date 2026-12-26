@@ -1,6 +1,6 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/value_convert.h>
 #include <libuasset/advanced/property/values.h>
@@ -211,7 +211,8 @@ Owner make_fixture(const std::vector<std::uint8_t>& payload, bool swapped,
     package->package.byte_swapped = swapped;
     uint32_t index = 0U;
     for (std::uint32_t name_index = 0U; name_index < N_COUNT; ++name_index) {
-        CHECK(uasset_package_add_name(package.get(), GNames[name_index], &index, nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_name(package.get(), GNames[name_index], &index, nullptr) ==
+              UASSET_OK);
     }
     uasset_import_info import{};
     import.class_package.index = N_CORE;
@@ -227,7 +228,7 @@ Owner make_fixture(const std::vector<std::uint8_t>& payload, bool swapped,
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     range.offset = 1U;
     range.length = payload.size() - 2U;
     range.export_index = 0U;
@@ -235,8 +236,8 @@ Owner make_fixture(const std::vector<std::uint8_t>& payload, bool swapped,
     return package;
 }
 
-uasset_enum_schema make_schema(const uasset_enum_member* members, std::uint32_t count, std::uint8_t flags,
-                           std::uint8_t width, std::uint8_t is_unsigned) {
+uasset_enum_schema make_schema(const uasset_enum_member* members, std::uint32_t count,
+                               std::uint8_t flags, std::uint8_t width, std::uint8_t is_unsigned) {
     uasset_enum_schema schema{};
     schema.struct_size = static_cast<std::uint32_t>(sizeof(schema));
     schema.members = members;
@@ -248,7 +249,7 @@ uasset_enum_schema make_schema(const uasset_enum_member* members, std::uint32_t 
 }
 
 uasset_status resolve_callback(void* user_data, const char* enum_path,
-                           const uasset_enum_schema** out_schema, uasset_error* error) {
+                               const uasset_enum_schema** out_schema, uasset_error* error) {
     ResolverContext& context = *static_cast<ResolverContext*>(user_data);
     ++context.calls;
     if (context.failure_status != UASSET_OK) {
@@ -295,7 +296,7 @@ uasset_value_type_desc leaf_desc(const char* name) {
 }
 
 uasset_value_type_desc with_desc(const char* name, const uasset_value_type_desc* children,
-                             std::uint32_t count) {
+                                 std::uint32_t count) {
     uasset_value_type_desc desc{};
     desc.struct_size = static_cast<std::uint32_t>(sizeof(desc));
     desc.type_name = name;
@@ -304,7 +305,8 @@ uasset_value_type_desc with_desc(const char* name, const uasset_value_type_desc*
     return desc;
 }
 
-bool node_at(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& info) {
+bool node_at(const uasset_property_value* value, std::uint32_t index,
+             uasset_value_node_info& info) {
     std::memset(&info, 0, sizeof(info));
     return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK;
 }
@@ -314,7 +316,7 @@ void check_resolved_enum(const Owner& package, const uasset_tagged_stream_range&
                          std::int64_t expected) {
     uasset_property_value* value = nullptr;
     CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, ordinal, options,
-                                                        &value, nullptr) == UASSET_OK);
+                                                            &value, nullptr) == UASSET_OK);
     if (value == nullptr) {
         return;
     }
@@ -330,7 +332,8 @@ bool diagnostic_contains(const uasset_property_value* value, const char* fragmen
     for (std::uint32_t index = 0U; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
         uasset_string message{};
-        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, nullptr) != UASSET_OK) {
+        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, nullptr) !=
+            UASSET_OK) {
             continue;
         }
         const bool match =
@@ -392,8 +395,8 @@ void test_decode_resolution(bool swapped) {
     uasset_value_decode_options options = make_options(context);
 
     uasset_property_value* value = nullptr;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -406,37 +409,38 @@ void test_decode_resolution(bool swapped) {
               text.data != nullptr && std::strcmp(text.data, "Running") == 0);
         uasset_string_release(&text);
         uasset_value_wire_view wire{};
-        CHECK(uasset_property_value_get_wire(value, 0U, &wire, nullptr) == UASSET_OK && wire.size == 8U);
+        CHECK(uasset_property_value_get_wire(value, 0U, &wire, nullptr) == UASSET_OK &&
+              wire.size == 8U);
         CHECK(uasset_property_value_diagnostic_count(value) == 0U);
         uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 5);
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 5);
         uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 2U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 2U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 9);
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 9);
         CHECK(diagnostic_contains(value, "fallback"));
         uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 3U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 3U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -451,34 +455,38 @@ void test_decode_resolution(bool swapped) {
     check_resolved_enum(package, range, 5U, &options, 0);
 
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 6U, &options, &value,
-                                                        nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 6U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 7U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 7U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 0 && diagnostic_contains(value, "fallback"));
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 0 &&
+              diagnostic_contains(value, "fallback"));
         uasset_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 8U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 8U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info root;
         CHECK(node_at(value, 0U, root));
         CHECK(root.kind == UASSET_VALUE_ARRAY && root.child_count == 2U);
         uasset_value_node_info first;
         CHECK(node_at(value, root.first_child, first));
-        CHECK(first.kind == UASSET_VALUE_ENUM && (first.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(first.kind == UASSET_VALUE_ENUM &&
+              (first.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               first.numeric.value.i64 == 5);
         uasset_value_node_info second;
         CHECK(node_at(value, first.next_sibling, second));
-        CHECK(second.kind == UASSET_VALUE_ENUM && (second.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(second.kind == UASSET_VALUE_ENUM &&
+              (second.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               second.numeric.value.i64 == 9);
         uasset_property_value_release(value);
         value = nullptr;
@@ -489,8 +497,8 @@ void test_decode_resolution(bool swapped) {
 
     value = nullptr;
     CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 13U, &options,
-                                                        &value,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                            &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state_int;
     check_resolved_enum(package, range, 13U, &options, 5);
@@ -500,29 +508,32 @@ void test_decode_resolution(bool swapped) {
     check_resolved_enum(package, range, 14U, &options, GHighFitValue);
     value = nullptr;
     context.flags = &high_bit;
-    CHECK(uasset_package_decode_property_value_with_options(
-              package.get(), &range, 14U, &options, &value, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 14U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           value == nullptr);
     context.flags = &flags;
 
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, nullptr, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, nullptr,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
-              info.numeric.kind == 0U && diagnostic_contains(value, "not numerically resolved"));
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) == 0U && info.numeric.kind == 0U &&
+              diagnostic_contains(value, "not numerically resolved"));
         uasset_property_value_release(value);
         value = nullptr;
     }
 
     context.return_null = true;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
               diagnostic_contains(value, "no schema matched"));
         uasset_property_value_release(value);
         value = nullptr;
@@ -532,15 +543,17 @@ void test_decode_resolution(bool swapped) {
     const uasset_enum_schema wide = make_schema(GStateMembers, 2U, 0U, 4U, 0U);
     context.state = &wide;
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state;
 
     context.failure_status = UASSET_ERROR_SCHEMA_UNRESOLVED;
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.failure_status = UASSET_OK;
 
@@ -592,7 +605,8 @@ void test_conversion(bool swapped) {
     context.mygame_state = &mygame;
     uasset_value_decode_options options = make_options(context);
     const uasset_value_type_desc int_destination = leaf_desc("IntProperty");
-    const uasset_value_type_desc enum_children[2] = {leaf_desc("EState"), leaf_desc("ByteProperty")};
+    const uasset_value_type_desc enum_children[2] = {leaf_desc("EState"),
+                                                     leaf_desc("ByteProperty")};
     const uasset_value_type_desc enum_destination = with_desc("EnumProperty", enum_children, 2U);
 
     uasset_property_value* value = nullptr;
@@ -619,12 +633,14 @@ void test_conversion(bool swapped) {
     }
 
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as(package.get(), &range, 0U, &int_destination, &value,
-                                              nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as(package.get(), &range, 0U, &int_destination,
+                                                  &value,
+                                                  nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
 
-    CHECK(uasset_package_decode_property_value_as_with_options(
-              package.get(), &range, 2U, &enum_destination, &options, &value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 2U,
+                                                               &enum_destination, &options, &value,
+                                                               nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -640,8 +656,9 @@ void test_conversion(bool swapped) {
         value = nullptr;
     }
 
-    CHECK(uasset_package_decode_property_value_as_with_options(
-              package.get(), &range, 3U, &enum_destination, &options, &value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 3U,
+                                                               &enum_destination, &options, &value,
+                                                               nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -653,43 +670,46 @@ void test_conversion(bool swapped) {
     }
 
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as(package.get(), &range, 2U, &enum_destination, &value,
-                                              nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as(package.get(), &range, 2U, &enum_destination,
+                                                  &value,
+                                                  nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
 
     context.state = &wide;
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 2U,
-                                                           &enum_destination, &options, &value,
-                                                           nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as_with_options(
+              package.get(), &range, 2U, &enum_destination, &options, &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state;
 
     context.failure_status = UASSET_ERROR_SCHEMA_UNRESOLVED;
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 0U,
-                                                           &int_destination, &options, &value,
-                                                           nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as_with_options(
+              package.get(), &range, 0U, &int_destination, &options, &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.failure_status = UASSET_OK;
 
-    const uasset_value_type_desc flags_children[2] = {leaf_desc("EFlags"), leaf_desc("ByteProperty")};
+    const uasset_value_type_desc flags_children[2] = {leaf_desc("EFlags"),
+                                                      leaf_desc("ByteProperty")};
     const uasset_value_type_desc flags_destination = with_desc("EnumProperty", flags_children, 2U);
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 0U,
-                                                           &flags_destination, &options, &value,
-                                                           nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as_with_options(
+              package.get(), &range, 0U, &flags_destination, &options, &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     const uasset_value_type_desc int_children[2] = {leaf_desc("EState"), leaf_desc("IntProperty")};
     const uasset_value_type_desc int_enum_destination = with_desc("EnumProperty", int_children, 2U);
     value = nullptr;
-    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 0U,
-                                                           &int_enum_destination, &options, &value,
-                                                           nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_as_with_options(
+              package.get(), &range, 0U, &int_enum_destination, &options, &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
 
-    CHECK(uasset_package_decode_property_value_as_with_options(
-              package.get(), &range, 0U, &enum_destination, &options, &value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 0U,
+                                                               &enum_destination, &options, &value,
+                                                               nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -711,9 +731,11 @@ void test_conversion(bool swapped) {
     const uasset_value_type_desc mygame_outer = leaf_desc("MyGame");
     const uasset_value_type_desc mygame_path = with_desc("EState", &mygame_outer, 1U);
     const uasset_value_type_desc mygame_children[2] = {mygame_path, leaf_desc("ByteProperty")};
-    const uasset_value_type_desc mygame_destination = with_desc("EnumProperty", mygame_children, 2U);
-    CHECK(uasset_package_decode_property_value_as_with_options(
-              package.get(), &range, 2U, &mygame_destination, &options, &value, nullptr) == UASSET_OK);
+    const uasset_value_type_desc mygame_destination =
+        with_desc("EnumProperty", mygame_children, 2U);
+    CHECK(uasset_package_decode_property_value_as_with_options(package.get(), &range, 2U,
+                                                               &mygame_destination, &options,
+                                                               &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -739,28 +761,32 @@ void test_legacy_enum_resolution(bool swapped) {
     context.state = &signed_wide;
     uasset_value_decode_options options = make_options(context);
     uasset_property_value* value = nullptr;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, nullptr, &value,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, nullptr,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.return_null = true;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.return_null = false;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
-                                                        nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
+                                                            &value, nullptr) == UASSET_OK);
     if (value != nullptr) {
         uasset_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == UASSET_VALUE_ENUM && (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(info.kind == UASSET_VALUE_ENUM &&
+              (info.flags & UASSET_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.name_ref.index == static_cast<std::int32_t>(N_RUNNING) &&
               info.numeric.kind == UASSET_NUMERIC_INT64 && info.numeric.value.i64 == -3);
         uasset_property_value_release(value);
         value = nullptr;
     }
     context.state = &too_large;
-    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
-                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
+                                                            &value, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           value == nullptr);
 }
 

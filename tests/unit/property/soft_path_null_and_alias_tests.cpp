@@ -1,9 +1,9 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/advanced/property/values.h>
@@ -25,7 +25,8 @@ unsigned GFailures = 0;
         }                                                                                          \
     } while (false)
 
-constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+                                                  0x0deac7d6U};
 constexpr int32_t GTrailingNulsVersion = 193;
 constexpr std::uint32_t GNone = 0;
 constexpr std::uint32_t GCore = 1;
@@ -71,7 +72,7 @@ Owner make_package(bool swapped, std::uint32_t type_index) {
     p->package.summary.byte_swapped = swapped;
     p->package.byte_swapped = swapped;
     CHECK(uasset_package_declare_custom_version(p.get(), GFortniteMain, GTrailingNulsVersion,
-                                            nullptr) == UASSET_OK);
+                                                nullptr) == UASSET_OK);
     const char* const names[] = {"None",
                                  "/Script/CoreUObject",
                                  "Package",
@@ -119,8 +120,8 @@ Owner make_package(bool swapped, std::uint32_t type_index) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index,
+                                    nullptr) == UASSET_OK);
     return p;
 }
 
@@ -143,9 +144,11 @@ std::vector<std::uint8_t> payload_of(const Owner& p) {
     return out;
 }
 
-bool is_null_soft_path(const Owner& p, const uasset_tagged_stream_range& stream, std::int32_t index) {
+bool is_null_soft_path(const Owner& p, const uasset_tagged_stream_range& stream,
+                       std::int32_t index) {
     uasset_soft_path_value value{};
-    CHECK(uasset_package_get_soft_path_property(p.get(), &stream, 0U, &value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_soft_path_property(p.get(), &stream, 0U, &value, nullptr) ==
+          UASSET_OK);
     const bool null = value.table_index == index &&
                       value.package_name.index == static_cast<std::int32_t>(GNone) &&
                       value.asset_name.index == static_cast<std::int32_t>(GNone) &&
@@ -161,20 +164,20 @@ void test_null_soft_path_clear() {
             continue;
         const uasset_object_property_frame frame = frame_of(p);
         const std::vector<std::uint8_t> before = payload_of(p);
-        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U, GNonNullEntry,
-                                                          nullptr) ==
+        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U,
+                                                              GNonNullEntry, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U, -1,
-                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U, 99,
-                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_clear_soft_path_property_to_null(
+                  p.get(), &frame.stream, 0U, -1, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_clear_soft_path_property_to_null(
+                  p.get(), &frame.stream, 0U, 99, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(payload_of(p) == before);
-        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U, GNullEntry,
-                                                          nullptr) == UASSET_OK);
+        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U,
+                                                              GNullEntry, nullptr) == UASSET_OK);
         CHECK(is_null_soft_path(p, frame.stream, GNullEntry));
         CHECK(uasset_package_soft_object_path_count(p.get()) == 2U);
-        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U, GNullEntry,
-                                                          nullptr) ==
+        CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U,
+                                                              GNullEntry, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
@@ -187,20 +190,20 @@ void test_alias_read_but_reject_writes() {
                 continue;
             const uasset_object_property_frame frame = frame_of(p);
             uasset_soft_path_value view{};
-            CHECK(uasset_package_get_soft_path_property(p.get(), &frame.stream, 0U, &view, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_get_soft_path_property(p.get(), &frame.stream, 0U, &view,
+                                                        nullptr) == UASSET_OK);
             CHECK(view.table_index == GNonNullEntry);
             uasset_string_release(&view.sub_path);
             const std::vector<std::uint8_t> before = payload_of(p);
             uasset_property_value* value = nullptr;
-            CHECK(uasset_package_decode_property_value(p.get(), &frame.stream, 0U, &value, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_decode_property_value(p.get(), &frame.stream, 0U, &value,
+                                                       nullptr) == UASSET_OK);
             uasset_property_value_release(value);
-            CHECK(uasset_package_set_soft_path_property_index(p.get(), &frame.stream, 0U, GNullEntry,
-                                                          nullptr) ==
+            CHECK(uasset_package_set_soft_path_property_index(p.get(), &frame.stream, 0U,
+                                                              GNullEntry, nullptr) ==
                   UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(uasset_package_clear_soft_path_property_to_null(p.get(), &frame.stream, 0U,
-                                                              GNullEntry, nullptr) ==
+                                                                  GNullEntry, nullptr) ==
                   UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(payload_of(p) == before);
         }

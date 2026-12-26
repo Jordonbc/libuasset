@@ -3,8 +3,6 @@
 #include <cstddef>
 #include <string>
 
-#include <libuasset/advanced/property/value_convert.h>
-
 namespace libuasset::value_detail {
 namespace {
 
@@ -18,29 +16,8 @@ Error invalid_descriptor(const char* message) {
     return make_error(ErrorCategory::invalid_argument, message, GDescriptorSection);
 }
 
-bool read_type_name(const char* text, std::string& out) {
-    if (text == nullptr) {
-        return false;
-    }
-    out.clear();
-    for (std::size_t index = 0; index <= GMaxTypeNameBytes; ++index) {
-        const char value = text[index];
-        if (value == '\0') {
-            return !out.empty();
-        }
-        out.push_back(value);
-    }
-    return false;
-}
-
-Status parse_node(const uasset_value_type_desc* descriptor, std::size_t depth, std::size_t& node_count,
+Status parse_node(const ValueTypeDescriptor& descriptor, std::size_t depth, std::size_t& node_count,
                   const ParseLimits& limits, PropertyTypeSpec& out) {
-    if (descriptor == nullptr) {
-        return std::unexpected(invalid_descriptor("Destination type descriptor is NULL"));
-    }
-    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(uasset_value_type_desc)) {
-        return std::unexpected(invalid_descriptor("uasset_value_type_desc.struct_size is too small"));
-    }
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
     const std::size_t max_depth =
         configured_depth < GMaxDescriptorDepth ? configured_depth : GMaxDescriptorDepth;
@@ -55,20 +32,18 @@ Status parse_node(const uasset_value_type_desc* descriptor, std::size_t depth, s
             invalid_descriptor("Destination type descriptor has too many nodes"));
     }
     ++node_count;
-    if (!read_type_name(descriptor->type_name, out.name)) {
+    if (descriptor.type_name.empty() || descriptor.type_name.size() > GMaxTypeNameBytes) {
         return std::unexpected(invalid_descriptor("Destination type name is invalid"));
     }
-    out.legacy = descriptor->legacy != 0U;
-    if (descriptor->child_count > GMaxDescriptorChildren) {
+    out.name.assign(descriptor.type_name);
+    out.legacy = descriptor.legacy;
+    if (descriptor.children.size() > GMaxDescriptorChildren) {
         return std::unexpected(invalid_descriptor("Destination type has too many children"));
     }
-    if (descriptor->child_count != 0U && descriptor->children == nullptr) {
-        return std::unexpected(invalid_descriptor("Destination type children are NULL"));
-    }
-    out.children.resize(descriptor->child_count);
-    for (std::uint32_t index = 0; index < descriptor->child_count; ++index) {
-        const Status child = parse_node(&descriptor->children[index], depth + 1U, node_count,
-                                        limits, out.children[index]);
+    out.children.resize(descriptor.children.size());
+    for (std::size_t index = 0U; index < descriptor.children.size(); ++index) {
+        const Status child = parse_node(descriptor.children[index], depth + 1U, node_count, limits,
+                                        out.children[index]);
         if (!child) {
             return child;
         }
@@ -78,7 +53,7 @@ Status parse_node(const uasset_value_type_desc* descriptor, std::size_t depth, s
 
 } // namespace
 
-ValueResult<PropertyTypeSpec> parse_value_type_descriptor(const ::uasset_value_type_desc* descriptor,
+ValueResult<PropertyTypeSpec> parse_value_type_descriptor(const ValueTypeDescriptor& descriptor,
                                                           const ParseLimits& limits) {
     PropertyTypeSpec root;
     std::size_t nodes = 0U;

@@ -67,8 +67,9 @@ void append_tag(Bytes& tags, bool swapped, uasset_package* package, NameMap& nam
 }
 
 uasset_status resolve_default_source(uasset_package* target, std::uint32_t target_export,
-                                 uasset_package* source, std::uint32_t source_export,
-                                 uasset_property_delta_result** out_result, uasset_error* error) {
+                                     uasset_package* source, std::uint32_t source_export,
+                                     uasset_property_delta_result** out_result,
+                                     uasset_error* error) {
     uasset_class_property_default_source default_source{};
     default_source.struct_size = sizeof(default_source);
     default_source.package = source;
@@ -206,7 +207,8 @@ void test_default_source_case_variant_identity(bool swapped) {
     CHECK(result.result != nullptr);
     if (result.result != nullptr) {
         uasset_property_delta_summary summary{};
-        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) == UASSET_OK);
+        CHECK(uasset_property_delta_result_get_summary(result.result, &summary, &error) ==
+              UASSET_OK);
         CHECK(summary.present_count == 0U && summary.reconstructed_default_count == 1U &&
               summary.unresolved_count == 0U);
         CHECK(first_property_int(result.result, &error) == 123);
@@ -229,9 +231,9 @@ void test_empty_root_object_path_rejected(bool swapped) {
     CHECK(class_index == 0U);
     SchemaOwner schema;
     uasset_error error{};
-    CHECK(uasset_package_resolve_class_schema(package.get(),
-                                          static_cast<std::int32_t>(class_index + 1U), nullptr,
-                                          &schema.schema, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_resolve_class_schema(
+              package.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &schema.schema,
+              &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(schema.schema == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE && error.no_output == 1U);
     CHECK(std::strstr(error.message, "object path") != nullptr);

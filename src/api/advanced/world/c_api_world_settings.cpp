@@ -6,10 +6,9 @@
 #include "api/advanced/world/level_property_access.h"
 #include <libuasset/advanced/world/world_levels.h>
 
-uasset_status uasset_package_decode_world_settings(const uasset_package* package, uint32_t export_index,
-                                           uasset_world_settings_info* out_info,
-                                           uint8_t* out_world_setting_ver_found,
-                                           int32_t* out_world_setting_ver, uasset_error* error) {
+uasset_status uasset_package_decode_world_settings(
+    const uasset_package* package, uint32_t export_index, uasset_world_settings_info* out_info,
+    uint8_t* out_world_setting_ver_found, int32_t* out_world_setting_ver, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

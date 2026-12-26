@@ -132,7 +132,7 @@ void check_selected_thumbnail(uasset_package_inspection* inspection, uasset_erro
     uasset_string class_name{};
     uasset_string object_path{};
     CHECK(uasset_package_inspection_get_thumbnail(inspection, 0U, &info, &class_name, &object_path,
-                                              &error) == UASSET_OK);
+                                                  &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.width == static_cast<std::int32_t>(kThumbnailWidth));
     CHECK(info.height == static_cast<std::int32_t>(kThumbnailHeight));
@@ -150,7 +150,7 @@ void check_selected_world_tile(uasset_package_inspection* inspection, uasset_err
     uasset_string layer_name{};
     uasset_string parent_name{};
     CHECK(uasset_package_inspection_world_tile_info(inspection, &info, &layer_name, &parent_name,
-                                                &error) == UASSET_OK);
+                                                    &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.present != 0U);
     CHECK(info.position_x == kWorldTilePositionX);
@@ -186,19 +186,19 @@ void check_selected_asset_registry(uasset_package_inspection* inspection, uasset
     uasset_string object_path{};
     uasset_string class_name{};
     std::uint32_t tag_count = 0U;
-    CHECK(uasset_package_inspection_get_asset_registry_object(inspection, 0U, &object_path, &class_name,
-                                                          &tag_count, &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_asset_registry_object(
+              inspection, 0U, &object_path, &class_name, &tag_count, &error) == UASSET_OK);
     CHECK(take_string(object_path) == kRegistryObjectPath);
     CHECK(take_string(class_name) == kRegistryClassName);
     CHECK(tag_count == kExpectedRegistryTagCount);
     uasset_string key{};
     uasset_string value{};
-    CHECK(uasset_package_inspection_get_asset_registry_tag(inspection, 0U, 0U, &key, &value, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_inspection_get_asset_registry_tag(inspection, 0U, 0U, &key, &value,
+                                                           &error) == UASSET_OK);
     CHECK(take_string(key) == kRegistryTag0Key);
     CHECK(take_string(value) == kRegistryTag0Value);
-    CHECK(uasset_package_inspection_get_asset_registry_tag(inspection, 0U, 1U, &key, &value, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_inspection_get_asset_registry_tag(inspection, 0U, 1U, &key, &value,
+                                                           &error) == UASSET_OK);
     CHECK(take_string(key) == kRegistryTag1Key);
     CHECK(take_string(value) == kRegistryTag1Value);
     CHECK(uasset_package_inspection_asset_registry_bitset_word_count(
@@ -213,8 +213,8 @@ void check_selected_asset_registry(uasset_package_inspection* inspection, uasset
           UASSET_OK);
     CHECK(word == kExpectedImportUsedWord);
     CHECK(uasset_package_inspection_get_asset_registry_bitset_word(
-              inspection, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
-          UASSET_OK);
+              inspection, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word,
+              &error) == UASSET_OK);
     CHECK(word == kExpectedSoftPackageUsedWord);
     CHECK(uasset_package_inspection_asset_registry_extra_dependency_count(inspection) ==
           kExpectedExtraDependencyCount);
@@ -238,7 +238,8 @@ void test_selected_values() {
     if (thumbnails != nullptr) {
         uasset_package_inspection_summary summary{};
         CHECK(uasset_package_inspection_get_summary(thumbnails, &summary, &error) == UASSET_OK);
-        CHECK(summary.requested_sections == static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS));
+        CHECK(summary.requested_sections ==
+              static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS));
         CHECK(summary.loaded_sections == static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS));
         CHECK(summary.has_thumbnail_table == 1U);
         CHECK(uasset_package_inspection_name_count(thumbnails) == 0U);
@@ -247,15 +248,16 @@ void test_selected_values() {
     }
 
     uasset_package_inspection* world_tile = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO), nullptr, &error);
     CHECK(world_tile != nullptr);
     if (world_tile != nullptr) {
         uasset_package_inspection_summary summary{};
         CHECK(uasset_package_inspection_get_summary(world_tile, &summary, &error) == UASSET_OK);
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO));
-        CHECK(summary.loaded_sections == static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO));
+        CHECK(summary.loaded_sections ==
+              static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO));
         CHECK(summary.has_world_tile_info == 1U);
         CHECK(uasset_package_inspection_name_count(world_tile) == 0U);
         check_selected_world_tile(world_tile, error);
@@ -263,16 +265,17 @@ void test_selected_values() {
     }
 
     uasset_package_inspection* registry = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY), nullptr, &error);
     CHECK(registry != nullptr);
     if (registry != nullptr) {
         uasset_package_inspection_summary summary{};
         CHECK(uasset_package_inspection_get_summary(registry, &summary, &error) == UASSET_OK);
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY));
-        CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_ASSET_REGISTRY));
+        CHECK(
+            summary.loaded_sections ==
+            static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_ASSET_REGISTRY));
         CHECK(summary.has_asset_registry_data == 1U);
         CHECK(uasset_package_inspection_name_count(registry) == kExpectedNameCount);
         check_selected_asset_registry(registry, error);
@@ -318,9 +321,10 @@ void test_selected_unselected_failures() {
 
     std::vector<std::uint8_t> bad_thumbnails = base;
     patch_u32(bad_thumbnails, thumbnail_section.offset, kInvalidHugeCount);
-    uasset_package_inspection* world_tile_with_bad_thumbnails = uasset_package_inspection_open_memory(
-        bad_thumbnails.data(), bad_thumbnails.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO), nullptr, &error);
+    uasset_package_inspection* world_tile_with_bad_thumbnails =
+        uasset_package_inspection_open_memory(
+            bad_thumbnails.data(), bad_thumbnails.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO), nullptr, &error);
     CHECK(world_tile_with_bad_thumbnails != nullptr);
     if (world_tile_with_bad_thumbnails != nullptr) {
         CHECK(uasset_package_inspection_thumbnail_count(world_tile_with_bad_thumbnails) == 0U);
@@ -328,9 +332,10 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(world_tile_with_bad_thumbnails);
     }
     error = {};
-    CHECK(uasset_package_inspection_open_memory(bad_thumbnails.data(), bad_thumbnails.size(),
-                                            static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS),
-                                            nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_thumbnails.data(), bad_thumbnails.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS), nullptr,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -338,9 +343,10 @@ void test_selected_unselected_failures() {
     std::vector<std::uint8_t> bad_world_tile = base;
     patch_u32(bad_world_tile, world_tile_section.offset + kWorldTileLayerStringOffset,
               kInvalidHugeCount);
-    uasset_package_inspection* thumbnails_with_bad_world_tile = uasset_package_inspection_open_memory(
-        bad_world_tile.data(), bad_world_tile.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS), nullptr, &error);
+    uasset_package_inspection* thumbnails_with_bad_world_tile =
+        uasset_package_inspection_open_memory(
+            bad_world_tile.data(), bad_world_tile.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS), nullptr, &error);
     CHECK(thumbnails_with_bad_world_tile != nullptr);
     if (thumbnails_with_bad_world_tile != nullptr) {
         CHECK(uasset_package_inspection_world_tile_lod_count(thumbnails_with_bad_world_tile) == 0U);
@@ -348,10 +354,10 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(thumbnails_with_bad_world_tile);
     }
     error = {};
-    CHECK(
-        uasset_package_inspection_open_memory(bad_world_tile.data(), bad_world_tile.size(),
-                                          static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO),
-                                          nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_world_tile.data(), bad_world_tile.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO), nullptr,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -369,10 +375,10 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(thumbnails_with_bad_registry);
     }
     error = {};
-    CHECK(
-        uasset_package_inspection_open_memory(bad_registry.data(), bad_registry.size(),
-                                          static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY),
-                                          nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_registry.data(), bad_registry.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY), nullptr,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -385,7 +391,8 @@ void test_selected_unselected_failures() {
     error = {};
     CHECK(uasset_package_inspection_open_memory(
               over_limit_thumbnails.data(), over_limit_thumbnails.size(),
-              static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS), &limits, &error) == nullptr);
+              static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS), &limits,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
     uasset_package_inspection* world_tile_with_limit = uasset_package_inspection_open_memory(
@@ -403,10 +410,10 @@ void test_selected_unselected_failures() {
     uasset_parse_limits_init(&limits);
     limits.max_section_entries = kRegistryEntryLimit;
     error = {};
-    CHECK(
-        uasset_package_inspection_open_memory(over_limit_registry.data(), over_limit_registry.size(),
-                                          static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY),
-                                          &limits, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              over_limit_registry.data(), over_limit_registry.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY), &limits,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
     uasset_package_inspection* thumbnails_with_limit = uasset_package_inspection_open_memory(
@@ -430,8 +437,8 @@ void test_invalid_arguments() {
     CHECK(uasset_package_inspection_asset_registry_extra_dependency_count(nullptr) == 0U);
 
     uasset_package_inspection* names_only = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES), nullptr,
-        &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES),
+        nullptr, &error);
     CHECK(names_only != nullptr);
     if (names_only != nullptr) {
         uasset_thumbnail_info thumbnail_info{};
@@ -439,8 +446,8 @@ void test_invalid_arguments() {
         uasset_string class_name{};
         uasset_string object_path{};
         CHECK(uasset_package_inspection_get_thumbnail(names_only, 0U, &thumbnail_info, &class_name,
-                                                  &object_path,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                      &object_path,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(thumbnail_info.struct_size == kSentinelStructSize);
         CHECK(class_name.data == nullptr && object_path.data == nullptr);
         CHECK(std::string(error.message).find("was not loaded") != std::string::npos);
@@ -450,8 +457,8 @@ void test_invalid_arguments() {
         uasset_string layer_name{};
         uasset_string parent_name{};
         CHECK(uasset_package_inspection_world_tile_info(names_only, &tile_info, &layer_name,
-                                                    &parent_name,
-                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                        &parent_name,
+                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(tile_info.struct_size == kSentinelStructSize);
         CHECK(layer_name.data == nullptr && parent_name.data == nullptr);
 
@@ -464,28 +471,29 @@ void test_invalid_arguments() {
         std::uint32_t tag_count = static_cast<std::uint32_t>(kSentinelWord);
         uasset_string registry_path{};
         uasset_string registry_class{};
-        CHECK(uasset_package_inspection_get_asset_registry_object(names_only, 0U, &registry_path,
-                                                              &registry_class, &tag_count,
-                                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_asset_registry_object(
+                  names_only, 0U, &registry_path, &registry_class, &tag_count, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(registry_path.data == nullptr && registry_class.data == nullptr);
         CHECK(tag_count == static_cast<std::uint32_t>(kSentinelWord));
 
         uasset_string key{};
         uasset_string value{};
-        CHECK(uasset_package_inspection_get_asset_registry_tag(names_only, 0U, 0U, &key, &value,
-                                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_asset_registry_tag(
+                  names_only, 0U, 0U, &key, &value, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(key.data == nullptr && value.data == nullptr);
 
         std::uint32_t word = static_cast<std::uint32_t>(kSentinelWord);
         CHECK(uasset_package_inspection_get_asset_registry_bitset_word(
-                  names_only, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+                  names_only, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word,
+                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(word == static_cast<std::uint32_t>(kSentinelWord));
 
         uasset_name_ref dependency_name{kSentinelIndex, kSentinelIndex};
         std::uint32_t flags = kSentinelFlags;
         CHECK(uasset_package_inspection_get_asset_registry_extra_dependency(
-                  names_only, 0U, &dependency_name, &flags, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                  names_only, 0U, &dependency_name, &flags, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(dependency_name.index == kSentinelIndex && dependency_name.number == kSentinelIndex);
         CHECK(flags == kSentinelFlags);
         uasset_package_inspection_release(names_only);
@@ -501,15 +509,15 @@ void test_invalid_arguments() {
         uasset_string class_name{};
         uasset_string object_path{};
         CHECK(uasset_package_inspection_get_thumbnail(all, kOutOfRangeObjectIndex, &thumbnail_info,
-                                                  &class_name, &object_path,
-                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                      &class_name, &object_path,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(thumbnail_info.struct_size == kSentinelStructSize);
         CHECK(class_name.data == nullptr && object_path.data == nullptr);
 
         uasset_world_tile_lod_info lod_info{};
         std::memset(&lod_info, 0xAA, sizeof(lod_info));
-        CHECK(uasset_package_inspection_get_world_tile_lod(all, kOutOfRangeLodIndex, &lod_info,
-                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_world_tile_lod(
+                  all, kOutOfRangeLodIndex, &lod_info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(lod_info.struct_size == kSentinelStructSize);
 
         std::uint32_t tag_count = static_cast<std::uint32_t>(kSentinelWord);
@@ -523,9 +531,9 @@ void test_invalid_arguments() {
 
         uasset_string key{};
         uasset_string value{};
-        CHECK(uasset_package_inspection_get_asset_registry_tag(all, 0U, kExpectedRegistryTagCount, &key,
-                                                           &value,
-                                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_asset_registry_tag(all, 0U, kExpectedRegistryTagCount,
+                                                               &key, &value, &error) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(key.data == nullptr && value.data == nullptr);
 
         std::uint32_t word = static_cast<std::uint32_t>(kSentinelWord);

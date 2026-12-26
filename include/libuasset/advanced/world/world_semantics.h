@@ -57,9 +57,9 @@ typedef struct uasset_world_partition_status {
  * decoding is performed.
  */
 UASSET_API uasset_status uasset_package_classify_world_partition(const uasset_package* package,
-                                                     uint32_t level_export_index,
-                                                     uasset_world_partition_status* out,
-                                                     uasset_error* error);
+                                                                 uint32_t level_export_index,
+                                                                 uasset_world_partition_status* out,
+                                                                 uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_PROPERTY_LOOKUP_H
 #define LIBUASSET_ADVANCED_PROPERTY_PROPERTY_LOOKUP_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -100,19 +100,18 @@ typedef struct uasset_property_lookup_match {
  * output. Duplicate/ambiguous matches are all returned in wire order.
  * Release the result with uasset_property_lookup_result_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_lookup_export_properties(const uasset_package* package,
-                                                     uint32_t export_index,
-                                                     const uasset_property_lookup_key* key,
-                                                     uasset_property_lookup_result** out_result,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_lookup_export_properties(
+    const uasset_package* package, uint32_t export_index, const uasset_property_lookup_key* key,
+    uasset_property_lookup_result** out_result, uasset_error* error);
 
 /** Returns the number of matching top-level tags; zero for NULL. */
-UASSET_API uint32_t uasset_property_lookup_result_count(const uasset_property_lookup_result* result);
+UASSET_API uint32_t
+uasset_property_lookup_result_count(const uasset_property_lookup_result* result);
 
 /** Copies one match record. out is unchanged on error. */
-UASSET_API uasset_status uasset_property_lookup_result_get(const uasset_property_lookup_result* result,
-                                               uint32_t match_index, uasset_property_lookup_match* out,
-                                               uasset_error* error);
+UASSET_API uasset_status
+uasset_property_lookup_result_get(const uasset_property_lookup_result* result, uint32_t match_index,
+                                  uasset_property_lookup_match* out, uasset_error* error);
 
 /**
  * Materializes one matched property's semantic value using the existing
@@ -121,11 +120,9 @@ UASSET_API uasset_status uasset_property_lookup_result_get(const uasset_property
  * UASSET_VALUE_UNKNOWN or return an error exactly like value decoding. On success
  * release with uasset_property_value_release. out is unchanged on error.
  */
-UASSET_API uasset_status uasset_property_lookup_result_decode_value(const uasset_package* package,
-                                                        const uasset_property_lookup_result* result,
-                                                        uint32_t match_index,
-                                                        uasset_property_value** out_value,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_property_lookup_result_decode_value(
+    const uasset_package* package, const uasset_property_lookup_result* result,
+    uint32_t match_index, uasset_property_value** out_value, uasset_error* error);
 
 /** Releases a lookup result. NULL is accepted. */
 UASSET_API void uasset_property_lookup_result_release(uasset_property_lookup_result* result);

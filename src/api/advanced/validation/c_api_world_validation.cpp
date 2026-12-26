@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/world/world_composition.h>
@@ -50,7 +50,8 @@ constexpr std::uint32_t GIssueDuplicateTile =
     UASSET_WORLD_COMPOSITION_ISSUE_DUPLICATE_TILE_PACKAGE_NAME;
 constexpr std::uint32_t GIssueEmptyTile = UASSET_WORLD_COMPOSITION_ISSUE_EMPTY_TILE_PACKAGE_NAME;
 constexpr std::uint32_t GIssueLodMismatch = UASSET_WORLD_COMPOSITION_ISSUE_TILE_LOD_COUNT_MISMATCH;
-constexpr std::uint32_t GIssueDisabledWithTiles = UASSET_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES;
+constexpr std::uint32_t GIssueDisabledWithTiles =
+    UASSET_WORLD_COMPOSITION_ISSUE_DISABLED_WITH_TILES;
 constexpr std::uint32_t GIssueEnabledWithoutComposition =
     UASSET_WORLD_COMPOSITION_ISSUE_ENABLED_WITHOUT_COMPOSITION;
 constexpr std::uint32_t GIssueTileMetadataMismatch =
@@ -109,9 +110,8 @@ bool tile_metadata_matches(const libuasset::WorldTileInfo& summary,
 
 } // namespace
 
-uasset_status uasset_package_validate_world_composition_consistency(const uasset_package* package,
-                                                            uasset_world_composition_validation* out,
-                                                            uasset_error* error) {
+uasset_status uasset_package_validate_world_composition_consistency(
+    const uasset_package* package, uasset_world_composition_validation* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -238,7 +238,8 @@ uasset_status uasset_package_validate_world_composition_consistency(const uasset
                 if (status != UASSET_OK) {
                     return status;
                 }
-                const std::uint32_t lod_name_count = uasset_world_composition_tile_lod_name_count(tile);
+                const std::uint32_t lod_name_count =
+                    uasset_world_composition_tile_lod_name_count(tile);
                 if (tile_info.lod_count != lod_name_count) {
                     result.issue_flags |= GIssueLodMismatch;
                     ++result.lod_mismatch_count;
@@ -246,10 +247,11 @@ uasset_status uasset_package_validate_world_composition_consistency(const uasset
                 if (result.has_world_tile_section != 0U && tile_name == short_name) {
                     OwnedUassetString layer_name;
                     OwnedUassetString parent_name;
-                    status = uasset_world_composition_tile_layer_name(tile, layer_name.out(), error);
+                    status =
+                        uasset_world_composition_tile_layer_name(tile, layer_name.out(), error);
                     if (status == UASSET_OK) {
-                        status =
-                            uasset_world_composition_tile_parent_name(tile, parent_name.out(), error);
+                        status = uasset_world_composition_tile_parent_name(tile, parent_name.out(),
+                                                                           error);
                     }
                     if (status != UASSET_OK) {
                         return status;
@@ -322,9 +324,10 @@ std::string guid_key(const std::uint32_t words[4]) {
 
 } // namespace
 
-uasset_status uasset_package_validate_level_instance_guids(const uasset_package* package,
-                                                   uasset_level_instance_validation_report** out_report,
-                                                   uasset_error* error) {
+uasset_status
+uasset_package_validate_level_instance_guids(const uasset_package* package,
+                                             uasset_level_instance_validation_report** out_report,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -406,7 +409,8 @@ uasset_status uasset_package_validate_level_instance_guids(const uasset_package*
                             export_payload.data() + static_cast<std::size_t>(boundary);
                         if (!read_words(wire, source.byte_swapped, words)) {
                             add_level_finding(
-                                *report, UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY,
+                                *report,
+                                UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY,
                                 export_index, nullptr, nullptr);
                         } else {
                             ++report->summary.level_instance_actor_guid_count;
@@ -423,7 +427,8 @@ uasset_status uasset_package_validate_level_instance_guids(const uasset_package*
                 for (std::uint32_t ordinal = 0U; ordinal < property_count; ++ordinal) {
                     uasset_tagged_property_info property{};
                     local = uasset_error{};
-                    if (uasset_tagged_property_list_get(list, ordinal, &property, &local) != UASSET_OK) {
+                    if (uasset_tagged_property_list_get(list, ordinal, &property, &local) !=
+                        UASSET_OK) {
                         continue;
                     }
                     const libuasset::ValueResult<std::string> property_name =
@@ -468,10 +473,9 @@ uasset_status uasset_package_validate_level_instance_guids(const uasset_package*
         GLevelValidationSection, "Unexpected level-instance GUID validation failure");
 }
 
-uasset_status
-uasset_level_instance_validation_report_get_summary(const uasset_level_instance_validation_report* report,
-                                                uasset_level_instance_validation_summary* out,
-                                                uasset_error* error) {
+uasset_status uasset_level_instance_validation_report_get_summary(
+    const uasset_level_instance_validation_report* report,
+    uasset_level_instance_validation_summary* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -509,6 +513,7 @@ uasset_status uasset_level_instance_validation_report_get_finding(
         GLevelValidationSection, "Unexpected level-instance finding read failure");
 }
 
-void uasset_level_instance_validation_report_release(uasset_level_instance_validation_report* report) {
+void uasset_level_instance_validation_report_release(
+    uasset_level_instance_validation_report* report) {
     delete report;
 }

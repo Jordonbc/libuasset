@@ -29,8 +29,9 @@ extern "C" {
  */
 UASSET_API uasset_status uasset_blueprint_encode_native_object_payload(
     const uasset_package* package, const uasset_native_object* native_object,
-    const uasset_property_stream_desc* reflected_stream, const uasset_reflected_property_rule* rules,
-    size_t rule_count, uint8_t** out_data, size_t* out_size, uasset_error* error);
+    const uasset_property_stream_desc* reflected_stream,
+    const uasset_reflected_property_rule* rules, size_t rule_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Decodes a Blueprint/Kismet bytecode instruction stream.
@@ -40,8 +41,9 @@ UASSET_API uasset_status uasset_blueprint_encode_native_object_payload(
  * unspecified. Callers must preserve the opaque bytecode bytes obtained from
  * uasset_kismet_decode_bytecode or uasset_native_object_get_bytecode.
  */
-UASSET_API uasset_status uasset_blueprint_decode_kismet_opcodes(const uint8_t* bytecode, size_t bytecode_size,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_kismet_opcodes(const uint8_t* bytecode,
+                                                                size_t bytecode_size,
+                                                                uasset_error* error);
 
 /**
  * Regenerates compiler-equivalent Blueprint bytecode for an export.
@@ -51,7 +53,8 @@ UASSET_API uasset_status uasset_blueprint_decode_kismet_opcodes(const uint8_t* b
  * and invalidation rules unspecified, so no bytecode is fabricated.
  */
 UASSET_API uasset_status uasset_blueprint_regenerate_kismet_bytecode(const uasset_package* package,
-                                                         uint32_t export_index, uasset_error* error);
+                                                                     uint32_t export_index,
+                                                                     uasset_error* error);
 
 /**
  * Semantically decodes BlueprintGeneratedClass sparse class data.
@@ -61,8 +64,8 @@ UASSET_API uasset_status uasset_blueprint_regenerate_kismet_bytecode(const uasse
  * field/record layout and version gates unspecified. Existing raw boundary
  * bytes remain available via uasset_blueprint_object_get_sparse_class_data_bytes.
  */
-UASSET_API uasset_status uasset_blueprint_decode_bgc_sparse_class_data(const uasset_package* package,
-                                                           uint32_t export_index, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_decode_bgc_sparse_class_data(
+    const uasset_package* package, uint32_t export_index, uasset_error* error);
 
 /**
  * Semantically encodes BlueprintGeneratedClass sparse class data.
@@ -74,8 +77,8 @@ UASSET_API uasset_status uasset_blueprint_decode_bgc_sparse_class_data(const uas
  * uasset_package_encode_object_payload; BGC trailing opaque bytes are preserved
  * by uasset_blueprint_encode_native_object_payload.
  */
-UASSET_API uasset_status uasset_blueprint_encode_bgc_sparse_class_data(const uasset_package* package,
-                                                           uint32_t export_index, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_encode_bgc_sparse_class_data(
+    const uasset_package* package, uint32_t export_index, uasset_error* error);
 
 /** One FBPVariableDescription MetaDataArray entry. */
 typedef struct uasset_blueprint_variable_metadata_desc {

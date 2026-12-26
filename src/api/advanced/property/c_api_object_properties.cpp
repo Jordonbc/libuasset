@@ -19,9 +19,11 @@ uasset_status bad_frame(uasset_error* error, const char* reason) noexcept {
 }
 } // namespace
 
-uasset_status uasset_package_read_export_properties(uasset_package* package, std::uint32_t export_index,
-                                            uasset_object_property_frame* out_frame,
-                                            uasset_tagged_property_list** out_list, uasset_error* error) {
+uasset_status uasset_package_read_export_properties(uasset_package* package,
+                                                    std::uint32_t export_index,
+                                                    uasset_object_property_frame* out_frame,
+                                                    uasset_tagged_property_list** out_list,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -60,9 +62,10 @@ uasset_status uasset_package_read_export_properties(uasset_package* package, std
         kSection, "Unexpected object framing error");
 }
 
-uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package, std::uint32_t export_index,
-                                              uasset_uclass_native_prefix* out_prefix,
-                                              uasset_error* error) {
+uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package,
+                                                      std::uint32_t export_index,
+                                                      uasset_uclass_native_prefix* out_prefix,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

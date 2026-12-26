@@ -56,7 +56,8 @@ static uint32_t node_info_kind(const uasset_property_value* value, uint32_t inde
     return out->kind;
 }
 
-static int type_name_equals(const uasset_property_value* value, uint32_t index, const char* expected) {
+static int type_name_equals(const uasset_property_value* value, uint32_t index,
+                            const char* expected) {
     uasset_string text = {0};
     const int equal = uasset_property_value_get_type_name(value, index, &text, NULL) == UASSET_OK &&
                       pv_text_equals(&text, expected);
@@ -208,7 +209,8 @@ static void test_nested_enum_and_byte_values(void) {
     CHECK(node_info_kind(decoded, 0U, &info) == UASSET_VALUE_OPTIONAL &&
           (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
     CHECK(node_info_kind(decoded, 1U, &info) == UASSET_VALUE_ENUM &&
-          info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE && info.name_ref.index == (int32_t)N_RUNNING);
+          info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE &&
+          info.name_ref.index == (int32_t)N_RUNNING);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 5U, &decoded) == UASSET_OK && decoded != NULL);

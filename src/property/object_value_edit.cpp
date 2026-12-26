@@ -11,6 +11,9 @@
 
 #include "core/numeric_types.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
+#include "package/package_tables.h"
+#include "package/package_util.h"
 #include "package/package_writer.h"
 #include "property/export_resize_transaction.h"
 #include "property/name_property_codec.h"
@@ -25,42 +28,91 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "object-value-edit";
+constexpr std::size_t GReferencePropertyWireBytes = sizeof(std::int32_t);
+
+bool is_reference_property_type(std::string_view name) noexcept {
+    return name == "ObjectProperty" || name == "ClassProperty" || name == "InterfaceProperty" ||
+           name == "WeakObjectProperty" || name == "LazyObjectProperty";
+}
 
 Error edit_error(ErrorCategory category, const char* message) {
     return make_error(category, message, GSection);
 }
 
+/** Resolves a canonical object path or null request through existing package lookups. */
+ValueResult<std::int32_t> reference_index_for(const Package& package,
+                                              const ObjectValueEditValue& value) {
+    if (value.reference_is_null) {
+        return 0;
+    }
+    if (value.reference_path.empty()) {
+        return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                          "Reference edit path must be non-empty or NULL"));
+    }
+    const ValueResult<PackageLookupMatch> match =
+        find_object_path_matches(package, value.reference_path);
+    if (!match) {
+        return std::unexpected(match.error());
+    }
+    if (match->match_count > 1U) {
+        return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                          "Reference edit path is ambiguous in package tables"));
+    }
+    const std::string package_path = package.summary.package_name.is_semantically_empty()
+                                         ? std::string()
+                                         : package.summary.package_name.to_utf8();
+    const bool is_package_path =
+        !package_path.empty() && object_paths_equal(package_path, value.reference_path);
+    if (match->match_count == 0U) {
+        // The package path has no reference row of its own: it encodes as index 0.
+        if (is_package_path) {
+            return std::int32_t{0};
+        }
+        return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                          "Reference edit path does not match a package object"));
+    }
+    if (is_package_path) {
+        return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                          "Reference edit path is ambiguous in package tables"));
+    }
+    if (match->index >= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                          "Reference package index exceeds the package range"));
+    }
+    return match->is_export ? static_cast<std::int32_t>(match->index) + 1
+                            : -static_cast<std::int32_t>(match->index) - 1;
+}
+
 /** Private semantic conversion constrained by the target's existing numeric codec type. */
-ValueResult<uasset_numeric_value> numeric_value_for(const ObjectValueEdit& edit,
-                                                    const c_api_detail::NumericType& type) {
-    uasset_numeric_value result{};
-    result.kind = static_cast<std::uint32_t>(type.kind);
+ValueResult<NumericValue> numeric_value_for(const ObjectValueEdit& edit, const NumericType& type) {
+    NumericValue result{};
+    result.kind = type.kind;
     switch (type.kind) {
-    case UASSET_NUMERIC_INT8:
-    case UASSET_NUMERIC_INT16:
-    case UASSET_NUMERIC_INT32:
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int8:
+    case NumericKind::int16:
+    case NumericKind::int32:
+    case NumericKind::int64:
         if (edit.kind != ObjectValueEditKind::signed_integer) {
             return std::unexpected(edit_error(ErrorCategory::invalid_argument,
                                               "Replacement value is not a signed integer"));
         }
         break;
-    case UASSET_NUMERIC_UINT16:
-    case UASSET_NUMERIC_UINT32:
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint16:
+    case NumericKind::uint32:
+    case NumericKind::uint64:
         if (edit.kind != ObjectValueEditKind::unsigned_integer) {
             return std::unexpected(edit_error(ErrorCategory::invalid_argument,
                                               "Replacement value is not an unsigned integer"));
         }
         break;
-    case UASSET_NUMERIC_FLOAT:
+    case NumericKind::float32:
         if (edit.kind != ObjectValueEditKind::floating_point) {
             return std::unexpected(edit_error(ErrorCategory::invalid_argument,
                                               "Replacement value is not floating point"));
         }
         result.value.f32 = edit.value.float_bits;
         return result;
-    case UASSET_NUMERIC_DOUBLE:
+    case NumericKind::float64:
         if (edit.kind != ObjectValueEditKind::floating_point) {
             return std::unexpected(edit_error(ErrorCategory::invalid_argument,
                                               "Replacement value is not floating point"));
@@ -68,11 +120,11 @@ ValueResult<uasset_numeric_value> numeric_value_for(const ObjectValueEdit& edit,
         result.value.f64 = edit.value.floating_point;
         return result;
     default:
-        return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
-                                          "Stored numeric type is unsupported"));
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation, "Stored numeric type is unsupported"));
     }
     switch (type.kind) {
-    case UASSET_NUMERIC_INT8:
+    case NumericKind::int8:
         if (edit.value.signed_integer < std::numeric_limits<std::int8_t>::min() ||
             edit.value.signed_integer > std::numeric_limits<std::int8_t>::max()) {
             return std::unexpected(
@@ -80,7 +132,7 @@ ValueResult<uasset_numeric_value> numeric_value_for(const ObjectValueEdit& edit,
         }
         result.value.i8 = static_cast<std::int8_t>(edit.value.signed_integer);
         break;
-    case UASSET_NUMERIC_INT16:
+    case NumericKind::int16:
         if (edit.value.signed_integer < std::numeric_limits<std::int16_t>::min() ||
             edit.value.signed_integer > std::numeric_limits<std::int16_t>::max()) {
             return std::unexpected(
@@ -88,7 +140,7 @@ ValueResult<uasset_numeric_value> numeric_value_for(const ObjectValueEdit& edit,
         }
         result.value.i16 = static_cast<std::int16_t>(edit.value.signed_integer);
         break;
-    case UASSET_NUMERIC_INT32:
+    case NumericKind::int32:
         if (edit.value.signed_integer < std::numeric_limits<std::int32_t>::min() ||
             edit.value.signed_integer > std::numeric_limits<std::int32_t>::max()) {
             return std::unexpected(
@@ -96,29 +148,29 @@ ValueResult<uasset_numeric_value> numeric_value_for(const ObjectValueEdit& edit,
         }
         result.value.i32 = static_cast<std::int32_t>(edit.value.signed_integer);
         break;
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int64:
         result.value.i64 = edit.value.signed_integer;
         break;
-    case UASSET_NUMERIC_UINT16:
+    case NumericKind::uint16:
         if (edit.value.unsigned_integer > std::numeric_limits<std::uint16_t>::max()) {
             return std::unexpected(
                 edit_error(ErrorCategory::invalid_argument, "Replacement uint16 is out of range"));
         }
         result.value.u16 = static_cast<std::uint16_t>(edit.value.unsigned_integer);
         break;
-    case UASSET_NUMERIC_UINT32:
+    case NumericKind::uint32:
         if (edit.value.unsigned_integer > std::numeric_limits<std::uint32_t>::max()) {
             return std::unexpected(
                 edit_error(ErrorCategory::invalid_argument, "Replacement uint32 is out of range"));
         }
         result.value.u32 = static_cast<std::uint32_t>(edit.value.unsigned_integer);
         break;
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint64:
         result.value.u64 = edit.value.unsigned_integer;
         break;
     default:
-        return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
-                                          "Stored numeric type is unsupported"));
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation, "Stored numeric type is unsupported"));
     }
     return result;
 }
@@ -151,25 +203,24 @@ ValueResult<SnapshotBinding> retain_snapshot(const ObjectPropertySnapshot& snaps
         const TaggedPropertyTag& tag = tags[index];
         const std::uint64_t value_offset =
             tag.root_type_name == "BoolProperty" ? tag.tag_offset : tag.value_offset;
-        const std::uint64_t value_size =
-            tag.root_type_name == "BoolProperty" ? 0U : tag.value_size;
+        const std::uint64_t value_size = tag.root_type_name == "BoolProperty" ? 0U : tag.value_size;
         if (entry.ordinal != index || tag.terminator || tag.tag_offset != cursor ||
             tag.tag_offset > frame.stream_length ||
             tag.tag_size > frame.stream_length - tag.tag_offset ||
             (tag.root_type_name != "BoolProperty" &&
              (!tag.has_value_bytes || tag.value_offset != tag.tag_offset + tag.tag_size ||
               tag.value_offset > frame.stream_length ||
-              tag.value_size > frame.stream_length - tag.value_offset || value_size !=
-                  static_cast<std::uint64_t>(tag.size))) ||
+              tag.value_size > frame.stream_length - tag.value_offset ||
+              value_size != static_cast<std::uint64_t>(tag.size))) ||
             (tag.root_type_name == "BoolProperty" &&
              (tag.has_value_bytes || tag.size != 0 || tag.value_offset != 0U ||
               tag.value_size != 0U)) ||
             entry.name_text.empty() || entry.root_type_text.empty()) {
-            return std::unexpected(
-                edit_error(ErrorCategory::malformed_property, "Snapshot property entry is invalid"));
+            return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                              "Snapshot property entry is invalid"));
         }
         cursor = tag.root_type_name == "BoolProperty" ? tag.tag_offset + tag.tag_size
-                                                       : value_offset + value_size;
+                                                      : value_offset + value_size;
         if (cursor > frame.stream_length) {
             return std::unexpected(
                 edit_error(ErrorCategory::malformed_property, "Snapshot property exceeds stream"));
@@ -187,8 +238,8 @@ ValueResult<SnapshotBinding> retain_snapshot(const ObjectPropertySnapshot& snaps
 }
 
 /** Re-read one authoritative frame and require the complete stream to match. */
-ValueResult<ObjectPropertyFrameRead>
-read_matching_stream(const Package& package, const SnapshotBinding& expected) {
+ValueResult<ObjectPropertyFrameRead> read_matching_stream(const Package& package,
+                                                          const SnapshotBinding& expected) {
     ValueResult<ObjectPropertyFrameRead> current =
         read_export_property_frame(package, expected.frame.export_index);
     if (!current) {
@@ -211,16 +262,14 @@ read_matching_stream(const Package& package, const SnapshotBinding& expected) {
         frame.parsed.root_control_mask != expected.frame.parsed.root_control_mask ||
         frame.parsed.root_has_overridden_operation !=
             expected.frame.parsed.root_has_overridden_operation ||
-        frame.parsed.root_overridden_operation !=
-            expected.frame.parsed.root_overridden_operation ||
+        frame.parsed.root_overridden_operation != expected.frame.parsed.root_overridden_operation ||
         frame.parsed.terminator_offset != expected.frame.parsed.terminator_offset ||
         frame.parsed.consumed_size != expected.frame.parsed.consumed_size ||
         frame.stream_offset > payload.size() ||
         frame.stream_length > payload.size() - frame.stream_offset ||
-        !std::ranges::equal(
-            payload.subspan(static_cast<std::size_t>(frame.stream_offset),
-                            static_cast<std::size_t>(frame.stream_length)),
-            expected.raw)) {
+        !std::ranges::equal(payload.subspan(static_cast<std::size_t>(frame.stream_offset),
+                                            static_cast<std::size_t>(frame.stream_length)),
+                            expected.raw)) {
         return std::unexpected(edit_error(
             ErrorCategory::preservation,
             "Object property snapshot no longer matches the complete authoritative stream"));
@@ -236,8 +285,7 @@ read_matching_stream(const Package& package, const SnapshotBinding& expected) {
 bool same_tag(const TaggedPropertyTag& left, const TaggedPropertyTag& right) {
     return left.root_type_name == right.root_type_name && left.name == right.name &&
            left.name_text == right.name_text && left.modern == right.modern &&
-           left.legacy_type == right.legacy_type &&
-           left.has_array_index == right.has_array_index &&
+           left.legacy_type == right.legacy_type && left.has_array_index == right.has_array_index &&
            left.array_index == right.array_index && left.size == right.size &&
            left.flags == right.flags && left.has_property_guid == right.has_property_guid &&
            left.property_guid == right.property_guid &&
@@ -250,8 +298,7 @@ bool same_tag(const TaggedPropertyTag& left, const TaggedPropertyTag& right) {
            left.legacy_bool_value == right.legacy_bool_value &&
            left.bool_wire_offset == right.bool_wire_offset &&
            left.bool_wire_mask == right.bool_wire_mask && left.tag_offset == right.tag_offset &&
-           left.tag_size == right.tag_size &&
-           left.has_value_bytes == right.has_value_bytes &&
+           left.tag_size == right.tag_size && left.has_value_bytes == right.has_value_bytes &&
            left.value_offset == right.value_offset && left.value_size == right.value_size;
 }
 
@@ -263,17 +310,15 @@ Status verify_selected(const SnapshotBinding& expected, const ObjectPropertyFram
     const std::span<const std::uint8_t> retained(expected.raw);
     const std::span<const std::uint8_t> raw(current.parsed.raw);
     if (same_tag(before, tag) && !tag.terminator &&
-        std::ranges::equal(
-            retained.subspan(static_cast<std::size_t>(before.tag_offset),
-                             static_cast<std::size_t>(before.tag_size)),
-            raw.subspan(static_cast<std::size_t>(tag.tag_offset),
-                        static_cast<std::size_t>(tag.tag_size))) &&
+        std::ranges::equal(retained.subspan(static_cast<std::size_t>(before.tag_offset),
+                                            static_cast<std::size_t>(before.tag_size)),
+                           raw.subspan(static_cast<std::size_t>(tag.tag_offset),
+                                       static_cast<std::size_t>(tag.tag_size))) &&
         (before.root_type_name == "BoolProperty" ||
-         std::ranges::equal(
-             retained.subspan(static_cast<std::size_t>(before.value_offset),
-                              static_cast<std::size_t>(before.value_size)),
-             raw.subspan(static_cast<std::size_t>(tag.value_offset),
-                         static_cast<std::size_t>(tag.value_size))))) {
+         std::ranges::equal(retained.subspan(static_cast<std::size_t>(before.value_offset),
+                                             static_cast<std::size_t>(before.value_size)),
+                            raw.subspan(static_cast<std::size_t>(tag.value_offset),
+                                        static_cast<std::size_t>(tag.value_size))))) {
         return {};
     }
     return std::unexpected(edit_error(ErrorCategory::preservation,
@@ -289,18 +334,15 @@ Status check_selected_supported(const TaggedPropertyTag& tag) {
         return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
                                           "Selected property encoding is unsupported"));
     }
-    const bool plain_type =
-        tag.modern ? tag.type_tree.size() == 1U && tag.type_tree.front().children.empty() &&
-                         tag.type_tree.front().name.number == 0
-                   : tag.legacy_type.number == 0;
+    const bool plain_type = tag.modern ? tag.type_tree.size() == 1U &&
+                                             tag.type_tree.front().children.empty() &&
+                                             tag.type_tree.front().name.number == 0
+                                       : tag.legacy_type.number == 0;
     if (tag.root_type_name == "BoolProperty") {
-        const bool plain = tag.modern
-                               ? plain_type
-                               : plain_type && tag.has_legacy_bool_value;
+        const bool plain = tag.modern ? plain_type : plain_type && tag.has_legacy_bool_value;
         const std::uint8_t expected_mask =
             tag.modern ? GTagFlagBoolTrue : static_cast<std::uint8_t>(0x01U);
-        if (!plain || tag.has_value_bytes || tag.size != 0 ||
-            tag.bool_wire_mask != expected_mask ||
+        if (!plain || tag.has_value_bytes || tag.size != 0 || tag.bool_wire_mask != expected_mask ||
             tag.bool_wire_offset < tag.tag_offset ||
             tag.bool_wire_offset - tag.tag_offset >= tag.tag_size) {
             return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
@@ -313,8 +355,8 @@ Status check_selected_supported(const TaggedPropertyTag& tag) {
                                           "Selected property has no bounded inline value"));
     }
     if (tag.root_type_name == "StrProperty") {
-        if (!plain_type || !tag.modern || tag.bool_true ||
-            tag.has_array_index || tag.has_property_guid) {
+        if (!plain_type || !tag.modern || tag.bool_true || tag.has_array_index ||
+            tag.has_property_guid) {
             return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
                                               "Selected StrProperty encoding is unsupported"));
         }
@@ -328,10 +370,20 @@ Status check_selected_supported(const TaggedPropertyTag& tag) {
         }
         return {};
     }
-    const c_api_detail::NumericType* type = c_api_detail::numeric_type(tag.root_type_name);
+    if (is_reference_property_type(tag.root_type_name)) {
+        if (!plain_type || tag.bool_true || tag.array_index < 0 ||
+            tag.value_size != GReferencePropertyWireBytes) {
+            return std::unexpected(
+                edit_error(ErrorCategory::unsupported_operation,
+                           "Selected reference property encoding is unsupported"));
+        }
+        return {};
+    }
+    const NumericType* type = numeric_type(tag.root_type_name);
     if (type == nullptr || !plain_type || tag.bool_true || tag.value_size != type->width) {
-        return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
-                                          "Selected property is not a supported fixed-width scalar"));
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation,
+                       "Selected property is not a supported fixed-width scalar"));
     }
     return {};
 }
@@ -345,56 +397,55 @@ ValueResult<FString> read_exact_fstring(const Package& package,
         return std::unexpected(value.error());
     }
     if (reader.remaining() != 0U) {
-        return std::unexpected(
-            edit_error(ErrorCategory::malformed_property, "FString does not consume its value span"));
+        return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                          "FString does not consume its value span"));
     }
     return value;
 }
 
-std::optional<c_api_detail::NumericType> numeric_type_for_value_kind(std::uint32_t kind) {
+std::optional<NumericType> numeric_type_for_value_kind(std::uint32_t kind) {
     std::string_view name;
     switch (kind) {
-    case UASSET_VALUE_INT8:
+    case GValueKindInt8:
         name = "Int8Property";
         break;
-    case UASSET_VALUE_INT16:
+    case GValueKindInt16:
         name = "Int16Property";
         break;
-    case UASSET_VALUE_INT32:
+    case GValueKindInt32:
         name = "IntProperty";
         break;
-    case UASSET_VALUE_INT64:
+    case GValueKindInt64:
         name = "Int64Property";
         break;
-    case UASSET_VALUE_UINT16:
+    case GValueKindUint16:
         name = "UInt16Property";
         break;
-    case UASSET_VALUE_UINT32:
+    case GValueKindUint32:
         name = "UInt32Property";
         break;
-    case UASSET_VALUE_UINT64:
+    case GValueKindUint64:
         name = "UInt64Property";
         break;
-    case UASSET_VALUE_FLOAT:
+    case GValueKindFloat:
         name = "FloatProperty";
         break;
-    case UASSET_VALUE_DOUBLE:
+    case GValueKindDouble:
         name = "DoubleProperty";
         break;
     default:
         return std::nullopt;
     }
-    return *c_api_detail::numeric_type(name);
+    return *numeric_type(name);
 }
 
 Status validate_nested_numeric_leaf(const Package& package, const TaggedPropertyTag& root_tag,
                                     const DecodedPropertyValue& document, std::uint32_t node_index,
                                     const ObjectValueEdit& edit,
-                                    const c_api_detail::KnownTaggedStructShape& shape,
-                                    c_api_detail::NumericType& out_type) {
+                                    const property_detail::KnownTaggedStructShape& shape,
+                                    NumericType& out_type) {
     if (node_index == 0U || node_index >= document.nodes.size() ||
-        document.nodes[0].kind != UASSET_VALUE_STRUCT ||
-        document.nodes[0].role != UASSET_VALUE_ROLE_ROOT ||
+        document.nodes[0].kind != GValueKindStruct || document.nodes[0].role != GValueRoleRoot ||
         root_tag.root_type_name != "StructProperty" || !root_tag.has_value_bytes ||
         document.value_bytes.size() != root_tag.value_size ||
         document.value_bytes.size() != document.nodes[0].value_size) {
@@ -402,22 +453,20 @@ Status validate_nested_numeric_leaf(const Package& package, const TaggedProperty
                                           "Selected tree is not an exact root struct value"));
     }
     const DecodedValueNode& node = document.nodes[node_index];
-    const std::optional<c_api_detail::NumericType> type =
-        numeric_type_for_value_kind(node.kind);
-    if (node.role != UASSET_VALUE_ROLE_FIELD || node.parent_index != 0U || !type ||
-        (node.flags & UASSET_VALUE_FLAG_CONVERTED) != 0U ||
-        node.value_size != type->width ||
-        node.numeric.kind != static_cast<std::uint32_t>(type->kind)) {
-        return std::unexpected(edit_error(
-            ErrorCategory::unsupported_operation,
-            "Nested edit requires a direct fixed-width numeric struct field"));
+    const std::optional<NumericType> type = numeric_type_for_value_kind(node.kind);
+    if (node.role != GValueRoleField || node.parent_index != 0U || !type ||
+        (node.flags & GValueFlagConverted) != 0U || node.value_size != type->width ||
+        node.numeric.kind != type->kind) {
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation,
+                       "Nested edit requires a direct fixed-width numeric struct field"));
     }
     const std::string_view type_name = type->name;
     Diagnostics diagnostics;
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    const ValueResult<TaggedPropertyStream> nested = parse_tagged_property_stream(
-        document.value_bytes, false, versions, package.names, package.limits, diagnostics,
-        package.byte_swapped, false);
+    const ValueResult<TaggedPropertyStream> nested =
+        parse_tagged_property_stream(document.value_bytes, false, versions, package.names,
+                                     package.limits, diagnostics, package.byte_swapped, false);
     if (!nested || nested->consumed_size != document.value_bytes.size() ||
         nested->root_control_mask != 0U || nested->root_has_overridden_operation) {
         return std::unexpected(edit_error(ErrorCategory::malformed_property,
@@ -439,28 +488,28 @@ Status validate_nested_numeric_leaf(const Package& package, const TaggedProperty
                                           "Selected nested numeric field bytes are stale"));
     }
     const bool proved_record = std::ranges::any_of(
-        shape.ordered_records, [&](const c_api_detail::StrictTaggedStructRecord& record) {
+        shape.ordered_records, [&](const property_detail::StrictTaggedStructRecord& record) {
             return !record.terminator && record.value_offset == node.value_offset &&
                    record.value_size == node.value_size &&
                    record.header.size() == matched->tag_size &&
-                   std::ranges::equal(
-                       record.header,
-                       std::span<const std::uint8_t>(document.value_bytes)
-                           .subspan(static_cast<std::size_t>(matched->tag_offset),
-                                    static_cast<std::size_t>(matched->tag_size)));
+                   std::ranges::equal(record.header,
+                                      std::span<const std::uint8_t>(document.value_bytes)
+                                          .subspan(static_cast<std::size_t>(matched->tag_offset),
+                                                   static_cast<std::size_t>(matched->tag_size)));
         });
     if (!proved_record) {
-        return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
-                                          "Nested numeric field is outside the proved struct shape"));
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation,
+                       "Nested numeric field is outside the proved struct shape"));
     }
-    const ValueResult<uasset_numeric_value> old_value = decode_numeric_scalar(
+    const ValueResult<NumericValue> old_value = decode_numeric_scalar(
         *type, package.byte_swapped,
-        std::span<const std::uint8_t>(document.value_bytes).subspan(
-            static_cast<std::size_t>(node.value_offset), type->width));
+        std::span<const std::uint8_t>(document.value_bytes)
+            .subspan(static_cast<std::size_t>(node.value_offset), type->width));
     if (!old_value) {
         return std::unexpected(old_value.error());
     }
-    const ValueResult<uasset_numeric_value> replacement = numeric_value_for(edit, *type);
+    const ValueResult<NumericValue> replacement = numeric_value_for(edit, *type);
     if (!replacement) {
         return std::unexpected(replacement.error());
     }
@@ -484,9 +533,9 @@ Status check_stationary(Package& package) {
 Status commit_spot(Package& package, const ObjectPropertyFrameRead& frame,
                    std::vector<std::uint8_t> replacement) {
     const ExportEntry& entry = package.exports.entries()[frame.export_index];
-return commit_export_resize(package, frame.export_index, replacement,
-entry.script_serialization_start_offset, entry.script_serialization_end_offset,
-ExportPreflightLayout::stationary);
+    return commit_export_resize(
+        package, frame.export_index, replacement, entry.script_serialization_start_offset,
+        entry.script_serialization_end_offset, ExportPreflightLayout::stationary);
 }
 
 } // namespace
@@ -501,8 +550,7 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
         return std::unexpected(
             edit_error(ErrorCategory::invalid_argument, "Object property ordinal is out of range"));
     }
-    ValueResult<ObjectPropertyFrameRead> current =
-        read_matching_stream(package, *retained);
+    ValueResult<ObjectPropertyFrameRead> current = read_matching_stream(package, *retained);
     if (!current) {
         return std::unexpected(current.error());
     }
@@ -516,8 +564,8 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
         return supported;
     }
     if (tag.root_type_name != "BoolProperty") {
-        const Status proven = prove_reconstructable_tagged_stream(package, current->parsed,
-                                                                   current->parsed.raw);
+        const Status proven =
+            prove_reconstructable_tagged_stream(package, current->parsed, current->parsed.raw);
         if (!proven) {
             return proven;
         }
@@ -534,13 +582,13 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
             return value_proved;
         }
     }
-    const uasset_tagged_stream_range range{
-        current->stream_offset, current->stream_length, current->export_index,
-        static_cast<std::uint8_t>(current->class_stream ? 1U : 0U)};
+    const PropertyStreamRange range{current->stream_offset, current->stream_length,
+                                    current->export_index,
+                                    static_cast<std::uint8_t>(current->class_stream ? 1U : 0U)};
     if (tag.root_type_name == "BoolProperty") {
         if (edit.kind != ObjectValueEditKind::boolean) {
-            return std::unexpected(edit_error(ErrorCategory::invalid_argument,
-                                              "Replacement value is not a Boolean"));
+            return std::unexpected(
+                edit_error(ErrorCategory::invalid_argument, "Replacement value is not a Boolean"));
         }
         ValueResult<BoolPropertyField> field =
             locate_bool_property_field(package, range, edit.ordinal);
@@ -550,8 +598,8 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
         if (field->offset !=
                 current->stream_offset + static_cast<std::size_t>(tag.bool_wire_offset) ||
             field->mask != tag.bool_wire_mask) {
-            return std::unexpected(edit_error(
-                ErrorCategory::malformed_property, "Located bool does not match authoritative tag"));
+            return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                              "Located bool does not match authoritative tag"));
         }
         const std::uint8_t old_value = (field->export_bytes[field->offset] & field->mask) ? 1U : 0U;
         if (edit.value.boolean == (old_value != 0U)) {
@@ -607,8 +655,9 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
             return std::unexpected(existing.error());
         }
         if (!c_api_detail::name_property_index_exists(package, edit.value.name.index)) {
-            return std::unexpected(edit_error(ErrorCategory::invalid_argument,
-                                              "Replacement name index is outside the package table"));
+            return std::unexpected(
+                edit_error(ErrorCategory::invalid_argument,
+                           "Replacement name index is outside the package table"));
         }
         if (*existing == edit.value.name) {
             return check_stationary(package);
@@ -623,8 +672,60 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
         std::vector<std::uint8_t> replacement = copy_export_payload(payload);
         c_api_detail::write_validated_bare_name_property(
             package, edit.value.name,
-            std::span<std::uint8_t>(replacement).subspan(
-                offset, c_api_detail::GNamePropertyWireBytes));
+            std::span<std::uint8_t>(replacement)
+                .subspan(offset, c_api_detail::GNamePropertyWireBytes));
+        return commit_spot(package, *current, std::move(replacement));
+    }
+    if (is_reference_property_type(tag.root_type_name)) {
+        if (edit.kind != ObjectValueEditKind::reference) {
+            return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                              "Replacement value is not a reference"));
+        }
+        const ValueResult<std::int32_t> replacement_index =
+            reference_index_for(package, edit.value);
+        if (!replacement_index) {
+            return std::unexpected(replacement_index.error());
+        }
+        BinaryReader reader(value_wire, package.byte_swapped);
+        std::int32_t current_index = 0;
+        if (!reader.read_i32(current_index) || reader.remaining() != 0U) {
+            return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                              "Stored reference value is not four bytes"));
+        }
+        const PackageIndexClassification stored_class = classify_package_index(
+            current_index, static_cast<std::int32_t>(package.exports.entries().size()),
+            static_cast<std::int32_t>(package.imports.entries().size()));
+        if (!stored_class.valid) {
+            return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                              "Stored reference index is outside package tables"));
+        }
+        if (*replacement_index == current_index) {
+            return check_stationary(package);
+        }
+        if (tag.root_type_name == "LazyObjectProperty" && *replacement_index != 0) {
+            return std::unexpected(
+                edit_error(ErrorCategory::unsupported_operation,
+                           "Lazy reference retarget requires caller-validated GUID proof"));
+        }
+        const PackageIndexClassification replacement_class = classify_package_index(
+            *replacement_index, static_cast<std::int32_t>(package.exports.entries().size()),
+            static_cast<std::int32_t>(package.imports.entries().size()));
+        if (!replacement_class.valid) {
+            return std::unexpected(edit_error(ErrorCategory::invalid_argument,
+                                              "Replacement index is outside package tables"));
+        }
+        BinaryWriter writer(package.byte_swapped);
+        writer.write_i32(*replacement_index);
+        std::span<const std::uint8_t> payload;
+        if (!package.get_export_payload(current->export_index, payload)) {
+            return std::unexpected(
+                edit_error(ErrorCategory::malformed_property, "Export payload is unavailable"));
+        }
+        const std::size_t offset =
+            current->stream_offset + static_cast<std::size_t>(tag.value_offset);
+        std::vector<std::uint8_t> replacement = copy_export_payload(payload);
+        std::copy(writer.bytes().begin(), writer.bytes().end(),
+                  replacement.begin() + static_cast<std::ptrdiff_t>(offset));
         return commit_spot(package, *current, std::move(replacement));
     }
     ValueResult<NumericPropertyField> field =
@@ -632,20 +733,18 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
     if (!field) {
         return std::unexpected(field.error());
     }
-    if (field->offset !=
-            current->stream_offset + static_cast<std::size_t>(tag.value_offset) ||
-        c_api_detail::numeric_type(tag.root_type_name) != field->type) {
-        return std::unexpected(edit_error(
-            ErrorCategory::malformed_property, "Located numeric does not match authoritative tag"));
+    if (field->offset != current->stream_offset + static_cast<std::size_t>(tag.value_offset) ||
+        numeric_type(tag.root_type_name) != field->type) {
+        return std::unexpected(edit_error(ErrorCategory::malformed_property,
+                                          "Located numeric does not match authoritative tag"));
     }
-    const ValueResult<uasset_numeric_value> replacement_value =
-        numeric_value_for(edit, *field->type);
+    const ValueResult<NumericValue> replacement_value = numeric_value_for(edit, *field->type);
     if (!replacement_value) {
         return std::unexpected(replacement_value.error());
     }
     const std::span<const std::uint8_t> wire =
         field->export_bytes.subspan(field->offset, field->type->width);
-    const ValueResult<uasset_numeric_value> old_value =
+    const ValueResult<NumericValue> old_value =
         decode_numeric_scalar(*field->type, package.byte_swapped, wire);
     if (!old_value) {
         return std::unexpected(old_value.error());
@@ -664,8 +763,8 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
 }
 
 Status apply_object_nested_numeric_edit(Package& package, const ObjectPropertySnapshot& snapshot,
-                                         const DecodedPropertyValue& document,
-                                         std::uint32_t node_index, const ObjectValueEdit& edit) {
+                                        const DecodedPropertyValue& document,
+                                        std::uint32_t node_index, const ObjectValueEdit& edit) {
     const ValueResult<SnapshotBinding> retained = retain_snapshot(snapshot);
     if (!retained) {
         return std::unexpected(retained.error());
@@ -693,12 +792,12 @@ Status apply_object_nested_numeric_edit(Package& package, const ObjectPropertySn
     }
     std::span<const std::uint8_t> payload;
     if (current->stream_offset != 0U || current->is_class_default_object ||
-        !current->has_lazy_guid_marker || !package.get_export_payload(current->export_index, payload) ||
-        payload.size() != current->native_tail_offset ||
-        current->stream_length > payload.size()) {
-        return std::unexpected(edit_error(
-            ErrorCategory::unsupported_operation,
-            "Nested numeric edit requires a complete ordinary UObject frame"));
+        !current->has_lazy_guid_marker ||
+        !package.get_export_payload(current->export_index, payload) ||
+        payload.size() != current->native_tail_offset || current->stream_length > payload.size()) {
+        return std::unexpected(
+            edit_error(ErrorCategory::unsupported_operation,
+                       "Nested numeric edit requires a complete ordinary UObject frame"));
     }
     TaggedReconstructionFrame frame{payload, std::move(current->parsed),
                                     static_cast<std::size_t>(current->stream_length)};
@@ -711,20 +810,19 @@ Status apply_object_nested_numeric_edit(Package& package, const ObjectPropertySn
         return std::unexpected(edit_error(ErrorCategory::unsupported_operation,
                                           "Nested numeric edit requires a proved struct target"));
     }
-    c_api_detail::NumericType type{};
-    const Status leaf = validate_nested_numeric_leaf(
-        package, frame.stream.properties[edit.ordinal], document, node_index, edit, **shape, type);
+    NumericType type{};
+    const Status leaf = validate_nested_numeric_leaf(package, frame.stream.properties[edit.ordinal],
+                                                     document, node_index, edit, **shape, type);
     if (!leaf) {
         return leaf;
     }
-    const ValueResult<uasset_numeric_value> replacement = numeric_value_for(edit, type);
+    const ValueResult<NumericValue> replacement = numeric_value_for(edit, type);
     if (!replacement) {
         return std::unexpected(replacement.error());
     }
     std::vector<std::uint8_t> body = document.value_bytes;
-    const std::span<std::uint8_t> target =
-        std::span<std::uint8_t>(body).subspan(
-            static_cast<std::size_t>(document.nodes[node_index].value_offset), type.width);
+    const std::span<std::uint8_t> target = std::span<std::uint8_t>(body).subspan(
+        static_cast<std::size_t>(document.nodes[node_index].value_offset), type.width);
     const Status encoded = encode_numeric_scalar(type, package.byte_swapped, *replacement, target);
     if (!encoded) {
         return encoded;

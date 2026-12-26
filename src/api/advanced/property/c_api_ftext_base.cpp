@@ -1,7 +1,7 @@
 #include <libuasset/advanced/property/ftext.h>
 
-#include "api/common/c_api_tagged_internal.h"
 #include "api/advanced/property/ftext_history_wire.h"
+#include "api/common/c_api_tagged_internal.h"
 #include "property/ftext_layout_wire.h"
 
 using namespace libuasset;
@@ -29,13 +29,16 @@ uasset_status report(uasset_error* error, uasset_status status, const char* mess
 
 } // namespace
 
-uasset_status uasset_package_get_ftext_base(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, uasset_ftext_base_value** out, uasset_error* error) {
+uasset_status uasset_package_get_ftext_base(uasset_package* package,
+                                            const uasset_tagged_stream_range* range,
+                                            uint32_t ordinal, uasset_ftext_base_value** out,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const ValueResult<Field> field =
                 locate(package->package, translate_tagged_range(*range), ordinal, false, GSection);
             if (!field)
@@ -44,7 +47,8 @@ uasset_status uasset_package_get_ftext_base(uasset_package* package, const uasse
             const ValueResult<BaseLayout> layout = parse_base_layout(package->package, wire);
             if (!layout)
                 return set_error(error, layout.error());
-            std::unique_ptr<uasset_ftext_base_value> value = std::make_unique<uasset_ftext_base_value>();
+            std::unique_ptr<uasset_ftext_base_value> value =
+                std::make_unique<uasset_ftext_base_value>();
             value->flags = layout->flags;
             const bool swapped = package->package.byte_swapped;
             using PartOwner = std::pair<StringPosition, FStringOwner*>;
@@ -70,13 +74,14 @@ uasset_status uasset_package_get_ftext_base(uasset_package* package, const uasse
         GSection);
 }
 
-uasset_status uasset_ftext_base_get_view(const uasset_ftext_base_value* value, uasset_ftext_base_view* out,
-    uasset_error* error) {
+uasset_status uasset_ftext_base_get_view(const uasset_ftext_base_value* value,
+                                         uasset_ftext_base_view* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!value || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing FText value or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing FText value or output");
             *out = {value->flags, value->name_space.get(), value->key.get(), value->source.get(),
                     value->dev_notes.get()};
             return UASSET_OK;
@@ -88,19 +93,23 @@ void uasset_ftext_base_release(uasset_ftext_base_value* value) {
     delete value;
 }
 
-uasset_status uasset_package_set_ftext_base_source(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, const uasset_fstring_value* source,
-    uasset_error* error) {
+uasset_status uasset_package_set_ftext_base_source(uasset_package* package,
+                                                   const uasset_tagged_stream_range* range,
+                                                   uint32_t ordinal,
+                                                   const uasset_fstring_value* source,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !source)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or source");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or source");
             const ValueResult<Field> field =
                 locate(package->package, translate_tagged_range(*range), ordinal, false, GSection);
             if (!field)
                 return set_error(error, field.error());
-            const ValueResult<BaseLayout> layout = parse_base_layout(package->package, field->wire());
+            const ValueResult<BaseLayout> layout =
+                parse_base_layout(package->package, field->wire());
             if (!layout)
                 return set_error(error, layout.error());
             return replace_field(package->package, range->export_index, *field, layout->source,

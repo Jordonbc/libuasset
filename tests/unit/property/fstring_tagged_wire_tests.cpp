@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/fstring.h>
 
 #include <algorithm>
@@ -54,7 +54,8 @@ Owner create(int32_t version, bool swapped, const std::vector<uint8_t>& payload)
     e.class_index = -2;
     e.object_name.index = 5;
     e.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, payload.data(), payload.size(), &i, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -97,7 +98,8 @@ void verify(int32_t version, bool swapped) {
     raw = nullptr;
     CHECK(uasset_fstring_create(&input, &raw, nullptr) == UASSET_OK);
     String replacement(raw, uasset_fstring_release);
-    CHECK(uasset_package_set_fstring_property(p.get(), &range, 0, replacement.get(), nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_fstring_property(p.get(), &range, 0, replacement.get(), nullptr) ==
+          UASSET_OK);
     const std::array<uint8_t, 8> expected =
         swapped ? std::array<uint8_t, 8>{0xff, 0xff, 0xff, 0xfe, 0x03, 0xb2, 0, 0}
                 : std::array<uint8_t, 8>{0xfe, 0xff, 0xff, 0xff, 0xb2, 0x03, 0, 0};
@@ -105,22 +107,25 @@ void verify(int32_t version, bool swapped) {
     uint8_t* saved = nullptr;
     size_t size = 0;
     CHECK(uasset_package_write_memory(p.get(), nullptr, &saved, &size, nullptr) == UASSET_OK);
-    Owner reloaded(uasset_package_open_memory(saved, size, nullptr, nullptr), uasset_package_release);
+    Owner reloaded(uasset_package_open_memory(saved, size, nullptr, nullptr),
+                   uasset_package_release);
     uasset_buffer_release(saved);
     CHECK(reloaded);
     if (!reloaded)
         return;
     const uint8_t* export_bytes = nullptr;
     size_t export_size = 0;
-    CHECK(uasset_package_get_export_payload(reloaded.get(), 0, &export_bytes, &export_size, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(reloaded.get(), 0, &export_bytes, &export_size,
+                                            nullptr) == UASSET_OK &&
           export_bytes && export_size == payload.size() &&
           std::equal(payload.begin(), payload.end(), export_bytes));
     raw = nullptr;
-    CHECK(uasset_package_get_fstring_property(reloaded.get(), &range, 0, &raw, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_fstring_property(reloaded.get(), &range, 0, &raw, nullptr) ==
+          UASSET_OK);
     String changed(raw, uasset_fstring_release);
     CHECK(uasset_fstring_get_view(changed.get(), &view, nullptr) == UASSET_OK &&
-          view.form == UASSET_FSTRING_UTF16 && view.units == 1 && view.utf16 && view.utf16[0] == unit);
+          view.form == UASSET_FSTRING_UTF16 && view.units == 1 && view.utf16 &&
+          view.utf16[0] == unit);
 }
 } // namespace
 

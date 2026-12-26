@@ -25,7 +25,8 @@ static int check_entry(uasset_package* package, int jpeg, size_t expected_size, 
     uasset_string object_class = {0}, path = {0};
     uasset_error error = {0};
     REQUIRE(uasset_package_thumbnail_count(package) == 1);
-    REQUIRE(uasset_package_get_thumbnail(package, 0, &info, &object_class, &path, &error) == UASSET_OK);
+    REQUIRE(uasset_package_get_thumbnail(package, 0, &info, &object_class, &path, &error) ==
+            UASSET_OK);
     REQUIRE(strcmp(object_class.data, "Blueprint") == 0 && strcmp(path.data, "TestAsset") == 0);
     uasset_string_release(&object_class);
     uasset_string_release(&path);
@@ -51,7 +52,8 @@ static int check_errors(uasset_package* empty) {
     REQUIRE(uasset_package_thumbnail_count(empty) == 0);
     REQUIRE(uasset_package_get_thumbnail_payload(empty, 0, &data, &size, &error) ==
             UASSET_ERROR_INVALID_ARGUMENT);
-    REQUIRE(error.code == UASSET_ERROR_INVALID_ARGUMENT && strcmp(error.section, "thumbnails") == 0);
+    REQUIRE(error.code == UASSET_ERROR_INVALID_ARGUMENT &&
+            strcmp(error.section, "thumbnails") == 0);
     REQUIRE(data == NULL && size == 0);
     data = GPayload;
     REQUIRE(uasset_package_get_thumbnail_payload(empty, 0, &data, NULL, NULL) ==

@@ -189,7 +189,7 @@ void test_public_diagnostic_context_conversion() {
     uasset_string message{};
     uasset_error error{};
     CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
-                                           &error) == UASSET_OK);
+                                               &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(uasset_diagnostic_info)));
     CHECK(info.severity == UASSET_SEVERITY_WARNING);
     CHECK(info.has_custom_version == 1U);
@@ -214,7 +214,7 @@ void test_public_diagnostic_context_conversion() {
     section = {};
     message = {};
     CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
-                                           &error) == UASSET_OK);
+                                               &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(uasset_diagnostic_info)));
     CHECK(info.has_custom_version == 0U);
     CHECK(info.has_custom_version_bound == 0U);
@@ -252,7 +252,7 @@ void test_diagnostic_detail_failure_atomicity() {
     uasset_error error{};
 
     CHECK(uasset_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, nullptr,
-                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
@@ -260,7 +260,7 @@ void test_diagnostic_detail_failure_atomicity() {
     CHECK(message.data == before_message.data && message.length == before_message.length);
 
     CHECK(uasset_package_get_diagnostic_detail(&handle, 1U, &info, &category, &section, &message,
-                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);
@@ -268,7 +268,7 @@ void test_diagnostic_detail_failure_atomicity() {
     CHECK(message.data == before_message.data && message.length == before_message.length);
 
     CHECK(uasset_package_get_diagnostic_detail(nullptr, 0U, &info, &category, &section, &message,
-                                           &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
     CHECK(category.data == before_category.data && category.length == before_category.length);

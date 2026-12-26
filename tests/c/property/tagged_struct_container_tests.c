@@ -1,8 +1,8 @@
-#include <libuasset/advanced/property/tagged_struct_writer.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/tagged_struct_writer.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -155,7 +155,8 @@ static int reopen_and_read(uasset_package* package, const uint8_t* wire, size_t 
     entry.class_index = -2;
     entry.object_name.index = N_EXPORT;
     entry.first_export_dependency = -1;
-    REQUIRE(uasset_package_add_export(package, &entry, wire, size, &slot, NULL) == UASSET_OK && slot == 0U);
+    REQUIRE(uasset_package_add_export(package, &entry, wire, size, &slot, NULL) == UASSET_OK &&
+            slot == 0U);
 
     uasset_write_options write = {0};
     uasset_write_options_init(&write);
@@ -171,7 +172,8 @@ static int reopen_and_read(uasset_package* package, const uint8_t* wire, size_t 
     REQUIRE(reopened != NULL);
     const uint8_t* replay = NULL;
     size_t replay_size = 0U;
-    REQUIRE(uasset_package_get_export_payload(reopened, 0U, &replay, &replay_size, NULL) == UASSET_OK);
+    REQUIRE(uasset_package_get_export_payload(reopened, 0U, &replay, &replay_size, NULL) ==
+            UASSET_OK);
     REQUIRE(replay_size == size && memcmp(replay, wire, size) == 0);
 
     uasset_tagged_stream_range range = {.length = size, .export_index = 0U};
@@ -196,10 +198,12 @@ static int reopen_and_read(uasset_package* package, const uint8_t* wire, size_t 
     uasset_tagged_property_list_release(tags);
 
     uasset_numeric_value sibling = {0};
-    REQUIRE(uasset_package_get_numeric_property(reopened, &range, 1U, &sibling, NULL) == UASSET_OK &&
+    REQUIRE(uasset_package_get_numeric_property(reopened, &range, 1U, &sibling, NULL) ==
+                UASSET_OK &&
             sibling.kind == UASSET_NUMERIC_INT32 && sibling.value.i32 == 42);
     uasset_string_container* snapshot = NULL;
-    REQUIRE(uasset_package_read_string_container(reopened, &range, 0U, &snapshot, NULL) == UASSET_OK);
+    REQUIRE(uasset_package_read_string_container(reopened, &range, 0U, &snapshot, NULL) ==
+            UASSET_OK);
     REQUIRE(uasset_string_container_count(snapshot) == 7U);
     uasset_package_release(reopened);
     uasset_buffer_release(bytes);
@@ -212,7 +216,8 @@ static int reopen_and_read(uasset_package* package, const uint8_t* wire, size_t 
     REQUIRE(uasset_string_container_get(snapshot, 3U, &node, NULL) == UASSET_OK &&
             node.layout.kind == UASSET_FIXED_CONTAINER_ARRAY && node.layout.child_count == 0U);
     REQUIRE(uasset_string_container_get(snapshot, 6U, &node, NULL) == UASSET_OK &&
-            node.layout.kind == UASSET_STRING_CONTAINER_FSTRING && node.string_form == UASSET_FSTRING_ANSI);
+            node.layout.kind == UASSET_STRING_CONTAINER_FSTRING &&
+            node.string_form == UASSET_FSTRING_ANSI);
     uasset_container_fstring_wire_view str = {0};
     REQUIRE(uasset_string_container_get_fstring_wire(snapshot, 6U, &str, NULL) == UASSET_OK);
     REQUIRE(str.size == 6U && str.swapped == 0U && str.data[4] == 0xE9U && str.data[5] == 0U);
@@ -227,7 +232,7 @@ static int rejects(uasset_package* package, const uasset_tagged_struct_field* fi
     size_t size = 19U;
     uasset_error error = {0};
     REQUIRE(uasset_package_encode_tagged_struct_value(package, GNone, fields, count, &bytes, &size,
-                                                  &error) == expected);
+                                                      &error) == expected);
     REQUIRE(error.code == expected && bytes == &marker && size == 19U && marker == 0xD2U);
     return 1;
 }
@@ -236,15 +241,16 @@ static int round_trip(void) {
     uasset_package* package = make_package();
     REQUIRE(package != NULL);
     const uasset_container_write_schema_step schema[] = {{UASSET_FIXED_CONTAINER_ARRAY, 0},
-                                                     {UASSET_FIXED_CONTAINER_OPTIONAL, 0},
-                                                     {UASSET_FIXED_CONTAINER_ARRAY, 0},
-                                                     {UASSET_STRING_CONTAINER_FSTRING, 0}};
+                                                         {UASSET_FIXED_CONTAINER_OPTIONAL, 0},
+                                                         {UASSET_FIXED_CONTAINER_ARRAY, 0},
+                                                         {UASSET_STRING_CONTAINER_FSTRING, 0}};
     uasset_name_ref type_names[] = {{N_ARRAY_PROPERTY, 0},
-                                {N_OPTIONAL_PROPERTY, 0},
-                                {N_ARRAY_PROPERTY, 0},
-                                {N_STRING_PROPERTY, 0}};
+                                    {N_OPTIONAL_PROPERTY, 0},
+                                    {N_ARRAY_PROPERTY, 0},
+                                    {N_STRING_PROPERTY, 0}};
     const uint8_t opaque_ansi = 0xE9U;
-    const uasset_fstring_view input = {.form = UASSET_FSTRING_ANSI, .units = 1U, .ansi = &opaque_ansi};
+    const uasset_fstring_view input = {
+        .form = UASSET_FSTRING_ANSI, .units = 1U, .ansi = &opaque_ansi};
     uasset_fstring_value* text = NULL;
     REQUIRE(uasset_fstring_create(&input, &text, NULL) == UASSET_OK);
     uasset_container_write_node nodes[] = {
@@ -253,7 +259,8 @@ static int round_trip(void) {
         value(UASSET_FIXED_CONTAINER_OPTIONAL, 1U), value(UASSET_FIXED_CONTAINER_ARRAY, 1U),
         value(UASSET_STRING_CONTAINER_FSTRING, 0U)};
     nodes[6].value.fstring = text;
-    uasset_tagged_struct_container container = {schema, type_names, COUNT(schema), nodes, COUNT(nodes)};
+    uasset_tagged_struct_container container = {schema, type_names, COUNT(schema), nodes,
+                                                COUNT(nodes)};
     uasset_tagged_struct_field children[] = {
         field(N_ARRAY_FIELD, N_ARRAY_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_CONTAINER),
         field(N_SIBLING, N_INT_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_NUMERIC)};
@@ -263,17 +270,18 @@ static int round_trip(void) {
     uasset_tagged_struct_field record_field =
         field(N_RECORD_FIELD, N_STRUCT_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_STRUCT);
     const uasset_name_ref outer[] = {{N_SCRIPT_PATH, 0}};
-    record_field.value.children =
-        (uasset_tagged_struct_children){{N_STRUCT_NAME, 0}, outer, 1U, NULL, children, COUNT(children)};
+    record_field.value.children = (uasset_tagged_struct_children){
+        {N_STRUCT_NAME, 0}, outer, 1U, NULL, children, COUNT(children)};
 
     uint8_t* out = NULL;
     size_t size = 0U;
-    REQUIRE(uasset_package_encode_tagged_struct_value(package, GNone, &record_field, 1U, &out, &size,
-                                                  NULL) == UASSET_OK);
+    REQUIRE(uasset_package_encode_tagged_struct_value(package, GNone, &record_field, 1U, &out,
+                                                      &size, NULL) == UASSET_OK);
     uint8_t golden[256];
     const size_t golden_size = golden_stream(golden);
     REQUIRE(out != NULL && size == golden_size && memcmp(out, golden, size) == 0);
-    REQUIRE(uasset_package_name_count(package) == N_TOTAL && uasset_package_export_count(package) == 0U);
+    REQUIRE(uasset_package_name_count(package) == N_TOTAL &&
+            uasset_package_export_count(package) == 0U);
 
     children[0].type_name.number = 1;
     REQUIRE(rejects(package, &record_field, 1U, UASSET_ERROR_INVALID_ARGUMENT));
@@ -286,7 +294,8 @@ static int round_trip(void) {
     container.nodes = nodes;
     children[0].value.container = NULL;
     REQUIRE(rejects(package, &record_field, 1U, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(uasset_package_name_count(package) == N_TOTAL && uasset_package_export_count(package) == 0U);
+    REQUIRE(uasset_package_name_count(package) == N_TOTAL &&
+            uasset_package_export_count(package) == 0U);
 
     uasset_fstring_release(text);
     REQUIRE(reopen_and_read(package, out, size));
@@ -299,7 +308,7 @@ static int global_budget(void) {
     uasset_package* package = make_package();
     REQUIRE(package != NULL);
     const uasset_container_write_schema_step schema[] = {{UASSET_FIXED_CONTAINER_ARRAY, 0},
-                                                     {UASSET_FIXED_CONTAINER_BOOL, 0}};
+                                                         {UASSET_FIXED_CONTAINER_BOOL, 0}};
     const uasset_name_ref type_names[] = {{N_ARRAY_PROPERTY, 0}, {N_BOOL_PROPERTY, 0}};
     const size_t exact = 32767U;
     uasset_container_write_node* nodes = calloc(exact + 1U, sizeof *nodes);
@@ -315,8 +324,8 @@ static int global_budget(void) {
     uint8_t* buffer = NULL;
     size_t size = 0U;
     /* Two generic fields plus their 32767 value records each: exactly 65536. */
-    REQUIRE(uasset_package_encode_tagged_struct_value(package, GNone, fields, COUNT(fields), &buffer,
-                                                  &size, NULL) == UASSET_OK);
+    REQUIRE(uasset_package_encode_tagged_struct_value(package, GNone, fields, COUNT(fields),
+                                                      &buffer, &size, NULL) == UASSET_OK);
     REQUIRE(buffer != NULL && size == 2U * (37U + 4U + exact - 1U) + 8U);
     uasset_buffer_release(buffer);
     nodes[0].child_count++;

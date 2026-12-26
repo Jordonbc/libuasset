@@ -79,17 +79,20 @@ typedef struct uasset_kismet_framing_validation {
  * U-010 is open, so opcode_decode_supported is always zero and bytes remain
  * available exactly for preservation/validation. On failure *out is unchanged.
  */
-UASSET_API uasset_status uasset_kismet_decode_bytecode(uasset_package* package, uint32_t export_index,
-                                           uasset_kismet_bytecode** out, uasset_error* error);
+UASSET_API uasset_status uasset_kismet_decode_bytecode(uasset_package* package,
+                                                       uint32_t export_index,
+                                                       uasset_kismet_bytecode** out,
+                                                       uasset_error* error);
 
 /** Copies bytecode framing information. */
 UASSET_API uasset_status uasset_kismet_bytecode_get_info(const uasset_kismet_bytecode* bytecode,
-                                             uasset_kismet_bytecode_info* out, uasset_error* error);
+                                                         uasset_kismet_bytecode_info* out,
+                                                         uasset_error* error);
 
 /** Borrows exact stored bytecode bytes until the snapshot is released. */
 UASSET_API uasset_status uasset_kismet_bytecode_get_bytes(const uasset_kismet_bytecode* bytecode,
-                                              const uint8_t** out_data, size_t* out_size,
-                                              uasset_error* error);
+                                                          const uint8_t** out_data,
+                                                          size_t* out_size, uasset_error* error);
 
 /**
  * Validates bytecode size fields against an independently supplied blob.
@@ -100,11 +103,9 @@ UASSET_API uasset_status uasset_kismet_bytecode_get_bytes(const uasset_kismet_by
  * content). Returns UASSET_ERROR_MALFORMED_PROPERTY when inconsistent; on that
  * failure out still receives the computed flags and sizes.
  */
-UASSET_API uasset_status uasset_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
-                                                     uint32_t script_bytecode_size,
-                                                     uint32_t serialized_script_size,
-                                                     uasset_kismet_framing_validation* out,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_kismet_validate_bytecode_framing(
+    const uint8_t* data, size_t size, uint32_t script_bytecode_size,
+    uint32_t serialized_script_size, uasset_kismet_framing_validation* out, uasset_error* error);
 
 /** Releases a Kismet bytecode snapshot. NULL is accepted. */
 UASSET_API void uasset_kismet_bytecode_release(uasset_kismet_bytecode* bytecode);

@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <stdio.h>
@@ -47,8 +47,8 @@ static uasset_package* save_reopen(uasset_package* source) {
 }
 
 static uasset_package* fixture(const uint8_t* wire, size_t size, int64_t start, int64_t end,
-                           uint32_t flags, int32_t class_index, uint32_t class_name,
-                           uint32_t object_name, int local_class) {
+                               uint32_t flags, int32_t class_index, uint32_t class_name,
+                               uint32_t object_name, int local_class) {
     const char* names[] = {"None",   "/script/coreuobject", "Package",   "Class", "Object", "Asset",
                            "Health", "IntProperty",         "LocalClass"};
     uasset_package* source = uasset_package_create(NULL);
@@ -75,7 +75,8 @@ static uasset_package* fixture(const uint8_t* wire, size_t size, int64_t start, 
         type.class_index = -2;
         type.object_name.index = 8;
         type.first_export_dependency = -1;
-        CHECK(uasset_package_add_export(source, &type, NULL, 0, &index, NULL) == UASSET_OK && index == 0);
+        CHECK(uasset_package_add_export(source, &type, NULL, 0, &index, NULL) == UASSET_OK &&
+              index == 0);
     }
     uasset_export_info export = {0};
     export.class_index = class_index;
@@ -166,15 +167,16 @@ static void round_trip(void) {
     const uint8_t* payload = NULL;
     size_t payload_size = 0;
     le32(wire + PREFIX + 2 + INT_TAG, 0x01020304);
-    CHECK(uasset_package_get_export_payload(reopened, 0, &payload, &payload_size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(reopened, 0, &payload, &payload_size, NULL) ==
+              UASSET_OK &&
           payload && payload_size == len && memcmp(payload, wire, len) == 0);
     uasset_package_release(reopened);
     CHECK(uasset_tagged_property_list_count(list) == 1);
     uasset_tagged_property_list_release(list);
 }
 
-static void expect_outcome(uasset_package* p, uint32_t index, uasset_status expected, const char* reason,
-                           int cdo, size_t tail, uint32_t count) {
+static void expect_outcome(uasset_package* p, uint32_t index, uasset_status expected,
+                           const char* reason, int cdo, size_t tail, uint32_t count) {
     if (!p) {
         return;
     }
@@ -184,7 +186,8 @@ static void expect_outcome(uasset_package* p, uint32_t index, uasset_status expe
     uint8_t before[sizeof(result)];
     memcpy(before, &result, sizeof(before));
     uasset_error error;
-    uasset_status status = uasset_package_read_export_properties(p, index, &result, &snapshot, &error);
+    uasset_status status =
+        uasset_package_read_export_properties(p, index, &result, &snapshot, &error);
     if (status != expected || (reason && strstr(error.message, reason) == NULL)) {
         fprintf(stderr, "expected status %d (%s), got %d (%s)\n", (int)expected,
                 reason ? reason : "success", (int)status, error.message);
@@ -205,8 +208,8 @@ static void expect_outcome(uasset_package* p, uint32_t index, uasset_status expe
 static void boundaries(void) {
     uint8_t wire[96] = {0};
     size_t end = modern_body(wire);
-    expect_outcome(fixture(wire, end + 4, 0, 0, 0, -2, 3, 4, 0), 0, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                   "no authoritative", 0, 0, 0);
+    expect_outcome(fixture(wire, end + 4, 0, 0, 0, -2, 3, 4, 0), 0,
+                   UASSET_ERROR_UNSUPPORTED_OPERATION, "no authoritative", 0, 0, 0);
     /* A nonzero empty range is now rejected at authoring and opening, before
      * discovery can run. See integration.c.export_script_span. */
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 0, 3, 4, 0), 0,
@@ -215,8 +218,8 @@ static void boundaries(void) {
                    UASSET_ERROR_UNSUPPORTED_OPERATION, "Exact UClass", 0, 0, 0);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 2, 4, 0), 0,
                    UASSET_ERROR_UNSUPPORTED_OPERATION, "class cannot be proven", 0, 0, 0);
-    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 3, 1), 1, UASSET_OK, NULL, 0,
-                   end + 4, 1);
+    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 3, 1), 1, UASSET_OK, NULL,
+                   0, end + 4, 1);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 7,
                    UASSET_ERROR_INVALID_ARGUMENT, "Export index", 0, 0, 0);
     expect_outcome(fixture(wire, end, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 0,
@@ -233,16 +236,16 @@ static void boundaries(void) {
     expect_outcome(fixture(wire, end + 5, PREFIX, (int64_t)end + 1, 0, -2, 3, 4, 0), 0,
                    UASSET_ERROR_MALFORMED_PROPERTY, "does not end at None", 0, 0, 0);
     /* A CDO's opaque suffix may begin with bytes that are not an archive bool. */
-    expect_outcome(fixture(wire, end + 1, PREFIX, (int64_t)end, CDO_FLAG, -2, 3, 4, 0), 0, UASSET_OK,
-                   NULL, 1, end, 1);
+    expect_outcome(fixture(wire, end + 1, PREFIX, (int64_t)end, CDO_FLAG, -2, 3, 4, 0), 0,
+                   UASSET_OK, NULL, 1, end, 1);
     wire[PREFIX] = 0x80;
     wire[end] = 0;
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 0,
                    UASSET_ERROR_MALFORMED_PROPERTY, "Root class-control", 0, 0, 0);
     uint8_t empty[20] = {0};
     expect_outcome(fixture(empty, 13, 0, 9, 0, -2, 3, 4, 0), 0, UASSET_OK, NULL, 0, 13, 0);
-    expect_outcome(fixture(empty, 13, 0, 8, 0, -2, 3, 4, 0), 0, UASSET_ERROR_MALFORMED_STRUCTURE, NULL,
-                   0, 0, 0);
+    expect_outcome(fixture(empty, 13, 0, 8, 0, -2, 3, 4, 0), 0, UASSET_ERROR_MALFORMED_STRUCTURE,
+                   NULL, 0, 0, 0);
 }
 
 int main(void) {

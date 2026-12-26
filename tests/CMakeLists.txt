@@ -157,6 +157,9 @@ foreach(_directory IN LISTS _test_directories)
         if(_file_name STREQUAL "public_export_allocation_coverage_tests")
             list(APPEND _source_definitions
                 "LIBUASSET_PUBLIC_HEADER_DIR=\"${CMAKE_SOURCE_DIR}/include/libuasset\"")
+elseif(_file_name STREQUAL "world_partition_private_boundary_tests")
+list(APPEND _source_definitions
+"LIBUASSET_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
         endif()
         set_source_files_properties("${_source_file}" PROPERTIES
             COMPILE_DEFINITIONS "${_source_definitions}"

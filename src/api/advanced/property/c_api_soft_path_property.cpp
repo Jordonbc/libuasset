@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/soft_path.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -8,15 +8,16 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "property/soft_path_decoded_internal.h"
 #include "property/tagged_stock_struct.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 namespace {
 
 constexpr const char* GSection = "soft-path-property";
-constexpr int32_t GInline = -1;
 constexpr const char* GSoftObjectProperty = "SoftObjectProperty";
 constexpr const char* GSoftClassProperty = "SoftClassProperty";
 constexpr const char* GAssetObjectProperty = "AssetObjectProperty";
@@ -32,76 +33,53 @@ uasset_status report_framing(uasset_error* out, const Error& source) {
 /** Resolve schema-visible storage, without interpreting a display path or
  * collapsing numbered FNames into string values. */
 uasset_status export_path(const SoftObjectPath& path, int32_t index, uasset_soft_path_value* out,
-                      uasset_error* error) {
-    if (path.variant != SoftObjectPath::Variant::modern_direct ||
-        !path.legacy_raw_sub_path_wire.empty())
-        return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                            "Soft path has an unverified historical string form", GSection);
-    if (path.package_name.number < 0 || path.asset_name.number < 0)
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "Invalid soft path name suffix",
-                            GSection);
-    const ValueResult<std::u16string> valid = utf8_to_utf16(path.sub_path.bytes);
-    if (!valid)
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "Soft subpath is not valid UTF-8",
-                            GSection);
+                          uasset_error* error) {
+    soft_path_detail::SoftPathErrorContext context;
+    context.section = GSection;
+    const Status modern = soft_path_detail::require_modern_soft_path_value(path, context);
+    if (!modern)
+        return report_framing(error, modern.error());
     uasset_soft_path_value result{};
     result.table_index = index;
     result.package_name = {path.package_name.index, path.package_name.number};
     result.asset_name = {path.asset_name.index, path.asset_name.number};
-    const uasset_status allocated = make_uasset_string(path.sub_path.bytes, &result.sub_path, error);
+    const uasset_status allocated =
+        make_uasset_string(path.sub_path.bytes, &result.sub_path, error);
     if (allocated == UASSET_OK)
         *out = result;
     return allocated;
 }
 
-/** Decode the storage chosen by the package summary count and parsed table
- * (08-Object-References §6.3), never by input length. Table presence is
- * package data; the summary count is validated against the parsed table size
- * without re-applying a separate FileVersionUE5 gate.
- * @param package Source package with stored versions, names, summary and table.
- * @param bytes Caller-bounded soft-path value bytes.
- * @param out Receives the decoded public value on success.
- * @param error Optional error output.
- * @return UASSET_OK or a classified error.
- */
-uasset_status decode_value(const Package& package, std::span<const uint8_t> bytes,
-                       uasset_soft_path_value* out, uasset_error* error) {
+/** Select one modern value through the shared storage selection rules. */
+ValueResult<soft_path_detail::SoftPathSelection> select_field(const Package& package,
+                                                              std::span<const uint8_t> bytes) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    if (!versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) ||
-        !versions.soft_object_path_utf8_subpaths() ||
-        !versions.soft_object_path_trailing_nuls_maintained())
-        return tagged_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
-                            "Soft paths require UE5 1007+ and FortniteMain 193+", GSection);
-
-    const int32_t declared = package.summary.soft_object_paths_count;
-    const std::vector<SoftObjectPath>& entries = package.soft_object_paths.entries;
-    if (declared < 0 || static_cast<size_t>(declared) != entries.size())
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "Soft object path table does not match its declared count", GSection);
     BinaryReader reader(bytes, package.byte_swapped);
-    if (declared > 0) {
-        if (bytes.size() != sizeof(int32_t))
-            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                "Indexed soft path must contain exactly four bytes", GSection);
-        int32_t index = 0;
-        const Status read = reader.read_i32(index);
-        if (!read)
-            return report_framing(error, read.error());
-        if (index < 0 || index >= declared)
-            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                "Soft path index is outside the package table", GSection);
-        return export_path(entries[static_cast<size_t>(index)], index, out, error);
-    }
-
     Diagnostics diagnostics;
-    const ValueResult<SoftObjectPath> path =
-        read_soft_object_path(reader, versions, package.names, package.limits, diagnostics);
-    if (!path)
-        return report_framing(error, path.error());
-    if (!reader.at_end())
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "Inline soft path has trailing bytes", GSection);
-    return export_path(*path, GInline, out, error);
+    soft_path_detail::SoftPathReadOptions options;
+    options.require_modern_versions = true;
+    options.require_end = true;
+    options.error.section = GSection;
+    ValueResult<soft_path_detail::SoftPathSelection> selected =
+        soft_path_detail::read_soft_path_selection(package, reader, versions, package.limits,
+                                                   diagnostics, options);
+    if (!selected)
+        return selected;
+    const Status modern =
+        soft_path_detail::require_modern_soft_path_value(selected->path, options.error);
+    if (!modern)
+        return std::unexpected(modern.error());
+    return selected;
+}
+
+/** Decode one modern soft-path value through the shared selector and translate
+ * the selected path into the simple C record. */
+uasset_status decode_value(const Package& package, std::span<const uint8_t> bytes,
+                           uasset_soft_path_value* out, uasset_error* error) {
+    const ValueResult<soft_path_detail::SoftPathSelection> selected = select_field(package, bytes);
+    if (!selected)
+        return report_framing(error, selected.error());
+    return export_path(selected->path, selected->table_index, out, error);
 }
 
 /** Two exact, modern type identities share the archive representation. The
@@ -138,8 +116,8 @@ struct WritableSoftPath {
 
 /** Locate a plain tagged soft property conservatively, without guessing at
  * an alternative serialized type or overloaded extension semantics. */
-ValueResult<WritableSoftPath> writable_path(const Package& package,
-                                            const uasset_tagged_stream_range& range, uint32_t ordinal) {
+ValueResult<WritableSoftPath>
+writable_path(const Package& package, const uasset_tagged_stream_range& range, uint32_t ordinal) {
     if (!package.summary.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName))
         return std::unexpected(make_error(ErrorCategory::unsupported_version,
                                           "Soft paths require complete-type property tags",
@@ -162,27 +140,10 @@ ValueResult<WritableSoftPath> writable_path(const Package& package,
                             tag.value_size};
 }
 
-/** Manage the temporary owned C snapshot produced by the existing decoder. */
-struct ScopedPath {
-    uasset_soft_path_value value{};
-    ScopedPath() = default;
-    ScopedPath(const ScopedPath&) = delete;
-    ScopedPath& operator=(const ScopedPath&) = delete;
-    ~ScopedPath() {
-        uasset_string_release(&value.sub_path);
-    }
-};
-
-/** A dependency-sensitive edit requires present target identities. */
-bool named_target(const Package& package, const uasset_soft_path_value& path) noexcept {
-    return !package.names.is_none({path.package_name.index, path.package_name.number}) &&
-           !package.names.is_none({path.asset_name.index, path.asset_name.number});
-}
-
 /** Commit only the selected value span; no relocation and no partial writes. */
 uasset_status replace_soft_path(Package& package, const uasset_tagged_stream_range& range,
-                            const WritableSoftPath& field, const BinaryWriter& encoded,
-                            uasset_error* error) {
+                                const WritableSoftPath& field, const BinaryWriter& encoded,
+                                uasset_error* error) {
     const std::span<const uint8_t> proposed(encoded.bytes());
     if (proposed.size() != field.value_size)
         return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -201,8 +162,9 @@ uasset_status replace_soft_path(Package& package, const uasset_tagged_stream_ran
 
 } // namespace
 
-uasset_status uasset_package_decode_soft_path_value(uasset_package* package, const uint8_t* data, size_t size,
-                                            uasset_soft_path_value* out, uasset_error* error) {
+uasset_status uasset_package_decode_soft_path_value(uasset_package* package, const uint8_t* data,
+                                                    size_t size, uasset_soft_path_value* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -215,8 +177,9 @@ uasset_status uasset_package_decode_soft_path_value(uasset_package* package, con
 }
 
 uasset_status uasset_package_get_soft_path_property(uasset_package* package,
-                                            const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                            uasset_soft_path_value* out, uasset_error* error) {
+                                                    const uasset_tagged_stream_range* range,
+                                                    uint32_t ordinal, uasset_soft_path_value* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -248,9 +211,10 @@ uasset_status uasset_package_get_soft_path_property(uasset_package* package,
 }
 
 uasset_status uasset_package_set_soft_path_property_index(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal, int32_t replacement_index,
-                                                  uasset_error* error) {
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          int32_t replacement_index,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -261,37 +225,27 @@ uasset_status uasset_package_set_soft_path_property_index(uasset_package* packag
             const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
             if (!field)
                 return report_framing(error, field.error());
-            ScopedPath previous;
-            uasset_status status = decode_value(p, field->value(), &previous.value, error);
-            if (status != UASSET_OK)
-                return status;
-            if (previous.value.table_index == GInline || !named_target(p, previous.value))
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Expected a non-null indexed soft path", GSection);
-            if (replacement_index >= p.summary.soft_object_paths_count)
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Replacement soft path index is outside the package table",
-                                    GSection);
-
+            ValueResult<soft_path_detail::SoftPathSelection> selected =
+                select_field(p, field->value());
+            if (!selected)
+                return report_framing(error, selected.error());
+            const VersionView versions(p.summary.versions, p.summary.custom_versions);
             BinaryWriter encoded(p.byte_swapped);
-            encoded.write_i32(replacement_index);
-            ScopedPath next;
-            status = decode_value(p, encoded.bytes(), &next.value, error);
-            if (status != UASSET_OK)
-                return status;
-            if (!named_target(p, next.value) ||
-                previous.value.package_name.index != next.value.package_name.index ||
-                previous.value.package_name.number != next.value.package_name.number)
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Replacement soft path changes its package identity", GSection);
+            soft_path_detail::SoftPathErrorContext context;
+            context.section = GSection;
+            const Status edit = soft_path_detail::encode_soft_path_index_edit(
+                p, *selected, replacement_index, versions, encoded, context);
+            if (!edit)
+                return report_framing(error, edit.error());
             return replace_soft_path(p, *range, *field, encoded, error);
         },
         GSection, "Unexpected indexed soft path edit failure");
 }
 
 uasset_status uasset_package_encode_soft_path_value(const uasset_package* package,
-                                            const uasset_soft_path_value* path, uint8_t** out_data,
-                                            size_t* out_size, uasset_error* error) {
+                                                    const uasset_soft_path_value* path,
+                                                    uint8_t** out_data, size_t* out_size,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -300,79 +254,35 @@ uasset_status uasset_package_encode_soft_path_value(const uasset_package* packag
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, soft path and outputs are required", GSection);
             }
-            const Package& source = package->package;
-            const VersionView versions(source.summary.versions, source.summary.custom_versions);
-            if (!versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) ||
-                !versions.soft_object_path_utf8_subpaths() ||
-                !versions.soft_object_path_trailing_nuls_maintained()) {
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
-                                    "Soft path encoding requires UE5 1007+ and FortniteMain 193+",
-                                    GSection);
-            }
-            const std::int32_t declared = source.summary.soft_object_paths_count;
-            const std::vector<SoftObjectPath>& entries = source.soft_object_paths.entries;
-            if (declared < 0 || static_cast<size_t>(declared) != entries.size()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                    "Soft object path table does not match its declared count",
-                                    GSection);
-            }
-            BinaryWriter writer(source.byte_swapped);
-            if (path->table_index >= 0) {
-                if (declared == 0 || path->table_index >= declared) {
-                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                        "Soft path index is outside the package table", GSection);
-                }
-                writer.write_i32(path->table_index);
-            } else if (path->table_index == GInline) {
-                if (declared != 0) {
-                    return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                        "Inline soft path requires an empty package table",
-                                        GSection);
-                }
-                if (path->package_name.number < 0 || path->asset_name.number < 0 ||
-                    path->sub_path.length > source.limits.max_string_characters ||
-                    (path->sub_path.length != 0U && path->sub_path.data == nullptr)) {
-                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                        "Invalid soft path names or subpath input", GSection);
-                }
-                const NameRef package_name{path->package_name.index, path->package_name.number};
-                const NameRef asset_name{path->asset_name.index, path->asset_name.number};
-                if (!source.names.validate_reference(package_name, source.limits) ||
-                    !source.names.validate_reference(asset_name, source.limits)) {
-                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                        "Soft path name lies outside the package name table",
-                                        GSection);
-                }
-                SoftObjectPath resolved{};
-                resolved.variant = SoftObjectPath::Variant::modern_direct;
-                resolved.package_name = package_name;
-                resolved.asset_name = asset_name;
-                if (path->sub_path.length != 0U) {
-                    resolved.sub_path.bytes.assign(path->sub_path.data, path->sub_path.length);
-                }
-                if (!utf8_to_utf16(resolved.sub_path.bytes)) {
-                    return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                        "Soft path subpath is not valid UTF-8", GSection);
-                }
-                const Status wrote = write_soft_object_path(writer, resolved, versions);
-                if (!wrote)
-                    return report_framing(error, wrote.error());
-            } else {
+            if (path->sub_path.length != 0U && path->sub_path.data == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Invalid soft path table index", GSection);
+                                    "Invalid soft path names or subpath input", GSection);
             }
+            soft_path_detail::SoftPathValue value;
+            value.table_index = path->table_index;
+            value.package_name = {path->package_name.index, path->package_name.number};
+            value.asset_name = {path->asset_name.index, path->asset_name.number};
+            value.sub_path = {reinterpret_cast<const uint8_t*>(path->sub_path.data),
+                              path->sub_path.length};
+            const Package& source = package->package;
+            BinaryWriter writer(source.byte_swapped);
+            soft_path_detail::SoftPathErrorContext context;
+            context.section = GSection;
+            const Status encoded =
+                soft_path_detail::encode_soft_path_value(source, value, writer, context);
+            if (!encoded)
+                return report_framing(error, encoded.error());
             const std::vector<uint8_t> bytes = writer.take_bytes();
-            return publish_uasset_bytes(bytes, out_data, out_size, "Soft path output allocation failed",
-                                    GSection, error);
+            return publish_uasset_bytes(bytes, out_data, out_size,
+                                        "Soft path output allocation failed", GSection, error);
         },
         GSection, "Unexpected soft path encode failure");
 }
 
-uasset_status uasset_package_set_soft_path_property_inline(uasset_package* package,
-                                                   const uasset_tagged_stream_range* range,
-                                                   uint32_t ordinal, uasset_name_ref asset_name,
-                                                   const uint8_t* sub_path, size_t sub_path_length,
-                                                   uasset_error* error) {
+uasset_status uasset_package_set_soft_path_property_inline(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_name_ref asset_name, const uint8_t* sub_path, size_t sub_path_length,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -383,46 +293,27 @@ uasset_status uasset_package_set_soft_path_property_inline(uasset_package* packa
             const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
             if (!field)
                 return report_framing(error, field.error());
-            ScopedPath previous;
-            uasset_status status = decode_value(p, field->value(), &previous.value, error);
-            if (status != UASSET_OK)
-                return status;
-            if (previous.value.table_index != GInline || !named_target(p, previous.value))
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Expected a non-null inline soft path", GSection);
-            if (sub_path_length != previous.value.sub_path.length)
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Inline soft path must keep its exact encoded width", GSection);
-            const NameRef replacement{asset_name.index, asset_name.number};
-            if (replacement.number < 0 || p.names.is_none(replacement) ||
-                !p.names.validate_reference(replacement, p.limits))
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Invalid inline soft path replacement asset FName", GSection);
-
-            SoftObjectPath path{};
-            path.package_name = {previous.value.package_name.index,
-                                 previous.value.package_name.number};
-            path.asset_name = replacement;
-            if (sub_path_length != 0)
-                path.sub_path.bytes.assign(reinterpret_cast<const char*>(sub_path),
-                                           sub_path_length);
-            if (!utf8_to_utf16(path.sub_path.bytes))
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Replacement soft subpath is not valid UTF-8", GSection);
+            ValueResult<soft_path_detail::SoftPathSelection> selected =
+                select_field(p, field->value());
+            if (!selected)
+                return report_framing(error, selected.error());
             const VersionView versions(p.summary.versions, p.summary.custom_versions);
             BinaryWriter encoded(p.byte_swapped);
-            const Status wrote = write_soft_object_path(encoded, path, versions);
-            if (!wrote)
-                return report_framing(error, wrote.error());
+            soft_path_detail::SoftPathErrorContext context;
+            context.section = GSection;
+            const Status edit = soft_path_detail::encode_soft_path_inline_edit(
+                p, *selected, {asset_name.index, asset_name.number}, {sub_path, sub_path_length},
+                versions, encoded, context);
+            if (!edit)
+                return report_framing(error, edit.error());
             return replace_soft_path(p, *range, *field, encoded, error);
         },
         GSection, "Unexpected inline soft path edit failure");
 }
 
-uasset_status uasset_package_clear_soft_path_property_to_null(uasset_package* package,
-                                                      const uasset_tagged_stream_range* range,
-                                                      uint32_t ordinal, int32_t null_table_index,
-                                                      uasset_error* error) {
+uasset_status uasset_package_clear_soft_path_property_to_null(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    int32_t null_table_index, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -433,29 +324,18 @@ uasset_status uasset_package_clear_soft_path_property_to_null(uasset_package* pa
             const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
             if (!field)
                 return report_framing(error, field.error());
-            ScopedPath previous;
-            uasset_status status = decode_value(p, field->value(), &previous.value, error);
-            if (status != UASSET_OK)
-                return status;
-            if (previous.value.table_index == GInline || !named_target(p, previous.value))
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Expected a non-null indexed soft path", GSection);
-            if (null_table_index >= p.summary.soft_object_paths_count)
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Null soft path index is outside the package table", GSection);
+            ValueResult<soft_path_detail::SoftPathSelection> selected =
+                select_field(p, field->value());
+            if (!selected)
+                return report_framing(error, selected.error());
+            const VersionView versions(p.summary.versions, p.summary.custom_versions);
             BinaryWriter encoded(p.byte_swapped);
-            encoded.write_i32(null_table_index);
-            ScopedPath next;
-            status = decode_value(p, encoded.bytes(), &next.value, error);
-            if (status != UASSET_OK)
-                return status;
-            const bool null_path =
-                p.names.is_none({next.value.package_name.index, next.value.package_name.number}) &&
-                p.names.is_none({next.value.asset_name.index, next.value.asset_name.number}) &&
-                next.value.sub_path.length == 0U;
-            if (!null_path)
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Replacement index does not name a null soft path", GSection);
+            soft_path_detail::SoftPathErrorContext context;
+            context.section = GSection;
+            const Status edit = soft_path_detail::encode_soft_path_clear_edit(
+                p, *selected, null_table_index, versions, encoded, context);
+            if (!edit)
+                return report_framing(error, edit.error());
             return replace_soft_path(p, *range, *field, encoded, error);
         },
         GSection, "Unexpected null soft path clear failure");

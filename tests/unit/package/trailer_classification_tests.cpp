@@ -107,8 +107,8 @@ void test_referenced_and_virtualized_classification() {
         uasset_string section{};
         uasset_string message{};
         uasset_error error{};
-        CHECK(uasset_package_get_diagnostic_detail(&handle, index, &info, &category, &section, &message,
-                                               &error) == UASSET_OK);
+        CHECK(uasset_package_get_diagnostic_detail(&handle, index, &info, &category, &section,
+                                                   &message, &error) == UASSET_OK);
         if (message.data != nullptr &&
             std::string(message.data, message.length).find("Referenced trailer payload") !=
                 std::string::npos) {

@@ -212,7 +212,7 @@ void check_animation_object(blueprint_fixture_pkg* pkg, uasset_blueprint_object*
     std::uint8_t present = 0U;
     std::int32_t reference = 0;
     CHECK(uasset_animation_blueprint_get_target_skeleton(pkg->package, object, &present, &reference,
-                                                     &path, &error) == UASSET_OK);
+                                                         &path, &error) == UASSET_OK);
     if (expect_fields) {
         CHECK(present == 1U && reference == pkg->obj_ed_graph_schema_ref && path.data != nullptr &&
               std::string(path.data, path.length).find("EdGraphSchema") != std::string::npos);
@@ -240,12 +240,14 @@ void test_both_endian(bool swapped) {
     uasset_blueprint_format format = make_format(swapped);
     uasset_error error{};
     uasset_blueprint_object* object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
         uasset_blueprint_object_info base{};
         CHECK(uasset_blueprint_object_get_info(object, &base, &error) == UASSET_OK);
-        CHECK(base.kind == UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT && base.has_target_skeleton == 1U &&
+        CHECK(base.kind == UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT &&
+              base.has_target_skeleton == 1U &&
               base.target_skeleton_ref == pkg.obj_ed_graph_schema_ref);
         check_animation_object(&pkg, object, false, true);
 
@@ -287,15 +289,16 @@ void test_both_endian(bool swapped) {
           read_info.is_template == 1U);
 
     object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
         check_animation_object(&pkg, object, true, false);
         uasset_blueprint_object_release(object);
     }
     uasset_animation_blueprint_info generated_info{};
-    CHECK(uasset_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info, &error) ==
-          UASSET_OK);
+    CHECK(uasset_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info,
+                                          &error) == UASSET_OK);
     CHECK(generated_info.variant == UASSET_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS &&
           generated_info.has_target_skeleton == 0U);
 
@@ -314,7 +317,8 @@ void test_non_animation_classification(void) {
     uasset_blueprint_format format = make_format(false);
     uasset_error error{};
     uasset_blueprint_object* object = nullptr;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     if (object != nullptr) {
         uasset_animation_blueprint_info info{};
@@ -325,17 +329,19 @@ void test_non_animation_classification(void) {
         uasset_string path{};
         std::uint8_t present = 1U;
         std::int32_t reference = 1;
-        CHECK(uasset_animation_blueprint_get_target_skeleton(pkg.package, object, &present, &reference,
-                                                         &path, &error) == UASSET_OK);
+        CHECK(uasset_animation_blueprint_get_target_skeleton(
+                  pkg.package, object, &present, &reference, &path, &error) == UASSET_OK);
         CHECK(present == 0U && reference == 0 && path.data == nullptr && path.length == 0U);
         uasset_string_release(&path);
         uasset_blueprint_object_release(object);
     }
-    CHECK(uasset_animation_blueprint_get_info(nullptr, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_info(nullptr, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_animation_blueprint_read(nullptr, 0U, nullptr, nullptr, nullptr, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_animation_blueprint_get_target_skeleton(nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_animation_blueprint_get_target_skeleton(nullptr, nullptr, nullptr, nullptr,
+                                                         nullptr,
+                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     blueprint_fixture_release_package(&pkg);
 }
 

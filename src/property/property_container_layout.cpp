@@ -4,10 +4,10 @@
 #include <string_view>
 #include <utility>
 
-#include <libuasset/advanced/property/bool.h>
-
 #include "core/numeric_types.h"
+#include "property/bool_scalar_codec.h"
 #include "property/name_property_codec.h"
+#include "property/numeric_scalar_codec.h"
 
 namespace libuasset {
 namespace {
@@ -18,11 +18,9 @@ constexpr std::size_t GPairArity = 2U;
 constexpr std::int32_t GReplaceMap = -1;
 constexpr std::uint32_t GRootSchemaIndex = 0U;
 
-using c_api_detail::NumericType;
-
 /** One previously verified schema node and minimum possible wire size. */
 struct SchemaNode {
-    std::uint32_t kind;
+    ContainerNodeKind kind;
     const NumericType* scalar;
     std::array<std::uint32_t, GPairArity> children;
     std::size_t minimum_bytes;
@@ -30,8 +28,8 @@ struct SchemaNode {
 
 /** Points to the last added child so linking siblings does not store raw pointers. */
 struct ParentLink {
-    std::uint32_t index = UASSET_CONTAINER_NO_INDEX;
-    std::uint32_t last_child = UASSET_CONTAINER_NO_INDEX;
+    std::uint32_t index = GContainerNoIndex;
+    std::uint32_t last_child = GContainerNoIndex;
 };
 
 /** Converts a known type-tree node into a bounded, width-checked schema. */
@@ -45,40 +43,40 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
 
     const std::string_view name = type.name_text;
     const NumericType* scalar = nullptr;
-    std::uint32_t kind = UASSET_FIXED_CONTAINER_NUMERIC;
+    ContainerNodeKind kind = ContainerNodeKind::numeric;
     std::size_t arity = 0U;
     std::size_t minimum_bytes = GCountWidth;
     if (name == "ArrayProperty") {
-        kind = UASSET_FIXED_CONTAINER_ARRAY;
+        kind = ContainerNodeKind::array;
         arity = 1U;
     } else if (name == "SetProperty") {
-        kind = UASSET_FIXED_CONTAINER_SET;
+        kind = ContainerNodeKind::set;
         arity = 1U;
         minimum_bytes += GCountWidth;
     } else if (name == "MapProperty") {
-        kind = UASSET_FIXED_CONTAINER_MAP;
+        kind = ContainerNodeKind::map;
         arity = GPairArity;
         minimum_bytes += GCountWidth;
     } else if (name == "OptionalProperty") {
-        kind = UASSET_FIXED_CONTAINER_OPTIONAL;
+        kind = ContainerNodeKind::optional;
         arity = 1U;
     } else if (!is_root) {
         if (allow_strings && name == "StrProperty") {
-            kind = UASSET_STRING_CONTAINER_FSTRING;
+            kind = ContainerNodeKind::fstring;
         } else if (fixed_leaves && name == "BoolProperty") {
-            kind = UASSET_FIXED_CONTAINER_BOOL;
+            kind = ContainerNodeKind::boolean;
             minimum_bytes = sizeof(std::uint8_t);
         } else if (fixed_leaves && name == "NameProperty") {
-            kind = UASSET_FIXED_CONTAINER_NAME;
+            kind = ContainerNodeKind::name;
             minimum_bytes = c_api_detail::GNamePropertyWireBytes;
         } else {
-            scalar = c_api_detail::numeric_type(name);
+            scalar = numeric_type(name);
             if (scalar != nullptr) {
                 minimum_bytes = scalar->width;
             }
         }
     }
-    if (type.name.number != 0 || (kind == UASSET_FIXED_CONTAINER_NUMERIC && scalar == nullptr)) {
+    if (type.name.number != 0 || (kind == ContainerNodeKind::numeric && scalar == nullptr)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container schema contains an unsupported type",
                                           GContainerSection));
@@ -119,7 +117,7 @@ class LayoutReader {
     /** Returns exactly one complete layout, rejecting even one trailing byte. */
     ValueResult<ContainerLayout> read() {
         ParentLink root;
-        const Status status = read_value(GRootSchemaIndex, UASSET_CONTAINER_ROOT, true, root, 0U);
+        const Status status = read_value(GRootSchemaIndex, ContainerNodeRole::root, true, root, 0U);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -137,7 +135,7 @@ class LayoutReader {
     }
 
     /** Creates a node after reserving its slot in the cumulative budget. */
-    ValueResult<std::uint32_t> add_node(std::uint32_t kind, uasset_container_node_role role,
+    ValueResult<std::uint32_t> add_node(ContainerNodeKind kind, ContainerNodeRole role,
                                         ParentLink& parent) {
         if (nodes_.size() >= max_nodes_) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -145,16 +143,15 @@ class LayoutReader {
                                               GContainerSection, reader_.position()));
         }
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
-        uasset_fixed_container_node_info node{};
-        node.struct_size = sizeof(node);
+        ContainerNode node{};
         node.kind = kind;
         node.role = role;
         node.parent_index = parent.index;
-        node.first_child = UASSET_CONTAINER_NO_INDEX;
-        node.next_sibling = UASSET_CONTAINER_NO_INDEX;
+        node.first_child = GContainerNoIndex;
+        node.next_sibling = GContainerNoIndex;
         node.value_offset = reader_.position();
-        if (parent.index != UASSET_CONTAINER_NO_INDEX) {
-            if (parent.last_child == UASSET_CONTAINER_NO_INDEX) {
+        if (parent.index != GContainerNoIndex) {
+            if (parent.last_child == GContainerNoIndex) {
                 nodes_[parent.index].first_child = index;
             } else {
                 nodes_[parent.last_child].next_sibling = index;
@@ -194,7 +191,7 @@ class LayoutReader {
     }
 
     /** Reads a non-negative count followed by consecutive values of one type. */
-    Status read_sequence(std::uint32_t child, uasset_container_node_role role, bool editable,
+    Status read_sequence(std::uint32_t child, ContainerNodeRole role, bool editable,
                          ParentLink& parent, std::size_t depth, bool allow_replacement = false) {
         const ValueResult<std::int32_t> count =
             read_count(schema_[child].minimum_bytes, allow_replacement);
@@ -202,7 +199,8 @@ class LayoutReader {
             return std::unexpected(count.error());
         }
         if (*count == GReplaceMap) {
-            nodes_[parent.index].flags |= UASSET_FIXED_CONTAINER_MAP_REPLACES_DEFAULTS;
+            nodes_[parent.index].flags |=
+                static_cast<std::uint32_t>(ContainerNodeFlag::map_replaces_defaults);
             return {};
         }
         for (std::int32_t i = 0; i < *count; ++i) {
@@ -220,7 +218,7 @@ class LayoutReader {
         const std::uint32_t key = schema.children[0];
         const std::uint32_t value = schema.children[1];
         const Status removals =
-            read_sequence(key, UASSET_CONTAINER_MAP_REMOVAL, false, parent, depth, true);
+            read_sequence(key, ContainerNodeRole::map_removal, false, parent, depth, true);
         if (!removals) {
             return removals;
         }
@@ -231,18 +229,18 @@ class LayoutReader {
         }
         for (std::int32_t i = 0; i < *count; ++i) {
             const ValueResult<std::uint32_t> pair =
-                add_node(UASSET_FIXED_CONTAINER_MAP_PAIR, UASSET_CONTAINER_MAP_ENTRY, parent);
+                add_node(ContainerNodeKind::map_pair, ContainerNodeRole::map_entry, parent);
             if (!pair) {
                 return std::unexpected(pair.error());
             }
             ParentLink children{*pair};
             const Status key_status =
-                read_value(key, UASSET_CONTAINER_MAP_KEY, false, children, depth + 1U);
+                read_value(key, ContainerNodeRole::map_key, false, children, depth + 1U);
             if (!key_status) {
                 return key_status;
             }
             const Status value_status =
-                read_value(value, UASSET_CONTAINER_MAP_VALUE, editable, children, depth + 1U);
+                read_value(value, ContainerNodeRole::map_value, editable, children, depth + 1U);
             if (!value_status) {
                 return value_status;
             }
@@ -260,8 +258,10 @@ class LayoutReader {
                 malformed("Optional presence must be the archive boolean 0 or 1"));
         }
         if (present) {
-            nodes_[parent.index].flags |= UASSET_FIXED_CONTAINER_OPTIONAL_PRESENT;
-            return read_value(child, UASSET_CONTAINER_OPTIONAL_VALUE, editable, parent, depth + 1U);
+            nodes_[parent.index].flags |=
+                static_cast<std::uint32_t>(ContainerNodeFlag::optional_present);
+            return read_value(child, ContainerNodeRole::optional_value, editable, parent,
+                              depth + 1U);
         }
         return {};
     }
@@ -273,24 +273,27 @@ class LayoutReader {
         if (!encoded) {
             return std::unexpected(malformed("Truncated fixed container leaf"));
         }
-        uasset_fixed_container_leaf& leaf = nodes_[index].leaf;
+        ContainerLeaf& leaf = nodes_[index].leaf;
         leaf.kind = schema.kind;
         switch (schema.kind) {
-        case UASSET_FIXED_CONTAINER_NUMERIC:
-            if (uasset_numeric_decode(schema.scalar->kind, reader_.byte_swapped(), encoded->data(),
-                                  encoded->size(), &leaf.value.numeric, nullptr) != UASSET_OK) {
+        case ContainerNodeKind::numeric: {
+            const ValueResult<NumericValue> decoded =
+                decode_numeric_scalar(*schema.scalar, reader_.byte_swapped(), *encoded);
+            if (!decoded) {
                 return std::unexpected(malformed("Invalid numeric container leaf"));
             }
-            break;
-        case UASSET_FIXED_CONTAINER_BOOL: {
-            std::uint8_t value = 0U;
-            if (uasset_bool_value_decode(encoded->data(), encoded->size(), &value, nullptr) != UASSET_OK) {
-                return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
-            }
-            leaf.value.boolean = value;
+            leaf.numeric = *decoded;
             break;
         }
-        case UASSET_FIXED_CONTAINER_NAME: {
+        case ContainerNodeKind::boolean: {
+            const ValueResult<std::uint8_t> decoded = decode_bool_scalar(*encoded);
+            if (!decoded) {
+                return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
+            }
+            leaf.boolean = *decoded;
+            break;
+        }
+        case ContainerNodeKind::name: {
             if (fixed_package_ == nullptr) {
                 return std::unexpected(
                     malformed("Nested NameProperty has no validated name table"));
@@ -300,14 +303,14 @@ class LayoutReader {
             if (!name) {
                 return std::unexpected(malformed("Nested NameProperty is not a valid FName"));
             }
-            leaf.value.name = {name->index, name->number};
+            leaf.name = *name;
             break;
         }
         default:
             return std::unexpected(malformed("Unexpected fixed leaf kind"));
         }
         if (editable) {
-            nodes_[index].flags |= UASSET_FIXED_CONTAINER_LEAF_EDITABLE;
+            nodes_[index].flags |= static_cast<std::uint32_t>(ContainerNodeFlag::leaf_editable);
         }
         return {};
     }
@@ -335,19 +338,19 @@ class LayoutReader {
                                               GContainerSection, start));
         }
         string_wire_bytes_ += encoded_size;
-        const std::uint32_t form = parsed->encoded_as_zero_length ? UASSET_FSTRING_EMPTY
-                                   : parsed->is_wide()            ? UASSET_FSTRING_UTF16
-                                                                  : UASSET_FSTRING_ANSI;
+        const ContainerStringForm form = parsed->encoded_as_zero_length ? ContainerStringForm::empty
+                                         : parsed->is_wide()            ? ContainerStringForm::utf16
+                                                                        : ContainerStringForm::ansi;
         const std::size_t units = parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
         strings_.push_back({index, form, units});
         if (editable) {
-            nodes_[index].flags |= UASSET_FIXED_CONTAINER_LEAF_EDITABLE;
+            nodes_[index].flags |= static_cast<std::uint32_t>(ContainerNodeFlag::leaf_editable);
         }
         return {};
     }
 
     /** Dispatches only grammar-validated types; inherited identity restrictions never relax. */
-    Status read_value(std::uint32_t schema_index, uasset_container_node_role role, bool editable,
+    Status read_value(std::uint32_t schema_index, ContainerNodeRole role, bool editable,
                       ParentLink& parent, std::size_t depth) {
         if (depth > max_value_depth_) {
             return std::unexpected(malformed("Container value nesting exceeds the depth limit"));
@@ -360,30 +363,30 @@ class LayoutReader {
         ParentLink children{*index};
         Status result;
         switch (schema.kind) {
-        case UASSET_FIXED_CONTAINER_NUMERIC:
-        case UASSET_FIXED_CONTAINER_BOOL:
-        case UASSET_FIXED_CONTAINER_NAME:
+        case ContainerNodeKind::numeric:
+        case ContainerNodeKind::boolean:
+        case ContainerNodeKind::name:
             result = read_leaf(schema, editable, *index);
             break;
-        case UASSET_STRING_CONTAINER_FSTRING:
+        case ContainerNodeKind::fstring:
             result = read_string(editable, *index);
             break;
-        case UASSET_FIXED_CONTAINER_ARRAY:
-            result = read_sequence(schema.children[0], UASSET_CONTAINER_ARRAY_ELEMENT, editable,
+        case ContainerNodeKind::array:
+            result = read_sequence(schema.children[0], ContainerNodeRole::array_element, editable,
                                    children, depth);
             break;
-        case UASSET_FIXED_CONTAINER_SET:
-            result =
-                read_sequence(schema.children[0], UASSET_CONTAINER_SET_REMOVAL, false, children, depth);
+        case ContainerNodeKind::set:
+            result = read_sequence(schema.children[0], ContainerNodeRole::set_removal, false,
+                                   children, depth);
             if (result) {
-                result = read_sequence(schema.children[0], UASSET_CONTAINER_SET_ELEMENT, false,
+                result = read_sequence(schema.children[0], ContainerNodeRole::set_element, false,
                                        children, depth);
             }
             break;
-        case UASSET_FIXED_CONTAINER_MAP:
+        case ContainerNodeKind::map:
             result = read_map(schema, editable, children, depth);
             break;
-        case UASSET_FIXED_CONTAINER_OPTIONAL:
+        case ContainerNodeKind::optional:
             result = read_optional(schema.children[0], editable, children, depth);
             break;
         default:
@@ -402,7 +405,7 @@ class LayoutReader {
     std::size_t max_nodes_ = GContainerMaxNodes;
     std::uint64_t max_container_elements_ = 0U;
     std::size_t max_value_depth_ = 0U;
-    std::vector<uasset_fixed_container_node_info> nodes_;
+    std::vector<ContainerNode> nodes_;
     std::vector<ContainerStringSlot> strings_;
     std::uint64_t string_wire_bytes_ = 0U;
 };

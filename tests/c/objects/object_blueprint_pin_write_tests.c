@@ -1,6 +1,6 @@
 #include "support/blueprint/blueprint_write_fixture.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 static void test_pin_vectors(void) {
     uasset_package* package = uasset_package_create(NULL);
@@ -59,7 +59,8 @@ static void test_pin_vectors(void) {
             size_t out_size = 0U;
             uasset_error error;
             memset(&error, 0, sizeof error);
-            CHECK(uasset_blueprint_encode_pin(package, &p, &f, &out, &out_size, &error) == UASSET_OK);
+            CHECK(uasset_blueprint_encode_pin(package, &p, &f, &out, &out_size, &error) ==
+                  UASSET_OK);
             wire_buf expected;
             memset(&expected, 0, sizeof expected);
             expected.swapped = swapped;
@@ -72,7 +73,7 @@ static void test_pin_vectors(void) {
             memset(&decoded, 0, sizeof decoded);
             size_t consumed = 0U;
             CHECK(uasset_blueprint_decode_pin(package, out, out_size, &f, &decoded, &consumed,
-                                          &error) == UASSET_OK);
+                                              &error) == UASSET_OK);
             CHECK(consumed == out_size && decoded.owning_node == -1 && decoded.direction == 1U);
             CHECK(uasset_blueprint_pin_ref_list_count(decoded.linked_to) == 1U);
             uasset_blueprint_pin_release(&decoded);
@@ -86,7 +87,7 @@ static void test_pin_vectors(void) {
             out = NULL;
             out_size = 0U;
             CHECK(uasset_blueprint_encode_pin_array(package, entries, 2U, &f, &out, &out_size,
-                                                &error) == UASSET_OK);
+                                                    &error) == UASSET_OK);
             wire_buf arr;
             memset(&arr, 0, sizeof arr);
             arr.swapped = swapped;
@@ -100,7 +101,7 @@ static void test_pin_vectors(void) {
             uasset_blueprint_pin_list* list = NULL;
             consumed = 0U;
             CHECK(uasset_blueprint_decode_pin_array(package, out, out_size, &f, &list, &consumed,
-                                                &error) == UASSET_OK);
+                                                    &error) == UASSET_OK);
             CHECK(consumed == out_size && uasset_blueprint_pin_list_count(list) == 2U);
             uasset_blueprint_pin_list_release(list);
             uasset_buffer_release(out);
@@ -145,8 +146,8 @@ static void test_ref_vectors(void) {
     uasset_blueprint_pin_ref decoded;
     memset(&decoded, 0, sizeof decoded);
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin_ref(package, out, out_size, &f, &decoded, &consumed, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_ref(package, out, out_size, &f, &decoded, &consumed,
+                                          &error) == UASSET_OK);
     CHECK(consumed == out_size && decoded.kind == UASSET_BLUEPRINT_PIN_REF_RECORD &&
           decoded.owning_node == 0 && decoded.pin_id[0] == 1U && decoded.pin_id[12] == 4U);
     uasset_buffer_release(out);
@@ -168,8 +169,8 @@ static void test_ref_vectors(void) {
     CHECK(out_size == expected_arr.size && memcmp(out, expected_arr.data, expected_arr.size) == 0);
     uasset_blueprint_pin_ref_list* list = NULL;
     consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin_ref_array(package, out, out_size, &f, &list, &consumed, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_ref_array(package, out, out_size, &f, &list, &consumed,
+                                                &error) == UASSET_OK);
     CHECK(consumed == out_size && uasset_blueprint_pin_ref_list_count(list) == 2U);
     uasset_blueprint_pin_ref_list_release(list);
     uasset_buffer_release(out);
@@ -196,8 +197,8 @@ static void test_ref_vectors(void) {
     pre_opt.blueprints_object_version = 3;
     uasset_blueprint_pin_array_entry one[1];
     memset(one, 0, sizeof one);
-    CHECK(uasset_blueprint_encode_pin_array(package, one, 0U, &pre_opt, &bad_out, &bad_size, &error) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_encode_pin_array(package, one, 0U, &pre_opt, &bad_out, &bad_size,
+                                            &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     uasset_package_release(package);
 }
 
@@ -230,8 +231,8 @@ static void test_pin_type_vectors(void) {
     uasset_blueprint_pin_type decoded;
     memset(&decoded, 0, sizeof decoded);
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin_type(package, out, out_size, &f, &decoded, &consumed, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_type(package, out, out_size, &f, &decoded, &consumed,
+                                           &error) == UASSET_OK);
     CHECK(consumed == out_size && decoded.pin_sub_category_object == 0 &&
           decoded.container_type == 0U);
     uasset_blueprint_pin_type_release(&decoded);
@@ -244,7 +245,8 @@ static void test_pin_type_vectors(void) {
     map.terminal.sub_category.index = 5;
     map.terminal.sub_category_object = 0;
     map.terminal.is_const = 1U;
-    CHECK(uasset_blueprint_encode_pin_type(package, &map, &f, &out, &out_size, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_encode_pin_type(package, &map, &f, &out, &out_size, &error) ==
+          UASSET_OK);
     wire_buf expected_map;
     memset(&expected_map, 0, sizeof expected_map);
     put_name(&expected_map, 1U, 0);
@@ -267,8 +269,8 @@ static void test_pin_type_vectors(void) {
     put_bool(&expected_map, 0);
     CHECK(out_size == expected_map.size && memcmp(out, expected_map.data, expected_map.size) == 0);
     memset(&decoded, 0, sizeof decoded);
-    CHECK(uasset_blueprint_decode_pin_type(package, out, out_size, &f, &decoded, &consumed, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_type(package, out, out_size, &f, &decoded, &consumed,
+                                           &error) == UASSET_OK);
     CHECK(consumed == out_size && decoded.container_type == 3U && decoded.has_terminal_type);
     uasset_blueprint_pin_type_release(&decoded);
     uasset_buffer_release(out);
@@ -339,7 +341,7 @@ static void test_legacy_pin_vectors(void) {
         uasset_error map_error;
         memset(&map_error, 0, sizeof map_error);
         CHECK(uasset_blueprint_encode_pin_type(package, &map_type, &map_format, &map_out, &map_size,
-                                           &map_error) == UASSET_OK);
+                                               &map_error) == UASSET_OK);
         wire_buf expected_map;
         memset(&expected_map, 0, sizeof expected_map);
         expected_map.swapped = swapped;
@@ -373,7 +375,8 @@ static void test_legacy_pin_vectors(void) {
         size_t out_size = 0U;
         uasset_error error;
         memset(&error, 0, sizeof error);
-        CHECK(uasset_blueprint_encode_pin_type(package, &pt, &f, &out, &out_size, &error) == UASSET_OK);
+        CHECK(uasset_blueprint_encode_pin_type(package, &pt, &f, &out, &out_size, &error) ==
+              UASSET_OK);
         wire_buf expected;
         memset(&expected, 0, sizeof expected);
         expected.swapped = swapped;
@@ -383,7 +386,7 @@ static void test_legacy_pin_vectors(void) {
         memset(&decoded, 0, sizeof decoded);
         size_t consumed = 0U;
         CHECK(uasset_blueprint_decode_pin_type(package, out, out_size, &f, &decoded, &consumed,
-                                           &error) == UASSET_OK);
+                                               &error) == UASSET_OK);
         CHECK(consumed == out_size && decoded.container_type == 2U &&
               decoded.pin_is_reference == 1U && decoded.pin_is_const == 0U &&
               decoded.pin_category.data != NULL && decoded.pin_category.length == 3U &&
@@ -397,8 +400,8 @@ static void test_legacy_pin_vectors(void) {
         uint8_t sentinel = 0x4DU;
         uint8_t* bad_out = &sentinel;
         size_t bad_size = 9U;
-        CHECK(uasset_blueprint_encode_pin_type(package, &pt, &old_bp, &bad_out, &bad_size, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_blueprint_encode_pin_type(package, &pt, &old_bp, &bad_out, &bad_size,
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(bad_out == &sentinel && bad_size == 9U);
 
         /* Legacy pin body: pre-31 FString PinName and no SourceIndex. */
@@ -421,7 +424,8 @@ static void test_legacy_pin_vectors(void) {
         pin.parent_pin.kind = UASSET_BLUEPRINT_PIN_REF_NULL;
         pin.parent_pin.struct_size = (uint32_t)sizeof(uasset_blueprint_pin_ref);
         pin.reference_pass_through_connection.kind = UASSET_BLUEPRINT_PIN_REF_NULL;
-        pin.reference_pass_through_connection.struct_size = (uint32_t)sizeof(uasset_blueprint_pin_ref);
+        pin.reference_pass_through_connection.struct_size =
+            (uint32_t)sizeof(uasset_blueprint_pin_ref);
         CHECK(uasset_blueprint_encode_pin(package, &pin, &f, &out, &out_size, &error) == UASSET_OK);
         wire_buf expected_pin;
         memset(&expected_pin, 0, sizeof expected_pin);
@@ -446,7 +450,7 @@ static void test_legacy_pin_vectors(void) {
         memset(&decoded_pin, 0, sizeof decoded_pin);
         consumed = 0U;
         CHECK(uasset_blueprint_decode_pin(package, out, out_size, &f, &decoded_pin, &consumed,
-                                      &error) == UASSET_OK);
+                                          &error) == UASSET_OK);
         CHECK(consumed == out_size && decoded_pin.pin_name_is_fname == 0U &&
               decoded_pin.has_source_index == 0U && decoded_pin.pin_name.data != NULL &&
               decoded_pin.pin_name.length == 7U &&

@@ -31,7 +31,8 @@ static void test_decode_and_preserve(void) {
     const uint8_t partial[2] = {0x05U, 0x81U};
     out = (uasset_strip_data_flags){0};
     consumed = 0U;
-    CHECK(uasset_strip_data_flags_decode(partial, sizeof(partial), &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_strip_data_flags_decode(partial, sizeof(partial), &out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 2U && out.editor_only_strip_flag == 1U && out.audio_visual_strip_flag == 0U &&
           out.needed_for_cooking_strip_flag == 1U && out.unknown_global_bits == 0U &&
           out.has_unknown_global_bits == 0U);
@@ -57,10 +58,12 @@ static void test_rejections(void) {
     CHECK(uasset_strip_data_flags_decode(one, sizeof(one), &out, &consumed, NULL) ==
           UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0 && consumed == 77U);
-    CHECK(uasset_strip_data_flags_decode(NULL, 2U, &out, &consumed, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_strip_data_flags_decode(NULL, 2U, &out, &consumed, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_strip_data_flags_decode(one, 0U, &out, &consumed, NULL) ==
           UASSET_ERROR_MALFORMED_PROPERTY);
-    CHECK(uasset_strip_data_flags_decode(one, 2U, NULL, &consumed, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_strip_data_flags_decode(one, 2U, NULL, &consumed, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 int main(int argc, char** argv) {

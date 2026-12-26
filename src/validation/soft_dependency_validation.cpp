@@ -94,7 +94,7 @@ Status resolve_soft_path_package(const Package& package, const SoftObjectPath& p
     return {};
 }
 
-void add_finding(std::vector<SoftDependencyFinding>& findings, uasset_soft_dependency_finding_kind kind,
+void add_finding(std::vector<SoftDependencyFinding>& findings, SoftDependencyFindingKind kind,
                  std::uint32_t source_flags, std::uint32_t entry_index, std::string package_name,
                  const char* detail) {
     SoftDependencyFinding finding;
@@ -122,8 +122,8 @@ collect_soft_dependency_findings(const Package& package) {
          ++index) {
         const NameRef& reference = package.soft_package_references.references[index];
         if (package.names.is_none(reference)) {
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_DECLARATION, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::empty_declaration,
+                        soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
                         std::string(), kEmptyDeclarationDetail);
             continue;
         }
@@ -132,21 +132,21 @@ collect_soft_dependency_findings(const Package& package) {
             return std::unexpected(name.error());
         }
         if (name->empty() || *name == "None") {
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_DECLARATION, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::empty_declaration,
+                        soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
                         std::string(), kEmptyDeclarationDetail);
             continue;
         }
         if (contains_name(seen_declarations, *name)) {
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_DECLARATION, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::duplicate_declaration,
+                        soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
                         *name, kDuplicateDeclarationDetail);
         } else {
             seen_declarations.push_back(*name);
         }
         if (!self_name.empty() && object_paths_equal(*name, self_name)) {
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_SELF_REFERENCE,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_DECLARATION, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::self_reference,
+                        soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
                         *name, kSelfReferenceDetail);
         }
     }
@@ -161,23 +161,23 @@ collect_soft_dependency_findings(const Package& package) {
         }
         if (package_part.empty()) {
             if (!is_null_soft_path(package, path)) {
-                add_finding(findings, UASSET_SOFT_DEPENDENCY_PATH_WITHOUT_PACKAGE,
-                            UASSET_SOFT_DEPENDENCY_SOURCE_SOFT_PATH, static_cast<std::uint32_t>(index),
+                add_finding(findings, SoftDependencyFindingKind::path_without_package,
+                            soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
                             std::string(), kPathWithoutPackageDetail);
             }
             continue;
         }
         if (!self_name.empty() && object_paths_equal(package_part, self_name)) {
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_SELF_REFERENCE,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_SOFT_PATH, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::self_reference,
+                        soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
                         package_part, kSelfReferenceDetail);
             continue;
         }
         if (!contains_name(normalized->soft_package_declarations, package_part) &&
             !contains_name(reported_undeclared, package_part)) {
             reported_undeclared.push_back(package_part);
-            add_finding(findings, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE,
-                        UASSET_SOFT_DEPENDENCY_SOURCE_SOFT_PATH, static_cast<std::uint32_t>(index),
+            add_finding(findings, SoftDependencyFindingKind::undeclared_path_package,
+                        soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
                         package_part, kUndeclaredPathDetail);
         }
     }
@@ -197,15 +197,15 @@ collect_soft_dependency_findings(const Package& package) {
         const std::string& target = targets[index];
         std::uint32_t flags = 0U;
         if (contains_name(normalized->soft_package_declarations, target)) {
-            flags |= UASSET_SOFT_DEPENDENCY_SOURCE_DECLARATION;
+            flags |= soft_dependency_source::kDeclaration;
         }
         if (contains_name(normalized->soft_object_path_packages, target)) {
-            flags |= UASSET_SOFT_DEPENDENCY_SOURCE_SOFT_PATH;
+            flags |= soft_dependency_source::kSoftPath;
         }
         if (contains_name(normalized->hard_packages, target)) {
-            flags |= UASSET_SOFT_DEPENDENCY_SOURCE_HARD_IMPORT;
+            flags |= soft_dependency_source::kHardImport;
         }
-        add_finding(findings, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, flags,
+        add_finding(findings, SoftDependencyFindingKind::unresolved_target, flags,
                     static_cast<std::uint32_t>(index), target, kUnresolvedTargetDetail);
     }
     return findings;

@@ -196,7 +196,8 @@ int probe_memory_open_under_limit(const std::vector<std::uint8_t>& prefix) {
         return kChildProbeSkipExit;
     }
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(region.data(), region.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(region.data(), region.size(), nullptr, &error);
     if (package != nullptr) {
         uasset_package_release(package);
         return kChildProbeFailureExit;

@@ -2,8 +2,8 @@
 #define PROPERTY_VALUE_VECTOR_FIXTURE_H
 
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -92,10 +92,11 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
         fixture.package->package.summary.versions.ue5 = ue5_version;
     }
     static const uasset_custom_version_key kFortnite = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                    0x0DEAC7D6U};
+                                                        0x0DEAC7D6U};
     static const uasset_custom_version_key kEditor = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU,
-                                                  0x2E46BB41U};
-    if (uasset_package_declare_custom_version(fixture.package, kFortnite, 273, nullptr) != UASSET_OK ||
+                                                      0x2E46BB41U};
+    if (uasset_package_declare_custom_version(fixture.package, kFortnite, 273, nullptr) !=
+            UASSET_OK ||
         uasset_package_declare_custom_version(fixture.package, kEditor, 64, nullptr) != UASSET_OK) {
         return fixture;
     }
@@ -143,8 +144,8 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
-    if (uasset_package_add_export(fixture.package, &entry, stored.data(), stored.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+    if (uasset_package_add_export(fixture.package, &entry, stored.data(), stored.size(),
+                                  &export_index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;
@@ -160,8 +161,9 @@ inline void release_fixture(Fixture& fixture) {
 }
 
 inline uasset_status decode_ordinal(const Fixture& fixture, std::uint32_t ordinal,
-                                uasset_property_value** out, uasset_error* error = nullptr) {
-    return uasset_package_decode_property_value(fixture.package, &fixture.range, ordinal, out, error);
+                                    uasset_property_value** out, uasset_error* error = nullptr) {
+    return uasset_package_decode_property_value(fixture.package, &fixture.range, ordinal, out,
+                                                error);
 }
 
 inline bool node_info(const uasset_property_value* value, std::uint32_t index,

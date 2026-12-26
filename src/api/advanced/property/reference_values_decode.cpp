@@ -53,9 +53,9 @@ uasset_status unsupported(uasset_error* error, const char* message) noexcept {
 
 /** Match one plain four-byte reference tag in either tag generation. */
 uasset_status locate_reference(const Package& package, const uasset_tagged_stream_range& range,
-                           std::uint32_t ordinal, TaggedPropertyTag& tag_out,
-                           std::span<const std::uint8_t>& value_out, uasset_error* error,
-                           std::span<const std::uint8_t>* payload_out = nullptr) {
+                               std::uint32_t ordinal, TaggedPropertyTag& tag_out,
+                               std::span<const std::uint8_t>& value_out, uasset_error* error,
+                               std::span<const std::uint8_t>* payload_out = nullptr) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return set_error(error, parsed.error());
@@ -94,10 +94,10 @@ uasset_status locate_reference(const Package& package, const uasset_tagged_strea
 } // namespace
 
 uasset_status uasset_package_get_reference_property_value(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal,
-                                                  uasset_reference_property_value* out,
-                                                  uasset_error* error) {
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          uasset_reference_property_value* out,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -122,7 +122,8 @@ uasset_status uasset_package_get_reference_property_value(uasset_package* packag
             uasset_reference_property_value result{};
             result.struct_size = sizeof(result);
             result.property_kind = reference_kind_for_name(tag.root_type_name);
-            result.tag_generation = tag.modern ? UASSET_REFERENCE_TAG_MODERN : UASSET_REFERENCE_TAG_LEGACY;
+            result.tag_generation =
+                tag.modern ? UASSET_REFERENCE_TAG_MODERN : UASSET_REFERENCE_TAG_LEGACY;
             result.package_index = index;
             result.table_index = classified.valid && classified.resolved_index >= 0
                                      ? static_cast<std::int32_t>(classified.resolved_index)
@@ -148,9 +149,10 @@ uasset_status uasset_package_get_reference_property_value(uasset_package* packag
         GSection, "Unexpected reference value error");
 }
 
-uasset_status uasset_package_decode_lazy_guid_annotation(const uasset_package* package, const uint8_t* data,
-                                                 size_t size, uasset_lazy_guid_annotation* out,
-                                                 uasset_error* error) {
+uasset_status uasset_package_decode_lazy_guid_annotation(const uasset_package* package,
+                                                         const uint8_t* data, size_t size,
+                                                         uasset_lazy_guid_annotation* out,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -183,8 +185,9 @@ uasset_status uasset_package_decode_lazy_guid_annotation(const uasset_package* p
         GSection, "Unexpected lazy GUID annotation error");
 }
 
-uasset_status uasset_package_encode_reference_value(const uasset_package* package, int32_t package_index,
-                                            uint8_t* out, size_t size, uasset_error* error) {
+uasset_status uasset_package_encode_reference_value(const uasset_package* package,
+                                                    int32_t package_index, uint8_t* out,
+                                                    size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -208,9 +211,10 @@ uasset_status uasset_package_encode_reference_value(const uasset_package* packag
         GSection, "Unexpected reference value encode error");
 }
 
-uasset_status uasset_package_encode_lazy_guid_annotation(const uasset_package* package, uint8_t has_guid,
-                                                 const uint32_t guid_words[4], uint8_t* out,
-                                                 size_t size, uasset_error* error) {
+uasset_status uasset_package_encode_lazy_guid_annotation(const uasset_package* package,
+                                                         uint8_t has_guid,
+                                                         const uint32_t guid_words[4], uint8_t* out,
+                                                         size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -246,9 +250,10 @@ uasset_status uasset_package_encode_lazy_guid_annotation(const uasset_package* p
 }
 
 uasset_status set_reference_property_value_impl(uasset_package* package,
-                                            const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                            uint32_t expected_property_kind, int32_t package_index,
-                                            bool allow_lazy_retarget, uasset_error* error) {
+                                                const uasset_tagged_stream_range* range,
+                                                uint32_t ordinal, uint32_t expected_property_kind,
+                                                int32_t package_index, bool allow_lazy_retarget,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -318,10 +323,9 @@ uasset_status set_reference_property_value_impl(uasset_package* package,
         },
         GSection, "Unexpected reference property edit failure");
 }
-uasset_status uasset_package_set_reference_property_value(uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t ordinal, uint32_t expected_property_kind,
-                                                  int32_t package_index, uasset_error* error) {
+uasset_status uasset_package_set_reference_property_value(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uint32_t expected_property_kind, int32_t package_index, uasset_error* error) {
     return set_reference_property_value_impl(package, range, ordinal, expected_property_kind,
                                              package_index, false, error);
 }
@@ -387,8 +391,9 @@ uasset_status uasset_package_set_lazy_reference_property_value_with_guid_proof(
                     "Target object does not carry the caller-validated lazy GUID annotation",
                     GSection);
             }
-            return set_reference_property_value_impl(
-                package, range, ordinal, UASSET_REFERENCE_PROPERTY_LAZY, package_index, true, error);
+            return set_reference_property_value_impl(package, range, ordinal,
+                                                     UASSET_REFERENCE_PROPERTY_LAZY, package_index,
+                                                     true, error);
         },
         GSection, "Unexpected lazy reference retarget failure");
 }

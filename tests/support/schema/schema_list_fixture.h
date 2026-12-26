@@ -1,8 +1,8 @@
 #pragma once
 
-#include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/schema.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -241,7 +241,7 @@ static inline uasset_schema_list* decode_ok(const uasset_package* package, const
     uasset_error error = {0};
     CHECK(wire->overflow == 0);
     CHECK(uasset_package_decode_schema_list(package, wire->bytes, wire->pos, 1U, &list, &consumed,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     CHECK(error.code == UASSET_OK);
     CHECK(consumed == wire->pos);
     CHECK(list != NULL);
@@ -265,7 +265,8 @@ static inline void expect_decode_fail(const uasset_package* package, const test_
 }
 
 /** Fetches one node and checks its struct size and error state. */
-static inline uasset_schema_node_info get_node_checked(const uasset_schema_list* list, uint32_t index) {
+static inline uasset_schema_node_info get_node_checked(const uasset_schema_list* list,
+                                                       uint32_t index) {
     uasset_schema_node_info info = {0};
     uasset_error error = {0};
     CHECK(uasset_schema_list_get_node(list, index, &info, &error) == UASSET_OK);

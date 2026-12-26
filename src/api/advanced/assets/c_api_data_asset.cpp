@@ -72,7 +72,7 @@ uasset_status require_asset(const uasset_data_asset* asset, uasset_error* error)
 
 /** Validates a property ordinal and required output pointers. */
 uasset_status require_ordinal(const uasset_data_asset* asset, uint32_t ordinal, const void* output,
-                          uasset_error* error) {
+                              uasset_error* error) {
     const uasset_status required = require_asset(asset, error);
     if (required != UASSET_OK) {
         return required;
@@ -92,9 +92,10 @@ uasset_status copy_asset_string(const std::string& text, uasset_string* out, uas
 }
 
 /** Copies raw value bytes for a selected tag into caller outputs. */
-uasset_status read_tag_value_bytes(const uasset_data_asset& asset, const uasset_tagged_property_info& info,
-                               const std::uint8_t** out_data, std::size_t* out_size,
-                               uasset_error* error) {
+uasset_status read_tag_value_bytes(const uasset_data_asset& asset,
+                                   const uasset_tagged_property_info& info,
+                                   const std::uint8_t** out_data, std::size_t* out_size,
+                                   uasset_error* error) {
     if (!info.has_value_bytes || info.value_size == 0U) {
         *out_data = nullptr;
         *out_size = 0U;
@@ -113,7 +114,7 @@ uasset_status read_tag_value_bytes(const uasset_data_asset& asset, const uasset_
 } // namespace
 
 uasset_status uasset_package_decode_data_asset(const uasset_package* package, uint32_t export_index,
-                                       uasset_data_asset** out, uasset_error* error) {
+                                               uasset_data_asset** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -155,7 +156,8 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
                 uasset_tagged_property_list_release(list);
                 return discovery;
             }
-            std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>
+            std::unique_ptr<uasset_tagged_property_list,
+                            decltype(&uasset_tagged_property_list_release)>
                 list_owner(list, uasset_tagged_property_list_release);
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
@@ -249,8 +251,8 @@ void uasset_data_asset_release(uasset_data_asset* asset) {
     delete asset;
 }
 
-uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset, uasset_data_asset_info* out,
-                                 uasset_error* error) {
+uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset,
+                                         uasset_data_asset_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -270,7 +272,7 @@ uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset, uasset_
 }
 
 uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset, uasset_string* out,
-                                       uasset_error* error) {
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -288,7 +290,7 @@ uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset, u
 }
 
 uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset, uasset_string* out,
-                                        uasset_error* error) {
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -306,7 +308,7 @@ uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset, 
 }
 
 uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset, uasset_string* out,
-                                        uasset_error* error) {
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -324,7 +326,8 @@ uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset, 
 }
 
 uasset_status uasset_data_asset_get_property_frame(const uasset_data_asset* asset,
-                                           uasset_object_property_frame* out, uasset_error* error) {
+                                                   uasset_object_property_frame* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -351,7 +354,8 @@ uint32_t uasset_data_asset_property_count(const uasset_data_asset* asset) {
 }
 
 uasset_status uasset_data_asset_get_property_info(const uasset_data_asset* asset, uint32_t ordinal,
-                                          uasset_tagged_property_info* out, uasset_error* error) {
+                                                  uasset_tagged_property_info* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -367,7 +371,7 @@ uasset_status uasset_data_asset_get_property_info(const uasset_data_asset* asset
 }
 
 uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset, uint32_t ordinal,
-                                          uasset_string* out, uasset_error* error) {
+                                                  uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -381,8 +385,9 @@ uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset
 }
 
 uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, const char* name_utf8,
-                                      uint8_t* out_present, uint32_t* out_ordinal,
-                                      uasset_tagged_property_info* out_info, uasset_error* error) {
+                                              uint8_t* out_present, uint32_t* out_ordinal,
+                                              uasset_tagged_property_info* out_info,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -411,9 +416,11 @@ uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, co
         kSection, "Unexpected DataAsset property lookup failure");
 }
 
-uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset* asset, uint32_t ordinal,
-                                                 const std::uint8_t** out_data,
-                                                 std::size_t* out_size, uasset_error* error) {
+uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset* asset,
+                                                         uint32_t ordinal,
+                                                         const std::uint8_t** out_data,
+                                                         std::size_t* out_size,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -443,8 +450,10 @@ uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset
         kSection, "Unexpected DataAsset value-span read failure");
 }
 
-uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* asset, uint32_t ordinal,
-                                              uasset_property_value** out_value, uasset_error* error) {
+uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* asset,
+                                                      uint32_t ordinal,
+                                                      uasset_property_value** out_value,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -453,16 +462,16 @@ uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* a
                 return valid;
             }
             return uasset_package_decode_property_value(asset->source_package, &asset->frame.stream,
-                                                    ordinal, out_value, error);
+                                                        ordinal, out_value, error);
         },
         kSection, "Unexpected DataAsset property value decode failure");
 }
 
-uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* asset, uint8_t* out_present,
-                                              uint32_t* out_ordinal,
-                                              uasset_tagged_property_info* out_info,
-                                              const std::uint8_t** out_data, std::size_t* out_size,
-                                              uasset_error* error) {
+uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* asset,
+                                                      uint8_t* out_present, uint32_t* out_ordinal,
+                                                      uasset_tagged_property_info* out_info,
+                                                      const std::uint8_t** out_data,
+                                                      std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

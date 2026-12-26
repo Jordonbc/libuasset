@@ -12,14 +12,12 @@ namespace {
 
 constexpr const char* GSchemaSection = "struct-schema";
 
-/** One schema-node provider backed by either public schema representation. */
+/** One schema-node source backed by a borrowed immutable node view. */
 struct SchemaSource {
     /** Package supplying names and object paths. */
     const Package& package;
-    /** Standalone decoded schema list when non-null. */
-    const uasset_schema_list* list = nullptr;
-    /** Native object snapshot schema when list is null. */
-    const uasset_native_object* native = nullptr;
+    /** Borrowed decoded schema nodes. */
+    schema_detail::SchemaNodeView schema;
     /** Effective maximum schema type nesting depth. */
     std::size_t max_depth = GMaxSchemaDepth;
     /** Effective maximum top-level fields and type-tree nodes. */
@@ -30,21 +28,14 @@ struct SchemaSource {
     std::uint64_t max_values = GValueNodeBudget;
 };
 
-/** Fetches one schema node through the active public provider. */
-Status get_schema_node(const SchemaSource& source, std::uint32_t index, uasset_schema_node_info& out) {
-    uasset_error error{};
-    uasset_status status = UASSET_ERROR_INVALID_ARGUMENT;
-    if (source.list != nullptr) {
-        status = uasset_schema_list_get_node(source.list, index, &out, &error);
-    } else if (source.native != nullptr) {
-        status = uasset_native_object_get_schema_node(source.native, index, &out, &error);
+/** Fetches one schema node descriptor from the borrowed record view. */
+Status get_schema_node(const SchemaSource& source, std::uint32_t index,
+                       const SchemaNodeDescriptor*& out) {
+    if (index >= source.schema.nodes.size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Invalid schema node index or output", GSchemaSection));
     }
-    if (status != UASSET_OK) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_property,
-                       error.message[0] != '\0' ? error.message : "Schema node lookup failed",
-                       GSchemaSection));
-    }
+    out = &source.schema.nodes[static_cast<std::size_t>(index)].info;
     return {};
 }
 
@@ -55,45 +46,45 @@ const char* schema_type_name(std::uint32_t kind) noexcept {
         const char* name;
     };
     static constexpr Entry GEntries[] = {
-        {UASSET_SCHEMA_PROPERTY_INT8, "Int8Property"},
-        {UASSET_SCHEMA_PROPERTY_INT16, "Int16Property"},
-        {UASSET_SCHEMA_PROPERTY_INT32, "IntProperty"},
-        {UASSET_SCHEMA_PROPERTY_INT64, "Int64Property"},
-        {UASSET_SCHEMA_PROPERTY_UINT16, "UInt16Property"},
-        {UASSET_SCHEMA_PROPERTY_UINT32, "UInt32Property"},
-        {UASSET_SCHEMA_PROPERTY_UINT64, "UInt64Property"},
-        {UASSET_SCHEMA_PROPERTY_FLOAT, "FloatProperty"},
-        {UASSET_SCHEMA_PROPERTY_DOUBLE, "DoubleProperty"},
-        {UASSET_SCHEMA_PROPERTY_BOOL, "BoolProperty"},
-        {UASSET_SCHEMA_PROPERTY_BYTE, "ByteProperty"},
-        {UASSET_SCHEMA_PROPERTY_ENUM, "EnumProperty"},
-        {UASSET_SCHEMA_PROPERTY_NAME, "NameProperty"},
-        {UASSET_SCHEMA_PROPERTY_STR, "StrProperty"},
-        {UASSET_SCHEMA_PROPERTY_UTF8STR, "Utf8StrProperty"},
-        {UASSET_SCHEMA_PROPERTY_ANSISTR, "AnsiStrProperty"},
-        {UASSET_SCHEMA_PROPERTY_TEXT, "TextProperty"},
-        {UASSET_SCHEMA_PROPERTY_OBJECT, "ObjectProperty"},
-        {UASSET_SCHEMA_PROPERTY_WEAK_OBJECT, "WeakObjectProperty"},
-        {UASSET_SCHEMA_PROPERTY_LAZY_OBJECT, "LazyObjectProperty"},
-        {UASSET_SCHEMA_PROPERTY_INTERFACE, "InterfaceProperty"},
-        {UASSET_SCHEMA_PROPERTY_CLASS, "ClassProperty"},
-        {UASSET_SCHEMA_PROPERTY_SOFT_OBJECT, "SoftObjectProperty"},
-        {UASSET_SCHEMA_PROPERTY_SOFT_CLASS, "SoftClassProperty"},
-        {UASSET_SCHEMA_PROPERTY_STRUCT, "StructProperty"},
-        {UASSET_SCHEMA_PROPERTY_ARRAY, "ArrayProperty"},
-        {UASSET_SCHEMA_PROPERTY_SET, "SetProperty"},
-        {UASSET_SCHEMA_PROPERTY_OPTIONAL, "OptionalProperty"},
-        {UASSET_SCHEMA_PROPERTY_MAP, "MapProperty"},
-        {UASSET_SCHEMA_PROPERTY_DELEGATE, "DelegateProperty"},
-        {UASSET_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE, "MulticastInlineDelegateProperty"},
-        {UASSET_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE, "MulticastSparseDelegateProperty"},
-        {UASSET_SCHEMA_PROPERTY_FIELDPATH, "FieldPathProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_CLASS, "VerseClassProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_STRING, "VerseStringProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_DYNAMIC, "VerseDynamicProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_CELL, "VCellProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_VALUE, "VValueProperty"},
-        {UASSET_SCHEMA_PROPERTY_VERSE_REST_VALUE, "VRestValueProperty"}};
+        {GSchemaPropertyInt8, "Int8Property"},
+        {GSchemaPropertyInt16, "Int16Property"},
+        {GSchemaPropertyInt32, "IntProperty"},
+        {GSchemaPropertyInt64, "Int64Property"},
+        {GSchemaPropertyUInt16, "UInt16Property"},
+        {GSchemaPropertyUInt32, "UInt32Property"},
+        {GSchemaPropertyUInt64, "UInt64Property"},
+        {GSchemaPropertyFloat, "FloatProperty"},
+        {GSchemaPropertyDouble, "DoubleProperty"},
+        {GSchemaPropertyBool, "BoolProperty"},
+        {GSchemaPropertyByte, "ByteProperty"},
+        {GSchemaPropertyEnum, "EnumProperty"},
+        {GSchemaPropertyName, "NameProperty"},
+        {GSchemaPropertyStr, "StrProperty"},
+        {GSchemaPropertyUtf8Str, "Utf8StrProperty"},
+        {GSchemaPropertyAnsiStr, "AnsiStrProperty"},
+        {GSchemaPropertyText, "TextProperty"},
+        {GSchemaPropertyObject, "ObjectProperty"},
+        {GSchemaPropertyWeakObject, "WeakObjectProperty"},
+        {GSchemaPropertyLazyObject, "LazyObjectProperty"},
+        {GSchemaPropertyInterface, "InterfaceProperty"},
+        {GSchemaPropertyClass, "ClassProperty"},
+        {GSchemaPropertySoftObject, "SoftObjectProperty"},
+        {GSchemaPropertySoftClass, "SoftClassProperty"},
+        {GSchemaPropertyStruct, "StructProperty"},
+        {GSchemaPropertyArray, "ArrayProperty"},
+        {GSchemaPropertySet, "SetProperty"},
+        {GSchemaPropertyOptional, "OptionalProperty"},
+        {GSchemaPropertyMap, "MapProperty"},
+        {GSchemaPropertyDelegate, "DelegateProperty"},
+        {GSchemaPropertyMulticastInlineDelegate, "MulticastInlineDelegateProperty"},
+        {GSchemaPropertyMulticastSparseDelegate, "MulticastSparseDelegateProperty"},
+        {GSchemaPropertyFieldPath, "FieldPathProperty"},
+        {GSchemaPropertyVerseClass, "VerseClassProperty"},
+        {GSchemaPropertyVerseString, "VerseStringProperty"},
+        {GSchemaPropertyVerseDynamic, "VerseDynamicProperty"},
+        {GSchemaPropertyVerseCell, "VCellProperty"},
+        {GSchemaPropertyVerseValue, "VValueProperty"},
+        {GSchemaPropertyVerseRestValue, "VRestValueProperty"}};
     for (const Entry& entry : GEntries) {
         if (entry.kind == kind) {
             return entry.name;
@@ -134,7 +125,7 @@ Status split_object_path(const Package& package, std::int32_t object_ref, std::s
 }
 
 /** Recursively converts one schema node into a property type descriptor. */
-Status build_type_from_schema_node(const SchemaSource& source, const uasset_schema_node_info& info,
+Status build_type_from_schema_node(const SchemaSource& source, const SchemaNodeDescriptor& info,
                                    std::size_t depth, std::uint32_t& node_budget,
                                    PropertyTypeSpec& out) {
     if (depth > source.max_depth) {
@@ -159,23 +150,23 @@ Status build_type_from_schema_node(const SchemaSource& source, const uasset_sche
         out.name == "OptionalProperty") {
         bool found = false;
         std::uint32_t child = info.first_child;
-        while (child != UASSET_SCHEMA_NO_INDEX) {
-            uasset_schema_node_info child_info;
+        while (child != GSchemaNoIndex) {
+            const SchemaNodeDescriptor* child_info = nullptr;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == UASSET_SCHEMA_ROLE_INNER) {
+            if (child_info->role == GSchemaRoleInner) {
                 PropertyTypeSpec inner;
-                const Status built =
-                    build_type_from_schema_node(source, child_info, depth + 1U, node_budget, inner);
+                const Status built = build_type_from_schema_node(source, *child_info, depth + 1U,
+                                                                 node_budget, inner);
                 if (!built) {
                     return built;
                 }
                 out.children.push_back(std::move(inner));
                 found = true;
             }
-            child = child_info.next_sibling;
+            child = child_info->next_sibling;
         }
         if (!found || out.children.size() != 1U) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -190,28 +181,28 @@ Status build_type_from_schema_node(const SchemaSource& source, const uasset_sche
         PropertyTypeSpec key;
         PropertyTypeSpec value;
         std::uint32_t child = info.first_child;
-        while (child != UASSET_SCHEMA_NO_INDEX) {
-            uasset_schema_node_info child_info;
+        while (child != GSchemaNoIndex) {
+            const SchemaNodeDescriptor* child_info = nullptr;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == UASSET_SCHEMA_ROLE_KEY) {
+            if (child_info->role == GSchemaRoleKey) {
                 const Status built =
-                    build_type_from_schema_node(source, child_info, depth + 1U, node_budget, key);
+                    build_type_from_schema_node(source, *child_info, depth + 1U, node_budget, key);
                 if (!built) {
                     return built;
                 }
                 has_key = true;
-            } else if (child_info.role == UASSET_SCHEMA_ROLE_VALUE) {
-                const Status built =
-                    build_type_from_schema_node(source, child_info, depth + 1U, node_budget, value);
+            } else if (child_info->role == GSchemaRoleValue) {
+                const Status built = build_type_from_schema_node(source, *child_info, depth + 1U,
+                                                                 node_budget, value);
                 if (!built) {
                     return built;
                 }
                 has_value = true;
             }
-            child = child_info.next_sibling;
+            child = child_info->next_sibling;
         }
         if (!has_key || !has_value) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -237,21 +228,21 @@ Status build_type_from_schema_node(const SchemaSource& source, const uasset_sche
         bool found_underlying = false;
         PropertyTypeSpec underlying;
         std::uint32_t child = info.first_child;
-        while (child != UASSET_SCHEMA_NO_INDEX) {
-            uasset_schema_node_info child_info;
+        while (child != GSchemaNoIndex) {
+            const SchemaNodeDescriptor* child_info = nullptr;
             const Status fetched = get_schema_node(source, child, child_info);
             if (!fetched) {
                 return fetched;
             }
-            if (child_info.role == UASSET_SCHEMA_ROLE_UNDERLYING) {
-                const Status built = build_type_from_schema_node(source, child_info, depth + 1U,
+            if (child_info->role == GSchemaRoleUnderlying) {
+                const Status built = build_type_from_schema_node(source, *child_info, depth + 1U,
                                                                  node_budget, underlying);
                 if (!built) {
                     return built;
                 }
                 found_underlying = true;
             }
-            child = child_info.next_sibling;
+            child = child_info->next_sibling;
         }
         if (!found_underlying) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -302,18 +293,18 @@ Status build_type_from_schema_node(const SchemaSource& source, const uasset_sche
         return {};
     }
     std::uint32_t child = info.first_child;
-    while (child != UASSET_SCHEMA_NO_INDEX) {
-        uasset_schema_node_info child_info;
+    while (child != GSchemaNoIndex) {
+        const SchemaNodeDescriptor* child_info = nullptr;
         const Status fetched = get_schema_node(source, child, child_info);
         if (!fetched) {
             return fetched;
         }
-        if (child_info.kind != UASSET_SCHEMA_METADATA && child_info.role != UASSET_SCHEMA_ROLE_METADATA) {
+        if (child_info->kind != GSchemaKindMetadata && child_info->role != GSchemaRoleMetadata) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                               "Leaf schema field has unexpected child nodes",
                                               GSchemaSection));
         }
-        child = child_info.next_sibling;
+        child = child_info->next_sibling;
     }
     return {};
 }
@@ -321,30 +312,30 @@ Status build_type_from_schema_node(const SchemaSource& source, const uasset_sche
 /** Builds immutable field descriptors from a schema root node. */
 Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct_node_index,
                                 std::vector<FieldSchema>& out) {
-    uasset_schema_node_info root_info;
+    const SchemaNodeDescriptor* root_info = nullptr;
     const Status root_fetched = get_schema_node(source, struct_node_index, root_info);
     if (!root_fetched) {
         return root_fetched;
     }
-    if (root_info.kind != UASSET_SCHEMA_ROOT) {
+    if (root_info->kind != GSchemaKindRoot) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument,
                        "Descriptor schema node must be the schema list ROOT node", GSchemaSection));
     }
     std::uint32_t node_budget = 0U;
     std::uint64_t total_values = 0U;
-    std::uint32_t child = root_info.first_child;
-    while (child != UASSET_SCHEMA_NO_INDEX) {
-        uasset_schema_node_info child_info;
+    std::uint32_t child = root_info->first_child;
+    while (child != GSchemaNoIndex) {
+        const SchemaNodeDescriptor* child_info = nullptr;
         const Status fetched = get_schema_node(source, child, child_info);
         if (!fetched) {
             return fetched;
         }
-        if (child_info.kind == UASSET_SCHEMA_METADATA || child_info.role == UASSET_SCHEMA_ROLE_METADATA) {
-            child = child_info.next_sibling;
+        if (child_info->kind == GSchemaKindMetadata || child_info->role == GSchemaRoleMetadata) {
+            child = child_info->next_sibling;
             continue;
         }
-        if (child_info.kind != UASSET_SCHEMA_FIELD || child_info.role != UASSET_SCHEMA_ROLE_PROPERTY) {
+        if (child_info->kind != GSchemaKindField || child_info->role != GSchemaRoleProperty) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Schema root contains a non-property child node",
                                               GSchemaSection));
@@ -354,21 +345,21 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
                 ErrorCategory::invalid_argument, "Schema has too many top-level fields",
                 GSchemaSection, "schema.fields", source.max_fields));
         }
-        if (child_info.array_dim <= 0 ||
-            static_cast<std::uint64_t>(child_info.array_dim) > source.max_array_dim) {
+        if (child_info->array_dim <= 0 ||
+            static_cast<std::uint64_t>(child_info->array_dim) > source.max_array_dim) {
             return std::unexpected(bounded_limit_error(
                 ErrorCategory::schema_unresolved, "Schema field ArrayDim is out of range",
                 GSchemaSection, "schema.field.array_dim", source.max_array_dim));
         }
         FieldSchema field;
-        const NameRef field_name{child_info.name.index, child_info.name.number};
+        const NameRef field_name{child_info->name.index, child_info->name.number};
         const ValueResult<std::string> text = source.package.names.resolve_utf8(field_name);
         if (!text) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                               "Schema field name is unresolved", GSchemaSection));
         }
         field.name = *text;
-        field.array_dim = static_cast<std::uint32_t>(child_info.array_dim);
+        field.array_dim = static_cast<std::uint32_t>(child_info->array_dim);
         if (total_values > source.max_values ||
             field.array_dim > source.max_values - total_values) {
             return std::unexpected(bounded_limit_error(
@@ -377,12 +368,12 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
         }
         total_values += field.array_dim;
         const Status built =
-            build_type_from_schema_node(source, child_info, 0U, node_budget, field.type);
+            build_type_from_schema_node(source, *child_info, 0U, node_budget, field.type);
         if (!built) {
             return built;
         }
         out.push_back(std::move(field));
-        child = child_info.next_sibling;
+        child = child_info->next_sibling;
     }
     return {};
 }
@@ -390,9 +381,8 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
 } // namespace
 
 /** Builds a source carrying effective package limits for bounded schema expansion. */
-SchemaSource make_source(const Package& package, const uasset_schema_list* schema,
-                         const uasset_native_object* native) {
-    SchemaSource source{package, schema, native};
+SchemaSource make_source(const Package& package, schema_detail::SchemaNodeView schema) {
+    SchemaSource source{package, schema};
     const std::size_t configured_depth = effective_max_nesting_depth(package.limits);
     source.max_depth = bounded_limit(configured_depth, GMaxSchemaDepth);
     const std::size_t configured_entries = effective_max_entries(package.limits);
@@ -407,17 +397,9 @@ SchemaSource make_source(const Package& package, const uasset_schema_list* schem
     return source;
 }
 
-Status build_fields_from_schema(const Package& package, const uasset_schema_list* schema,
+Status build_fields_from_schema(const Package& package, const schema_detail::SchemaNodeView& schema,
                                 std::uint32_t struct_node_index, std::vector<FieldSchema>& out) {
-    const SchemaSource source = make_source(package, schema, nullptr);
-    return build_fields_from_source(source, struct_node_index, out);
-}
-
-Status build_fields_from_native_schema(const Package& package,
-                                       const uasset_native_object* schema_object,
-                                       std::uint32_t struct_node_index,
-                                       std::vector<FieldSchema>& out) {
-    const SchemaSource source = make_source(package, nullptr, schema_object);
+    const SchemaSource source = make_source(package, schema);
     return build_fields_from_source(source, struct_node_index, out);
 }
 

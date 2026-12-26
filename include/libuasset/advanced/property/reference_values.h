@@ -59,11 +59,9 @@ typedef struct uasset_reference_property_value {
  * against the package's export and import tables. Out is unchanged on error.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_reference_property_value(uasset_package* package,
-                                                         const uasset_tagged_stream_range* range,
-                                                         uint32_t ordinal,
-                                                         uasset_reference_property_value* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_get_reference_property_value(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_reference_property_value* out, uasset_error* error);
 
 /**
  * Decoded optional lazy-object GUID annotation.
@@ -93,10 +91,9 @@ typedef struct uasset_lazy_guid_annotation {
  * reports the exact annotation size. Out is unchanged on error.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_lazy_guid_annotation(const uasset_package* package,
-                                                        const uint8_t* data, size_t size,
-                                                        uasset_lazy_guid_annotation* out,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_lazy_guid_annotation(
+    const uasset_package* package, const uint8_t* data, size_t size,
+    uasset_lazy_guid_annotation* out, uasset_error* error);
 
 /**
  * Encode one plain four-byte package-index reference value.
@@ -108,8 +105,9 @@ UASSET_API uasset_status uasset_package_decode_lazy_guid_annotation(const uasset
  * bytes are exactly four bytes and are unchanged on failure. A tag setter that
  * replaces an existing reference must match its stored tag kind.
  */
-UASSET_API uasset_status uasset_package_encode_reference_value(const uasset_package* package, int32_t package_index,
-                                                   uint8_t* out, size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_reference_value(const uasset_package* package,
+                                                               int32_t package_index, uint8_t* out,
+                                                               size_t size, uasset_error* error);
 
 /**
  * Encode one optional lazy-object GUID annotation.
@@ -121,9 +119,11 @@ UASSET_API uasset_status uasset_package_encode_reference_value(const uasset_pack
  * output bytes change on error. Error diagnostics fail closed because the
  * specification does not define when a lazy reference carries an annotation.
  */
-UASSET_API uasset_status uasset_package_encode_lazy_guid_annotation(const uasset_package* package, uint8_t has_guid,
-                                                        const uint32_t guid_words[4], uint8_t* out,
-                                                        size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_lazy_guid_annotation(const uasset_package* package,
+                                                                    uint8_t has_guid,
+                                                                    const uint32_t guid_words[4],
+                                                                    uint8_t* out, size_t size,
+                                                                    uasset_error* error);
 
 /**
  * Replace one stored four-byte reference value of an existing supported
@@ -138,11 +138,9 @@ UASSET_API uasset_status uasset_package_encode_lazy_guid_annotation(const uasset
  * framing are accepted. On failure the export is unchanged; no tag, annotation
  * or table mutation occurs.
  */
-UASSET_API uasset_status uasset_package_set_reference_property_value(uasset_package* package,
-                                                         const uasset_tagged_stream_range* range,
-                                                         uint32_t ordinal,
-                                                         uint32_t expected_property_kind,
-                                                         int32_t package_index, uasset_error* error);
+UASSET_API uasset_status uasset_package_set_reference_property_value(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uint32_t expected_property_kind, int32_t package_index, uasset_error* error);
 
 /**
  * Retarget one stored LazyObjectProperty reference using caller-validated

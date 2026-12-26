@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
 
 #include <cstdio>
@@ -81,7 +81,8 @@ void test_runtime_decoders_both_endian() {
         uasset_string debug_name = {nullptr, 0U};
         size_t consumed = 0U;
         CHECK(uasset_wp_runtime_cell_data_decode(swapped ? 1U : 0U, cell.data(), cell.size(),
-                                             &cell_info, &debug_name, &consumed, nullptr) == UASSET_OK);
+                                                 &cell_info, &debug_name, &consumed,
+                                                 nullptr) == UASSET_OK);
         CHECK(consumed == cell.size() && cell_info.debug_name_length == 5U &&
               debug_name.data != nullptr &&
               std::string(debug_name.data, debug_name.length) == "CellB");
@@ -93,14 +94,15 @@ void test_runtime_decoders_both_endian() {
         put_name_order(layers, 3, 0, swapped);
         put_name_order(layers, 4, 0, swapped);
         uasset_wp_data_layer_names* names = nullptr;
-        CHECK(uasset_wp_data_layer_names_decode(swapped ? 1U : 0U, layers.data(), layers.size(), &names,
-                                            &consumed, nullptr) == UASSET_OK);
+        CHECK(uasset_wp_data_layer_names_decode(swapped ? 1U : 0U, layers.data(), layers.size(),
+                                                &names, &consumed, nullptr) == UASSET_OK);
         CHECK(names != nullptr && consumed == layers.size() &&
               uasset_wp_data_layer_names_count(names) == 2U);
         if (names != nullptr) {
             uint8_t flag = 0U;
             uasset_name_ref name;
-            CHECK(uasset_wp_data_layer_names_flag(names, &flag, nullptr) == UASSET_OK && flag == 1U);
+            CHECK(uasset_wp_data_layer_names_flag(names, &flag, nullptr) == UASSET_OK &&
+                  flag == 1U);
             CHECK(uasset_wp_data_layer_names_get(names, 0U, &name, nullptr) == UASSET_OK &&
                   name.index == 3 && name.number == 0);
             CHECK(uasset_wp_data_layer_names_get(names, 1U, &name, nullptr) == UASSET_OK &&

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <cstdio>

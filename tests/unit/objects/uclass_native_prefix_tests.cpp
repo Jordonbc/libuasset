@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/object_properties.h>
 
 #include <algorithm>
 #include <array>
@@ -54,8 +54,8 @@ bool save(uasset_package* p, Bytes& out) {
         std::fprintf(stderr, "could not save synthetic class package: %s\n", error.message);
         return false;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(data,
-                                                                             uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(
+        data, uasset_buffer_release);
     out.assign(data, data + size);
     return true;
 }
@@ -106,7 +106,7 @@ bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity iden
         entry.script_serialization_end_offset = 1;
     }
     return uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,
-                                 nullptr) == UASSET_OK &&
+                                     nullptr) == UASSET_OK &&
            save(source.get(), out);
 }
 
@@ -116,8 +116,9 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& origi
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
     uasset_error error{};
-    Package source(uasset_package_open_memory(serialized.data(), serialized.size(), &options, &error),
-                   uasset_package_release);
+    Package source(
+        uasset_package_open_memory(serialized.data(), serialized.size(), &options, &error),
+        uasset_package_release);
     if (!source) {
         std::fprintf(stderr, "could not open synthetic class package: %s\n", error.message);
         return false;
@@ -144,7 +145,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& origi
     }
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* list = nullptr;
-    const auto script = uasset_package_read_export_properties(source.get(), 0, &frame, &list, &error);
+    const auto script =
+        uasset_package_read_export_properties(source.get(), 0, &frame, &list, &error);
     if (script != UASSET_ERROR_UNSUPPORTED_OPERATION || list != nullptr) {
         uasset_tagged_property_list_release(list);
         return false;
@@ -158,9 +160,11 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& origi
     const std::uint8_t* payload = nullptr;
     std::size_t size = 0;
     return reopened &&
-           uasset_package_get_uclass_native_prefix(reopened.get(), 0, &prefix, nullptr) == UASSET_OK &&
+           uasset_package_get_uclass_native_prefix(reopened.get(), 0, &prefix, nullptr) ==
+               UASSET_OK &&
            prefix.native_tail_offset == expected_tail &&
-           uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
+           uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) ==
+               UASSET_OK &&
            payload && size == original_payload.size() &&
            std::equal(original_payload.begin(), original_payload.end(), payload);
 }
@@ -212,9 +216,10 @@ bool negatives() {
                   Identity::misleading_outer) &&
            expect("non-Class metaclass", valid, UASSET_ERROR_UNSUPPORTED_OPERATION,
                   Identity::wrong_metaclass) &&
-           expect("ordinary UObject", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::ordinary) &&
-           expect("class default object", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel,
-                  true) &&
+           expect("ordinary UObject", valid, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                  Identity::ordinary) &&
+           expect("class default object", valid, UASSET_ERROR_UNSUPPORTED_OPERATION,
+                  Identity::sentinel, true) &&
            expect("class with reflected bounds", valid, UASSET_ERROR_MALFORMED_PROPERTY,
                   Identity::sentinel, false, true) &&
            expect("UE4 class", valid, UASSET_ERROR_UNSUPPORTED_OPERATION, Identity::sentinel, false,

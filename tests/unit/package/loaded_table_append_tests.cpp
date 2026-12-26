@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -37,7 +37,8 @@ void check(bool passed, const char* expression, int line) {
 Bytes write_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     const CBuffer guard(data, uasset_buffer_release);
     CHECK(status == UASSET_OK && data != nullptr);
     if (status != UASSET_OK || data == nullptr) {
@@ -86,13 +87,15 @@ CPackage build_loaded(bool swapped, Bytes& baseline, uasset_error& error) {
     return loaded;
 }
 
-uasset_status add_loaded_import(uasset_package* package, const char* class_package, const char* class_name,
-                            const char* object_name, std::uint32_t& out_index) {
+uasset_status add_loaded_import(uasset_package* package, const char* class_package,
+                                const char* class_name, const char* object_name,
+                                std::uint32_t& out_index) {
     std::uint32_t class_package_index = 0U;
     std::uint32_t class_name_index = 0U;
     std::uint32_t object_name_index = 0U;
     uasset_error error{};
-    if (uasset_package_add_name(package, class_package, &class_package_index, &error) != UASSET_OK ||
+    if (uasset_package_add_name(package, class_package, &class_package_index, &error) !=
+            UASSET_OK ||
         uasset_package_add_name(package, class_name, &class_name_index, &error) != UASSET_OK ||
         uasset_package_add_name(package, object_name, &object_name_index, &error) != UASSET_OK) {
         return UASSET_ERROR_INTERNAL;
@@ -106,7 +109,7 @@ uasset_status add_loaded_import(uasset_package* package, const char* class_packa
 }
 
 uasset_status add_loaded_export(uasset_package* package, const recon_bytes& body, const char* name,
-                            std::uint32_t& out_index) {
+                                std::uint32_t& out_index) {
     std::uint32_t name_index = 0U;
     uasset_error error{};
     if (uasset_package_add_name(package, name, &name_index, &error) != UASSET_OK) {
@@ -124,7 +127,8 @@ void expect_write_refusal(uasset_package* package, const char* label) {
     uasset_error error{};
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     CBuffer guard(data, uasset_buffer_release);
     if (status == UASSET_OK) {
         std::cerr << "unexpected success at " << label << '\n';
@@ -154,7 +158,8 @@ void test_name_append_boundary(bool swapped) {
 
     const char* const appended_name = "ExportBoundaryName";
     std::uint32_t appended_index = 0U;
-    CHECK(uasset_package_add_name(loaded.get(), appended_name, &appended_index, &error) == UASSET_OK);
+    CHECK(uasset_package_add_name(loaded.get(), appended_name, &appended_index, &error) ==
+          UASSET_OK);
     CHECK(appended_index == names_before);
     CHECK(uasset_package_name_count(loaded.get()) == names_before + 1U);
     CHECK(loaded->package.summary.names_referenced_from_export_data_count >=
@@ -167,8 +172,8 @@ void test_name_append_boundary(bool swapped) {
     info.first_export_dependency = -1;
     info.script_serialization_end_offset = static_cast<std::int64_t>(body.script_end);
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(loaded.get(), &info, body.data, body.size, &export_index, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(loaded.get(), &info, body.data, body.size, &export_index,
+                                    &error) == UASSET_OK);
     const Bytes written = write_ok(loaded.get(), error);
     CHECK(!written.empty() && written != baseline);
     if (written.empty()) {
@@ -194,7 +199,8 @@ void test_name_append_boundary(bool swapped) {
         uasset_string_release(&value);
     }
     uasset_string appended_value{};
-    CHECK(uasset_package_get_name(reopened.get(), appended_index, &appended_value, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_name(reopened.get(), appended_index, &appended_value, nullptr) ==
+          UASSET_OK);
     CHECK(std::string(appended_value.data != nullptr ? appended_value.data : "",
                       appended_value.length) == appended_name);
     uasset_string_release(&appended_value);
@@ -204,7 +210,8 @@ void test_name_append_boundary(bool swapped) {
     CHECK(payload_copy(reopened.get(), 0U) == original_payload);
 
     uasset_string resolved{};
-    CHECK(uasset_package_resolve_name(reopened.get(), reread.object_name, &resolved, &error) == UASSET_OK);
+    CHECK(uasset_package_resolve_name(reopened.get(), reread.object_name, &resolved, &error) ==
+          UASSET_OK);
     CHECK(std::string(resolved.data != nullptr ? resolved.data : "", resolved.length) ==
           appended_name);
     uasset_string_release(&resolved);
@@ -223,7 +230,8 @@ void test_name_boundary_duplicate_and_edit(bool swapped) {
     const std::uint32_t name_count = uasset_package_name_count(loaded.get());
     const std::uint32_t header_only_index = name_count - 1U;
     uasset_string selected{};
-    CHECK(uasset_package_get_name(loaded.get(), header_only_index, &selected, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_name(loaded.get(), header_only_index, &selected, nullptr) ==
+          UASSET_OK);
     const std::string selected_name(selected.data != nullptr ? selected.data : "", selected.length);
     uasset_string_release(&selected);
     CHECK(!selected_name.empty());
@@ -239,15 +247,16 @@ void test_name_boundary_duplicate_and_edit(bool swapped) {
     // Simulate a source boundary below an existing header-only name.
     loaded->package.summary.names_referenced_from_export_data_count = 2;
     std::uint32_t reused_index = 0U;
-    CHECK(uasset_package_add_name(loaded.get(), selected_name.c_str(), &reused_index, &error) == UASSET_OK);
+    CHECK(uasset_package_add_name(loaded.get(), selected_name.c_str(), &reused_index, &error) ==
+          UASSET_OK);
     CHECK(reused_index == header_only_index);
     CHECK(loaded->package.summary.names_referenced_from_export_data_count >=
           static_cast<std::int32_t>(reused_index + 1U));
 
     const recon_bytes replacement = proved_payload(swapped, "ReplacedExport");
     CHECK(uasset_package_set_export_payload(loaded.get(), 0U, replacement.data, replacement.size, 0,
-                                        static_cast<std::int64_t>(replacement.script_end),
-                                        &error) == UASSET_OK);
+                                            static_cast<std::int64_t>(replacement.script_end),
+                                            &error) == UASSET_OK);
     const Bytes written = write_ok(loaded.get(), error);
     CHECK(!written.empty() && written != baseline);
     if (written.empty()) {
@@ -292,7 +301,8 @@ void test_name_boundary_duplicate_noop(bool swapped) {
     const std::string early_name(early.data != nullptr ? early.data : "", early.length);
     uasset_string_release(&early);
     std::uint32_t reused_index = 0U;
-    CHECK(uasset_package_add_name(loaded.get(), early_name.c_str(), &reused_index, &error) == UASSET_OK);
+    CHECK(uasset_package_add_name(loaded.get(), early_name.c_str(), &reused_index, &error) ==
+          UASSET_OK);
     CHECK(reused_index == 1U);
     CHECK(loaded->package.summary.names_referenced_from_export_data_count == before);
     CHECK(write_ok(loaded.get(), error) == baseline);
@@ -326,8 +336,8 @@ void test_payload_only_boundary(bool swapped) {
         return;
     }
     CHECK(uasset_package_set_export_payload(loaded.get(), 0U, replacement.data, replacement.size, 0,
-                                        static_cast<std::int64_t>(replacement.script_end),
-                                        &error) == UASSET_OK);
+                                            static_cast<std::int64_t>(replacement.script_end),
+                                            &error) == UASSET_OK);
     CHECK(loaded->package.summary.names_referenced_from_export_data_count ==
           static_cast<std::int32_t>(name_count));
 
@@ -411,7 +421,8 @@ void test_tagged_edit_rollback_restores_name_boundary(bool swapped) {
         return;
     }
     uasset_tagged_value_edit* edit = nullptr;
-    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &edit, &error) == UASSET_OK &&
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &edit, &error) ==
+              UASSET_OK &&
           edit != nullptr);
     if (edit == nullptr) {
         return;
@@ -442,8 +453,8 @@ void test_tagged_edit_rollback_restores_name_boundary(bool swapped) {
         "uasset_package_apply_tagged_value_edit rollback", [&](long failure_index) {
             const allocation_test::SweepResult result =
                 allocation_test::injected_call(failure_index, [&]() {
-                    return uasset_package_apply_tagged_value_edit(package.get(), edit, new_value.data,
-                                                              new_value.size, &error);
+                    return uasset_package_apply_tagged_value_edit(
+                        package.get(), edit, new_value.data, new_value.size, &error);
                 });
             CHECK(!result.escaped_exception);
             if (result.status == UASSET_OK) {
@@ -484,13 +495,13 @@ void test_tagged_edit_rollback_restores_name_boundary(bool swapped) {
     success_package->package.summary.names_referenced_from_export_data_count = 2;
     uasset_tagged_value_edit* success_edit = nullptr;
     CHECK(uasset_package_prepare_tagged_value_edit(success_package.get(), 0U, 0U, &success_edit,
-                                               &error) == UASSET_OK &&
+                                                   &error) == UASSET_OK &&
           success_edit != nullptr);
     if (success_edit != nullptr) {
         const recon_bytes success_value = re_nested_value("success-value", swapped ? 1 : 0);
         CHECK(uasset_package_apply_tagged_value_edit(success_package.get(), success_edit,
-                                                 success_value.data, success_value.size,
-                                                 &error) == UASSET_OK);
+                                                     success_value.data, success_value.size,
+                                                     &error) == UASSET_OK);
         CHECK(success_package->package.summary.names_referenced_from_export_data_count ==
               static_cast<std::int32_t>(name_count));
         CHECK(success_package->package.modified);
@@ -545,14 +556,16 @@ void test_loaded_append_success(bool swapped) {
             CHECK(uasset_package_export_count(reopened.get()) == exports_before);
             CHECK(payload_copy(reopened.get(), 0U) == original_payload);
             uasset_import_info info{};
-            CHECK(uasset_package_get_import(reopened.get(), import_index, &info, &error) == UASSET_OK);
+            CHECK(uasset_package_get_import(reopened.get(), import_index, &info, &error) ==
+                  UASSET_OK);
             CHECK(info.outer_index == -1);
         }
     }
 
     const recon_bytes appended = proved_payload(swapped, "AppendedExport");
     std::uint32_t export_index = 0U;
-    CHECK(add_loaded_export(loaded.get(), appended, "AppendedExportObject", export_index) == UASSET_OK);
+    CHECK(add_loaded_export(loaded.get(), appended, "AppendedExportObject", export_index) ==
+          UASSET_OK);
     CHECK(export_index == exports_before);
     CHECK(uasset_package_export_count(loaded.get()) == exports_before + 1U);
     const Bytes after_both = write_ok(loaded.get(), error);
@@ -571,7 +584,8 @@ void test_loaded_append_success(bool swapped) {
             CHECK(appended_copy.size() == appended.size);
             CHECK(appended_copy == Bytes(appended.data, appended.data + appended.size));
             uasset_export_info info{};
-            CHECK(uasset_package_get_export(reopened.get(), export_index, &info, &error) == UASSET_OK);
+            CHECK(uasset_package_get_export(reopened.get(), export_index, &info, &error) ==
+                  UASSET_OK);
             CHECK(info.script_serialization_end_offset ==
                   static_cast<std::int64_t>(appended.script_end));
             CHECK(info.serial_size == static_cast<std::int64_t>(appended.size));
@@ -597,8 +611,8 @@ void test_loaded_append_refusals(bool swapped) {
     unproved.first_export_dependency = -1;
     const std::uint8_t opaque[1] = {0x7FU};
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_export(loaded.get(), &unproved, opaque, sizeof(opaque), &index, &error) ==
-          UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_package_add_export(loaded.get(), &unproved, opaque, sizeof(opaque), &index,
+                                    &error) == UASSET_ERROR_PRESERVATION);
     CHECK(error.no_output == 1U);
     CHECK(uasset_package_export_count(loaded.get()) == exports_before);
     CHECK(write_ok(loaded.get(), error) == baseline);

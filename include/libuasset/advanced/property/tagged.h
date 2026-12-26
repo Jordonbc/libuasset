@@ -115,10 +115,9 @@ typedef struct uasset_tagged_property_info {
  * the package, but its name references require the original name table.
  * Rediscover after changing the export layout before using saved ordinals or
  * offsets. error may be NULL. */
-UASSET_API uasset_status uasset_package_read_tagged_properties(uasset_package* package,
-                                                   const uasset_tagged_stream_range* range,
-                                                   uasset_tagged_property_list** out_list,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_read_tagged_properties(
+    uasset_package* package, const uasset_tagged_stream_range* range,
+    uasset_tagged_property_list** out_list, uasset_error* error);
 
 /** Number of recorded tags, excluding None. Returns zero for NULL. */
 UASSET_API uint32_t uasset_tagged_property_list_count(const uasset_tagged_property_list* list);
@@ -127,8 +126,10 @@ UASSET_API uint32_t uasset_tagged_property_list_count(const uasset_tagged_proper
  * numeric property access on the original stream. Out remains unchanged on
  * error. error may be NULL. To resolve names use uasset_package_resolve_name;
  * payload slices are available via uasset_package_get_export_payload. */
-UASSET_API uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list, uint32_t ordinal,
-                                             uasset_tagged_property_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get(const uasset_tagged_property_list* list,
+                                                         uint32_t ordinal,
+                                                         uasset_tagged_property_info* out,
+                                                         uasset_error* error);
 
 /** Decoded root class-control metadata for one tagged property stream. */
 typedef struct uasset_tagged_root_control_info {
@@ -157,9 +158,9 @@ typedef struct uasset_tagged_root_control_info {
  * payload, matching tag and value offsets in uasset_tagged_property_info. Outputs
  * are unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_tagged_property_list_get_root_control(const uasset_tagged_property_list* list,
-                                                          uasset_tagged_root_control_info* out,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get_root_control(
+    const uasset_tagged_property_list* list, uasset_tagged_root_control_info* out,
+    uasset_error* error);
 
 /** Index sentinel for an absent parent, first child or next sibling type node. */
 #define UASSET_TAGGED_TYPE_NO_INDEX UINT32_MAX
@@ -186,8 +187,8 @@ typedef struct uasset_tagged_type_node_info {
  * Returns the number of preorder nodes in one tag's decoded complete type-name
  * tree. Legacy tags and invalid/NULL list or ordinal inputs return zero.
  */
-UASSET_API uint32_t uasset_tagged_property_list_type_node_count(const uasset_tagged_property_list* list,
-                                                        uint32_t ordinal);
+UASSET_API uint32_t uasset_tagged_property_list_type_node_count(
+    const uasset_tagged_property_list* list, uint32_t ordinal);
 
 /**
  * Copies one preorder type-name node for a decoded modern tag.
@@ -198,10 +199,9 @@ UASSET_API uint32_t uasset_tagged_property_list_type_node_count(const uasset_tag
  * tree and have zero nodes. Invalid arguments or indices leave out unchanged
  * and return UASSET_ERROR_INVALID_ARGUMENT; error may be NULL.
  */
-UASSET_API uasset_status uasset_tagged_property_list_get_type_node(const uasset_tagged_property_list* list,
-                                                       uint32_t ordinal, uint32_t node_index,
-                                                       uasset_tagged_type_node_info* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get_type_node(
+    const uasset_tagged_property_list* list, uint32_t ordinal, uint32_t node_index,
+    uasset_tagged_type_node_info* out, uasset_error* error);
 
 /** Release a list created by the library. NULL is accepted. */
 UASSET_API void uasset_tagged_property_list_release(uasset_tagged_property_list* list);
@@ -212,7 +212,8 @@ UASSET_API void uasset_tagged_property_list_release(uasset_tagged_property_list*
  * duplicate stored PropertyGuid values, unknown tag flag bits or negative
  * ArrayIndex validation errors. Zero for NULL.
  */
-UASSET_API uint32_t uasset_tagged_property_list_diagnostic_count(const uasset_tagged_property_list* list);
+UASSET_API uint32_t
+uasset_tagged_property_list_diagnostic_count(const uasset_tagged_property_list* list);
 
 /**
  * Copy one property-list diagnostic, mirroring the package diagnostic
@@ -221,9 +222,9 @@ UASSET_API uint32_t uasset_tagged_property_list_diagnostic_count(const uasset_ta
  * (for example negative ArrayIndex); out is unchanged on error. error may be
  * NULL.
  */
-UASSET_API uasset_status uasset_tagged_property_list_get_diagnostic(const uasset_tagged_property_list* list,
-                                                        uint32_t index, uasset_severity* out_severity,
-                                                        uasset_string* out_message, uasset_error* error);
+UASSET_API uasset_status uasset_tagged_property_list_get_diagnostic(
+    const uasset_tagged_property_list* list, uint32_t index, uasset_severity* out_severity,
+    uasset_string* out_message, uasset_error* error);
 
 #ifdef __cplusplus
 }

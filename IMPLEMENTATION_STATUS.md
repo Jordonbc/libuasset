@@ -1,6 +1,8 @@
 # libuasset implementation status
 
-Audit: uncommitted working tree · 25 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
+Audit: uncommitted tree · 26 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
+Measured snapshot; capability counts from prior verified recount. Latest checks verified 26 Dec 2026, not a release sign-off.
+Final architecture boundary audit and seam work remain ongoing.
 
 ## Coverage
 
@@ -111,14 +113,9 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   platform/runtime-only verification items remain (Windows mapped-file, big-endian host,
   editor lazy-loading). Undocumented fields/ordinals are not guessed and are implemented
   when clean-room specifications supply exact facts.
-- **Verification status:** `architecture-matrix-*` logs record 541/541
-  (Debug, shared, Clang, combined sanitizer), 7/7 extended and a Release build,
-  but predate latest FText/export-metadata, container and install updates.
-  Latest 17/17 targeted container tests passed afterward; final 542-test matrix,
-  README-example install compile/link and FText/export-metadata tests remain
-  unrerun. Full 100% remains blocked by specification facts above; unverified
-  items include Windows/MSVC, big-endian hosts, editor lazy-loading and
-  exhaustive allocation-failure injection.
+- **Verification status:** current evidence recorded below; full 100% remains
+  specification-blocked, and Windows/MSVC, big-endian, editor lazy-loading and
+  exhaustive allocation-failure injection remain unverified.
 
 ### Serialization status
 Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design).
@@ -136,10 +133,10 @@ documented) and verified against current code and tests. Totals and areas follow
   relocation proof; offset-table/trailer/bulk/metadata/world-tile reconstruction and final write
   validation; UWorld/World Partition/Level metadata prefixes; C ABI manifests and allocation
   sweeps. Writers preserve unmodified source bytes in supported paths and reject unsafe opaque relocation.
-- **Verified test evidence:** normal Debug, Release, shared, Clang, extended and sanitizer suites;
+- **Verified test evidence (26 Dec 2026, not release sign-off):** normal Debug, shared, Clang and sanitizer suites plus extended; Release build exit 0;
   independent expected-byte vectors for core formats, both byte orders, variable-length growth
   and shrinkage, malformed/overflow/atomic failure, C11 ABI and allocation-failure sweeps; plus
-  a full C ABI semantic-edit/reopen workflow test. Latest matrix results are recorded below.
+  a full C ABI semantic-edit/reopen workflow test including the semantic reference edit. Latest verified results are recorded below.
 - **Remaining blockers:** 90 Partial + 226 No + 5 Unverified = 321 rows include unresolved clean-room
   specification facts (`U-001`/`003`/`007`/`008`/`009`/`010`/`U-006` hash/descriptor layouts,
   legacy pre-FProperties schemas and RF_Load/name-hash/table defaults), deliberate scope
@@ -402,7 +399,7 @@ enumerator display data, and post-load migration/preservation behavior.
 
 ## Policy and verification
 
-- **Property conversion and reference write boundary:** `uasset_package_convert_property_value` closes writer-side numeric, Byte/Enum, string/name and Base/None FText retyping (`PSCALAR-005.001`, `PSTR-005.002`, `PVAL-014.005/006`); `uasset_package_set_lazy_reference_property_value_with_guid_proof` verifies an existing target annotation instead of guessing GUIDs (`PVAL-020.002`, `PVAL-024.002`). `uasset_package_clear_soft_path_property_to_null` reuses an existing null table entry; specified static/multicast delegate and FieldPath writers exist, while soft-path insertion/reindex (`OBJREF-003.003`, `OBJREF-009.007`, `OBJREF-011.002`), legacy soft-path/alias emission, unresolved named-format/dynamic-delegate payload schemas (`U-001`) and `RF_Load` bits (`U-009`) stay refused.
+- **Property conversion and reference write boundary:** `uasset_package_convert_property_value` covers numeric/Byte/Enum/string/name and Base/None FText retyping (`PSCALAR-005.001`, `PSTR-005.002`, `PVAL-014.005/006`); lazy-reference writes verify an existing target annotation (`PVAL-020.002`, `PVAL-024.002`); soft-path clearing reuses an existing null entry. Delegate/FieldPath writers exist; soft-path insertion/reindex (`OBJREF-003.003`, `OBJREF-009.007`, `OBJREF-011.002`), legacy aliases, unresolved `U-001` payload schemas and `RF_Load` bits (`U-009`) remain refused.
 - **Documentation/policy inconsistencies (not missing binary layouts):** DISC-001/DISC-002 cover the
   `DataResourceOffset` `0` versus `-1` sentinel (`WRITE-004.005`, `WRITE-014.009`, `REJECT-007.002`,
   `VALID-003.008`, and related summary/validation rows; policy discrepancy). DISC-003 through DISC-007 are
@@ -420,15 +417,17 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Two install logs passed installed-header C11/C++23, static/shared link and
-`consumer.run`, but predate README-example compile/link. Matrix logs pass
-541/541 (nested editing/container schemas) plus 7/7 extended; final 542-test
-matrix not rerun. Targeted container tests passed 17/17. Validation of 74 local
-packages passed `validate --verify-hash` and byte-identical `roundtrip`;
-non-automated/unreproducible. No Windows, big-endian or editor inference.
+Verified 26 Dec 2026 (not a release sign-off): the `architecture-definitive-*`
+install log passed C11/C++23 headers, static/shared link, `consumer.run` and
+README-example compile/link on both variants (semantic reference edit covered
+by its passing test); paired logs record 545/545 Debug/shared/Clang/sanitizers, 7/7
+extended and Release build exit 0. Earlier `architecture-release-*`,
+`architecture-matrix-*` and `architecture-install-stable-*` logs are
+historical. Manual 74-package validation passed `validate --verify-hash` and
+byte-identical `roundtrip` (non-automated/unreproducible). Final architecture
+boundary audit and seam work remain ongoing; no Windows, big-endian or editor inference.
 
-Use pinned third-party algorithms. Track missing codecs, external schemas and missing tests separately from
-format gaps. Opaque preservation is not semantic support.
-
-This is a planning summary, not a per-capability ledger. Retain the detailed audit in version history for IDs,
-evidence and recounts. Update totals only from a verified recount; record the revision and test scope.
+Use pinned third-party algorithms. Track missing codecs, external schemas and
+tests separately from format gaps. Opaque preservation is not semantic support.
+Planning summary; detailed IDs/evidence/recounts stay in version history.
+Update totals only from a verified recount with revision and test scope.

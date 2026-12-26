@@ -27,10 +27,12 @@ typedef struct uasset_semantic_validation_report uasset_semantic_validation_repo
  * error may be NULL.
  */
 UASSET_API uasset_status uasset_package_validate_semantic_consistency(
-    const uasset_package* package, uasset_semantic_validation_report** out_report, uasset_error* error);
+    const uasset_package* package, uasset_semantic_validation_report** out_report,
+    uasset_error* error);
 
 /** Returns the number of semantic consistency warnings, or 0 for NULL. */
-UASSET_API uint32_t uasset_semantic_validation_report_count(const uasset_semantic_validation_report* report);
+UASSET_API uint32_t
+uasset_semantic_validation_report_count(const uasset_semantic_validation_report* report);
 
 /**
  * Copies one semantic consistency warning.
@@ -40,13 +42,13 @@ UASSET_API uint32_t uasset_semantic_validation_report_count(const uasset_semanti
  * uasset_string_release. On failure outputs are unchanged or empty as documented
  * by uasset_string allocation failure semantics. error may be NULL.
  */
-UASSET_API uasset_status uasset_semantic_validation_report_get(const uasset_semantic_validation_report* report,
-                                                   uint32_t index, uasset_severity* out_severity,
-                                                   uasset_string* out_section, uasset_string* out_message,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_semantic_validation_report_get(
+    const uasset_semantic_validation_report* report, uint32_t index, uasset_severity* out_severity,
+    uasset_string* out_section, uasset_string* out_message, uasset_error* error);
 
 /** Releases a report created by uasset_package_validate_semantic_consistency. */
-UASSET_API void uasset_semantic_validation_report_release(uasset_semantic_validation_report* report);
+UASSET_API void
+uasset_semantic_validation_report_release(uasset_semantic_validation_report* report);
 
 #ifdef __cplusplus
 }

@@ -9,6 +9,7 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "assets/texture_native.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 #include "package/package.h"
@@ -24,7 +25,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "asset-types";
-constexpr const char* GDataTableClassPath = "/Script/Engine.DataTable";
 constexpr std::size_t GExpressionMaskCount = 5U;
 constexpr std::uint32_t GMaxListEntries = 1U << 20;
 constexpr std::uint64_t GMinShaderMapEntryBytes = 4U;
@@ -69,41 +69,43 @@ constexpr std::array<AssetClassRow, 40> GAssetClasses = {{
     {"/Script/Engine.MaterialInterface", UASSET_ASSET_FAMILY_MATERIAL_INTERFACE, true, true, true,
      false, false},
     {"/Script/Engine.Material", UASSET_ASSET_FAMILY_MATERIAL, true, true, true, false, false},
-    {"/Script/Engine.MaterialFunction", UASSET_ASSET_FAMILY_MATERIAL_FUNCTION, true, true, true, false,
-     false},
-    {"/Script/Engine.MaterialInstance", UASSET_ASSET_FAMILY_MATERIAL_INSTANCE, true, true, true, false,
-     false},
-    {"/Script/Engine.MaterialInstanceConstant", UASSET_ASSET_FAMILY_MATERIAL_INSTANCE, true, true, true,
+    {"/Script/Engine.MaterialFunction", UASSET_ASSET_FAMILY_MATERIAL_FUNCTION, true, true, true,
      false, false},
-    {"/Script/Engine.MaterialExpression", UASSET_ASSET_FAMILY_MATERIAL_EXPRESSION, true, false, false,
+    {"/Script/Engine.MaterialInstance", UASSET_ASSET_FAMILY_MATERIAL_INSTANCE, true, true, true,
      false, false},
+    {"/Script/Engine.MaterialInstanceConstant", UASSET_ASSET_FAMILY_MATERIAL_INSTANCE, true, true,
+     true, false, false},
+    {"/Script/Engine.MaterialExpression", UASSET_ASSET_FAMILY_MATERIAL_EXPRESSION, true, false,
+     false, false, false},
     {"/Script/Engine.AssetUserData", UASSET_ASSET_FAMILY_ASSET_USER_DATA, true, false, false, false,
      false},
-    {"/Script/Engine.AssetImportData", UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA, true, true, false, false,
-     false},
+    {"/Script/Engine.AssetImportData", UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA, true, true, false,
+     false, false},
     {"/Script/Engine.Texture", UASSET_ASSET_FAMILY_TEXTURE, true, true, false, false, true},
     {"/Script/Engine.Texture2D", UASSET_ASSET_FAMILY_TEXTURE2D, true, true, true, false, true},
     {"/Script/Engine.StaticMesh", UASSET_ASSET_FAMILY_STATIC_MESH, true, true, true, false, true},
     {"/Script/Engine.Skeleton", UASSET_ASSET_FAMILY_SKELETON, true, true, true, false, false},
-    {"/Script/Engine.SkeletalMesh", UASSET_ASSET_FAMILY_SKELETAL_MESH, true, true, true, false, true},
-    {"/Script/Engine.AnimSequenceBase", UASSET_ASSET_FAMILY_ANIM_SEQUENCE_BASE, true, true, true, false,
+    {"/Script/Engine.SkeletalMesh", UASSET_ASSET_FAMILY_SKELETAL_MESH, true, true, true, false,
+     true},
+    {"/Script/Engine.AnimSequenceBase", UASSET_ASSET_FAMILY_ANIM_SEQUENCE_BASE, true, true, true,
+     false, false},
+    {"/Script/Engine.AnimSequence", UASSET_ASSET_FAMILY_ANIM_SEQUENCE, true, true, true, false,
      false},
-    {"/Script/Engine.AnimSequence", UASSET_ASSET_FAMILY_ANIM_SEQUENCE, true, true, true, false, false},
     {"/Script/Engine.SoundWave", UASSET_ASSET_FAMILY_SOUND_WAVE, true, true, true, false, true},
     {"/Script/Engine.SoundCue", UASSET_ASSET_FAMILY_SOUND_CUE, true, true, false, false, false},
     {"/Script/Engine.SoundBase", UASSET_ASSET_FAMILY_SOUND_BASE, true, false, false, false, false},
-    {"/Script/UMG.WidgetBlueprintGeneratedClass", UASSET_ASSET_FAMILY_WIDGET_BG_CLASS, true, true, true,
-     false, false},
+    {"/Script/UMG.WidgetBlueprintGeneratedClass", UASSET_ASSET_FAMILY_WIDGET_BG_CLASS, true, true,
+     true, false, false},
     {"/Script/UMG.WidgetTree", UASSET_ASSET_FAMILY_WIDGET_TREE, true, false, false, false, false},
     {"/Script/UMG.UserWidget", UASSET_ASSET_FAMILY_USER_WIDGET, true, false, false, false, false},
     {"/Script/AIModule.BehaviorTree", UASSET_ASSET_FAMILY_BEHAVIOR_TREE, true, false, false, false,
      false},
-    {"/Script/AIModule.BlackboardData", UASSET_ASSET_FAMILY_BLACKBOARD_DATA, true, false, false, false,
-     false},
+    {"/Script/AIModule.BlackboardData", UASSET_ASSET_FAMILY_BLACKBOARD_DATA, true, false, false,
+     false, false},
     {"/Script/EnhancedInput.InputMappingContext", UASSET_ASSET_FAMILY_INPUT_MAPPING_CONTEXT, true,
      false, true, false, false},
-    {"/Script/EnhancedInput.InputAction", UASSET_ASSET_FAMILY_INPUT_ACTION, true, false, false, false,
-     false},
+    {"/Script/EnhancedInput.InputAction", UASSET_ASSET_FAMILY_INPUT_ACTION, true, false, false,
+     false, false},
     {"/Script/Engine.World", UASSET_ASSET_FAMILY_WORLD, true, true, true, false, false},
     {"/Script/Engine.Level", UASSET_ASSET_FAMILY_LEVEL, true, true, true, false, false},
     {"/Script/Engine.WorldPartition", UASSET_ASSET_FAMILY_WORLD_PARTITION, true, true, false, false,
@@ -113,17 +115,18 @@ constexpr std::array<AssetClassRow, 40> GAssetClasses = {{
      false},
     {"/Script/Engine.LevelInstance", UASSET_ASSET_FAMILY_LEVEL_INSTANCE, true, true, false, false,
      false},
-    {"/Script/Engine.WorldDataLayers", UASSET_ASSET_FAMILY_WORLD_DATA_LAYERS, true, true, false, false,
-     false},
+    {"/Script/Engine.WorldDataLayers", UASSET_ASSET_FAMILY_WORLD_DATA_LAYERS, true, true, false,
+     false, false},
     {"/Script/Engine.DataLayerInstance", UASSET_ASSET_FAMILY_DATA_LAYER_INSTANCE, true, true, false,
      false, false},
     {"/Script/Engine.WorldSettings", UASSET_ASSET_FAMILY_WORLD_SETTINGS, true, true, false, false,
      false},
-    {"/Script/Engine.WorldComposition", UASSET_ASSET_FAMILY_WORLD_COMPOSITION, true, true, true, false,
+    {"/Script/Engine.WorldComposition", UASSET_ASSET_FAMILY_WORLD_COMPOSITION, true, true, true,
+     false, false},
+    {"/Script/LevelSequence.LevelSequence", UASSET_ASSET_FAMILY_LEVEL_SEQUENCE, true, true, true,
+     false, false},
+    {"/Script/ControlRig.ControlRig", UASSET_ASSET_FAMILY_CONTROL_RIG, true, true, true, false,
      false},
-    {"/Script/LevelSequence.LevelSequence", UASSET_ASSET_FAMILY_LEVEL_SEQUENCE, true, true, true, false,
-     false},
-    {"/Script/ControlRig.ControlRig", UASSET_ASSET_FAMILY_CONTROL_RIG, true, true, true, false, false},
 }};
 
 /** Finds a class row by exact path. */
@@ -139,7 +142,7 @@ const AssetClassRow* find_class_row(std::string_view path) noexcept {
 } // namespace
 
 uasset_status uasset_asset_classify_class_path(const char* class_path, uasset_asset_class_info* out,
-                                       uasset_error* error) {
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -174,8 +177,8 @@ uasset_status uasset_asset_classify_class_path(const char* class_path, uasset_as
 }
 
 uasset_status uasset_asset_import_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                      uint8_t has_json_blob, uasset_string* out_json,
-                                      size_t* out_consumed, uasset_error* error) {
+                                              uint8_t has_json_blob, uasset_string* out_json,
+                                              size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -184,7 +187,8 @@ uasset_status uasset_asset_import_data_decode(uint8_t swapped, const uint8_t* da
                                     "Input and outputs are required", GSection);
             }
             if (has_json_blob == 0U) {
-                const uasset_status string_status = make_uasset_string(std::string(), out_json, error);
+                const uasset_status string_status =
+                    make_uasset_string(std::string(), out_json, error);
                 if (string_status != UASSET_OK) {
                     return string_status;
                 }
@@ -210,9 +214,9 @@ uasset_status uasset_asset_import_data_decode(uint8_t swapped, const uint8_t* da
 }
 
 uasset_status uasset_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                         uasset_byte_range* out_blocks, uint32_t capacity,
-                                         uint32_t* out_count, uint64_t* out_consumed,
-                                         uasset_error* error) {
+                                                 uasset_byte_range* out_blocks, uint32_t capacity,
+                                                 uint32_t* out_count, uint64_t* out_consumed,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -281,9 +285,9 @@ uasset_status uasset_material_shader_maps_decode(uint8_t swapped, const uint8_t*
 }
 
 uasset_status uasset_expression_input_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t pins_store_fname, uint8_t material_input,
-                                     uasset_expression_input_info* out, size_t* out_consumed,
-                                     uasset_error* error) {
+                                             uint8_t pins_store_fname, uint8_t material_input,
+                                             uasset_expression_input_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -346,8 +350,8 @@ uasset_status uasset_expression_input_decode(uint8_t swapped, const uint8_t* dat
 }
 
 uasset_status uasset_texture2d_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uasset_texture2d_prefix_info* out, size_t* out_consumed,
-                                     uasset_error* error) {
+                                             uasset_texture2d_prefix_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -355,42 +359,36 @@ uasset_status uasset_texture2d_prefix_decode(uint8_t swapped, const uint8_t* dat
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            std::uint8_t global_flags = 0U;
-            std::uint8_t class_flags = 0U;
-            libuasset::Status status = reader.read_u8(global_flags);
-            status = status ? reader.read_u8(class_flags) : status;
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Texture2D strip flags are truncated", GSection);
-            }
-            bool cooked = false;
-            status = reader.read_bool32(cooked);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Texture2D bCooked bool is truncated or invalid", GSection);
+            const std::span<const std::uint8_t> bytes =
+                size != 0U ? std::span<const std::uint8_t>(data, size)
+                           : std::span<const std::uint8_t>{};
+            ValueResult<libuasset::Texture2DNativePrefix> decoded =
+                libuasset::decode_texture2d_header_prefix(swapped != 0U, bytes);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_texture2d_prefix_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
-            result.global_strip_flags = global_flags;
-            result.class_strip_flags = class_flags;
-            classify_strip_flags(global_flags, result.editor_only_strip_flag,
-                                 result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
-                                 result.has_unknown_global_bits);
-            result.b_cooked = cooked ? 1U : 0U;
-            result.has_cooked_platform_block = cooked ? 1U : 0U;
-            result.platform_block_offset = reader.position();
+            result.global_strip_flags = decoded->strip.global_flags;
+            result.class_strip_flags = decoded->strip.class_flags;
+            result.editor_only_strip_flag = decoded->strip.editor_only;
+            result.audio_visual_strip_flag = decoded->strip.audio_visual;
+            result.needed_for_cooking_strip_flag = decoded->strip.needed_for_cooking;
+            result.unknown_global_bits = decoded->strip.unknown_global;
+            result.has_unknown_global_bits = decoded->strip.has_unknown_global;
+            result.b_cooked = decoded->b_cooked;
+            result.has_cooked_platform_block = decoded->b_cooked;
+            result.platform_block_offset = decoded->cooked_platform_block_offset;
             *out = result;
-            *out_consumed = static_cast<size_t>(reader.position());
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GSection, "Unexpected texture header decode failure");
 }
 
-uasset_status uasset_texture2d_validate_uncooked(const uasset_texture2d_prefix_info* info, uasset_error* error) {
+uasset_status uasset_texture2d_validate_uncooked(const uasset_texture2d_prefix_info* info,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -398,10 +396,12 @@ uasset_status uasset_texture2d_validate_uncooked(const uasset_texture2d_prefix_i
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Header info is required",
                                     GSection);
             }
-            if (info->b_cooked != 0U || info->has_cooked_platform_block != 0U) {
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
-                                    "Cooked UTexture2D platform data is outside uncooked scope",
-                                    GSection);
+            libuasset::Texture2DNativePrefix prefix;
+            prefix.b_cooked = info->b_cooked;
+            prefix.has_cooked_branch = info->has_cooked_platform_block;
+            const libuasset::Status uncooked = libuasset::validate_texture2d_uncooked(prefix);
+            if (!uncooked) {
+                return set_error(error, uncooked.error());
             }
             return UASSET_OK;
         },
@@ -409,9 +409,9 @@ uasset_status uasset_texture2d_validate_uncooked(const uasset_texture2d_prefix_i
 }
 
 uasset_status uasset_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                      uint8_t has_legacy_compression_name,
-                                      uasset_sound_wave_prefix_info* out, size_t* out_consumed,
-                                      uasset_error* error) {
+                                              uint8_t has_legacy_compression_name,
+                                              uasset_sound_wave_prefix_info* out,
+                                              size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -456,10 +456,11 @@ uasset_status uasset_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* da
         GSection, "Unexpected sound wave prefix decode failure");
 }
 
-uasset_status uasset_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                              uint8_t has_saved_cached_data_gate,
-                                              uasset_material_interface_prefix_info* out,
-                                              size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data,
+                                                      size_t size,
+                                                      uint8_t has_saved_cached_data_gate,
+                                                      uasset_material_interface_prefix_info* out,
+                                                      size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -494,9 +495,9 @@ uasset_status uasset_material_interface_prefix_decode(uint8_t swapped, const uin
 }
 
 uasset_status uasset_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                       uint8_t has_nav_collision_ref,
-                                       uasset_static_mesh_prefix_info* out, size_t* out_consumed,
-                                       uasset_error* error) {
+                                               uint8_t has_nav_collision_ref,
+                                               uasset_static_mesh_prefix_info* out,
+                                               size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -558,8 +559,9 @@ uasset_status uasset_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* d
 }
 
 uasset_status uasset_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t has_strip_and_graph, uasset_sound_cue_prefix_info* out,
-                                     size_t* out_consumed, uasset_error* error) {
+                                             uint8_t has_strip_and_graph,
+                                             uasset_sound_cue_prefix_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -600,73 +602,4 @@ uasset_status uasset_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* dat
             return UASSET_OK;
         },
         GSection, "Unexpected sound cue prefix decode failure");
-}
-
-uasset_status uasset_package_decode_data_table_header(const uasset_package* package, uint32_t export_index,
-                                              int32_t* out_num_rows, uint64_t* out_data_offset,
-                                              uint64_t* out_data_size, uint8_t* out_is_opaque,
-                                              uasset_error* error) {
-    return guard_tagged_operation(
-        error,
-        [&]() -> uasset_status {
-            if (package == nullptr || out_num_rows == nullptr || out_data_offset == nullptr ||
-                out_data_size == nullptr || out_is_opaque == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and outputs are required", GSection);
-            }
-            const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", GSection);
-            }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
-            const ValueResult<std::string> class_path =
-                libuasset::resolve_object_path(source, entry.class_index, {});
-            if (!class_path) {
-                return set_error(error, class_path.error());
-            }
-            if (*class_path != GDataTableClassPath) {
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export class is not /Script/Engine.DataTable", GSection);
-            }
-            uasset_object_property_frame frame;
-            std::memset(&frame, 0, sizeof(frame));
-            uasset_tagged_property_list* list = nullptr;
-            const uasset_status discovery = uasset_package_read_export_properties(
-                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
-            if (discovery != UASSET_OK) {
-                return discovery;
-            }
-            uasset_tagged_property_list_release(list);
-            std::span<const std::uint8_t> payload;
-            if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", GSection);
-            }
-            if (frame.native_tail_offset > payload.size()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "DataTable native tail offset exceeds payload", GSection);
-            }
-            libuasset::BinaryReader reader(payload, source.byte_swapped);
-            libuasset::Status seek = reader.seek(frame.native_tail_offset);
-            if (!seek) {
-                return set_error(error, seek.error());
-            }
-            std::int32_t num_rows = 0;
-            const libuasset::Status read = reader.read_i32(num_rows);
-            const std::size_t max_rows = libuasset::bounded_limit(
-                libuasset::effective_max_entries(source.limits), GMaxListEntries);
-            if (!read || num_rows < 0 || static_cast<std::uint32_t>(num_rows) > max_rows) {
-                return set_error(error, libuasset::bounded_limit_error(
-                                            libuasset::ErrorCategory::malformed_structure,
-                                            "DataTable NumRows is invalid or truncated", GSection,
-                                            "data_table.num_rows", max_rows));
-            }
-            *out_num_rows = num_rows;
-            *out_data_offset = frame.native_tail_offset;
-            *out_data_size = payload.size() - frame.native_tail_offset;
-            *out_is_opaque = 1U;
-            return UASSET_OK;
-        },
-        GSection, "Unexpected DataTable header decode failure");
 }

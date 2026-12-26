@@ -1,10 +1,10 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/metadata_views.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/stream.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/tagged_edit.h>
@@ -40,7 +40,8 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
-using EditOwner = std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
+using EditOwner =
+    std::unique_ptr<uasset_tagged_value_edit, decltype(&uasset_tagged_value_edit_release)>;
 using ListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
 
@@ -333,9 +334,9 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
         uasset_section_info left_section{};
         uasset_section_info right_section{};
         CHECK(uasset_package_get_section(left, section_index, &left_section_name, &left_section,
-                                     &error) == UASSET_OK);
+                                         &error) == UASSET_OK);
         CHECK(uasset_package_get_section(right, section_index, &right_section_name, &right_section,
-                                     &error) == UASSET_OK);
+                                         &error) == UASSET_OK);
         compare_strings(compare_optional_strings(left_section_name, right_section_name),
                         "section name");
         compare_strings(left_section.offset == right_section.offset &&
@@ -351,10 +352,10 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
         uasset_string right_path{};
         std::uint32_t left_tags = 0U;
         std::uint32_t right_tags = 0U;
-        CHECK(uasset_package_get_metadata_object(left, object_index, &left_path, &left_tags, &error) ==
-              UASSET_OK);
+        CHECK(uasset_package_get_metadata_object(left, object_index, &left_path, &left_tags,
+                                                 &error) == UASSET_OK);
         CHECK(uasset_package_get_metadata_object(right, object_index, &right_path, &right_tags,
-                                             &error) == UASSET_OK);
+                                                 &error) == UASSET_OK);
         compare_strings(compare_optional_strings(left_path, right_path), "metadata object path");
         compare_strings(left_tags == right_tags, "metadata object tag count");
         uasset_string_release(&left_path);
@@ -365,9 +366,9 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
             uasset_string right_key{};
             uasset_string right_value{};
             CHECK(uasset_package_get_metadata_object_tag(left, object_index, tag_index, &left_key,
-                                                     &left_value, &error) == UASSET_OK);
+                                                         &left_value, &error) == UASSET_OK);
             CHECK(uasset_package_get_metadata_object_tag(right, object_index, tag_index, &right_key,
-                                                     &right_value, &error) == UASSET_OK);
+                                                         &right_value, &error) == UASSET_OK);
             compare_strings(compare_optional_strings(left_key, right_key), "metadata tag key");
             compare_strings(compare_optional_strings(left_value, right_value),
                             "metadata tag value");
@@ -385,8 +386,8 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
         uasset_string right_value{};
         CHECK(uasset_package_get_metadata_root(left, root_index, &left_key, &left_value, &error) ==
               UASSET_OK);
-        CHECK(uasset_package_get_metadata_root(right, root_index, &right_key, &right_value, &error) ==
-              UASSET_OK);
+        CHECK(uasset_package_get_metadata_root(right, root_index, &right_key, &right_value,
+                                               &error) == UASSET_OK);
         compare_strings(compare_optional_strings(left_key, right_key), "metadata root key");
         compare_strings(compare_optional_strings(left_value, right_value), "metadata root value");
         uasset_string_release(&left_key);
@@ -403,8 +404,8 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
     uasset_string right_parent{};
     CHECK(uasset_package_get_world_tile_info(left, &left_tile, &left_layer, &left_parent, &error) ==
           UASSET_OK);
-    CHECK(uasset_package_get_world_tile_info(right, &right_tile, &right_layer, &right_parent, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_world_tile_info(right, &right_tile, &right_layer, &right_parent,
+                                             &error) == UASSET_OK);
     compare_strings(
         left_tile.present == right_tile.present && left_tile.position_x == right_tile.position_x &&
             left_tile.position_y == right_tile.position_y &&
@@ -440,9 +441,10 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
         std::uint32_t left_tags = 0U;
         std::uint32_t right_tags = 0U;
         CHECK(uasset_package_get_asset_registry_object(left, object_index, &left_path, &left_class,
-                                                   &left_tags, &error) == UASSET_OK);
-        CHECK(uasset_package_get_asset_registry_object(right, object_index, &right_path, &right_class,
-                                                   &right_tags, &error) == UASSET_OK);
+                                                       &left_tags, &error) == UASSET_OK);
+        CHECK(uasset_package_get_asset_registry_object(right, object_index, &right_path,
+                                                       &right_class, &right_tags,
+                                                       &error) == UASSET_OK);
         compare_strings(compare_optional_strings(left_path, right_path), "asset registry path");
         compare_strings(compare_optional_strings(left_class, right_class), "asset registry class");
         compare_strings(left_tags == right_tags, "asset registry tag count");
@@ -456,9 +458,9 @@ bool compare_packages(uasset_package* left, uasset_package* right, bool expect_r
             uasset_string right_key{};
             uasset_string right_value{};
             CHECK(uasset_package_get_asset_registry_tag(left, object_index, tag_index, &left_key,
-                                                    &left_value, &error) == UASSET_OK);
+                                                        &left_value, &error) == UASSET_OK);
             CHECK(uasset_package_get_asset_registry_tag(right, object_index, tag_index, &right_key,
-                                                    &right_value, &error) == UASSET_OK);
+                                                        &right_value, &error) == UASSET_OK);
             compare_strings(compare_optional_strings(left_key, right_key),
                             "asset registry tag key");
             compare_strings(compare_optional_strings(left_value, right_value),
@@ -492,7 +494,8 @@ bool write_and_reopen(uasset_package* package, std::vector<std::uint8_t>& bytes)
     uasset_write_options_init(&options);
     std::uint8_t* raw = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, &options, &raw, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, &options, &raw, &size, &error);
     CHECK(status == UASSET_OK);
     if (status != UASSET_OK || raw == nullptr) {
         uasset_buffer_release(raw);
@@ -532,12 +535,12 @@ void test_metadata_sections_parity() {
     uasset_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
     PackageOwner canonical_reopened(uasset_package_open_memory(canonical_written.data(),
-                                                           canonical_written.size(), &open_options,
-                                                           &error),
+                                                               canonical_written.size(),
+                                                               &open_options, &error),
                                     uasset_package_release);
     PackageOwner swapped_reopened(uasset_package_open_memory(swapped_written.data(),
-                                                         swapped_written.size(), &open_options,
-                                                         &error),
+                                                             swapped_written.size(), &open_options,
+                                                             &error),
                                   uasset_package_release);
     CHECK(canonical_reopened != nullptr && swapped_reopened != nullptr);
     if (canonical_reopened != nullptr && swapped_reopened != nullptr) {
@@ -564,7 +567,8 @@ bool read_property_signature(uasset_package* package, std::uint32_t& count,
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* raw = nullptr;
     uasset_error error{};
-    const uasset_status status = uasset_package_read_export_properties(package, 0U, &frame, &raw, &error);
+    const uasset_status status =
+        uasset_package_read_export_properties(package, 0U, &frame, &raw, &error);
     CHECK(status == UASSET_OK && raw != nullptr);
     if (status != UASSET_OK || raw == nullptr) {
         return false;
@@ -595,13 +599,14 @@ bool property_probe(bool swapped, std::vector<std::uint8_t>& serialized, std::ui
         return false;
     }
     uasset_tagged_value_edit* raw_edit = nullptr;
-    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &raw_edit, &error) == UASSET_OK);
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &raw_edit, &error) ==
+          UASSET_OK);
     if (raw_edit == nullptr) {
         return false;
     }
     EditOwner edit(raw_edit, uasset_tagged_value_edit_release);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), replacement.data,
-                                             replacement.size, &error) == UASSET_OK);
+                                                 replacement.size, &error) == UASSET_OK);
     if (!write_and_reopen(package.get(), serialized)) {
         return false;
     }

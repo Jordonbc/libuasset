@@ -68,7 +68,29 @@ endif()
 endforeach()
 
 set(LIBUASSET_CONSUMER_SOURCE "${CMAKE_CURRENT_LIST_DIR}/consumer.c")
-add_executable(libuasset_install_consumer "${LIBUASSET_CONSUMER_SOURCE}")
+# LIBUASSET_REPO_ROOT is used here for the fixture and below for README.md. The
+# installed package remains the only libuasset include path and library link.
+# Compile the shared synthetic C ABI fixture from repository test support as a
+# separate object library, so the consumer stays strict C11 while only the
+# fixture is C++ and no second executable or fixture copy is introduced. No
+# libuasset include directory or library is needed to build the fixture.
+set(_support_root "${LIBUASSET_REPO_ROOT}/tests/support")
+set(_fixture_source "${_support_root}/api/c_abi_acceptance_fixture.cpp")
+if(NOT EXISTS "${_fixture_source}")
+message(FATAL_ERROR
+"Synthetic fixture source not found under ${_support_root}: ${_fixture_source}")
+endif()
+add_library(libuasset_install_consumer_fixture OBJECT "${_fixture_source}")
+target_include_directories(libuasset_install_consumer_fixture PRIVATE
+"${_support_root}/api")
+set_target_properties(libuasset_install_consumer_fixture PROPERTIES
+POSITION_INDEPENDENT_CODE ON
+CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+add_executable(libuasset_install_consumer
+"${LIBUASSET_CONSUMER_SOURCE}"
+$<TARGET_OBJECTS:libuasset_install_consumer_fixture>)
+target_include_directories(libuasset_install_consumer PRIVATE
+"${LIBUASSET_REPO_ROOT}/tests")
 
 # Compile and link the README C11 example verbatim against the installed
 # package. Its placeholder export/property values are not runnable, so only
@@ -78,7 +100,7 @@ if(NOT LIBUASSET_REPO_ROOT OR NOT EXISTS "${_readme}")
 message(FATAL_ERROR "README.md not found: ${_readme}")
 endif()
 file(READ "${_readme}" _readme_content)
-string(FIND "${_readme_content}" "#### C11 example: discover, lookup, decode, edit, save and reopen\n"
+string(FIND "${_readme_content}" "#### C11 example: discover, lookup, resolve, edit, save and reopen\n"
 _readme_heading)
 if(_readme_heading EQUAL -1)
 message(FATAL_ERROR "README C11 example heading not found")

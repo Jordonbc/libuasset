@@ -32,13 +32,12 @@ uasset_status malformed_bits(uasset_error* error, const char* message) {
 
 extern "C" {
 
-uasset_status uasset_package_get_asset_registry_effective_used_in_game(const uasset_package* package,
-                                                               uasset_asset_registry_bitset kind,
-                                                               uint32_t entry_index,
-                                                               uint8_t* out_used_in_game,
-                                                               uasset_error* error) {
+uasset_status uasset_package_get_asset_registry_effective_used_in_game(
+    const uasset_package* package, uasset_asset_registry_bitset kind, uint32_t entry_index,
+    uint8_t* out_used_in_game, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, "asset-registry", "Unexpected asset registry flag read failure", [&]() -> uasset_status {
+        error, "asset-registry", "Unexpected asset registry flag read failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_used_in_game == nullptr) {
                 return invalid_request(error, "Package and output pointer must be non-NULL");
             }
@@ -52,7 +51,8 @@ uasset_status uasset_package_get_asset_registry_effective_used_in_game(const uas
                 bits = &source.asset_registry.dependency.import_used_in_game;
                 item_count = source.imports.entries().size();
                 break;
-            case static_cast<BitsetUnderlying>(UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
+            case static_cast<BitsetUnderlying>(
+                UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
                 bits = &source.asset_registry.dependency.soft_package_used_in_game;
                 item_count = source.soft_package_references.references.size();
                 break;

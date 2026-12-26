@@ -266,14 +266,14 @@ Status decode_section_elements(DecodeState& state, BinaryReader& reader, std::ui
         return std::unexpected(count.error());
     }
     const ValueResult<std::uint32_t> section =
-        create_section_node(state, parent, UASSET_VALUE_ARRAY, role, name, "Array");
+        create_section_node(state, parent, GValueKindArray, role, name, "Array");
     if (!section) {
         return std::unexpected(section.error());
     }
     state.doc.nodes[*section].element_count = static_cast<std::uint64_t>(*count);
     for (std::int32_t index = 0; index < *count; ++index) {
-        const Status element = decode_element(state, reader, base_offset, spec, *section,
-                                              UASSET_VALUE_ROLE_ELEMENT, depth);
+        const Status element =
+            decode_element(state, reader, base_offset, spec, *section, GValueRoleElement, depth);
         if (!element) {
             return element;
         }
@@ -294,7 +294,7 @@ Status decode_map_pair_section(DecodeState& state, BinaryReader& reader, std::ui
         return std::unexpected(count.error());
     }
     const ValueResult<std::uint32_t> section =
-        create_section_node(state, parent, UASSET_VALUE_MAP, role, name, "Map");
+        create_section_node(state, parent, GValueKindMap, role, name, "Map");
     if (!section) {
         return std::unexpected(section.error());
     }
@@ -302,17 +302,17 @@ Status decode_map_pair_section(DecodeState& state, BinaryReader& reader, std::ui
     for (std::int32_t index = 0; index < *count; ++index) {
         const std::uint64_t pair_start = base_offset + reader.position();
         const ValueResult<std::uint32_t> pair =
-            state.create_node(*section, UASSET_VALUE_MAP_PAIR, UASSET_VALUE_ROLE_MAP_ENTRY, 0);
+            state.create_node(*section, GValueKindMapPair, GValueRoleMapEntry, 0);
         if (!pair) {
             return std::unexpected(pair.error());
         }
-        const Status key = decode_element(state, reader, base_offset, key_type, *pair,
-                                          UASSET_VALUE_ROLE_MAP_KEY, depth);
+        const Status key =
+            decode_element(state, reader, base_offset, key_type, *pair, GValueRoleMapKey, depth);
         if (!key) {
             return key;
         }
         const Status value = decode_element(state, reader, base_offset, value_type, *pair,
-                                            UASSET_VALUE_ROLE_MAP_VALUE, depth);
+                                            GValueRoleMapValue, depth);
         if (!value) {
             return value;
         }
@@ -331,7 +331,7 @@ ValueResult<std::uint32_t> decode_override_array(DecodeState& state, BinaryReade
                                                  std::size_t depth) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, UASSET_VALUE_ARRAY, role, UASSET_VALUE_FLAG_OVERRIDE_RECORD);
+        state.create_node(parent, GValueKindArray, role, GValueFlagOverrideRecord);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -344,14 +344,14 @@ ValueResult<std::uint32_t> decode_override_array(DecodeState& state, BinaryReade
     if (*replaced >= 0) {
         const std::uint64_t section_start = base_offset + reader.position();
         const ValueResult<std::uint32_t> section = create_section_node(
-            state, root, UASSET_VALUE_ARRAY, UASSET_VALUE_ROLE_OVERRIDE_REPLACED, "Replaced", "Array");
+            state, root, GValueKindArray, GValueRoleOverrideReplaced, "Replaced", "Array");
         if (!section) {
             return std::unexpected(section.error());
         }
         state.doc.nodes[*section].element_count = static_cast<std::uint64_t>(*replaced);
         for (std::int32_t index = 0; index < *replaced; ++index) {
             const Status element = decode_element(state, reader, base_offset, inner, *section,
-                                                  UASSET_VALUE_ROLE_ELEMENT, depth);
+                                                  GValueRoleElement, depth);
             if (!element) {
                 return std::unexpected(element.error());
             }
@@ -362,24 +362,24 @@ ValueResult<std::uint32_t> decode_override_array(DecodeState& state, BinaryReade
         return root;
     }
     Status status = decode_section_elements(state, reader, base_offset, inner, root,
-                                            UASSET_VALUE_ROLE_OVERRIDE_REMOVED, "Removed", depth);
+                                            GValueRoleOverrideRemoved, "Removed", depth);
     if (!status) {
         return std::unexpected(status.error());
     }
     status = decode_section_elements(state, reader, base_offset, inner, root,
-                                     UASSET_VALUE_ROLE_OVERRIDE_MODIFIED, "Modified", depth);
+                                     GValueRoleOverrideModified, "Modified", depth);
     if (!status) {
         return std::unexpected(status.error());
     }
     if (state.versions.ue5_at_least(ue5_version::kOsSubObjectShadowSerialization)) {
         status = decode_section_elements(state, reader, base_offset, inner, root,
-                                         UASSET_VALUE_ROLE_OVERRIDE_SHADOWED, "Shadowed", depth);
+                                         GValueRoleOverrideShadowed, "Shadowed", depth);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
     status = decode_section_elements(state, reader, base_offset, inner, root,
-                                     UASSET_VALUE_ROLE_OVERRIDE_ADDED, "Added", depth);
+                                     GValueRoleOverrideAdded, "Added", depth);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -394,7 +394,7 @@ decode_override_map(DecodeState& state, BinaryReader& reader, std::uint64_t base
                     std::uint32_t parent, std::uint32_t role, std::size_t depth) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> created =
-        state.create_node(parent, UASSET_VALUE_MAP, role, UASSET_VALUE_FLAG_OVERRIDE_RECORD);
+        state.create_node(parent, GValueKindMap, role, GValueFlagOverrideRecord);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -407,7 +407,7 @@ decode_override_map(DecodeState& state, BinaryReader& reader, std::uint64_t base
     if (*replaced >= 0) {
         const std::uint64_t section_start = base_offset + reader.position();
         const ValueResult<std::uint32_t> section = create_section_node(
-            state, root, UASSET_VALUE_MAP, UASSET_VALUE_ROLE_OVERRIDE_REPLACED, "Replaced", "Map");
+            state, root, GValueKindMap, GValueRoleOverrideReplaced, "Replaced", "Map");
         if (!section) {
             return std::unexpected(section.error());
         }
@@ -415,17 +415,17 @@ decode_override_map(DecodeState& state, BinaryReader& reader, std::uint64_t base
         for (std::int32_t index = 0; index < *replaced; ++index) {
             const std::uint64_t pair_start = base_offset + reader.position();
             const ValueResult<std::uint32_t> pair =
-                state.create_node(*section, UASSET_VALUE_MAP_PAIR, UASSET_VALUE_ROLE_MAP_ENTRY, 0);
+                state.create_node(*section, GValueKindMapPair, GValueRoleMapEntry, 0);
             if (!pair) {
                 return std::unexpected(pair.error());
             }
             const Status key = decode_element(state, reader, base_offset, key_type, *pair,
-                                              UASSET_VALUE_ROLE_MAP_KEY, depth);
+                                              GValueRoleMapKey, depth);
             if (!key) {
                 return std::unexpected(key.error());
             }
             const Status value = decode_element(state, reader, base_offset, value_type, *pair,
-                                                UASSET_VALUE_ROLE_MAP_VALUE, depth);
+                                                GValueRoleMapValue, depth);
             if (!value) {
                 return std::unexpected(value.error());
             }
@@ -438,26 +438,26 @@ decode_override_map(DecodeState& state, BinaryReader& reader, std::uint64_t base
         return root;
     }
     Status status = decode_section_elements(state, reader, base_offset, key_type, root,
-                                            UASSET_VALUE_ROLE_OVERRIDE_REMOVED, "Removed", depth);
+                                            GValueRoleOverrideRemoved, "Removed", depth);
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
-                                     UASSET_VALUE_ROLE_OVERRIDE_MODIFIED, "Modified", GMinMapPairWire,
-                                     depth);
+    status =
+        decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
+                                GValueRoleOverrideModified, "Modified", GMinMapPairWire, depth);
     if (!status) {
         return std::unexpected(status.error());
     }
     if (state.versions.ue5_at_least(ue5_version::kOsSubObjectShadowSerialization)) {
-        status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
-                                         UASSET_VALUE_ROLE_OVERRIDE_SHADOWED, "Shadowed",
-                                         GMinMapPairWire, depth);
+        status =
+            decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
+                                    GValueRoleOverrideShadowed, "Shadowed", GMinMapPairWire, depth);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
     status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
-                                     UASSET_VALUE_ROLE_OVERRIDE_ADDED, "Added", GMinMapPairWire, depth);
+                                     GValueRoleOverrideAdded, "Added", GMinMapPairWire, depth);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -492,7 +492,7 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
     if (!count) {
         return std::unexpected(count.error());
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_ARRAY, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, GValueKindArray, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -532,7 +532,7 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
         }
         for (std::int32_t index = 0; index < *count; ++index) {
             const Status element = decode_element(state, *elements, elements_offset, *inner_type,
-                                                  *created, UASSET_VALUE_ROLE_ELEMENT, depth);
+                                                  *created, GValueRoleElement, depth);
             if (!element) {
                 return std::unexpected(element.error());
             }
@@ -547,8 +547,8 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
         return *created;
     }
     for (std::int32_t index = 0; index < *count; ++index) {
-        const Status element = decode_element(state, reader, base_offset, inner, *created,
-                                              UASSET_VALUE_ROLE_ELEMENT, depth);
+        const Status element =
+            decode_element(state, reader, base_offset, inner, *created, GValueRoleElement, depth);
         if (!element) {
             return std::unexpected(element.error());
         }
@@ -578,13 +578,13 @@ ValueResult<std::uint32_t> decode_set(DecodeState& state, BinaryReader& reader,
     if (!removals) {
         return std::unexpected(removals.error());
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_SET, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, GValueKindSet, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
     for (std::int32_t index = 0; index < *removals; ++index) {
         const Status child = decode_element(state, reader, base_offset, element, *created,
-                                            UASSET_VALUE_ROLE_SET_REMOVAL, depth);
+                                            GValueRoleSetRemoval, depth);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -597,7 +597,7 @@ ValueResult<std::uint32_t> decode_set(DecodeState& state, BinaryReader& reader,
     state.doc.nodes[*created].element_count = static_cast<std::uint64_t>(*elements);
     for (std::int32_t index = 0; index < *elements; ++index) {
         const Status child = decode_element(state, reader, base_offset, element, *created,
-                                            UASSET_VALUE_ROLE_SET_ELEMENT, depth);
+                                            GValueRoleSetElement, depth);
         if (!child) {
             return std::unexpected(child.error());
         }
@@ -636,18 +636,18 @@ ValueResult<std::uint32_t> decode_map(DecodeState& state, BinaryReader& reader,
     if (!removals) {
         return std::unexpected(removals.error());
     }
-    const std::uint32_t flags =
-        *removals == GReplaceMapSentinel
-            ? static_cast<std::uint32_t>(UASSET_VALUE_FLAG_MAP_REPLACES_DEFAULTS)
-            : 0U;
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_MAP, role, flags);
+    const std::uint32_t flags = *removals == GReplaceMapSentinel
+                                    ? static_cast<std::uint32_t>(GValueFlagMapReplacesDefaults)
+                                    : 0U;
+    const ValueResult<std::uint32_t> created =
+        state.create_node(parent, GValueKindMap, role, flags);
     if (!created) {
         return std::unexpected(created.error());
     }
     if (*removals >= 0) {
         for (std::int32_t index = 0; index < *removals; ++index) {
             const Status child = decode_element(state, reader, base_offset, key_type, *created,
-                                                UASSET_VALUE_ROLE_MAP_REMOVAL, depth);
+                                                GValueRoleMapRemoval, depth);
             if (!child) {
                 return std::unexpected(child.error());
             }
@@ -662,17 +662,17 @@ ValueResult<std::uint32_t> decode_map(DecodeState& state, BinaryReader& reader,
     for (std::int32_t index = 0; index < *entries; ++index) {
         const std::uint64_t pair_start = base_offset + reader.position();
         const ValueResult<std::uint32_t> pair =
-            state.create_node(*created, UASSET_VALUE_MAP_PAIR, UASSET_VALUE_ROLE_MAP_ENTRY, 0);
+            state.create_node(*created, GValueKindMapPair, GValueRoleMapEntry, 0);
         if (!pair) {
             return std::unexpected(pair.error());
         }
-        const Status key = decode_element(state, reader, base_offset, key_type, *pair,
-                                          UASSET_VALUE_ROLE_MAP_KEY, depth);
+        const Status key =
+            decode_element(state, reader, base_offset, key_type, *pair, GValueRoleMapKey, depth);
         if (!key) {
             return std::unexpected(key.error());
         }
         const Status value = decode_element(state, reader, base_offset, value_type, *pair,
-                                            UASSET_VALUE_ROLE_MAP_VALUE, depth);
+                                            GValueRoleMapValue, depth);
         if (!value) {
             return std::unexpected(value.error());
         }

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/object_properties.h>
 
 #include <algorithm>
 #include <array>
@@ -48,13 +48,15 @@ Handle write_open(uasset_package* package, const recon_bytes& expected) {
     std::uint8_t* raw = nullptr;
     std::size_t length = 0;
     uasset_error error{};
-    const uasset_status write = uasset_package_write_memory(package, nullptr, &raw, &length, &error);
+    const uasset_status write =
+        uasset_package_write_memory(package, nullptr, &raw, &length, &error);
     const Buffer buffer(raw, uasset_buffer_release);
     CHECK(write == UASSET_OK && buffer != nullptr);
     uasset_open_options options{};
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    Handle reopened(uasset_package_open_memory(raw, length, &options, &error), uasset_package_release);
+    Handle reopened(uasset_package_open_memory(raw, length, &options, &error),
+                    uasset_package_release);
     CHECK(reopened != nullptr);
     if (reopened) {
         const std::uint8_t* data = nullptr;
@@ -72,7 +74,8 @@ Handle write_open(uasset_package* package, const recon_bytes& expected) {
 }
 
 /** Guarantee address reuse independently of the allocation strategy in the public C test. */
-void recycled_address(uasset_package* package, const recon_bytes& before, const recon_bytes& changed) {
+void recycled_address(uasset_package* package, const recon_bytes& before,
+                      const recon_bytes& changed) {
     Handle first = write_open(package, before);
     Handle second = write_open(package, before);
     if (!first || !second) {
@@ -92,11 +95,11 @@ void recycled_address(uasset_package* package, const recon_bytes& before, const 
     CHECK(reinterpret_cast<std::uintptr_t>(cell) == address);
     cell->package = std::move(second->package);
     uasset_tagged_value_edit* current_raw = nullptr;
-    CHECK(uasset_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &current_raw, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &current_raw,
+                                                   nullptr) == UASSET_OK);
     const Edit current(current_raw, uasset_tagged_value_edit_release);
     CHECK(uasset_package_apply_tagged_value_edit(cell, old_edit.get(), changed.data, changed.size,
-                                             nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(write_open(cell, before) != nullptr);
     std::destroy_at(cell);
 }
@@ -120,26 +123,26 @@ int main() {
         return 1;
     }
     uasset_tagged_value_edit* raw = nullptr;
-    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GExport, GOrdinal, &raw, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GExport, GOrdinal, &raw,
+                                                   nullptr) == UASSET_OK);
     Edit edit(raw, uasset_tagged_value_edit_release);
     const recon_bytes wrong_endian = re_nested_value("invalid for this endian", 0);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), wrong_endian.data,
-                                             wrong_endian.size,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                 wrong_endian.size,
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(write_open(package.get(), initial) != nullptr);
     CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), grown.data, grown.size,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
     package = write_open(package.get(), bigger);
     if (!package) {
         return 1;
     }
     raw = nullptr;
-    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GExport, GOrdinal, &raw, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_prepare_tagged_value_edit(package.get(), GExport, GOrdinal, &raw,
+                                                   nullptr) == UASSET_OK);
     edit.reset(raw);
-    CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), shrunk.data, shrunk.size,
-                                             nullptr) == UASSET_OK);
+    CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), shrunk.data,
+                                                 shrunk.size, nullptr) == UASSET_OK);
     CHECK(write_open(package.get(), smaller) != nullptr);
     recycled_address(source.get(), initial, grown);
     return GFailures != 0;

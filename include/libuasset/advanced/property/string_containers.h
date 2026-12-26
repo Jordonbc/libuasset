@@ -46,25 +46,24 @@ typedef struct uasset_container_fstring_wire_view {
  * A malformed or over-budget value returns no partial snapshot; out_container
  * is unchanged on failure. Release success with uasset_string_container_release.
  */
-UASSET_API uasset_status uasset_package_read_string_container(const uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t property_ordinal,
-                                                  uasset_string_container** out_container,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_package_read_string_container(
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, uasset_string_container** out_container, uasset_error* error);
 
 /** Counts nodes, including the root. NULL returns zero. */
 UASSET_API uint32_t uasset_string_container_count(const uasset_string_container* container);
 
 /** Copies one node. Out remains unchanged on failure. */
-UASSET_API uasset_status uasset_string_container_get(const uasset_string_container* container, uint32_t node_index,
-                                         uasset_string_container_node_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_string_container_get(const uasset_string_container* container,
+                                                     uint32_t node_index,
+                                                     uasset_string_container_node_info* out,
+                                                     uasset_error* error);
 
 /** Borrows a string node's exact wire bytes until the snapshot is released.
  * Does not allocate, transcode, or resolve names. Out is unchanged on error. */
-UASSET_API uasset_status uasset_string_container_get_fstring_wire(const uasset_string_container* container,
-                                                      uint32_t node_index,
-                                                      uasset_container_fstring_wire_view* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_string_container_get_fstring_wire(
+    const uasset_string_container* container, uint32_t node_index,
+    uasset_container_fstring_wire_view* out, uasset_error* error);
 
 /** Releases the snapshot and all borrowed wire views. NULL is accepted. */
 UASSET_API void uasset_string_container_release(uasset_string_container* container);

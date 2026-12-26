@@ -17,6 +17,7 @@
 #include "api/common/c_api_tagged_internal.h"
 #include "core/parse_limits.h"
 #include "core/versioning.h"
+#include "property/property_values.h"
 #include "schema/schema_match_struct_map.h"
 
 struct uasset_struct_property_report {
@@ -29,6 +30,7 @@ struct uasset_struct_property_report {
 
 namespace {
 
+using libuasset::GValueFlagConverted;
 using libuasset::NameRef;
 using libuasset::Package;
 using libuasset::TaggedPropertyTag;
@@ -49,7 +51,7 @@ constexpr const char* GSection = "struct-property";
 constexpr std::uint32_t GMaxStructMapEntries = 4096U;
 constexpr std::size_t GGuidBytes = 16U;
 constexpr std::uint32_t GNoNode = 0U;
-constexpr std::uint32_t GConversionProbeFlags = UASSET_VALUE_FLAG_CONVERTED;
+constexpr std::uint32_t GConversionProbeFlags = GValueFlagConverted;
 
 constexpr std::string_view GStructProperty = "StructProperty";
 constexpr std::string_view GClassProperty = "ClassProperty";
@@ -92,9 +94,9 @@ bool add_mapping(StructMapIndex& index, const uasset_schema_match_struct_map_ent
 }
 
 /** Validates and builds the explicit mapping index. */
-uasset_status build_struct_map(const uasset_schema_match_struct_map_entry* entries, std::uint32_t count,
-                           const libuasset::ParseLimits& limits, StructMapIndex& index,
-                           uasset_error* error) {
+uasset_status build_struct_map(const uasset_schema_match_struct_map_entry* entries,
+                               std::uint32_t count, const libuasset::ParseLimits& limits,
+                               StructMapIndex& index, uasset_error* error) {
     if (count != 0U && entries == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Struct map entries are required when count is nonzero", GSection);
@@ -156,7 +158,8 @@ bool direct_identity_match(const StoredStructIdentity& stored,
 }
 
 /** Copy one stored identity into public report fields and text. */
-void fill_stored_identity(const StoredStructIdentity& stored, uasset_struct_property_report& report) {
+void fill_stored_identity(const StoredStructIdentity& stored,
+                          uasset_struct_property_report& report) {
     if (stored.present) {
         report.info.has_stored_struct_name = 1U;
         report.info.stored_struct_name = {stored.name.index, stored.name.number};
@@ -175,9 +178,9 @@ void fill_stored_identity(const StoredStructIdentity& stored, uasset_struct_prop
 }
 
 /** Copies exact raw value bytes for a tag carrying a value region. */
-uasset_status copy_raw_value(const ParsedTaggedExport& parsed, const uasset_tagged_stream_range& range,
-                         const TaggedPropertyTag& tag, uasset_struct_property_report& report,
-                         uasset_error* error) {
+uasset_status copy_raw_value(const ParsedTaggedExport& parsed,
+                             const uasset_tagged_stream_range& range, const TaggedPropertyTag& tag,
+                             uasset_struct_property_report& report, uasset_error* error) {
     if (!tag.has_value_bytes) {
         return UASSET_OK;
     }
@@ -202,7 +205,8 @@ struct ConversionProbe {
 };
 
 /** Probes only the existing documented converter; never guesses custom layouts. */
-ConversionProbe probe_conversion(const uasset_package* package, const uasset_tagged_stream_range* range,
+ConversionProbe probe_conversion(const uasset_package* package,
+                                 const uasset_tagged_stream_range* range,
                                  std::uint32_t property_ordinal, const std::string& expected_leaf) {
     ConversionProbe probe;
     uasset_value_type_desc child{};
@@ -215,7 +219,7 @@ ConversionProbe probe_conversion(const uasset_package* package, const uasset_tag
     destination.children = &child;
     uasset_property_value* value = nullptr;
     probe.status = uasset_package_decode_property_value_as(package, range, property_ordinal,
-                                                       &destination, &value, nullptr);
+                                                           &destination, &value, nullptr);
     if (probe.status != UASSET_OK || value == nullptr) {
         return probe;
     }
@@ -230,8 +234,9 @@ ConversionProbe probe_conversion(const uasset_package* package, const uasset_tag
 
 /** Classifies serialization mode for a StructProperty tag. */
 uasset_struct_serialization_info classify_mode(const uasset_package* package,
-                                           const uasset_tagged_stream_range* range,
-                                           std::uint32_t property_ordinal, bool caller_immutable) {
+                                               const uasset_tagged_stream_range* range,
+                                               std::uint32_t property_ordinal,
+                                               bool caller_immutable) {
     uasset_struct_serialization_info serial{};
     serial.struct_size = static_cast<std::uint32_t>(sizeof(serial));
     const uasset_status status = uasset_package_classify_struct_property(
@@ -371,10 +376,11 @@ void resolve_with_expected(const uasset_package* package, const uasset_tagged_st
 
 /** Fills common tag, identity and raw-value fields for one report. */
 uasset_status fill_report(const uasset_package* package_handle, const Package& package,
-                      const ParsedTaggedExport& parsed, const uasset_tagged_stream_range& range,
-                      const TaggedPropertyTag& tag, std::uint32_t property_ordinal,
-                      const char* expected_struct_path, const StructMapIndex& struct_map,
-                      bool caller_immutable, uasset_struct_property_report& report, uasset_error* error) {
+                          const ParsedTaggedExport& parsed, const uasset_tagged_stream_range& range,
+                          const TaggedPropertyTag& tag, std::uint32_t property_ordinal,
+                          const char* expected_struct_path, const StructMapIndex& struct_map,
+                          bool caller_immutable, uasset_struct_property_report& report,
+                          uasset_error* error) {
     uasset_struct_property_info& info = report.info;
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.kind = UASSET_STRUCT_PROPERTY_KIND_OTHER;
@@ -461,10 +467,10 @@ uasset_status fill_report(const uasset_package* package_handle, const Package& p
 
 /** Shared analyzer implementation with guarded output commit. */
 uasset_status analyze_impl(const uasset_package* package, const uasset_tagged_stream_range* range,
-                       std::uint32_t property_ordinal, const char* expected_struct_path,
-                       const uasset_schema_match_struct_map_entry* struct_map,
-                       std::uint32_t struct_map_count, bool caller_immutable,
-                       uasset_struct_property_report** out_report, uasset_error* error) {
+                           std::uint32_t property_ordinal, const char* expected_struct_path,
+                           const uasset_schema_match_struct_map_entry* struct_map,
+                           std::uint32_t struct_map_count, bool caller_immutable,
+                           uasset_struct_property_report** out_report, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -518,17 +524,19 @@ uasset_status analyze_impl(const uasset_package* package, const uasset_tagged_st
 } // namespace
 
 uasset_status uasset_package_analyze_struct_property(
-    const uasset_package* package, const uasset_tagged_stream_range* range, std::uint32_t property_ordinal,
-    const char* expected_struct_path, const uasset_schema_match_struct_map_entry* struct_map,
-    std::uint32_t struct_map_count, std::uint8_t caller_declares_immutable_schema,
-    uasset_struct_property_report** out_report, uasset_error* error) {
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    std::uint32_t property_ordinal, const char* expected_struct_path,
+    const uasset_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count,
+    std::uint8_t caller_declares_immutable_schema, uasset_struct_property_report** out_report,
+    uasset_error* error) {
     return analyze_impl(package, range, property_ordinal, expected_struct_path, struct_map,
                         struct_map_count, caller_declares_immutable_schema != 0U, out_report,
                         error);
 }
 
 uasset_status uasset_struct_property_report_get_info(const uasset_struct_property_report* report,
-                                             uasset_struct_property_info* out, uasset_error* error) {
+                                                     uasset_struct_property_info* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -543,62 +551,67 @@ uasset_status uasset_struct_property_report_get_info(const uasset_struct_propert
         GSection, "Unexpected struct property info read failure");
 }
 
-uasset_status uasset_struct_property_report_get_stored_path(const uasset_struct_property_report* report,
-                                                    uasset_string* out, uasset_error* error) {
+uasset_status
+uasset_struct_property_report_get_stored_path(const uasset_struct_property_report* report,
+                                              uasset_string* out, uasset_error* error) {
     if (out == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Stored path output is required",
                             GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Struct property report is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Struct property report is required", GSection);
     }
     if (report->stored_path.empty()) {
         return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Property has no stored struct path", GSection);
     }
     return guard_tagged_operation(
-        error, [&]() -> uasset_status { return make_uasset_string(report->stored_path, out, error); },
+        error,
+        [&]() -> uasset_status { return make_uasset_string(report->stored_path, out, error); },
         GSection, "Unexpected stored struct path copy failure");
 }
 
-uasset_status uasset_struct_property_report_get_stored_guid_name(const uasset_struct_property_report* report,
-                                                         uasset_string* out, uasset_error* error) {
+uasset_status
+uasset_struct_property_report_get_stored_guid_name(const uasset_struct_property_report* report,
+                                                   uasset_string* out, uasset_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Stored GUID name output is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Stored GUID name output is required", GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Struct property report is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Struct property report is required", GSection);
     }
     if (report->stored_guid_name.empty()) {
         return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Property has no modern stored struct GUID name", GSection);
     }
     return guard_tagged_operation(
-        error, [&]() -> uasset_status { return make_uasset_string(report->stored_guid_name, out, error); },
+        error,
+        [&]() -> uasset_status { return make_uasset_string(report->stored_guid_name, out, error); },
         GSection, "Unexpected stored struct GUID name copy failure");
 }
 
 uasset_status uasset_struct_property_report_get_reason(const uasset_struct_property_report* report,
-                                               uasset_string* out, uasset_error* error) {
+                                                       uasset_string* out, uasset_error* error) {
     if (out == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Reason output is required",
                             GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Struct property report is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Struct property report is required", GSection);
     }
     return guard_tagged_operation(
-        error, [&]() -> uasset_status { return make_uasset_string(report->reason, out, error); }, GSection,
-        "Unexpected struct diagnostic reason copy failure");
+        error, [&]() -> uasset_status { return make_uasset_string(report->reason, out, error); },
+        GSection, "Unexpected struct diagnostic reason copy failure");
 }
 
-uasset_status uasset_struct_property_report_get_raw_value(const uasset_struct_property_report* report,
-                                                  const std::uint8_t** out_data,
-                                                  std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_struct_property_report_get_raw_value(const uasset_struct_property_report* report,
+                                            const std::uint8_t** out_data, std::size_t* out_size,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

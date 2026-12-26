@@ -71,7 +71,8 @@ void expect_public_open_error(const std::vector<std::uint8_t>& bytes, const char
                               const char* expected_path, const char* expected_limit,
                               const char* expected_message) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package == nullptr);
     if (package != nullptr) {
         uasset_package_release(package);

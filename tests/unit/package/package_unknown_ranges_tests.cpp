@@ -74,9 +74,11 @@ void test_unknown_range_computation_and_public_api() {
     CHECK(info.struct_size == sizeof(uasset_unknown_range_info));
     CHECK(info.region == UASSET_UNKNOWN_RANGE_DATA);
     CHECK(info.offset == 40U && info.size == 16U);
-    CHECK(uasset_package_get_unknown_range(&handle, 4U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_unknown_range(&handle, 4U, &info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_unknown_range_count(nullptr) == 0U);
-    CHECK(uasset_package_get_unknown_range(nullptr, 0U, &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_unknown_range(nullptr, 0U, &info, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_programmatic_package_has_no_unknown_ranges() {

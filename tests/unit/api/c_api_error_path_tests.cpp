@@ -1,7 +1,7 @@
 #include <libuasset/advanced/assets/audio_assets.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -39,7 +39,8 @@ void test_sound_cue_native_error_paths() {
     uasset_error error{};
 
     set_stale_error(error);
-    CHECK(uasset_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, &error) ==
+          UASSET_OK);
     CHECK(info.has_strip_and_graph == 1U && info.sound_cue_graph_ref == 42);
     CHECK(consumed == sizeof(cue) && info.opaque_tail_offset == sizeof(cue) &&
           info.opaque_tail_size == 0U);
@@ -55,7 +56,8 @@ void test_sound_cue_native_error_paths() {
           UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE && error.message[0] != '\0');
 
-    CHECK(uasset_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, nullptr) ==
+          UASSET_OK);
 }
 
 void test_object_graph_outer_chain_error_paths() {

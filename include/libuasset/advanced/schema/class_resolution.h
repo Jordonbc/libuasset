@@ -1,10 +1,10 @@
 #ifndef LIBUASSET_ADVANCED_SCHEMA_CLASS_RESOLUTION_H
 #define LIBUASSET_ADVANCED_SCHEMA_CLASS_RESOLUTION_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/property_delta.h>
 #include <libuasset/advanced/schema/external_schema.h>
 #include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -162,54 +162,55 @@ typedef struct uasset_resolved_class_nested_struct_info {
  * @param error Optional error output.
  * @return UASSET_OK or a structured failure status.
  */
-UASSET_API uasset_status uasset_package_resolve_class_schema(const uasset_package* package, int32_t class_reference,
-                                                 uasset_external_schema_context* context,
-                                                 uasset_resolved_class_schema** out_schema,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_resolve_class_schema(
+    const uasset_package* package, int32_t class_reference, uasset_external_schema_context* context,
+    uasset_resolved_class_schema** out_schema, uasset_error* error);
 
 /** Copies the resolved class schema summary. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_info(const uasset_resolved_class_schema* schema,
-                                                   uasset_resolved_class_schema_info* out_info,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_info(
+    const uasset_resolved_class_schema* schema, uasset_resolved_class_schema_info* out_info,
+    uasset_error* error);
 
 /** Copies the resolved root package path spelling. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_package_path(const uasset_resolved_class_schema* schema,
-                                                           uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_package_path(
+    const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* error);
 
 /** Copies the resolved root canonical object path derived during resolution. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_object_path(const uasset_resolved_class_schema* schema,
-                                                          uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_object_path(
+    const uasset_resolved_class_schema* schema, uasset_string* out, uasset_error* error);
 
 /** Returns the number of effective top-level fields, or zero for NULL. */
-UASSET_API uint32_t uasset_resolved_class_schema_field_count(const uasset_resolved_class_schema* schema);
+UASSET_API uint32_t
+uasset_resolved_class_schema_field_count(const uasset_resolved_class_schema* schema);
 
 /** Copies one effective top-level field descriptor by field ordinal. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_field(const uasset_resolved_class_schema* schema,
-                                                    uint32_t field_index,
-                                                    uasset_resolved_class_field_info* out,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_field(
+    const uasset_resolved_class_schema* schema, uint32_t field_index,
+    uasset_resolved_class_field_info* out, uasset_error* error);
 
 /** Copies resolved field name text from the declaring package name table. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_field_name(const uasset_resolved_class_schema* schema,
-                                                         uint32_t field_index, uasset_string* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_field_name(
+    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out,
+    uasset_error* error);
 
 /** Copies resolved field root type text from the declaring package name table. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_field_root_type(
-    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out, uasset_error* error);
+    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out,
+    uasset_error* error);
 
 /** Copies the declaring package path spelling of one effective field. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_field_source_package_path(
-    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out, uasset_error* error);
+    const uasset_resolved_class_schema* schema, uint32_t field_index, uasset_string* out,
+    uasset_error* error);
 
 /** Returns the number of schema tree nodes in the root merged schema. */
-UASSET_API uint32_t uasset_resolved_class_schema_schema_node_count(const uasset_resolved_class_schema* schema);
+UASSET_API uint32_t
+uasset_resolved_class_schema_schema_node_count(const uasset_resolved_class_schema* schema);
 
 /** Copies one root merged schema node descriptor. */
-UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node(const uasset_resolved_class_schema* schema,
-                                                          uint32_t node_index,
-                                                          uasset_schema_node_info* out,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node(
+    const uasset_resolved_class_schema* schema, uint32_t node_index, uasset_schema_node_info* out,
+    uasset_error* error);
 
 /** Copies the declaring package/export provenance of one root schema node. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node_source(
@@ -218,11 +219,13 @@ UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node_source(
 
 /** Copies resolved schema node name text from its owning package name table. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node_name(
-    const uasset_resolved_class_schema* schema, uint32_t node_index, uasset_string* out, uasset_error* error);
+    const uasset_resolved_class_schema* schema, uint32_t node_index, uasset_string* out,
+    uasset_error* error);
 
 /** Copies resolved schema node type text from its owning package name table. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_schema_node_type(
-    const uasset_resolved_class_schema* schema, uint32_t node_index, uasset_string* out, uasset_error* error);
+    const uasset_resolved_class_schema* schema, uint32_t node_index, uasset_string* out,
+    uasset_error* error);
 
 /** Returns the number of resolved nested struct schemas, or zero for NULL. */
 UASSET_API uint32_t
@@ -235,7 +238,8 @@ UASSET_API uasset_status uasset_resolved_class_schema_get_nested_struct_info(
 
 /** Copies the package path spelling of one resolved nested struct schema. */
 UASSET_API uasset_status uasset_resolved_class_schema_get_nested_struct_package_path(
-    const uasset_resolved_class_schema* schema, uint32_t nested_index, uasset_string* out, uasset_error* error);
+    const uasset_resolved_class_schema* schema, uint32_t nested_index, uasset_string* out,
+    uasset_error* error);
 
 /** Returns the number of effective top-level fields in one nested struct schema. */
 UASSET_API uint32_t uasset_resolved_class_schema_nested_struct_field_count(

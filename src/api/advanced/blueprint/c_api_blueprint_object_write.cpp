@@ -33,12 +33,11 @@ bool validate_export_index(const uasset_package* package, std::uint32_t export_i
 
 } // namespace
 
-uasset_status uasset_blueprint_encode_native_object_payload(const uasset_package* package,
-                                                    const uasset_native_object* native_object,
-                                                    const uasset_property_stream_desc* reflected_stream,
-                                                    const uasset_reflected_property_rule* rules,
-                                                    std::size_t rule_count, std::uint8_t** out_data,
-                                                    std::size_t* out_size, uasset_error* error) {
+uasset_status uasset_blueprint_encode_native_object_payload(
+    const uasset_package* package, const uasset_native_object* native_object,
+    const uasset_property_stream_desc* reflected_stream,
+    const uasset_reflected_property_rule* rules, std::size_t rule_count, std::uint8_t** out_data,
+    std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -78,7 +77,8 @@ uasset_status uasset_blueprint_encode_native_object_payload(const uasset_package
 }
 
 uasset_status uasset_blueprint_decode_kismet_opcodes(const std::uint8_t* bytecode,
-                                             std::size_t bytecode_size, uasset_error* error) {
+                                                     std::size_t bytecode_size,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -91,7 +91,8 @@ uasset_status uasset_blueprint_decode_kismet_opcodes(const std::uint8_t* bytecod
 }
 
 uasset_status uasset_blueprint_regenerate_kismet_bytecode(const uasset_package* package,
-                                                  std::uint32_t export_index, uasset_error* error) {
+                                                          std::uint32_t export_index,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -109,7 +110,8 @@ uasset_status uasset_blueprint_regenerate_kismet_bytecode(const uasset_package* 
 }
 
 uasset_status uasset_blueprint_decode_bgc_sparse_class_data(const uasset_package* package,
-                                                    std::uint32_t export_index, uasset_error* error) {
+                                                            std::uint32_t export_index,
+                                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -127,7 +129,8 @@ uasset_status uasset_blueprint_decode_bgc_sparse_class_data(const uasset_package
 }
 
 uasset_status uasset_blueprint_encode_bgc_sparse_class_data(const uasset_package* package,
-                                                    std::uint32_t export_index, uasset_error* error) {
+                                                            std::uint32_t export_index,
+                                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

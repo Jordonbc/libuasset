@@ -59,7 +59,8 @@ constexpr std::uint32_t GMaxAiInputElements = 1U << 20;
 
 using PropertyListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Owns a tagged-property list for the duration of one export read. */
 PropertyListOwner own_property_list(uasset_tagged_property_list* list) noexcept {
@@ -78,7 +79,7 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 
 /** Resolves and checks one export class path against the expected exact class. */
 uasset_status require_export_class(const Package& package, std::uint32_t export_index,
-                               const char* expected_class, uasset_error* error) {
+                                   const char* expected_class, uasset_error* error) {
     if (export_index >= package.exports.entries().size()) {
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
     }
@@ -97,8 +98,8 @@ uasset_status require_export_class(const Package& package, std::uint32_t export_
 
 /** Finds one unique top-level reflected field by exact resolved name. */
 uasset_status find_named_field(const Package& package, const uasset_tagged_property_list* list,
-                           const char* wanted, bool& found, std::uint32_t& ordinal,
-                           uasset_tagged_property_info& out, uasset_error* error) {
+                               const char* wanted, bool& found, std::uint32_t& ordinal,
+                               uasset_tagged_property_info& out, uasset_error* error) {
     found = false;
     ordinal = 0U;
     std::memset(&out, 0, sizeof(out));
@@ -106,7 +107,8 @@ uasset_status find_named_field(const Package& package, const uasset_tagged_prope
     for (std::uint32_t index = 0U; index < count; ++index) {
         uasset_tagged_property_info candidate;
         std::memset(&candidate, 0, sizeof(candidate));
-        const uasset_status status = uasset_tagged_property_list_get(list, index, &candidate, error);
+        const uasset_status status =
+            uasset_tagged_property_list_get(list, index, &candidate, error);
         if (status != UASSET_OK) {
             return status;
         }
@@ -135,7 +137,7 @@ uasset_status find_named_field(const Package& package, const uasset_tagged_prope
 
 /** Validates that a selected field tag is a reflected property of one type. */
 uasset_status validate_field_tag(const Package& package, const uasset_tagged_property_info& tag,
-                             const char* expected_type, bool& skipped, uasset_error* error) {
+                                 const char* expected_type, bool& skipped, uasset_error* error) {
     skipped = false;
     if (tag.has_unknown_flags != 0U || tag.binary_or_native_serialize != 0U) {
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -166,12 +168,13 @@ uasset_status validate_field_tag(const Package& package, const uasset_tagged_pro
 
 /** Finds one named field and validates its property type and framing. */
 uasset_status find_validated_field(const Package& package, const uasset_tagged_property_list* list,
-                               const char* wanted, const char* expected_type, bool& found,
-                               bool& skipped, std::uint32_t& ordinal, uasset_tagged_property_info& out,
-                               uasset_error* error) {
+                                   const char* wanted, const char* expected_type, bool& found,
+                                   bool& skipped, std::uint32_t& ordinal,
+                                   uasset_tagged_property_info& out, uasset_error* error) {
     found = false;
     skipped = false;
-    const uasset_status lookup = find_named_field(package, list, wanted, found, ordinal, out, error);
+    const uasset_status lookup =
+        find_named_field(package, list, wanted, found, ordinal, out, error);
     if (lookup != UASSET_OK || !found) {
         return lookup;
     }
@@ -179,11 +182,12 @@ uasset_status find_validated_field(const Package& package, const uasset_tagged_p
 }
 
 /** Checks that a stored package index is classified by the package tables. */
-uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref, uasset_error* error) {
+uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref,
+                                         uasset_error* error) {
     uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    const uasset_status status = uasset_package_classify_reference(const_cast<uasset_package*>(package), ref,
-                                                           &kind, &resolved_index, error);
+    const uasset_status status = uasset_package_classify_reference(
+        const_cast<uasset_package*>(package), ref, &kind, &resolved_index, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -196,8 +200,9 @@ uasset_status validate_package_reference(const uasset_package* package, std::int
 
 /** Decodes one object-reference property value into its stored package index. */
 uasset_status decode_object_reference_value(const uasset_package* package,
-                                        const uasset_tagged_stream_range& stream, std::uint32_t ordinal,
-                                        std::int32_t& out_ref, uasset_error* error) {
+                                            const uasset_tagged_stream_range& stream,
+                                            std::uint32_t ordinal, std::int32_t& out_ref,
+                                            uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -225,10 +230,10 @@ uasset_status decode_object_reference_value(const uasset_package* package,
 
 /** Decodes one ArrayProperty of object references in stored element order. */
 uasset_status decode_object_reference_array_value(const uasset_package* package,
-                                              const uasset_tagged_stream_range& stream,
-                                              std::uint32_t ordinal,
-                                              std::vector<std::int32_t>& out_refs,
-                                              uasset_error* error) {
+                                                  const uasset_tagged_stream_range& stream,
+                                                  std::uint32_t ordinal,
+                                                  std::vector<std::int32_t>& out_refs,
+                                                  uasset_error* error) {
     out_refs.clear();
     uasset_property_value* raw = nullptr;
     const uasset_status status =
@@ -269,7 +274,8 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
         }
         uasset_value_node_info child;
         std::memset(&child, 0, sizeof(child));
-        const uasset_status child_status = uasset_property_value_get_node(raw, child_index, &child, error);
+        const uasset_status child_status =
+            uasset_property_value_get_node(raw, child_index, &child, error);
         if (child_status != UASSET_OK) {
             return child_status;
         }
@@ -297,8 +303,9 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
 
 /** Decodes one BoolProperty value from the package snapshot API. */
 uasset_status decode_bool_property_value(const uasset_package* package,
-                                     const uasset_tagged_stream_range& stream, std::uint32_t ordinal,
-                                     bool& out_value, uasset_error* error) {
+                                         const uasset_tagged_stream_range& stream,
+                                         std::uint32_t ordinal, bool& out_value,
+                                         uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -322,8 +329,8 @@ uasset_status decode_bool_property_value(const uasset_package* package,
 
 /** Validates an opaque raw field span inside the export payload. */
 uasset_status read_raw_span(const uasset_package* package, std::uint32_t export_index,
-                        const uasset_tagged_property_info& info, std::uint64_t& out_offset,
-                        std::uint64_t& out_size, bool& present, uasset_error* error) {
+                            const uasset_tagged_property_info& info, std::uint64_t& out_offset,
+                            std::uint64_t& out_size, bool& present, uasset_error* error) {
     present = false;
     if (info.skipped_serialize != 0U) {
         return UASSET_OK;
@@ -350,8 +357,8 @@ uasset_status read_raw_span(const uasset_package* package, std::uint32_t export_
 
 /** Reads and validates the leading element count of an opaque array field. */
 uasset_status read_array_count(const uasset_package* package, std::uint32_t export_index,
-                           const uasset_tagged_property_info& info, std::uint32_t& out_count,
-                           uasset_error* error) {
+                               const uasset_tagged_property_info& info, std::uint32_t& out_count,
+                               uasset_error* error) {
     if (info.value_size < GArrayCountBytes) {
         return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "AI/input opaque array value is shorter than its count field");
@@ -369,7 +376,8 @@ uasset_status read_array_count(const uasset_package* package, std::uint32_t expo
     std::int32_t count = 0;
     const Status read = reader.read_i32(count);
     if (!read) {
-        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "AI/input opaque array count is truncated");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                    "AI/input opaque array count is truncated");
     }
     const std::size_t max_entries = libuasset::bounded_limit(
         libuasset::effective_max_entries(package->package.limits), GMaxAiInputElements);
@@ -385,11 +393,11 @@ uasset_status read_array_count(const uasset_package* package, std::uint32_t expo
 
 /** Opens reflected top-level properties for one AI/input export. */
 uasset_status open_export_properties(const uasset_package* package, std::uint32_t export_index,
-                                 uasset_object_property_frame& frame, PropertyListOwner& list,
-                                 uasset_error* error) {
+                                     uasset_object_property_frame& frame, PropertyListOwner& list,
+                                     uasset_error* error) {
     uasset_tagged_property_list* raw = nullptr;
-    const uasset_status status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                               export_index, &frame, &raw, error);
+    const uasset_status status = uasset_package_read_export_properties(
+        const_cast<uasset_package*>(package), export_index, &frame, &raw, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -403,14 +411,16 @@ uasset_status open_export_properties(const uasset_package* package, std::uint32_
 
 } // namespace
 
-uasset_status uasset_package_decode_behavior_tree_fields(const uasset_package* package, uint32_t export_index,
-                                                 uasset_behavior_tree_fields_info* out,
-                                                 uasset_error* error) {
+uasset_status uasset_package_decode_behavior_tree_fields(const uasset_package* package,
+                                                         uint32_t export_index,
+                                                         uasset_behavior_tree_fields_info* out,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             const uasset_status class_status =
                 require_export_class(package->package, export_index, GBehaviorTreeClass, error);
@@ -468,14 +478,16 @@ uasset_status uasset_package_decode_behavior_tree_fields(const uasset_package* p
         GSection, "Unexpected behavior tree field decode failure");
 }
 
-uasset_status uasset_package_decode_blackboard_data_fields(const uasset_package* package, uint32_t export_index,
-                                                   uasset_blackboard_data_fields_info* out,
-                                                   uasset_error* error) {
+uasset_status uasset_package_decode_blackboard_data_fields(const uasset_package* package,
+                                                           uint32_t export_index,
+                                                           uasset_blackboard_data_fields_info* out,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             const uasset_status class_status =
                 require_export_class(package->package, export_index, GBlackboardDataClass, error);
@@ -561,13 +573,15 @@ uasset_status uasset_package_decode_blackboard_data_fields(const uasset_package*
         GSection, "Unexpected blackboard data field decode failure");
 }
 
-uasset_status uasset_package_decode_input_action(const uasset_package* package, uint32_t export_index,
-                                         uasset_input_action** out, uasset_error* error) {
+uasset_status uasset_package_decode_input_action(const uasset_package* package,
+                                                 uint32_t export_index, uasset_input_action** out,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             const uasset_status class_status =
                 require_export_class(package->package, export_index, GInputActionClass, error);
@@ -627,8 +641,8 @@ uasset_status uasset_package_decode_input_action(const uasset_package* package, 
         GSection, "Unexpected input action decode failure");
 }
 
-uasset_status uasset_input_action_get_info(const uasset_input_action* action, uasset_input_action_info* out,
-                                   uasset_error* error) {
+uasset_status uasset_input_action_get_info(const uasset_input_action* action,
+                                           uasset_input_action_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -644,7 +658,7 @@ uasset_status uasset_input_action_get_info(const uasset_input_action* action, ua
 }
 
 uasset_status uasset_input_action_get_trigger(const uasset_input_action* action, uint32_t index,
-                                      int32_t* out_ref, uasset_error* error) {
+                                              int32_t* out_ref, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -659,7 +673,7 @@ uasset_status uasset_input_action_get_trigger(const uasset_input_action* action,
 }
 
 uasset_status uasset_input_action_get_modifier(const uasset_input_action* action, uint32_t index,
-                                       int32_t* out_ref, uasset_error* error) {
+                                               int32_t* out_ref, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -677,17 +691,19 @@ void uasset_input_action_release(uasset_input_action* action) {
     delete action;
 }
 
-uasset_status uasset_package_decode_input_mapping_context(const uasset_package* package, uint32_t export_index,
-                                                  uasset_input_mapping_context_info* out,
-                                                  uasset_error* error) {
+uasset_status uasset_package_decode_input_mapping_context(const uasset_package* package,
+                                                          uint32_t export_index,
+                                                          uasset_input_mapping_context_info* out,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
-            const uasset_status class_status = require_export_class(package->package, export_index,
-                                                                GInputMappingContextClass, error);
+            const uasset_status class_status = require_export_class(
+                package->package, export_index, GInputMappingContextClass, error);
             if (class_status != UASSET_OK) {
                 return class_status;
             }

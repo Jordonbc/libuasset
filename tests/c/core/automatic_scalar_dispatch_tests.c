@@ -1,8 +1,8 @@
-#include <libuasset/advanced/property/scalar_property.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/scalar_property.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -301,14 +301,14 @@ static void stale_tag_identity(uasset_package* p, const struct fixture* f, int g
             put32(changed.wire + (size_t)info.tag.tag_offset, NEW_NAME);
         }
         CHECK(uasset_package_set_export_payload(p, 0, changed.wire, changed.used,
-                                            (int64_t)changed.begin, (int64_t)changed.end,
-                                            NULL) == UASSET_OK);
+                                                (int64_t)changed.begin, (int64_t)changed.end,
+                                                NULL) == UASSET_OK);
         info.value.value.numeric.value.i32 = 99;
         CHECK(uasset_package_set_export_scalar(p, snapshot, &info.value, NULL) ==
                   UASSET_ERROR_PRESERVATION &&
               payload_is(p, &changed));
         CHECK(uasset_package_set_export_payload(p, 0, f->wire, f->used, (int64_t)f->begin,
-                                            (int64_t)f->end, NULL) == UASSET_OK &&
+                                                (int64_t)f->end, NULL) == UASSET_OK &&
               payload_is(p, f));
     }
     uasset_scalar_property_snapshot_release(snapshot);
@@ -338,8 +338,8 @@ int main(void) {
           alive.value.kind == UASSET_SCALAR_PROPERTY_BOOL && alive.tag.has_array_index &&
           alive.tag.array_index == 3 && alive.value.value.boolean == 1);
     CHECK(read_info(p, LABEL_TAG, &label, &label_snapshot) &&
-          label.value.kind == UASSET_SCALAR_PROPERTY_NAME && label.value.value.name.index == OLD_NAME &&
-          label.value.value.name.number == -7);
+          label.value.kind == UASSET_SCALAR_PROPERTY_NAME &&
+          label.value.value.name.index == OLD_NAME && label.value.value.name.number == -7);
     CHECK(read_info(p, SPEED_TAG, &speed, &speed_snapshot) &&
           speed.value.kind == UASSET_SCALAR_PROPERTY_NUMERIC &&
           speed.value.value.numeric.kind == UASSET_NUMERIC_FLOAT);
@@ -411,7 +411,8 @@ int main(void) {
     CHECK(rewritten && payload_is(rewritten, &expected));
     if (rewritten) {
         uasset_scalar_property_info captured = {0};
-        CHECK(uasset_scalar_property_snapshot_get_info(speed_snapshot, &captured, NULL) == UASSET_OK);
+        CHECK(uasset_scalar_property_snapshot_get_info(speed_snapshot, &captured, NULL) ==
+              UASSET_OK);
         CHECK(uasset_package_set_export_scalar(rewritten, speed_snapshot, &captured.value, NULL) ==
                   UASSET_ERROR_PRESERVATION &&
               payload_is(rewritten, &expected));

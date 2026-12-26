@@ -3,15 +3,12 @@
 
 #include <cstdint>
 #include <cstring>
-#include <new>
 #include <span>
-#include <type_traits>
-#include <utility>
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
-#include "core/versioning.h"
 #include "package/package.h"
+#include "package/package_export_append.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -21,53 +18,8 @@ namespace {
 constexpr const char* GSection = "package";
 
 uasset_status make_invalid(uasset_error* error, const char* message) {
-    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                             ErrorCategory::invalid_argument, message, GSection);
-}
-
-/** Snapshot and no-throw rollback for an interrupted export table append. */
-struct ExportAppendCheckpoint {
-    std::size_t export_count = 0U;
-    std::size_t override_count = 0U;
-    std::size_t depends_count = 0U;
-    std::size_t proof_count = 0U;
-    std::int32_t summary_export_count = 0;
-    std::int32_t export_data_name_boundary = 0;
-    bool depends_present = false;
-    bool modified = false;
-};
-
-ExportAppendCheckpoint capture_export_append(const libuasset::Package& package) {
-    ExportAppendCheckpoint checkpoint;
-    checkpoint.export_count = package.exports.entries().size();
-    checkpoint.override_count = package.export_payload_overrides.size();
-    checkpoint.depends_count = package.depends_map.export_dependencies.size();
-    checkpoint.proof_count = package.loaded_export_append_proofs.size();
-    checkpoint.summary_export_count = package.summary.export_count;
-    checkpoint.export_data_name_boundary = package.summary.names_referenced_from_export_data_count;
-    checkpoint.depends_present = package.depends_map.present;
-    checkpoint.modified = package.modified;
-    return checkpoint;
-}
-
-void rollback_export_append(libuasset::Package& package,
-                            const ExportAppendCheckpoint& checkpoint) noexcept {
-    while (package.exports.entries().size() > checkpoint.export_count) {
-        package.exports.entries().pop_back();
-    }
-    while (package.export_payload_overrides.size() > checkpoint.override_count) {
-        package.export_payload_overrides.pop_back();
-    }
-    while (package.depends_map.export_dependencies.size() > checkpoint.depends_count) {
-        package.depends_map.export_dependencies.pop_back();
-    }
-    while (package.loaded_export_append_proofs.size() > checkpoint.proof_count) {
-        package.loaded_export_append_proofs.pop_back();
-    }
-    package.summary.export_count = checkpoint.summary_export_count;
-    package.summary.names_referenced_from_export_data_count = checkpoint.export_data_name_boundary;
-    package.depends_map.present = checkpoint.depends_present;
-    package.modified = checkpoint.modified;
+    return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                             message, GSection);
 }
 
 } // namespace
@@ -100,7 +52,8 @@ uasset_status uasset_package_get_import(uasset_package* package, uint32_t import
                 uasset_name_ref{entry.class_package.index, entry.class_package.number};
             out_info->class_name = uasset_name_ref{entry.class_name.index, entry.class_name.number};
             out_info->outer_index = entry.outer_index;
-            out_info->object_name = uasset_name_ref{entry.object_name.index, entry.object_name.number};
+            out_info->object_name =
+                uasset_name_ref{entry.object_name.index, entry.object_name.number};
             out_info->package_name =
                 uasset_name_ref{entry.package_name.index, entry.package_name.number};
             out_info->has_package_name = entry.has_package_name ? 1U : 0U;
@@ -131,9 +84,9 @@ uasset_status uasset_package_add_import(uasset_package* package, const uasset_im
         error, "package-mutations", "Unexpected import table append failure",
         [&]() -> uasset_status {
             if (package == nullptr || info == nullptr || out_import_index == nullptr) {
-                return make_error_status(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                    "Package, import info and output index must be non-NULL");
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package, import info and output index must be non-NULL");
             }
             libuasset::ImportEntry entry;
             entry.class_package.index = info->class_package.index;
@@ -202,25 +155,13 @@ uasset_status uasset_package_add_export(uasset_package* package, const uasset_ex
             if (payload_size != 0) {
                 bytes = std::span<const std::uint8_t>(payload, payload_size);
             }
-            std::uint32_t index = 0;
-            const ExportAppendCheckpoint checkpoint = capture_export_append(package->package);
-            libuasset::Status status;
-            try {
-                const libuasset::LoadedExportAppendProof proof =
-                    package->package.programmatic
-                        ? libuasset::LoadedExportAppendProof::none
-                        : libuasset::LoadedExportAppendProof::canonical_offset_independent_uobject;
-                status = package->package.add_export(entry, bytes, index, proof);
-            } catch (...) {
-                rollback_export_append(package->package, checkpoint);
-                throw;
+            libuasset::ValueResult<std::uint32_t> appended =
+                libuasset::append_export_entry(package->package, entry, bytes);
+            if (!appended) {
+                set_error(error, appended.error());
+                return status_from_category(appended.error().category);
             }
-            if (!status) {
-                rollback_export_append(package->package, checkpoint);
-                set_error(error, status.error());
-                return status_from_category(status.error().category);
-            }
-            *out_export_index = index;
+            *out_export_index = *appended;
             return UASSET_OK;
         });
 }

@@ -19,8 +19,10 @@ typedef struct uasset_custom_version_key {
  * than error must be non-NULL.
  */
 UASSET_API uasset_status uasset_package_find_custom_version(const uasset_package* package,
-                                                uasset_custom_version_key key, uint8_t* out_found,
-                                                int32_t* out_version, uasset_error* error);
+                                                            uasset_custom_version_key key,
+                                                            uint8_t* out_found,
+                                                            int32_t* out_version,
+                                                            uasset_error* error);
 
 /**
  * Evaluates a read-side custom-version gate for one stored key.
@@ -31,8 +33,10 @@ UASSET_API uasset_status uasset_package_find_custom_version(const uasset_package
  * package. out_at_least remains unchanged on failure; error may be NULL.
  */
 UASSET_API uasset_status uasset_package_custom_version_at_least(const uasset_package* package,
-                                                    uasset_custom_version_key key, int32_t threshold,
-                                                    uint8_t* out_at_least, uasset_error* error);
+                                                                uasset_custom_version_key key,
+                                                                int32_t threshold,
+                                                                uint8_t* out_at_least,
+                                                                uasset_error* error);
 
 /**
  * Declare a GUID/version in a package created by uasset_package_create, before
@@ -44,8 +48,10 @@ UASSET_API uasset_status uasset_package_custom_version_at_least(const uasset_pac
  * Modern package headers do not store friendly names. The caller is responsible
  * for declaring the versions used when producing its opaque export bytes.
  */
-UASSET_API uasset_status uasset_package_declare_custom_version(uasset_package* package, uasset_custom_version_key key,
-                                                   int32_t version, uasset_error* error);
+UASSET_API uasset_status uasset_package_declare_custom_version(uasset_package* package,
+                                                               uasset_custom_version_key key,
+                                                               int32_t version,
+                                                               uasset_error* error);
 
 /**
  * Registers a caller-defined custom version descriptor for subsequent load and
@@ -59,9 +65,10 @@ UASSET_API uasset_status uasset_package_declare_custom_version(uasset_package* p
  * unbounded (preserved signed int32). The name must be non-empty and is copied.
  * This does not alter any already-open package.
  */
-UASSET_API uasset_status uasset_custom_version_register(uasset_custom_version_key key, const char* name,
-                                            int32_t latest_supported, uint8_t has_latest_supported,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_custom_version_register(uasset_custom_version_key key,
+                                                        const char* name, int32_t latest_supported,
+                                                        uint8_t has_latest_supported,
+                                                        uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/data_asset.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -165,8 +165,8 @@ PackageOwner make_data_asset_package(bool swapped, const char* class_name, bool 
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK ||
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK ||
         export_index != kExpectedExportIndex) {
         return PackageOwner(nullptr, uasset_package_release);
     }
@@ -249,11 +249,12 @@ void test_primary_data_asset(bool swapped) {
     uint8_t present = 0U;
     std::uint32_t ordinal = 99U;
     uasset_tagged_property_info found{};
-    CHECK(uasset_data_asset_find_property(asset, "Label", &present, &ordinal, &found, &error) == UASSET_OK);
+    CHECK(uasset_data_asset_find_property(asset, "Label", &present, &ordinal, &found, &error) ==
+          UASSET_OK);
     CHECK(present == 1U && ordinal == 1U);
     check_sentinel_info(found);
     CHECK(uasset_data_asset_find_property(asset, "AssetBundleData", &present, &ordinal, &found,
-                                      &error) == UASSET_OK);
+                                          &error) == UASSET_OK);
     CHECK(present == 1U && ordinal == 2U);
     check_sentinel_info(found);
     present = 1U;
@@ -262,19 +263,19 @@ void test_primary_data_asset(bool swapped) {
     std::memset(&untouched, kSentinelByte, sizeof(untouched));
     found = untouched;
     CHECK(uasset_data_asset_find_property(asset, "MissingProperty", &present, &ordinal, &found,
-                                      &error) == UASSET_OK);
+                                          &error) == UASSET_OK);
     CHECK(present == 0U && ordinal == 99U && std::memcmp(&found, &untouched, sizeof(found)) == 0);
 
     const std::uint8_t* value_bytes = nullptr;
     std::size_t value_size = 0U;
-    CHECK(uasset_data_asset_get_property_value_bytes(asset, 0U, &value_bytes, &value_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_data_asset_get_property_value_bytes(asset, 0U, &value_bytes, &value_size,
+                                                     &error) == UASSET_OK);
     const std::vector<std::uint8_t> expected_score = expected_score_bytes(swapped);
     CHECK(value_size == expected_score.size() && value_bytes != nullptr &&
           std::memcmp(value_bytes, expected_score.data(), value_size) == 0);
     const std::vector<std::uint8_t> expected_label = fstring_order(kLabelValue, swapped);
-    CHECK(uasset_data_asset_get_property_value_bytes(asset, 1U, &value_bytes, &value_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_data_asset_get_property_value_bytes(asset, 1U, &value_bytes, &value_size,
+                                                     &error) == UASSET_OK);
     CHECK(value_size == expected_label.size() && value_bytes != nullptr &&
           std::memcmp(value_bytes, expected_label.data(), value_size) == 0);
 
@@ -283,8 +284,9 @@ void test_primary_data_asset(bool swapped) {
     uasset_tagged_property_info bundle_info{};
     const std::uint8_t* bundle_bytes = nullptr;
     std::size_t bundle_size = 0U;
-    CHECK(uasset_data_asset_get_asset_bundle_data(asset, &bundle_present, &bundle_ordinal, &bundle_info,
-                                              &bundle_bytes, &bundle_size, &error) == UASSET_OK);
+    CHECK(uasset_data_asset_get_asset_bundle_data(asset, &bundle_present, &bundle_ordinal,
+                                                  &bundle_info, &bundle_bytes, &bundle_size,
+                                                  &error) == UASSET_OK);
     CHECK(bundle_present == 1U && bundle_ordinal == 2U);
     check_sentinel_info(bundle_info);
     CHECK(bundle_size == kBundleValueSize && bundle_bytes != nullptr &&
@@ -309,7 +311,7 @@ void test_primary_data_asset(bool swapped) {
     const std::uint8_t* sentinel_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     std::size_t sentinel_size = 77U;
     CHECK(uasset_data_asset_get_property_value_bytes(asset, 99U, &sentinel_data, &sentinel_size,
-                                                 &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_data == reinterpret_cast<const std::uint8_t*>(0x1234U) && sentinel_size == 77U);
     uasset_data_asset_release(asset);
 }
@@ -340,7 +342,7 @@ void test_plain_data_asset(bool swapped) {
     const std::uint8_t* data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     std::size_t size = 77U;
     CHECK(uasset_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &found, &data, &size,
-                                              &error) == UASSET_OK);
+                                                  &error) == UASSET_OK);
     CHECK(present == 0U && ordinal == 99U &&
           data == reinterpret_cast<const std::uint8_t*>(0x1234U) && size == 77U &&
           std::memcmp(&found, &sentinel, sizeof(found)) == 0);
@@ -355,15 +357,15 @@ void test_rejections() {
         uasset_data_asset* sentinel = reinterpret_cast<uasset_data_asset*>(0x1234U);
         uasset_data_asset* unchanged = sentinel;
         CHECK(uasset_package_decode_data_asset(package.get(), kExpectedExportIndex, &unchanged,
-                                           &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                               &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         CHECK(unchanged == sentinel);
         CHECK(uasset_package_decode_data_asset(package.get(), 99U, &unchanged, &error) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(unchanged == sentinel);
         CHECK(uasset_package_decode_data_asset(nullptr, kExpectedExportIndex, &unchanged, &error) ==
               UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_decode_data_asset(package.get(), kExpectedExportIndex, nullptr, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_data_asset(package.get(), kExpectedExportIndex, nullptr,
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     }
     uasset_data_asset_release(nullptr);
     CHECK(uasset_data_asset_property_count(nullptr) == 0U);

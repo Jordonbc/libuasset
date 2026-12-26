@@ -1,6 +1,6 @@
-#include <libuasset/advanced/schema/schema_registry.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/schema_registry.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -43,8 +43,8 @@ static int decode(wire* w, const uasset_package* package, const uasset_schema_re
     uasset_schema_list* sentinel = (uasset_schema_list*)(uintptr_t)1U;
     *out_list = sentinel;
     *out_consumed = 0xDEADU;
-    if (uasset_package_decode_schema_list_with_registry(package, registry, w->bytes, w->pos, 1U,
-                                                    out_list, out_consumed, error) != UASSET_OK) {
+    if (uasset_package_decode_schema_list_with_registry(
+            package, registry, w->bytes, w->pos, 1U, out_list, out_consumed, error) != UASSET_OK) {
         return *out_list == sentinel && *out_consumed == 0xDEADU;
     }
     return 1;
@@ -86,7 +86,8 @@ static int test_registered_field(void) {
     memset(&export_entry, 0, sizeof(export_entry));
     export_entry.object_name.index = name_indices[6];
     export_entry.first_export_dependency = -1;
-    if (uasset_package_add_export(package, &export_entry, &tiny, 1U, &table_index, &error) != UASSET_OK) {
+    if (uasset_package_add_export(package, &export_entry, &tiny, 1U, &table_index, &error) !=
+        UASSET_OK) {
         uasset_package_release(package);
         return 0;
     }
@@ -177,9 +178,9 @@ static int test_registered_field(void) {
     memset(&node, 0, sizeof(node));
     if (uasset_schema_list_node_count(list) != 3U ||
         uasset_schema_list_get_node(list, 1U, &node, &error) != UASSET_OK ||
-        node.property_kind != UASSET_SCHEMA_PROPERTY_UNKNOWN || node.name.index != name_indices[2] ||
-        node.type_name.index != name_indices[1] || node.has_object_ref != 1U ||
-        node.object_ref != 1 || node.has_secondary_object_ref != 1U ||
+        node.property_kind != UASSET_SCHEMA_PROPERTY_UNKNOWN ||
+        node.name.index != name_indices[2] || node.type_name.index != name_indices[1] ||
+        node.has_object_ref != 1U || node.object_ref != 1 || node.has_secondary_object_ref != 1U ||
         node.secondary_object_ref != -1 || uasset_schema_list_node_extra_count(list, 1U) != 10U) {
         fprintf(stderr,
                 "registered field node mismatch: count=%u kind=%u name=%u type=%u obj=%d/%u "
@@ -232,12 +233,13 @@ static int test_registered_field(void) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
-    if (uasset_schema_list_get_node(list, 2U, &node, &error) != UASSET_OK || node.kind != UASSET_SCHEMA_FIELD ||
-        node.role != 3U || node.property_kind != UASSET_SCHEMA_PROPERTY_INT32 ||
-        node.name.index != name_indices[5]) {
+    if (uasset_schema_list_get_node(list, 2U, &node, &error) != UASSET_OK ||
+        node.kind != UASSET_SCHEMA_FIELD || node.role != 3U ||
+        node.property_kind != UASSET_SCHEMA_PROPERTY_INT32 || node.name.index != name_indices[5]) {
         goto fail;
     }
-    if (uasset_schema_list_get_node_extra(list, 1U, 10U, &extra, &error) != UASSET_ERROR_INVALID_ARGUMENT) {
+    if (uasset_schema_list_get_node_extra(list, 1U, 10U, &extra, &error) !=
+        UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
     uasset_schema_list_release(list);
@@ -245,8 +247,8 @@ static int test_registered_field(void) {
     consumed = 0xDEADU;
     memset(&error, 0, sizeof(error));
     if (uasset_package_decode_schema_list_with_registry(package, NULL, w.bytes, w.pos, 1U, &list,
-                                                    &consumed,
-                                                    &error) != UASSET_ERROR_MALFORMED_PROPERTY ||
+                                                        &consumed, &error) !=
+            UASSET_ERROR_MALFORMED_PROPERTY ||
         list != (uasset_schema_list*)(uintptr_t)1U || consumed != 0xDEADU) {
         fprintf(stderr, "unregistered type did not fail cleanly\n");
         list = NULL;

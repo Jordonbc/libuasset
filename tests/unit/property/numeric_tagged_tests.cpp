@@ -1,8 +1,8 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include "property/properties.h"
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/numeric.h>
 
 #include <array>
@@ -89,7 +89,8 @@ Owner make_fixture(int32_t version, bool swapped, const std::vector<uint8_t>& by
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(p.get(), &exp, bytes.data(), bytes.size(), &idx, &e) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &exp, bytes.data(), bytes.size(), &idx, &e) ==
+          UASSET_OK);
     return p;
 }
 

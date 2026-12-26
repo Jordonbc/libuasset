@@ -18,6 +18,7 @@ namespace libuasset::c_api_detail::frame_time_detail {
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 constexpr const char* GSection = "tagged-frame-time";
 constexpr const char* GFrameTimeName = "FrameTime";
@@ -116,7 +117,7 @@ inline bool array_indexed(const TaggedPropertyTag& tag) noexcept {
 
 /** Parses one bounded tagged stream without accepting unknown tag flags. */
 inline uasset_status open_stream(const Package& package, const uasset_tagged_stream_range& range,
-                             LocatedStream& out, uasset_error* error) {
+                                 LocatedStream& out, uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return report_framing(error, parsed.error());
@@ -131,9 +132,10 @@ inline uasset_status open_stream(const Package& package, const uasset_tagged_str
 }
 
 /** Parses an outer stream and validates one exact stock tagged struct property. */
-inline uasset_status open_stock_property(const Package& package, const uasset_tagged_stream_range& outer,
-                                     uint32_t ordinal, std::string_view structure_name,
-                                     LocatedStream& out, uasset_error* error) {
+inline uasset_status open_stock_property(const Package& package,
+                                         const uasset_tagged_stream_range& outer, uint32_t ordinal,
+                                         std::string_view structure_name, LocatedStream& out,
+                                         uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed)
         return report_framing(error, parsed.error());
@@ -159,18 +161,19 @@ inline uasset_status open_stock_property(const Package& package, const uasset_ta
 
 /** Parses one nested struct field value as its own tagged stream. */
 inline uasset_status open_nested_struct_value(const Package& package, const LocatedStream& parent,
-                                          const TaggedPropertyTag& field, LocatedStream& out,
-                                          uasset_error* error) {
+                                              const TaggedPropertyTag& field, LocatedStream& out,
+                                              uasset_error* error) {
     if (!field.has_value_bytes)
-        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Nested struct field has no value bytes");
+        return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                    "Nested struct field has no value bytes");
     const uasset_tagged_stream_range range{parent.offset + field.value_offset, field.value_size,
-                                       parent.export_index, 0};
+                                           parent.export_index, 0};
     return open_stream(package, range, out, error);
 }
 
 /** Validates and returns the exact four-byte wire span of one scalar member. */
 inline uasset_status read_member_wire(const LocatedStream& stream, const TaggedPropertyTag& field,
-                                  std::span<const std::uint8_t>& wire, uasset_error* error) {
+                                      std::span<const std::uint8_t>& wire, uasset_error* error) {
     if (!field.has_value_bytes || field.value_size != GMemberWireBytes)
         return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "Stock struct scalar member must have exactly four value bytes");
@@ -187,7 +190,8 @@ inline uasset_status read_member_wire(const LocatedStream& stream, const TaggedP
 /** Reads one scalar member as a signed or unsigned 32-bit wire value. */
 template <typename Value>
 inline uasset_status read_member_word(const Package& package, const LocatedStream& stream,
-                                  const TaggedPropertyTag& field, Value& out, uasset_error* error) {
+                                      const TaggedPropertyTag& field, Value& out,
+                                      uasset_error* error) {
     std::span<const std::uint8_t> wire;
     const uasset_status located = read_member_wire(stream, field, wire, error);
     if (located != UASSET_OK)
@@ -224,7 +228,7 @@ inline bool expected_frame_time_member(const Package& package, const TaggedPrope
 
 /** Reads FFrameTime FrameNumber and SubFrame members from one nested stream. */
 inline uasset_status read_frame_time_members(const Package& package, const LocatedStream& stream,
-                                         uasset_frame_time_value& result, uasset_error* error) {
+                                             uasset_frame_time_value& result, uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -234,7 +238,8 @@ inline uasset_status read_frame_time_members(const Package& package, const Locat
         const bool frame = tag.name_text == GFrameNumberName;
         if (!frame && tag.name_text != GSubFrameName)
             continue;
-        const uint32_t member = frame ? UASSET_FRAME_TIME_FRAME_NUMBER : UASSET_FRAME_TIME_SUB_FRAME;
+        const uint32_t member =
+            frame ? UASSET_FRAME_TIME_FRAME_NUMBER : UASSET_FRAME_TIME_SUB_FRAME;
         if ((seen & member) != 0 || array_indexed(tag))
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed FrameTime child");
@@ -270,7 +275,7 @@ inline uasset_status read_frame_time_members(const Package& package, const Locat
 
 /** Reads FFrameRate Numerator and Denominator members from one nested stream. */
 inline uasset_status read_frame_rate_members(const Package& package, const LocatedStream& stream,
-                                         uasset_frame_rate_value& result, uasset_error* error) {
+                                             uasset_frame_rate_value& result, uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -280,7 +285,8 @@ inline uasset_status read_frame_rate_members(const Package& package, const Locat
         const bool numerator = tag.name_text == GNumeratorName;
         if (!numerator && tag.name_text != GDenominatorName)
             continue;
-        const uint32_t member = numerator ? UASSET_FRAME_RATE_NUMERATOR : UASSET_FRAME_RATE_DENOMINATOR;
+        const uint32_t member =
+            numerator ? UASSET_FRAME_RATE_NUMERATOR : UASSET_FRAME_RATE_DENOMINATOR;
         if ((seen & member) != 0 || array_indexed(tag))
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed FrameRate child");
@@ -305,7 +311,7 @@ inline uasset_status read_frame_rate_members(const Package& package, const Locat
 
 /** Reads FTimecode scalar and bool members from one nested stream. */
 inline uasset_status read_timecode_members(const Package& package, const LocatedStream& stream,
-                                       uasset_timecode_value& result, uasset_error* error) {
+                                           uasset_timecode_value& result, uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -354,9 +360,9 @@ inline uasset_status read_timecode_members(const Package& package, const Located
 
 /** Reads nested FFrameTime/FQualifiedFrameTime Time and Rate members. */
 inline uasset_status read_qualified_frame_time_members(const Package& package,
-                                                   const LocatedStream& stream,
-                                                   uasset_qualified_frame_time_value& result,
-                                                   uasset_error* error) {
+                                                       const LocatedStream& stream,
+                                                       uasset_qualified_frame_time_value& result,
+                                                       uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -402,7 +408,7 @@ inline uasset_status read_qualified_frame_time_members(const Package& package,
 
 /** Computes the export-absolute offset of one validated scalar member span. */
 inline uasset_status member_offset(const LocatedStream& stream, const TaggedPropertyTag& field,
-                               std::size_t& offset, uasset_error* error) {
+                                   std::size_t& offset, uasset_error* error) {
     std::span<const std::uint8_t> wire;
     const uasset_status located = read_member_wire(stream, field, wire, error);
     if (located != UASSET_OK)
@@ -418,8 +424,8 @@ inline uasset_status member_offset(const LocatedStream& stream, const TaggedProp
 
 /** Applies a staged same-size replacement to the export payload. */
 inline uasset_status apply_replacement(uasset_package* package, uint32_t export_index,
-                                   const std::vector<std::uint8_t>& replacement,
-                                   const LocatedStream& stream, uasset_error* error) {
+                                       const std::vector<std::uint8_t>& replacement,
+                                       const LocatedStream& stream, uasset_error* error) {
     if (std::equal(replacement.begin(), replacement.end(), stream.parsed.payload.begin())) {
         return UASSET_OK;
     }
@@ -432,10 +438,10 @@ inline uasset_status apply_replacement(uasset_package* package, uint32_t export_
 
 /** Patches one FrameTime member stream into replacement bytes. */
 inline uasset_status patch_frame_time_members(uasset_package* package, const Package& source,
-                                          const LocatedStream& stream,
-                                          const uasset_frame_time_value& value,
-                                          std::vector<std::uint8_t>& replacement, uint32_t& stored,
-                                          uasset_error* error) {
+                                              const LocatedStream& stream,
+                                              const uasset_frame_time_value& value,
+                                              std::vector<std::uint8_t>& replacement,
+                                              uint32_t& stored, uasset_error* error) {
     uint32_t seen = 0U;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -445,7 +451,8 @@ inline uasset_status patch_frame_time_members(uasset_package* package, const Pac
         const bool frame = tag.name_text == GFrameNumberName;
         if (!frame && tag.name_text != GSubFrameName)
             continue;
-        const uint32_t member = frame ? UASSET_FRAME_TIME_FRAME_NUMBER : UASSET_FRAME_TIME_SUB_FRAME;
+        const uint32_t member =
+            frame ? UASSET_FRAME_TIME_FRAME_NUMBER : UASSET_FRAME_TIME_SUB_FRAME;
         if ((seen & member) != 0U || array_indexed(tag))
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed FrameTime child");
@@ -468,7 +475,7 @@ inline uasset_status patch_frame_time_members(uasset_package* package, const Pac
             core.value.frame_number = value.frame_number;
             const uasset_status encoded =
                 uasset_core_struct_encode(&core, static_cast<uint8_t>(source.byte_swapped),
-                                      replacement.data() + offset, GMemberWireBytes, error);
+                                          replacement.data() + offset, GMemberWireBytes, error);
             if (encoded != UASSET_OK)
                 return encoded;
         } else {
@@ -487,9 +494,9 @@ inline uasset_status patch_frame_time_members(uasset_package* package, const Pac
 
 /** Patches one FrameRate member stream into replacement bytes. */
 inline uasset_status patch_frame_rate_members(const Package& source, const LocatedStream& stream,
-                                          const uasset_frame_rate_value& value,
-                                          std::vector<std::uint8_t>& replacement, uint32_t& stored,
-                                          uasset_error* error) {
+                                              const uasset_frame_rate_value& value,
+                                              std::vector<std::uint8_t>& replacement,
+                                              uint32_t& stored, uasset_error* error) {
     uint32_t seen = 0U;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -499,7 +506,8 @@ inline uasset_status patch_frame_rate_members(const Package& source, const Locat
         const bool numerator = tag.name_text == GNumeratorName;
         if (!numerator && tag.name_text != GDenominatorName)
             continue;
-        const uint32_t member = numerator ? UASSET_FRAME_RATE_NUMERATOR : UASSET_FRAME_RATE_DENOMINATOR;
+        const uint32_t member =
+            numerator ? UASSET_FRAME_RATE_NUMERATOR : UASSET_FRAME_RATE_DENOMINATOR;
         if ((seen & member) != 0U || array_indexed(tag))
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed FrameRate child");
@@ -529,9 +537,9 @@ inline uasset_status patch_frame_rate_members(const Package& source, const Locat
 
 /** Patches Timecode scalar and inline bool members into replacement bytes. */
 inline uasset_status patch_timecode_members(const Package& source, const LocatedStream& stream,
-                                        const uasset_timecode_value& value,
-                                        std::vector<std::uint8_t>& replacement, uint32_t& stored,
-                                        uasset_error* error) {
+                                            const uasset_timecode_value& value,
+                                            std::vector<std::uint8_t>& replacement,
+                                            uint32_t& stored, uasset_error* error) {
     uint32_t seen = 0U;
     for (const TaggedPropertyTag& tag : stream.parsed.stream.properties) {
         if (tag.terminator)
@@ -601,15 +609,16 @@ inline uasset_status patch_timecode_members(const Package& source, const Located
 }
 
 /** Returns one stock property's nested stream and validates outer framing. */
-inline uasset_status open_property_nested(const Package& source, const uasset_tagged_stream_range& outer,
-                                      uint32_t ordinal, const char* name, LocatedStream& property,
-                                      LocatedStream& nested, uasset_error* error) {
+inline uasset_status open_property_nested(const Package& source,
+                                          const uasset_tagged_stream_range& outer, uint32_t ordinal,
+                                          const char* name, LocatedStream& property,
+                                          LocatedStream& nested, uasset_error* error) {
     uasset_status status = open_stock_property(source, outer, ordinal, name, property, error);
     if (status != UASSET_OK)
         return status;
     const TaggedPropertyTag& tag = *property.tag;
     const uasset_tagged_stream_range range{outer.offset + tag.value_offset, tag.value_size,
-                                       outer.export_index, 0};
+                                           outer.export_index, 0};
     return open_stream(source, range, nested, error);
 }
 

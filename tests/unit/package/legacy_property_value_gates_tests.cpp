@@ -118,7 +118,8 @@ std::vector<std::uint8_t> make_vector_property_stream(const std::vector<std::uin
 }
 
 /** Fetches one decoded node's information. */
-bool node_info(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& out) {
+bool node_info(const uasset_property_value* value, std::uint32_t index,
+               uasset_value_node_info& out) {
     std::memset(&out, 0, sizeof(out));
     out.struct_size = static_cast<std::uint32_t>(sizeof(out));
     return uasset_property_value_get_node(value, index, &out, nullptr) == UASSET_OK;
@@ -138,7 +139,8 @@ void check_vector_node(const uasset_property_value* value, std::uint32_t node_in
         uasset_value_node_info field{};
         CHECK(node_info(value, child, field));
         if (native) {
-            CHECK(field.kind == UASSET_VALUE_DOUBLE && field.numeric.kind == UASSET_NUMERIC_DOUBLE &&
+            CHECK(field.kind == UASSET_VALUE_DOUBLE &&
+                  field.numeric.kind == UASSET_NUMERIC_DOUBLE &&
                   field.numeric.value.f64 == expected[index]);
         } else {
             CHECK(field.kind == UASSET_VALUE_FLOAT && field.numeric.kind == UASSET_NUMERIC_FLOAT &&
@@ -150,7 +152,8 @@ void check_vector_node(const uasset_property_value* value, std::uint32_t node_in
 
 /** Decodes one property fixture value, releasing it after validation. */
 uasset_status decode_first(const Fixture& fixture, uasset_property_value** out) {
-    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out,
+                                                nullptr);
 }
 
 /** Verifies the 465/466 native immutable struct gate for Vector. */
@@ -305,7 +308,8 @@ void check_vector_array(const Fixture& fixture, bool native) {
     for (std::uint32_t element = 0U; element < kArrayElementCount; ++element) {
         uasset_value_node_info element_info{};
         CHECK(node_info(value, element_index, element_info));
-        CHECK(element_info.kind == UASSET_VALUE_STRUCT && element_info.role == UASSET_VALUE_ROLE_ELEMENT);
+        CHECK(element_info.kind == UASSET_VALUE_STRUCT &&
+              element_info.role == UASSET_VALUE_ROLE_ELEMENT);
         const double offset = static_cast<double>(element * kVectorFieldCount);
         const double expected[3] = {1.0 + offset, 2.0 + offset, 3.0 + offset};
         check_vector_node(value, element_index, native, expected, false);
@@ -318,8 +322,8 @@ void check_vector_array(const Fixture& fixture, bool native) {
 /** Validates that ordinal 0 preserves raw bytes and ordinal 1 decodes an int. */
 void check_unknown_array_with_trailing(const Fixture& fixture) {
     uasset_tagged_property_list* list = nullptr;
-    CHECK(uasset_package_read_tagged_properties(fixture.owner.get(), &fixture.range, &list, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_read_tagged_properties(fixture.owner.get(), &fixture.range, &list,
+                                                nullptr) == UASSET_OK &&
           list != nullptr);
     std::uint64_t declared_value_size = 0U;
     if (list != nullptr) {
@@ -340,7 +344,7 @@ void check_unknown_array_with_trailing(const Fixture& fixture) {
         value = nullptr;
     }
     CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 1U, &value,
-                                           nullptr) == UASSET_OK &&
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     if (value != nullptr) {
         uasset_value_node_info root{};

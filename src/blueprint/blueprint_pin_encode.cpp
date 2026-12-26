@@ -32,15 +32,17 @@ constexpr std::uint8_t GContainerArray = 1;
 constexpr std::uint8_t GContainerSet = 2;
 constexpr std::uint8_t GContainerMap = 3;
 constexpr std::uint32_t GPersistentPinFlagMask = 0xFFU;
-constexpr std::size_t GGuidBytes = 16U;
+constexpr std::uint32_t GPinRefKindNull = 0U;
+constexpr std::uint32_t GPinRefKindRecord = 1U;
 
 Error encode_error(ErrorCategory category, std::string message) {
     return make_error(category, std::move(message), GBlueprintSection);
 }
 
-Error argument_error(const char* message) {
-    return encode_error(ErrorCategory::invalid_argument, message);
+Error argument_error(std::string message) {
+    return encode_error(ErrorCategory::invalid_argument, std::move(message));
 }
+
 Status require_name(const Package& package, const NameRef& ref, const char* field) {
     const Status status = package.names.validate_reference(ref, package.limits);
     if (!status) {
@@ -66,13 +68,12 @@ Status write_validated_name(BinaryWriter& writer, const Package& package, const 
 }
 
 /** Encodes an FString from explicit UTF-8 bytes; rejects invalid UTF-8. */
-Status write_utf8_fstring(BinaryWriter& writer, const char* text, std::size_t size,
-                          const char* field) {
-    if (size > 0U && text == nullptr) {
+Status write_utf8_fstring(BinaryWriter& writer, TextInput text, const char* field) {
+    if (text.size > 0U && text.data == nullptr) {
         return std::unexpected(argument_error("Missing string bytes"));
     }
-    const std::string_view view(text == nullptr ? std::string_view()
-                                                : std::string_view(text, size));
+    const std::string_view view =
+        text.data == nullptr ? std::string_view() : std::string_view(text.data, text.size);
     const ValueResult<FString> parsed = FString::from_utf8(view);
     if (!parsed) {
         return std::unexpected(encode_error(ErrorCategory::malformed_property,
@@ -103,43 +104,29 @@ Status resolve_name_text(const Package& package, const NameRef& ref, std::string
 }
 
 Status encode_name_or_legacy_text(BinaryWriter& writer, const Package& package, const NameRef& ref,
-                                  const char* text, std::size_t text_size, bool use_fname,
-                                  const char* field) {
+                                  TextInput text, bool use_fname, const char* field) {
     if (use_fname) {
         return write_validated_name(writer, package, ref, field);
     }
-    if (text != nullptr || text_size != 0U) {
-        return write_utf8_fstring(writer, text, text_size, field);
+    if (text.data != nullptr || text.size != 0U) {
+        return write_utf8_fstring(writer, text, field);
     }
     std::string resolved;
     const Status status = resolve_name_text(package, ref, resolved, field);
     if (!status) {
         return status;
     }
-    return write_utf8_fstring(writer, resolved.data(), resolved.size(), field);
-}
-
-Guid guid_from_bytes(const std::uint8_t bytes[GGuidBytes]) {
-    std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-    for (std::size_t word = 0U; word < 4U; ++word) {
-        std::uint32_t value = 0U;
-        for (std::size_t byte = 0U; byte < 4U; ++byte) {
-            value |= static_cast<std::uint32_t>(bytes[word * 4U + byte])
-                     << static_cast<std::uint32_t>(8U * byte);
-        }
-        words[word] = value;
-    }
-    return Guid{words[0], words[1], words[2], words[3]};
+    return write_utf8_fstring(writer, {resolved.data(), resolved.size()}, field);
 }
 
 /** Writes one single pin reference into an existing writer. */
-Status write_pin_ref(BinaryWriter& writer, const Package& package,
-                     const uasset_blueprint_pin_ref& reference, const char* field) {
-    if (reference.kind == UASSET_BLUEPRINT_PIN_REF_NULL) {
+Status write_pin_ref(BinaryWriter& writer, const Package& package, const PinRef& reference,
+                     const char* field) {
+    if (reference.kind == GPinRefKindNull) {
         writer.write_bool32(true);
         return {};
     }
-    if (reference.kind != UASSET_BLUEPRINT_PIN_REF_RECORD) {
+    if (reference.kind != GPinRefKindRecord) {
         return std::unexpected(argument_error("Unknown pin reference kind"));
     }
     const Status name_status = require_ref(package, field, reference.owning_node);
@@ -148,19 +135,19 @@ Status write_pin_ref(BinaryWriter& writer, const Package& package,
     }
     writer.write_bool32(false);
     writer.write_i32(reference.owning_node);
-    writer.write_guid(guid_from_bytes(reference.pin_id));
+    writer.write_guid(reference.pin_id);
     return {};
 }
 
 Status write_pin_ref_array(BinaryWriter& writer, const Package& package,
-                           std::span<const uasset_blueprint_pin_ref> entries, const char* field) {
+                           std::span<const PinRef> entries, const char* field) {
     if (static_cast<std::uint64_t>(entries.size()) > GMaxPinRefEntries) {
         return std::unexpected(
             encode_error(ErrorCategory::unsupported_operation,
                          std::string(field) + ": pin reference array exceeds the 65536-entry cap"));
     }
     writer.write_i32(static_cast<std::int32_t>(entries.size()));
-    for (const uasset_blueprint_pin_ref& entry : entries) {
+    for (const PinRef& entry : entries) {
         const Status status = write_pin_ref(writer, package, entry, field);
         if (!status) {
             return status;
@@ -169,15 +156,12 @@ Status write_pin_ref_array(BinaryWriter& writer, const Package& package,
     return {};
 }
 
-Status validate_terminal(const Package& package, const uasset_blueprint_terminal_type_desc& terminal,
+Status validate_terminal(const Package& package, const TerminalTypeDesc& terminal,
                          const BlueprintFormat& format) {
-    const Status category = require_name(
-        package, {terminal.category.index, terminal.category.number}, "TerminalCategory");
+    const Status category = require_name(package, terminal.category, "TerminalCategory");
     if (!category)
         return category;
-    const Status sub =
-        require_name(package, {terminal.sub_category.index, terminal.sub_category.number},
-                     "TerminalSubCategory");
+    const Status sub = require_name(package, terminal.sub_category, "TerminalSubCategory");
     if (!sub)
         return sub;
     const Status object =
@@ -199,10 +183,10 @@ Status validate_terminal(const Package& package, const uasset_blueprint_terminal
     return {};
 }
 
-void write_terminal(BinaryWriter& writer, const uasset_blueprint_terminal_type_desc& terminal,
+void write_terminal(BinaryWriter& writer, const TerminalTypeDesc& terminal,
                     const BlueprintFormat& format) {
-    writer.write_name_ref({terminal.category.index, terminal.category.number});
-    writer.write_name_ref({terminal.sub_category.index, terminal.sub_category.number});
+    writer.write_name_ref(terminal.category);
+    writer.write_name_ref(terminal.sub_category);
     writer.write_i32(terminal.sub_category_object);
     writer.write_bool32(terminal.is_const != 0U);
     writer.write_bool32(terminal.is_weak_pointer != 0U);
@@ -212,22 +196,23 @@ void write_terminal(BinaryWriter& writer, const uasset_blueprint_terminal_type_d
 }
 
 /** Validates one complete native FText record using the canonical decoder. */
-Status validate_text_record(const Package& package, const std::uint8_t* data, std::size_t size,
-                            bool swapped, const char* field) {
-    if (data == nullptr || size == 0U) {
-        return std::unexpected(argument_error("Missing FText record bytes"));
+Status validate_text_field(const Package& package, std::span<const std::uint8_t> bytes,
+                           bool swapped, const char* field) {
+    if (bytes.empty()) {
+        return std::unexpected(
+            argument_error(std::string("Missing ") + field + " FText record bytes"));
     }
-    BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped);
+    BinaryReader reader(bytes, swapped);
     value_detail::DecodeState state(package, package.limits);
     PropertyTypeSpec type;
     type.name = "TextProperty";
-    const ValueResult<std::uint32_t> root = value_detail::decode_text_value(
-        state, reader, 0U, type, UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, 0U);
+    const ValueResult<std::uint32_t> root =
+        value_detail::decode_text_value(state, reader, 0U, type, GValueNoIndex, GValueRoleRoot, 0U);
     if (!root) {
         return std::unexpected(encode_error(ErrorCategory::malformed_property,
                                             std::string(field) + ": " + root.error().message));
     }
-    if (reader.position() != size) {
+    if (reader.position() != bytes.size()) {
         return std::unexpected(
             encode_error(ErrorCategory::malformed_property,
                          std::string(field) + ": FText record has trailing bytes"));
@@ -237,9 +222,9 @@ Status validate_text_record(const Package& package, const std::uint8_t* data, st
 
 } // namespace
 
-ValueResult<std::vector<std::uint8_t>>
-encode_terminal_type(const Package& package, const uasset_blueprint_terminal_type_desc& terminal,
-                     const BlueprintFormat& format) {
+ValueResult<std::vector<std::uint8_t>> encode_terminal_type(const Package& package,
+                                                            const TerminalTypeDesc& terminal,
+                                                            const BlueprintFormat& format) {
     const Status status = validate_terminal(package, terminal, format);
     if (!status) {
         return std::unexpected(status.error());
@@ -250,9 +235,9 @@ encode_terminal_type(const Package& package, const uasset_blueprint_terminal_typ
 }
 
 ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
-                                                       const uasset_blueprint_pin_type_desc& pin_type,
+                                                       const PinTypeDesc& pin_type,
                                                        const BlueprintFormat& format) {
-    if (pin_type.struct_size != 0U && pin_type.struct_size < sizeof(uasset_blueprint_pin_type_desc)) {
+    if (pin_type.struct_size_invalid) {
         return std::unexpected(argument_error("PinType descriptor struct_size is too small"));
     }
     if (format.file_version_ue4 < GMinSupportedUe4) {
@@ -272,13 +257,10 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
     }
     const bool use_fname = format.framework_object_version >= GPinsStoreFNameFramework;
     if (use_fname) {
-        const Status cat = require_name(
-            package, {pin_type.pin_category.index, pin_type.pin_category.number}, "PinCategory");
+        const Status cat = require_name(package, pin_type.pin_category, "PinCategory");
         if (!cat)
             return std::unexpected(cat.error());
-        const Status sub = require_name(
-            package, {pin_type.pin_sub_category.index, pin_type.pin_sub_category.number},
-            "PinSubCategory");
+        const Status sub = require_name(package, pin_type.pin_sub_category, "PinSubCategory");
         if (!sub)
             return std::unexpected(sub.error());
     }
@@ -291,8 +273,7 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
         const Status member_ref = require_ref(package, "MemberParent", pin_type.member_parent);
         if (!member_ref)
             return std::unexpected(member_ref.error());
-        const Status member_name = require_name(
-            package, {pin_type.member_name.index, pin_type.member_name.number}, "MemberName");
+        const Status member_name = require_name(package, pin_type.member_name, "MemberName");
         if (!member_name)
             return std::unexpected(member_name.error());
     }
@@ -324,15 +305,14 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
     }
 
     BinaryWriter writer(format.swapped);
-    const Status cat_status = encode_name_or_legacy_text(
-        writer, package, {pin_type.pin_category.index, pin_type.pin_category.number},
-        pin_type.pin_category_text, pin_type.pin_category_text_size, use_fname, "PinCategory");
+    const Status cat_status =
+        encode_name_or_legacy_text(writer, package, pin_type.pin_category,
+                                   pin_type.pin_category_text, use_fname, "PinCategory");
     if (!cat_status)
         return std::unexpected(cat_status.error());
-    const Status sub_status = encode_name_or_legacy_text(
-        writer, package, {pin_type.pin_sub_category.index, pin_type.pin_sub_category.number},
-        pin_type.pin_sub_category_text, pin_type.pin_sub_category_text_size, use_fname,
-        "PinSubCategory");
+    const Status sub_status =
+        encode_name_or_legacy_text(writer, package, pin_type.pin_sub_category,
+                                   pin_type.pin_sub_category_text, use_fname, "PinSubCategory");
     if (!sub_status)
         return std::unexpected(sub_status.error());
     writer.write_i32(pin_type.pin_sub_category_object);
@@ -357,8 +337,8 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
     writer.write_bool32(pin_type.is_weak_pointer != 0U);
     if (has_legacy_member) {
         writer.write_i32(pin_type.member_parent);
-        writer.write_name_ref({pin_type.member_name.index, pin_type.member_name.number});
-        writer.write_guid(guid_from_bytes(pin_type.member_guid));
+        writer.write_name_ref(pin_type.member_name);
+        writer.write_guid(pin_type.member_guid);
     }
     if (has_const) {
         writer.write_bool32(pin_type.is_const != 0U);
@@ -372,9 +352,8 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_type(const Package& package,
     return writer.take_bytes();
 }
 
-ValueResult<std::vector<std::uint8_t>> encode_pin_ref(const Package& package,
-                                                      const uasset_blueprint_pin_ref& reference,
-                                                      const BlueprintFormat& format) {
+ValueResult<std::vector<std::uint8_t>>
+encode_pin_ref(const Package& package, const PinRef& reference, const BlueprintFormat& format) {
     BinaryWriter writer(format.swapped);
     const Status status = write_pin_ref(writer, package, reference, "PinRef");
     if (!status) {
@@ -383,9 +362,9 @@ ValueResult<std::vector<std::uint8_t>> encode_pin_ref(const Package& package,
     return writer.take_bytes();
 }
 
-ValueResult<std::vector<std::uint8_t>>
-encode_pin_ref_array(const Package& package, std::span<const uasset_blueprint_pin_ref> entries,
-                     const BlueprintFormat& format) {
+ValueResult<std::vector<std::uint8_t>> encode_pin_ref_array(const Package& package,
+                                                            std::span<const PinRef> entries,
+                                                            const BlueprintFormat& format) {
     BinaryWriter writer(format.swapped);
     const Status status = write_pin_ref_array(writer, package, entries, "PinRefArray");
     if (!status) {
@@ -394,10 +373,9 @@ encode_pin_ref_array(const Package& package, std::span<const uasset_blueprint_pi
     return writer.take_bytes();
 }
 
-ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
-                                                  const uasset_blueprint_pin_desc& pin,
+ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package, const PinDesc& pin,
                                                   const BlueprintFormat& format) {
-    if (pin.struct_size != 0U && pin.struct_size < sizeof(uasset_blueprint_pin_desc)) {
+    if (pin.struct_size_invalid) {
         return std::unexpected(argument_error("Pin descriptor struct_size is too small"));
     }
     if (format.file_version_ue4 < GMinSupportedUe4) {
@@ -411,41 +389,35 @@ ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
     const Status owning = require_ref(package, "OwningNode", pin.owning_node);
     if (!owning)
         return std::unexpected(owning.error());
-    if (pin.linked_to_count > 0U && pin.linked_to == nullptr) {
-        return std::unexpected(argument_error("Missing LinkedTo entries"));
-    }
-    if (pin.sub_pins_count > 0U && pin.sub_pins == nullptr) {
-        return std::unexpected(argument_error("Missing SubPins entries"));
-    }
     const bool use_fname = format.framework_object_version >= GPinsStoreFNameFramework;
     if (use_fname) {
-        const Status name_status =
-            require_name(package, {pin.pin_name.index, pin.pin_name.number}, "PinName");
+        const Status name_status = require_name(package, pin.pin_name, "PinName");
         if (!name_status)
             return std::unexpected(name_status.error());
     }
+    std::span<const std::uint8_t> friendly_bytes;
     if (format.has_editor_only_data) {
-        if (pin.friendly_name == nullptr || pin.friendly_name_size == 0U) {
+        if (pin.friendly_name_bytes.empty() || pin.friendly_name_bytes.data() == nullptr) {
             return std::unexpected(argument_error("Missing PinFriendlyName FText record"));
         }
         if (pin.flags != (pin.flags & GPersistentPinFlagMask)) {
             return std::unexpected(
                 argument_error("Pin Flags contain transacting-only or unknown bits"));
         }
-        const Status friendly = validate_text_record(
-            package, pin.friendly_name, pin.friendly_name_size, format.swapped, "PinFriendlyName");
+        const Status friendly = validate_text_field(package, pin.friendly_name_bytes,
+                                                    format.swapped, "PinFriendlyName");
         if (!friendly)
             return std::unexpected(friendly.error());
+        friendly_bytes = pin.friendly_name_bytes;
     } else if (pin.flags != 0U) {
         return std::unexpected(
             argument_error("Pin Flags require the format editor-only data gate"));
     }
-    if (pin.default_text_value == nullptr || pin.default_text_value_size == 0U) {
+    if (pin.default_text_value_bytes.empty() || pin.default_text_value_bytes.data() == nullptr) {
         return std::unexpected(argument_error("Missing DefaultTextValue FText record"));
     }
-    const Status default_text =
-        validate_text_record(package, pin.default_text_value, pin.default_text_value_size,
-                             format.swapped, "DefaultTextValue");
+    const Status default_text = validate_text_field(package, pin.default_text_value_bytes,
+                                                    format.swapped, "DefaultTextValue");
     if (!default_text)
         return std::unexpected(default_text.error());
     const Status default_object = require_ref(package, "DefaultObject", pin.default_object);
@@ -455,20 +427,18 @@ ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
 
     BinaryWriter writer(format.swapped);
     writer.write_i32(pin.owning_node);
-    writer.write_guid(guid_from_bytes(pin.pin_id));
-    const Status name_status =
-        encode_name_or_legacy_text(writer, package, {pin.pin_name.index, pin.pin_name.number},
-                                   pin.pin_name_text, pin.pin_name_text_size, use_fname, "PinName");
+    writer.write_guid(pin.pin_id);
+    const Status name_status = encode_name_or_legacy_text(writer, package, pin.pin_name,
+                                                          pin.pin_name_text, use_fname, "PinName");
     if (!name_status)
         return std::unexpected(name_status.error());
     if (format.has_editor_only_data) {
-        writer.write_bytes({pin.friendly_name, pin.friendly_name_size});
+        writer.write_bytes(friendly_bytes);
     }
     if (has_source_index) {
         writer.write_i32(pin.source_index);
     }
-    const Status tooltip =
-        write_utf8_fstring(writer, pin.pin_tool_tip, pin.pin_tool_tip_size, "PinToolTip");
+    const Status tooltip = write_utf8_fstring(writer, pin.pin_tool_tip, "PinToolTip");
     if (!tooltip)
         return std::unexpected(tooltip.error());
     writer.write_u8(pin.direction);
@@ -477,23 +447,19 @@ ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
     if (!pin_type)
         return std::unexpected(pin_type.error());
     writer.write_bytes(*pin_type);
-    const Status default_value =
-        write_utf8_fstring(writer, pin.default_value, pin.default_value_size, "DefaultValue");
+    const Status default_value = write_utf8_fstring(writer, pin.default_value, "DefaultValue");
     if (!default_value)
         return std::unexpected(default_value.error());
     const Status auto_value =
-        write_utf8_fstring(writer, pin.autogenerated_default_value,
-                           pin.autogenerated_default_value_size, "AutogeneratedDefaultValue");
+        write_utf8_fstring(writer, pin.autogenerated_default_value, "AutogeneratedDefaultValue");
     if (!auto_value)
         return std::unexpected(auto_value.error());
     writer.write_i32(pin.default_object);
-    writer.write_bytes({pin.default_text_value, pin.default_text_value_size});
-    const Status linked =
-        write_pin_ref_array(writer, package, {pin.linked_to, pin.linked_to_count}, "LinkedTo");
+    writer.write_bytes(pin.default_text_value_bytes);
+    const Status linked = write_pin_ref_array(writer, package, pin.linked_to, "LinkedTo");
     if (!linked)
         return std::unexpected(linked.error());
-    const Status sub =
-        write_pin_ref_array(writer, package, {pin.sub_pins, pin.sub_pins_count}, "SubPins");
+    const Status sub = write_pin_ref_array(writer, package, pin.sub_pins, "SubPins");
     if (!sub)
         return std::unexpected(sub.error());
     const Status parent = write_pin_ref(writer, package, pin.parent_pin, "ParentPin");
@@ -504,15 +470,15 @@ ValueResult<std::vector<std::uint8_t>> encode_pin(const Package& package,
     if (!pass)
         return std::unexpected(pass.error());
     if (format.has_editor_only_data) {
-        writer.write_guid(guid_from_bytes(pin.persistent_guid));
+        writer.write_guid(pin.persistent_guid);
         writer.write_u32(pin.flags);
     }
     return writer.take_bytes();
 }
 
-ValueResult<std::vector<std::uint8_t>>
-encode_pin_array(const Package& package, std::span<const uasset_blueprint_pin_array_entry> entries,
-                 const BlueprintFormat& format) {
+ValueResult<std::vector<std::uint8_t>> encode_pin_array(const Package& package,
+                                                        std::span<const PinArrayEntry> entries,
+                                                        const BlueprintFormat& format) {
     if (format.blueprints_object_version < GEdGraphPinOptimizedBlueprints) {
         return std::unexpected(
             encode_error(ErrorCategory::unsupported_operation,
@@ -524,24 +490,24 @@ encode_pin_array(const Package& package, std::span<const uasset_blueprint_pin_ar
     }
     BinaryWriter writer(format.swapped);
     writer.write_i32(static_cast<std::int32_t>(entries.size()));
-    for (const uasset_blueprint_pin_array_entry& entry : entries) {
+    for (const PinArrayEntry& entry : entries) {
         if (entry.reserved[0] != 0U || entry.reserved[1] != 0U || entry.reserved[2] != 0U) {
             return std::unexpected(argument_error("Pin array entry reserved padding must be zero"));
         }
-        if (entry.is_null != 0U) {
+        if (entry.is_null) {
             writer.write_bool32(true);
             continue;
         }
         if (entry.pin == nullptr) {
             return std::unexpected(argument_error("Non-null pin array entry is missing its pin"));
         }
-        const uasset_blueprint_pin_desc& pin = *entry.pin;
+        const PinDesc& pin = *entry.pin;
         const Status owning = require_ref(package, "OwningNode", pin.owning_node);
         if (!owning)
             return std::unexpected(owning.error());
         writer.write_bool32(false);
         writer.write_i32(pin.owning_node);
-        writer.write_guid(guid_from_bytes(pin.pin_id));
+        writer.write_guid(pin.pin_id);
         const ValueResult<std::vector<std::uint8_t>> body = encode_pin(package, pin, format);
         if (!body)
             return std::unexpected(body.error());

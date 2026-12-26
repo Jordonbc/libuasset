@@ -42,10 +42,9 @@ typedef struct uasset_object_property_frame {
  * Both outputs are required and remain unchanged on error. On success
  * release the snapshot with uasset_tagged_property_list_release. Rediscover
  * after editing the export layout. error may be NULL. */
-UASSET_API uasset_status uasset_package_read_export_properties(uasset_package* package, uint32_t export_index,
-                                                   uasset_object_property_frame* out_frame,
-                                                   uasset_tagged_property_list** out_list,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_read_export_properties(
+    uasset_package* package, uint32_t export_index, uasset_object_property_frame* out_frame,
+    uasset_tagged_property_list** out_list, uasset_error* error);
 
 /** Verified prefix of an exact UClass export. This is not a property-list
  * result. The lazy GUID bool32 marker is always at payload offset zero.
@@ -65,33 +64,37 @@ typedef struct uasset_uclass_native_prefix {
  * CDO bodies and unproven imports are not accepted. Does not decode or
  * validate the remaining UField, UStruct or UClass bytes. out_prefix
  * remains unchanged on error. */
-UASSET_API uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package, uint32_t export_index,
-                                                     uasset_uclass_native_prefix* out_prefix,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_get_uclass_native_prefix(
+    uasset_package* package, uint32_t export_index, uasset_uclass_native_prefix* out_prefix,
+    uasset_error* error);
 
 /* Ordinal top-level property accessors retained from the simple API. Ordinals
  * follow raw wire-order tag positions and are not semantic names. */
 /** Counts top-level tagged properties of an export; out_count is unchanged on error. */
-UASSET_API uasset_status uasset_package_property_count(uasset_package* package, uint32_t export_index,
-uint32_t* out_count, uasset_error* error);
+UASSET_API uasset_status uasset_package_property_count(uasset_package* package,
+                                                       uint32_t export_index, uint32_t* out_count,
+                                                       uasset_error* error);
 /** Copies one property's resolved name; ordinal zero is the first property. */
-UASSET_API uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t export_index,
-uint32_t ordinal, uasset_string* out_name,
-uasset_error* error);
+UASSET_API uasset_status uasset_package_get_property_name(uasset_package* package,
+                                                          uint32_t export_index, uint32_t ordinal,
+                                                          uasset_string* out_name,
+                                                          uasset_error* error);
 /** Reads one plain inline BoolProperty as 0 or 1; ordinal zero is first. */
-UASSET_API uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t export_index,
-uint32_t ordinal, uint8_t* out_value,
-uasset_error* error);
+UASSET_API uasset_status uasset_package_get_property_bool(uasset_package* package,
+                                                          uint32_t export_index, uint32_t ordinal,
+                                                          uint8_t* out_value, uasset_error* error);
 /** Edits one plain inline BoolProperty in place; value must be 0 or 1. */
-UASSET_API uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t export_index,
-uint32_t ordinal, uint8_t value, uasset_error* error);
+UASSET_API uasset_status uasset_package_set_property_bool(uasset_package* package,
+                                                          uint32_t export_index, uint32_t ordinal,
+                                                          uint8_t value, uasset_error* error);
 /** Reads one exact plain IntProperty as a 32-bit signed integer. */
-UASSET_API uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_t export_index,
-uint32_t ordinal, int32_t* out_value,
-uasset_error* error);
+UASSET_API uasset_status uasset_package_get_property_int32(uasset_package* package,
+                                                           uint32_t export_index, uint32_t ordinal,
+                                                           int32_t* out_value, uasset_error* error);
 /** Edits one exact plain IntProperty in place without moving offsets or bytes. */
-UASSET_API uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_t export_index,
-uint32_t ordinal, int32_t value, uasset_error* error);
+UASSET_API uasset_status uasset_package_set_property_int32(uasset_package* package,
+                                                           uint32_t export_index, uint32_t ordinal,
+                                                           int32_t value, uasset_error* error);
 
 #ifdef __cplusplus
 }

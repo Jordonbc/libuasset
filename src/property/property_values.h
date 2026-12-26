@@ -6,13 +6,91 @@
 #include <vector>
 
 #include "core/error.h"
+#include "core/numeric_types.h"
 #include "core/versioning.h"
 #include "package/package.h"
 #include "property/properties.h"
-#include "schema/enum_schema.h"
-#include <libuasset/advanced/property/numeric.h>
 
 namespace libuasset {
+
+struct EnumSchemaResolver;
+
+/** Private decoded value kind numeric values; public ABI parity is tested at the adapter. */
+inline constexpr std::uint32_t GValueKindNone = 0U;
+inline constexpr std::uint32_t GValueKindBool = 1U;
+inline constexpr std::uint32_t GValueKindInt8 = 2U;
+inline constexpr std::uint32_t GValueKindInt16 = 3U;
+inline constexpr std::uint32_t GValueKindInt32 = 4U;
+inline constexpr std::uint32_t GValueKindInt64 = 5U;
+inline constexpr std::uint32_t GValueKindUint8 = 6U;
+inline constexpr std::uint32_t GValueKindUint16 = 7U;
+inline constexpr std::uint32_t GValueKindUint32 = 8U;
+inline constexpr std::uint32_t GValueKindUint64 = 9U;
+inline constexpr std::uint32_t GValueKindFloat = 10U;
+inline constexpr std::uint32_t GValueKindDouble = 11U;
+inline constexpr std::uint32_t GValueKindFstring = 12U;
+inline constexpr std::uint32_t GValueKindUtf8String = 13U;
+inline constexpr std::uint32_t GValueKindAnsiString = 14U;
+inline constexpr std::uint32_t GValueKindName = 15U;
+inline constexpr std::uint32_t GValueKindEnum = 16U;
+inline constexpr std::uint32_t GValueKindText = 17U;
+inline constexpr std::uint32_t GValueKindObjectRef = 18U;
+inline constexpr std::uint32_t GValueKindClassRef = 19U;
+inline constexpr std::uint32_t GValueKindInterfaceRef = 20U;
+inline constexpr std::uint32_t GValueKindWeakObjectRef = 21U;
+inline constexpr std::uint32_t GValueKindLazyObjectRef = 22U;
+inline constexpr std::uint32_t GValueKindSoftObjectRef = 23U;
+inline constexpr std::uint32_t GValueKindSoftClassRef = 24U;
+inline constexpr std::uint32_t GValueKindDelegate = 25U;
+inline constexpr std::uint32_t GValueKindMulticastInlineDelegate = 26U;
+inline constexpr std::uint32_t GValueKindMulticastSparseDelegate = 27U;
+inline constexpr std::uint32_t GValueKindFieldPath = 28U;
+inline constexpr std::uint32_t GValueKindStruct = 29U;
+inline constexpr std::uint32_t GValueKindArray = 30U;
+inline constexpr std::uint32_t GValueKindSet = 31U;
+inline constexpr std::uint32_t GValueKindMap = 32U;
+inline constexpr std::uint32_t GValueKindMapPair = 33U;
+inline constexpr std::uint32_t GValueKindOptional = 34U;
+inline constexpr std::uint32_t GValueKindByteArray = 35U;
+inline constexpr std::uint32_t GValueKindUnknown = 36U;
+inline constexpr std::uint32_t GValueRoleRoot = 0U;
+inline constexpr std::uint32_t GValueRoleElement = 1U;
+inline constexpr std::uint32_t GValueRoleSetRemoval = 2U;
+inline constexpr std::uint32_t GValueRoleSetElement = 3U;
+inline constexpr std::uint32_t GValueRoleMapRemoval = 4U;
+inline constexpr std::uint32_t GValueRoleMapEntry = 5U;
+inline constexpr std::uint32_t GValueRoleMapKey = 6U;
+inline constexpr std::uint32_t GValueRoleMapValue = 7U;
+inline constexpr std::uint32_t GValueRoleOptionalValue = 8U;
+inline constexpr std::uint32_t GValueRoleField = 9U;
+inline constexpr std::uint32_t GValueRoleTextField = 10U;
+inline constexpr std::uint32_t GValueRoleDelegateField = 11U;
+inline constexpr std::uint32_t GValueRoleOverrideReplaced = 12U;
+inline constexpr std::uint32_t GValueRoleOverrideRemoved = 13U;
+inline constexpr std::uint32_t GValueRoleOverrideModified = 14U;
+inline constexpr std::uint32_t GValueRoleOverrideShadowed = 15U;
+inline constexpr std::uint32_t GValueRoleOverrideAdded = 16U;
+inline constexpr std::uint32_t GValueRolePathSegment = 17U;
+inline constexpr std::uint32_t GValueFlagOptionalPresent = 1U << 0;
+inline constexpr std::uint32_t GValueFlagMapReplacesDefaults = 1U << 1;
+inline constexpr std::uint32_t GValueFlagSkipped = 1U << 2;
+inline constexpr std::uint32_t GValueFlagBinaryOrNative = 1U << 3;
+inline constexpr std::uint32_t GValueFlagOverrideRecord = 1U << 4;
+inline constexpr std::uint32_t GValueFlagUnknownFlags = 1U << 5;
+inline constexpr std::uint32_t GValueFlagLegacyTag = 1U << 6;
+inline constexpr std::uint32_t GValueFlagOwnerSerialized = 1U << 7;
+inline constexpr std::uint32_t GValueFlagNormalizedEmpty = 1U << 8;
+inline constexpr std::uint32_t GValueFlagConverted = 1U << 9;
+inline constexpr std::uint32_t GValueFlagEnumResolved = 1U << 10;
+/** Private string wire-form identifiers; public ABI parity is tested at the adapter. */
+inline constexpr std::uint32_t GValueStringFormEmpty = 0U;
+inline constexpr std::uint32_t GValueStringFormAnsi = 1U;
+inline constexpr std::uint32_t GValueStringFormUtf16 = 2U;
+inline constexpr std::uint32_t GValueStringFormUtf8 = 3U;
+inline constexpr std::uint32_t GValueStringFormAnsiCompact = 4U;
+
+/** Private sentinel for a node with no parent, child or sibling. */
+inline constexpr std::uint32_t GValueNoIndex = UINT32_MAX;
 
 /** Maximum saved bytes for one decoded property value snapshot. */
 inline constexpr std::size_t GValueMaxBytes = 8U << 20;
@@ -38,12 +116,12 @@ struct DecodedValueNode {
     std::uint32_t kind = 0;
     std::uint32_t role = 0;
     std::uint32_t flags = 0;
-    std::uint32_t parent_index = UINT32_MAX;
-    std::uint32_t first_child = UINT32_MAX;
-    std::uint32_t next_sibling = UINT32_MAX;
+    std::uint32_t parent_index = GValueNoIndex;
+    std::uint32_t first_child = GValueNoIndex;
+    std::uint32_t next_sibling = GValueNoIndex;
     std::uint32_t child_count = 0;
     /** Internal tail of the sibling chain; not exposed through the C ABI. */
-    std::uint32_t last_child = UINT32_MAX;
+    std::uint32_t last_child = GValueNoIndex;
     std::uint64_t value_offset = 0;
     std::uint64_t value_size = 0;
     std::uint64_t payload_offset = 0;
@@ -55,7 +133,7 @@ struct DecodedValueNode {
     std::uint8_t property_guid[16] = {};
     std::int32_t table_index = -1;
     std::int32_t package_index = 0;
-    uasset_numeric_value numeric{};
+    NumericValue numeric{};
     std::uint8_t byte_value = 0;
     std::uint8_t boolean = 0;
     std::uint32_t text_flags = 0;
@@ -130,7 +208,7 @@ struct PropertyTypeSpec {
  * Decodes one tagged property value from its exact stored value region.
  *
  * The output owns its copy of value_bytes. Structurally bounded but
- * unsupported values become a single UASSET_VALUE_UNKNOWN root preserving bytes.
+ * unsupported values become a single GValueKindUnknown root preserving bytes.
  * Malformed known values return malformed_property without partial output.
  */
 ValueResult<DecodedPropertyValue>

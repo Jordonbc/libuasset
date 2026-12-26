@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,9 +50,10 @@ int main(void) {
     {
         uasset_package* unbounded = uasset_package_create(&error);
         REQUIRE(unbounded != NULL);
-        REQUIRE(uasset_package_declare_custom_version(unbounded, editor, kNegativeRevision, &error) ==
+        REQUIRE(uasset_package_declare_custom_version(unbounded, editor, kNegativeRevision,
+                                                      &error) == UASSET_OK);
+        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
                 UASSET_OK);
-        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) == UASSET_OK);
         REQUIRE(found == 1 && value == kNegativeRevision);
         uasset_package_release(unbounded);
     }
@@ -60,8 +61,9 @@ int main(void) {
         uasset_package* unbounded = uasset_package_create(&error);
         REQUIRE(unbounded != NULL);
         REQUIRE(uasset_package_declare_custom_version(unbounded, editor, kUnresolvedUpperRevision,
-                                                  &error) == UASSET_OK);
-        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) == UASSET_OK);
+                                                      &error) == UASSET_OK);
+        REQUIRE(uasset_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
+                UASSET_OK);
         REQUIRE(found == 1 && value == kUnresolvedUpperRevision);
         uasset_package_release(unbounded);
     }
@@ -73,7 +75,8 @@ int main(void) {
             UASSET_ERROR_INVALID_ARGUMENT);
     REQUIRE(uasset_package_find_custom_version(p, world, &found, NULL, NULL) ==
             UASSET_ERROR_INVALID_ARGUMENT);
-    REQUIRE(uasset_package_declare_custom_version(NULL, world, 1, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    REQUIRE(uasset_package_declare_custom_version(NULL, world, 1, NULL) ==
+            UASSET_ERROR_INVALID_ARGUMENT);
     REQUIRE(uasset_package_declare_custom_version(p, world, -1, &error) ==
             UASSET_ERROR_MALFORMED_STRUCTURE);
     REQUIRE(error.has_custom_version == 1U);
@@ -84,7 +87,8 @@ int main(void) {
     REQUIRE(error.custom_version_key_words[3] == world.d);
     REQUIRE(error.custom_version_stored == -1);
     REQUIRE(error.custom_version_bound == 0);
-    REQUIRE(uasset_package_declare_custom_version(p, world, 2, &error) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    REQUIRE(uasset_package_declare_custom_version(p, world, 2, &error) ==
+            UASSET_ERROR_UNSUPPORTED_VERSION);
     REQUIRE(error.has_custom_version == 1U);
     REQUIRE(error.has_custom_version_bound == 1U);
     REQUIRE(error.custom_version_key_words[0] == world.a);
@@ -101,7 +105,8 @@ int main(void) {
     REQUIRE(error.custom_version_bound == 0);
     REQUIRE(error.custom_version_reserved[0] == 0U);
     REQUIRE(uasset_package_declare_custom_version(p, world, 0, NULL) == UASSET_OK);
-    REQUIRE(uasset_package_declare_custom_version(p, world, 1, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    REQUIRE(uasset_package_declare_custom_version(p, world, 1, NULL) ==
+            UASSET_ERROR_INVALID_ARGUMENT);
     REQUIRE(uasset_package_custom_version_count(p) == 2);
 
     uint8_t *bytes = NULL, *rewritten = NULL;
@@ -187,7 +192,8 @@ int main(void) {
             uasset_error detail_error;
             memset(&detail_error, 0xAA, sizeof(detail_error));
             REQUIRE(uasset_package_get_diagnostic_detail(p, i, &info, &category, &section,
-                                                     &detail_message, &detail_error) == UASSET_OK);
+                                                         &detail_message,
+                                                         &detail_error) == UASSET_OK);
             REQUIRE(info.struct_size == (uint32_t)sizeof(uasset_diagnostic_info));
             REQUIRE(info.severity == UASSET_SEVERITY_WARNING);
             REQUIRE(info.has_custom_version == 1U);
@@ -206,7 +212,8 @@ int main(void) {
         uasset_string_release(&message);
     }
     REQUIRE(saw_unknown == 1);
-    REQUIRE(uasset_package_write_memory(p, NULL, &rewritten, &rewritten_length, &error) == UASSET_OK);
+    REQUIRE(uasset_package_write_memory(p, NULL, &rewritten, &rewritten_length, &error) ==
+            UASSET_OK);
     REQUIRE(length == rewritten_length && memcmp(bytes, rewritten, length) == 0);
     uasset_buffer_release(rewritten);
     uasset_buffer_release(bytes);

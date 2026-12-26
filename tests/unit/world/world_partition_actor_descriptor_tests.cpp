@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_partition_descriptor.h>
 
 #include <cstdio>
 #include <cstring>
@@ -220,7 +220,8 @@ void test_gate_probe_both_endian() {
         CHECK(info.has_native_class == 1U && info.native_class.asset_name.index == 3);
         CHECK(info.has_discarded_guid == 0U && info.has_guid == 1U && info.guid_words[0] == 0x11U &&
               info.guid_words[3] == 0x44U);
-        CHECK(info.has_transform == 0U && info.bounds_form == UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
+        CHECK(info.has_transform == 0U &&
+              info.bounds_form == UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
         CHECK(info.bounds_runtime_relative.center[0] == 100.0 &&
               info.bounds_runtime_relative.is_valid == 1U &&
               info.bounds_editor_relative.center[0] == 200.0 &&
@@ -238,10 +239,11 @@ void test_gate_probe_both_endian() {
                   UASSET_OK &&
               name.index == 9);
         uint32_t words[4] = {0U, 0U, 0U, 0U};
-        CHECK(uasset_wp_actor_descriptor_get_reference(descriptor, 0U, words, nullptr) == UASSET_OK &&
-              words[0] == 1U && words[3] == 4U);
-        CHECK(uasset_wp_actor_descriptor_get_editor_only_reference(descriptor, 0U, words, nullptr) ==
+        CHECK(uasset_wp_actor_descriptor_get_reference(descriptor, 0U, words, nullptr) ==
                   UASSET_OK &&
+              words[0] == 1U && words[3] == 4U);
+        CHECK(uasset_wp_actor_descriptor_get_editor_only_reference(descriptor, 0U, words,
+                                                                   nullptr) == UASSET_OK &&
               words[0] == 5U && words[3] == 8U);
         CHECK(info.has_actor_package == 1U && info.actor_package.index == 11 &&
               info.has_actor_path == 1U && info.actor_path_is_soft_path == 0U &&
@@ -267,8 +269,8 @@ void test_gate_probe_both_endian() {
               info.stopped_at == UASSET_WP_STOP_COMPONENT_PAYLOADS && info.opaque_tail_size == 4U);
         uasset_name_ref type_package;
         uasset_name_ref type_asset;
-        CHECK(uasset_wp_actor_descriptor_get_component_init(descriptor, 0U, &type_package, &type_asset,
-                                                        &name, nullptr) == UASSET_OK &&
+        CHECK(uasset_wp_actor_descriptor_get_component_init(
+                  descriptor, 0U, &type_package, &type_asset, &name, nullptr) == UASSET_OK &&
               type_package.index == 1 && type_asset.index == 2 && name.index == 3);
         uasset_string subpath = {nullptr, 0U};
         CHECK(uasset_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &subpath, nullptr) ==
@@ -285,7 +287,8 @@ void test_gate_probe_both_endian() {
                   UASSET_OK &&
               tail_size == 4U && tail != nullptr && std::memcmp(tail, "CPAY", 4U) == 0);
         uasset_string reason = {nullptr, 0U};
-        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == UASSET_OK &&
+        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) ==
+                  UASSET_OK &&
               reason.data != nullptr && std::strstr(reason.data, "component") != nullptr);
         uasset_string_release(&reason);
         uasset_wp_actor_descriptor_release(descriptor);
@@ -435,15 +438,17 @@ void test_modern_descriptor() {
         CHECK(info.reference_count == 2U && info.editor_only_reference_count == 1U &&
               info.tag_count == 1U && info.data_layer_count == 1U);
         uint32_t words[4] = {0, 0, 0, 0};
-        CHECK(uasset_wp_actor_descriptor_get_reference(descriptor, 1U, words, nullptr) == UASSET_OK);
-        CHECK(words[0] == 5U && words[3] == 8U);
-        CHECK(uasset_wp_actor_descriptor_get_editor_only_reference(descriptor, 0U, words, nullptr) ==
+        CHECK(uasset_wp_actor_descriptor_get_reference(descriptor, 1U, words, nullptr) ==
               UASSET_OK);
+        CHECK(words[0] == 5U && words[3] == 8U);
+        CHECK(uasset_wp_actor_descriptor_get_editor_only_reference(descriptor, 0U, words,
+                                                                   nullptr) == UASSET_OK);
         CHECK(words[0] == 9U);
         uasset_name_ref name;
         CHECK(uasset_wp_actor_descriptor_get_tag(descriptor, 0U, &name, nullptr) == UASSET_OK &&
               name.index == 6);
-        CHECK(uasset_wp_actor_descriptor_get_data_layer(descriptor, 0U, &name, nullptr) == UASSET_OK &&
+        CHECK(uasset_wp_actor_descriptor_get_data_layer(descriptor, 0U, &name, nullptr) ==
+                  UASSET_OK &&
               name.index == 7);
         CHECK(info.has_uses_data_layer_asset == 1U && info.uses_data_layer_asset == 1U);
         CHECK(info.has_actor_label == 1U && info.actor_label.index == 8);
@@ -467,7 +472,8 @@ void test_modern_descriptor() {
                   UASSET_OK &&
               tail_size == 4U && std::memcmp(tail, "MAP!", 4U) == 0);
         uasset_string reason = {nullptr, 0U};
-        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == UASSET_OK &&
+        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) ==
+                  UASSET_OK &&
               reason.length > 0U);
         uasset_string_release(&reason);
         uasset_wp_actor_descriptor_release(descriptor);
@@ -491,7 +497,8 @@ void test_modern_descriptor() {
         uasset_wp_actor_descriptor_info info;
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == UASSET_OK);
-        CHECK(info.has_transform == 0U && info.bounds_form == UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
+        CHECK(info.has_transform == 0U &&
+              info.bounds_form == UASSET_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
         CHECK(info.has_content_bundle_guid == 1U && info.content_bundle_guid_derived == 0U &&
               info.content_bundle_guid_words[0] == 0x55U);
         CHECK(info.has_main_world_only == 1U && info.main_world_only == 1U &&
@@ -541,7 +548,8 @@ void test_property_map_stop_and_historical() {
                   UASSET_OK &&
               tail_size == 4U && std::memcmp(tail, "MAP!", 4U) == 0);
         uasset_string reason = {nullptr, 0U};
-        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == UASSET_OK);
+        CHECK(uasset_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) ==
+              UASSET_OK);
         CHECK(reason.data != nullptr && std::strstr(reason.data, "FPropertyPairsMap") != nullptr);
         uasset_string_release(&reason);
         uasset_wp_actor_descriptor_release(descriptor);
@@ -602,7 +610,8 @@ void test_property_map_stop_and_historical() {
               info.base_class.asset_name.index == 1);
         CHECK(info.has_discarded_guid == 1U && info.discarded_guid_words[0] == 0xDEADU &&
               info.guid_words[0] == 0xCAFEU);
-        CHECK(info.has_transform == 0U && info.bounds_form == UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR &&
+        CHECK(info.has_transform == 0U &&
+              info.bounds_form == UASSET_WP_BOUNDS_FBOX_RUNTIME_EDITOR &&
               info.bounds_runtime_location[0] == 0.0 && info.bounds_editor_max[0] == 30.0);
         CHECK(info.has_spatially_loaded == 1U && info.spatially_loaded_is_enum == 0U &&
               info.spatially_loaded == 1U);
@@ -641,8 +650,9 @@ void test_property_map_stop_and_historical() {
     bad_version.key_words[3] = 0x0DEAC7D6U;
     bad_version.version = -1;
     uint8_t opaque = 0U;
-    CHECK(uasset_world_partition_descriptor_classify(nullptr, 0U, &bad_version, 1U, &opaque, nullptr,
-                                                 nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_world_partition_descriptor_classify(nullptr, 0U, &bad_version, 1U, &opaque,
+                                                     nullptr,
+                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
 }
 
 void test_gate_stream_fail_closed() {
@@ -761,7 +771,7 @@ void test_actor_registry_validation() {
     uasset_actor_registry_metadata_validation info;
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.version_count == 6U &&
           info.known_version_count == 6U && info.unknown_version_count == 0U &&
           info.historical_gate_count == 0U && info.descriptor_size == payload.size());
@@ -775,28 +785,29 @@ void test_actor_registry_validation() {
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(missing_entries, payload)));
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
     CHECK(info.opaque_required == 1U && info.consistency_checked == 0U &&
           info.known_version_count == 5U);
 
     CHECK(set_tags(package, "Other.Class", encode_metadata(current_entries, payload)));
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
     CHECK(info.consistency_checked == 1U && info.class_path_matches_base_class == 0U &&
           info.class_path_matches_native_class == 0U);
 
     uasset_world_partition_versions missing_stream = modern_versions();
     missing_stream.has_ue5_main = 0U;
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &missing_stream, &info,
-                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+                                                          nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
 
     std::vector<VersionInput> old_entries = current_entries;
     old_entries[0].version = 272;
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(old_entries, payload)));
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
     CHECK(info.historical_gate_count == 1U && info.opaque_required == 1U &&
           info.consistency_checked == 0U && info.has_descriptor_class_fields == 0U);
 
@@ -805,28 +816,28 @@ void test_actor_registry_validation() {
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(unknown_entries, payload)));
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
     CHECK(info.unknown_version_count == 1U && info.opaque_required == 1U &&
           info.consistency_checked == 0U);
 
     std::vector<VersionInput> duplicate_entries = current_entries;
     duplicate_entries.push_back(current_entries[0]);
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(duplicate_entries, payload)));
-    CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_package_validate_actor_registry_metadata(
+              package.get(), 0U, &versions, &info, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<VersionInput> newer_entries = current_entries;
     newer_entries[0].version = 274;
     CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(newer_entries, payload)));
-    CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
-                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_package_validate_actor_registry_metadata(
+              package.get(), 0U, &versions, &info, nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
 
     CHECK(uasset_package_validate_actor_registry_metadata(nullptr, 0U, &versions, &info, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 0U, &versions, nullptr,
-                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_validate_actor_registry_metadata(package.get(), 9U, &versions, &info,
-                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_actor_registry_metadata(
+              package.get(), 0U, &versions, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_actor_registry_metadata(
+              package.get(), 9U, &versions, &info, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

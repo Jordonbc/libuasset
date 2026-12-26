@@ -1,6 +1,6 @@
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/stream.h>
 #include <libuasset/libuasset.h>
 
@@ -38,7 +38,8 @@ static int build_and_map(const char* path) {
     info.class_index = class_index;
     info.object_name.index = (int32_t)index;
     info.first_export_dependency = -1;
-    REQUIRE(uasset_package_add_export(package, &info, payload, payload_size, &index, &error) == UASSET_OK);
+    REQUIRE(uasset_package_add_export(package, &info, payload, payload_size, &index, &error) ==
+            UASSET_OK);
     free(payload);
     REQUIRE(uasset_package_write_file(package, path, NULL, &error) == UASSET_OK);
     uasset_package_release(package);
@@ -51,11 +52,13 @@ static int build_and_map(const char* path) {
     REQUIRE(uasset_package_is_memory_mapped(mapped) == 1U);
     const uint8_t* original = NULL;
     size_t original_size = 0;
-    REQUIRE(uasset_package_get_original_bytes(mapped, &original, &original_size, &error) == UASSET_OK);
+    REQUIRE(uasset_package_get_original_bytes(mapped, &original, &original_size, &error) ==
+            UASSET_OK);
     REQUIRE(original != NULL && original_size > payload_size);
     const uint8_t* borrowed = NULL;
     size_t borrowed_size = 0;
-    REQUIRE(uasset_package_get_export_payload(mapped, 0U, &borrowed, &borrowed_size, &error) == UASSET_OK);
+    REQUIRE(uasset_package_get_export_payload(mapped, 0U, &borrowed, &borrowed_size, &error) ==
+            UASSET_OK);
     REQUIRE(borrowed != NULL && borrowed_size == payload_size);
     REQUIRE(borrowed >= original && borrowed < original + original_size);
     for (size_t i = 0; i < payload_size; i += 1021U) {
@@ -63,7 +66,8 @@ static int build_and_map(const char* path) {
     }
     uint8_t* rewritten = NULL;
     size_t rewritten_size = 0;
-    REQUIRE(uasset_package_write_memory(mapped, NULL, &rewritten, &rewritten_size, &error) == UASSET_OK);
+    REQUIRE(uasset_package_write_memory(mapped, NULL, &rewritten, &rewritten_size, &error) ==
+            UASSET_OK);
     REQUIRE(rewritten != NULL && rewritten_size == original_size);
     REQUIRE(memcmp(rewritten, original, original_size) == 0);
     uasset_buffer_release(rewritten);

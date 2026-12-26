@@ -45,19 +45,18 @@ Status resolve_tag_name(const Context& context, NameRef ref, std::string& out) {
 } // namespace
 
 ValueResult<std::vector<std::uint8_t>>
-build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
-                 const uasset_typed_container_legacy_tag* tag_desc, const Context& context,
-                 std::size_t value_size) {
+build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value, const TypeSpec& tag_owner,
+                 const Context& context, std::size_t value_size) {
     if (context.package == nullptr) {
         return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                "Legacy inner tags require a package context"));
     }
-    if (tag_desc == nullptr) {
+    if (!tag_owner.legacy_tag_present) {
         return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                "Legacy inner tag emission needs tag metadata"));
     }
-    const NameRef property_name{tag_desc->property_name.index, tag_desc->property_name.number};
-    const NameRef type_name{tag_desc->type_name.index, tag_desc->type_name.number};
+    const NameRef property_name = tag_owner.legacy_property_name;
+    const NameRef type_name = tag_owner.legacy_type_name;
     Status status = require_tag_name(context, property_name);
     if (!status)
         return std::unexpected(status.error());
@@ -87,24 +86,17 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         return {};
     };
     switch (inner_type.kind) {
-    case UASSET_TYPED_CONTAINER_STRUCT: {
-        const NameRef struct_name{tag_desc->struct_name.index, tag_desc->struct_name.number};
-        const Status checked = write_extra_name(struct_name);
+    case ContainerValueKind::structure: {
+        const Status checked = write_extra_name(tag_owner.legacy_struct_name);
         if (!checked)
             return std::unexpected(checked.error());
         if (ue4 >= ue4_version::kStructGuidInPropertyTag) {
-            Guid guid{};
-            if (tag_desc->has_struct_guid != 0U) {
-                guid.a = tag_desc->struct_guid_words[0];
-                guid.b = tag_desc->struct_guid_words[1];
-                guid.c = tag_desc->struct_guid_words[2];
-                guid.d = tag_desc->struct_guid_words[3];
-            }
-            writer.write_guid(guid);
+            writer.write_guid(tag_owner.legacy_has_struct_guid ? tag_owner.legacy_struct_guid
+                                                               : Guid{});
         }
         break;
     }
-    case UASSET_TYPED_CONTAINER_BOOL:
+    case ContainerValueKind::boolean:
         if (inner_value == nullptr) {
             return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                    "Legacy bool inner tag requires a value"));
@@ -115,45 +107,39 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         }
         writer.write_u8(inner_value->boolean);
         break;
-    case UASSET_TYPED_CONTAINER_BYTE:
-    case UASSET_TYPED_CONTAINER_ENUM: {
-        const Status checked =
-            write_extra_name({tag_desc->enum_name.index, tag_desc->enum_name.number});
+    case ContainerValueKind::byte:
+    case ContainerValueKind::enum_value: {
+        const Status checked = write_extra_name(tag_owner.legacy_enum_name);
         if (!checked)
             return std::unexpected(checked.error());
         break;
     }
-    case UASSET_TYPED_CONTAINER_ARRAY:
+    case ContainerValueKind::array:
         if (ue4 >= ue4_version::kArrayPropertyInnerTags) {
-            const Status checked = write_extra_name(
-                {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
+            const Status checked = write_extra_name(tag_owner.legacy_inner_type_name);
             if (!checked)
                 return std::unexpected(checked.error());
         }
         break;
-    case UASSET_TYPED_CONTAINER_SET:
+    case ContainerValueKind::set:
         if (ue4 >= ue4_version::kSetMapTagSupport) {
-            const Status checked = write_extra_name(
-                {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
+            const Status checked = write_extra_name(tag_owner.legacy_inner_type_name);
             if (!checked)
                 return std::unexpected(checked.error());
         }
         break;
-    case UASSET_TYPED_CONTAINER_MAP:
+    case ContainerValueKind::map:
         if (ue4 >= ue4_version::kSetMapTagSupport) {
-            Status checked = write_extra_name(
-                {tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
+            Status checked = write_extra_name(tag_owner.legacy_inner_type_name);
             if (!checked)
                 return std::unexpected(checked.error());
-            checked = write_extra_name(
-                {tag_desc->value_type_name.index, tag_desc->value_type_name.number});
+            checked = write_extra_name(tag_owner.legacy_value_type_name);
             if (!checked)
                 return std::unexpected(checked.error());
         }
         break;
-    case UASSET_TYPED_CONTAINER_OPTIONAL: {
-        const Status checked =
-            write_extra_name({tag_desc->inner_type_name.index, tag_desc->inner_type_name.number});
+    case ContainerValueKind::optional: {
+        const Status checked = write_extra_name(tag_owner.legacy_inner_type_name);
         if (!checked)
             return std::unexpected(checked.error());
         break;
@@ -162,11 +148,9 @@ build_legacy_tag(const TypeSpec& inner_type, const Value* inner_value,
         break;
     }
     if (ue4 >= ue4_version::kPropertyGuidInTag) {
-        writer.write_u8(tag_desc->has_property_guid != 0U ? 1U : 0U);
-        if (tag_desc->has_property_guid != 0U) {
-            Guid guid{tag_desc->property_guid_words[0], tag_desc->property_guid_words[1],
-                      tag_desc->property_guid_words[2], tag_desc->property_guid_words[3]};
-            writer.write_guid(guid);
+        writer.write_u8(tag_owner.legacy_has_property_guid ? 1U : 0U);
+        if (tag_owner.legacy_has_property_guid) {
+            writer.write_guid(tag_owner.legacy_property_guid);
         }
     }
     if (ue5 >= ue5_version::kPropertyTagExtension) {

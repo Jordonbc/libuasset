@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/frame_time.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/frame_time.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <stdio.h>
@@ -192,7 +192,8 @@ static uasset_package* reopen(const struct Fixture* f) {
     exp.first_export_dependency = -1;
     exp.script_serialization_start_offset = (int64_t)f->begin;
     exp.script_serialization_end_offset = (int64_t)f->end;
-    CHECK(uasset_package_add_export(p, &exp, f->bytes, f->size, &index, NULL) == UASSET_OK && index == 0);
+    CHECK(uasset_package_add_export(p, &exp, f->bytes, f->size, &index, NULL) == UASSET_OK &&
+          index == 0);
     uint8_t* wire = NULL;
     size_t size = 0;
     uasset_error error;
@@ -215,8 +216,8 @@ static uasset_package* reopen(const struct Fixture* f) {
     return p;
 }
 
-static void check(enum Scenario mode, uasset_status expected, uint32_t presence, int32_t frame_number,
-                  uint32_t sub_frame_bits) {
+static void check(enum Scenario mode, uasset_status expected, uint32_t presence,
+                  int32_t frame_number, uint32_t sub_frame_bits) {
     const struct Fixture f = fixture(mode);
     uasset_package* p = reopen(&f);
     if (!p)
@@ -244,8 +245,8 @@ static void check(enum Scenario mode, uasset_status expected, uint32_t presence,
 
     const uint8_t* actual = NULL;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &actual, &size, NULL) == UASSET_OK && actual != NULL &&
-          size == f.size && !memcmp(actual, f.bytes, size));
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &size, NULL) == UASSET_OK &&
+          actual != NULL && size == f.size && !memcmp(actual, f.bytes, size));
     uasset_package_release(p);
 }
 

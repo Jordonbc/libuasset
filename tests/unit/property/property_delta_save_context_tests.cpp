@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/property_delta.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/property_delta.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -100,8 +100,8 @@ void add_export(uasset_package* package, const Bytes& stream, std::size_t script
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_export(package, &entry, stream.data(), stream.size(), &index, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(package, &entry, stream.data(), stream.size(), &index,
+                                    nullptr) == UASSET_OK);
     (void)object_name;
 }
 
@@ -166,18 +166,20 @@ void test_endian(bool swapped) {
     uasset_property_delta_result* result = nullptr;
     uasset_error error{};
     CHECK(uasset_package_resolve_property_delta(package.get(), 0U, nullptr, &context, &result,
-                                            &error) == UASSET_OK &&
+                                                &error) == UASSET_OK &&
           result != nullptr);
     if (result == nullptr) {
         return;
     }
     uasset_property_delta_filter_summary filter_summary{};
-    CHECK(uasset_property_delta_result_get_filter_summary(result, &filter_summary, &error) == UASSET_OK &&
+    CHECK(uasset_property_delta_result_get_filter_summary(result, &filter_summary, &error) ==
+              UASSET_OK &&
           filter_summary.classified_count == 2U && filter_summary.filtered_count == 2U &&
           filter_summary.transient_count == 1U && filter_summary.editor_only_count == 1U);
     for (std::uint32_t index = 0U; index < 2U; ++index) {
         uasset_property_delta_field_result field_result{};
-        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) == UASSET_OK &&
+        CHECK(uasset_property_delta_result_get_field(result, index, &field_result, &error) ==
+                  UASSET_OK &&
               (field_result.flags & UASSET_PROPERTY_DELTA_FILTERED) != 0U &&
               (field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) == 0U);
     }
@@ -193,8 +195,8 @@ void test_endian(bool swapped) {
     context.fields = &skipped_field;
     context.save_context_flags = 0U;
     result = reinterpret_cast<uasset_property_delta_result*>(0x1234U);
-    const uasset_status status =
-        uasset_package_resolve_property_delta(package.get(), 1U, nullptr, &context, &result, &error);
+    const uasset_status status = uasset_package_resolve_property_delta(package.get(), 1U, nullptr,
+                                                                       &context, &result, &error);
     CHECK(status == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           result == reinterpret_cast<uasset_property_delta_result*>(0x1234U) &&
           error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);

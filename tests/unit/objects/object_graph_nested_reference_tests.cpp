@@ -1,8 +1,8 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -110,7 +110,7 @@ const char* const GNames[N_NAME_COUNT] = {"None",
                                           "FuncName"};
 
 constexpr uasset_custom_version_key kFortniteMainKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                 0x0DEAC7D6U};
+                                                     0x0DEAC7D6U};
 
 struct TypeNode {
     std::uint32_t name = N_NONE;
@@ -212,8 +212,8 @@ PackageOwner make_package(bool swapped) {
         CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK);
         CHECK(added == index);
     }
-    CHECK(uasset_package_declare_custom_version(package.get(), kFortniteMainKey, kFortniteMainVersion,
-                                            nullptr) == UASSET_OK);
+    CHECK(uasset_package_declare_custom_version(package.get(), kFortniteMainKey,
+                                                kFortniteMainVersion, nullptr) == UASSET_OK);
 
     uasset_import_info import{};
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
@@ -325,7 +325,7 @@ PackageOwner make_package(bool swapped) {
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK &&
+                                    &export_index, nullptr) == UASSET_OK &&
           export_index == 0U);
     return package;
 }
@@ -354,8 +354,8 @@ void test_nested_references(bool swapped) {
     }
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size,
+                                            nullptr) == UASSET_OK &&
           before_data != nullptr && before_size > 0U);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
 
@@ -398,7 +398,8 @@ void test_nested_references(bool swapped) {
                   edge.soft_package_name.index == static_cast<std::int32_t>(N_SOFT_PACKAGE) &&
                   edge.soft_asset_name.index == static_cast<std::int32_t>(N_SOFT_ASSET));
             uasset_string path{};
-            CHECK(uasset_object_graph_get_edge_reference_path(graph, index, &path, nullptr) == UASSET_OK);
+            CHECK(uasset_object_graph_get_edge_reference_path(graph, index, &path, nullptr) ==
+                  UASSET_OK);
             CHECK(path.data != nullptr &&
                   std::string(path.data, path.length) == "SoftPkg.SoftAsset");
             uasset_string_release(&path);

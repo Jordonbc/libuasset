@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -105,7 +105,8 @@ PackageOwner make_package(const Bytes& payload, std::int64_t script_end, bool sw
     outer.class_package.index = 1;
     outer.class_name.index = 2;
     outer.object_name.index = 1;
-    if (uasset_package_add_import(package.get(), &outer, &index, nullptr) != UASSET_OK || index != 0U) {
+    if (uasset_package_add_import(package.get(), &outer, &index, nullptr) != UASSET_OK ||
+        index != 0U) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     uasset_import_info function_type;
@@ -126,7 +127,7 @@ PackageOwner make_package(const Bytes& payload, std::int64_t script_end, bool sw
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -174,7 +175,7 @@ void test_duplicate_fields(bool swapped, bool net) {
     uasset_native_object* duplicate = nullptr;
     std::memset(&error, 0, sizeof(error));
     CHECK(uasset_package_decode_native_object_with_options(package.get(), 0U, nullptr, &options,
-                                                       &duplicate, &error) == UASSET_OK);
+                                                           &duplicate, &error) == UASSET_OK);
     CHECK(duplicate != nullptr);
     if (duplicate != nullptr) {
         uasset_native_object_info info;
@@ -206,37 +207,37 @@ void test_malformed_and_invalid_options() {
     uasset_native_object* sentinel = reinterpret_cast<uasset_native_object*>(0x1234U);
     uasset_native_object* unchanged = sentinel;
     CHECK(uasset_package_decode_native_object_with_options(package.get(), 0U, nullptr, &options,
-                                                       &unchanged,
-                                                       &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                           &unchanged, &error) ==
+          UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel && error.code == UASSET_ERROR_MALFORMED_PROPERTY);
 
     uasset_native_object_decode_options invalid = duplicate_options();
     invalid.duplicate_archive = 2U;
     unchanged = sentinel;
     CHECK(uasset_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged,
-                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                           &unchanged, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     invalid = duplicate_options();
     invalid.struct_size = 1U;
     unchanged = sentinel;
     CHECK(uasset_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged,
-                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                           &unchanged, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     invalid = duplicate_options();
     invalid.reserved[1] = 1U;
     unchanged = sentinel;
     CHECK(uasset_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged,
-                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                           &unchanged, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     unchanged = sentinel;
-    CHECK(uasset_package_decode_native_object_with_options(nullptr, 0U, nullptr, &options, &unchanged,
-                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_native_object_with_options(
+              nullptr, 0U, nullptr, &options, &unchanged, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == UASSET_ERROR_INVALID_ARGUMENT);
 }
 

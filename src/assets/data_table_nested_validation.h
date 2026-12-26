@@ -8,14 +8,10 @@
 #include "schema/schema_node_view.h"
 #include "schema/struct_schema_resolution.h"
 
-struct uasset_package;
-
 namespace libuasset::data_table_nested_detail {
 
 /** Context for recursively validating nested tagged struct streams against resolved schemas. */
 struct NestedValidationContext {
-    /** Package handle supplying payload bytes, names and versions. */
-    const uasset_package* package = nullptr;
     /** Root RowStruct schema list. */
     const schema_detail::SchemaNodeView* root_schema = nullptr;
     /** Per-node schema package pointers for the root schema list. */
@@ -36,9 +32,10 @@ const NestedStructBinding* find_nested_binding(const std::vector<NestedStructBin
 
 /** Selects the schema view and bindings for one resolved nested target export. */
 Status prepare_nested_target(const NestedValidationContext& context,
-                                std::uint64_t target_package_id, std::uint32_t target_export,
-                                std::vector<SchemaNodeRecord>& owned_nodes, schema_detail::SchemaNodeView& out_schema,
-                                const std::vector<const Package*>*& out_node_packages,
-                                const std::vector<NestedStructBinding>*& out_bindings);
+                             std::uint64_t target_package_id, std::uint32_t target_export,
+                             std::vector<SchemaNodeRecord>& owned_nodes,
+                             schema_detail::SchemaNodeView& out_schema,
+                             const std::vector<const Package*>*& out_node_packages,
+                             const std::vector<NestedStructBinding>*& out_bindings);
 
 } // namespace libuasset::data_table_nested_detail

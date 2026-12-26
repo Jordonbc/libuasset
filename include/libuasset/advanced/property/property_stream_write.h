@@ -133,10 +133,9 @@ typedef struct uasset_property_stream_desc {
  * an independent buffer released with uasset_buffer_release. On failure both
  * outputs are untouched. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_property_type_tree(const uasset_package* package,
-                                                      const uasset_property_type_node* nodes,
-                                                      size_t node_count, uint8_t** out_data,
-                                                      size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_property_type_tree(
+    const uasset_package* package, const uasset_property_type_node* nodes, size_t node_count,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Encodes one property tag header (without value bytes).
@@ -147,10 +146,9 @@ UASSET_API uasset_status uasset_package_encode_property_type_tree(const uasset_p
  * independent buffer released with uasset_buffer_release. On failure both outputs
  * are untouched. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_property_tag(const uasset_package* package,
-                                                const uasset_property_tag_desc* descriptor,
-                                                size_t value_size, uint8_t** out_data,
-                                                size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_property_tag(
+    const uasset_package* package, const uasset_property_tag_desc* descriptor, size_t value_size,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Encodes a complete tagged property stream including root class-control when
@@ -164,10 +162,9 @@ UASSET_API uasset_status uasset_package_encode_property_tag(const uasset_package
  * released with uasset_buffer_release. On failure both outputs are untouched.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_property_stream(const uasset_package* package,
-                                                   const uasset_property_stream_desc* descriptor,
-                                                   uint8_t** out_data, size_t* out_size,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_property_stream(
+    const uasset_package* package, const uasset_property_stream_desc* descriptor,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Replaces one whole top-level property tag and value in an export.
@@ -181,11 +178,10 @@ UASSET_API uasset_status uasset_package_encode_property_stream(const uasset_pack
  * failure the package is unchanged, no file is written, and existing outputs
  * are untouched. Rediscover ordinals after success. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_replace_tagged_property(uasset_package* package, uint32_t export_index,
-                                                    uint32_t ordinal,
-                                                    const uasset_property_tag_desc* descriptor,
-                                                    const uint8_t* value, size_t value_size,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_replace_tagged_property(
+    uasset_package* package, uint32_t export_index, uint32_t ordinal,
+    const uasset_property_tag_desc* descriptor, const uint8_t* value, size_t value_size,
+    uasset_error* error);
 
 /**
  * Inserts one top-level property tag and value at ordinal (0..entry_count).
@@ -194,11 +190,10 @@ UASSET_API uasset_status uasset_package_replace_tagged_property(uasset_package* 
  * before None. Other frame, validation, transactional and ownership rules are
  * identical to uasset_package_replace_tagged_property. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_insert_tagged_property(uasset_package* package, uint32_t export_index,
-                                                   uint32_t ordinal,
-                                                   const uasset_property_tag_desc* descriptor,
-                                                   const uint8_t* value, size_t value_size,
-                                                   uasset_error* error);
+UASSET_API uasset_status
+uasset_package_insert_tagged_property(uasset_package* package, uint32_t export_index,
+                                      uint32_t ordinal, const uasset_property_tag_desc* descriptor,
+                                      const uint8_t* value, size_t value_size, uasset_error* error);
 
 /**
  * Removes one top-level property entry from an export.
@@ -207,8 +202,10 @@ UASSET_API uasset_status uasset_package_insert_tagged_property(uasset_package* p
  * outside the export are preserved verbatim. Same frame and transactional
  * rules as uasset_package_replace_tagged_property apply. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_remove_tagged_property(uasset_package* package, uint32_t export_index,
-                                                   uint32_t ordinal, uasset_error* error);
+UASSET_API uasset_status uasset_package_remove_tagged_property(uasset_package* package,
+                                                               uint32_t export_index,
+                                                               uint32_t ordinal,
+                                                               uasset_error* error);
 
 #ifdef __cplusplus
 }

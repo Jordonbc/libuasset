@@ -1,10 +1,10 @@
 #include "api/common/c_api_internal.h"
+#include <libuasset/advanced/package/custom_versions.h>
 #include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
-#include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/soft_path.h>
 
 #include <algorithm>
@@ -16,7 +16,8 @@
 
 namespace {
 using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
-constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+                                                  0x0deac7d6U};
 constexpr int32_t GModern = 193;
 constexpr int32_t GHistorical = 192;
 constexpr size_t GFramePrefix = 1;
@@ -91,7 +92,8 @@ PackageOwner fixture(const std::vector<uint8_t>& wire, const uasset_tagged_strea
     if (!p)
         return p;
     if (version >= 0)
-        CHECK(uasset_package_declare_custom_version(p.get(), GFortniteMain, version, nullptr) == UASSET_OK);
+        CHECK(uasset_package_declare_custom_version(p.get(), GFortniteMain, version, nullptr) ==
+              UASSET_OK);
     p->package.summary.byte_swapped = swapped;
     p->package.byte_swapped = swapped;
     const char* const names[]{
@@ -134,7 +136,8 @@ PackageOwner fixture(const std::vector<uint8_t>& wire, const uasset_tagged_strea
     e.first_export_dependency = -1;
     e.script_serialization_start_offset = static_cast<int64_t>(range.offset);
     e.script_serialization_end_offset = static_cast<int64_t>(range.offset + range.length);
-    CHECK(uasset_package_add_export(p.get(), &e, wire.data(), wire.size(), &idx, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &e, wire.data(), wire.size(), &idx, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -147,7 +150,8 @@ PackageOwner reopen(const PackageOwner& p, std::vector<uint8_t>& serialized) {
     uasset_open_options options{};
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1;
-    PackageOwner result(uasset_package_open_memory(file, n, &options, &error), uasset_package_release);
+    PackageOwner result(uasset_package_open_memory(file, n, &options, &error),
+                        uasset_package_release);
     if (!result)
         std::fprintf(stderr, "soft path reopen: %s\n", error.message);
     CHECK(result);
@@ -161,8 +165,8 @@ PackageOwner reopen(const PackageOwner& p, std::vector<uint8_t>& serialized) {
 void exact(const PackageOwner& p, const std::vector<uint8_t>& wire) {
     const uint8_t* before = nullptr;
     size_t n = 0;
-    CHECK(uasset_package_get_export_payload(p.get(), 0, &before, &n, nullptr) == UASSET_OK && before &&
-          n == wire.size() && std::equal(wire.begin(), wire.end(), before));
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &before, &n, nullptr) == UASSET_OK &&
+          before && n == wire.size() && std::equal(wire.begin(), wire.end(), before));
 }
 
 /** Compare exact bounded raw package-section bytes across actual writes. */
@@ -198,9 +202,9 @@ void exercise(bool indexed, bool swapped, int32_t version) {
         return;
     const uint8_t replacement[]{0xc2, 0xa9};
     if (version != GModern) {
-        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
-                                                       replacement, sizeof(replacement),
-                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+        CHECK(uasset_package_set_soft_path_property_inline(
+                  p.get(), &range, 0, {Renamed, 2}, replacement, sizeof(replacement), nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_VERSION);
         exact(p, wire);
         return;
     }
@@ -216,27 +220,29 @@ void exercise(bool indexed, bool swapped, int32_t version) {
             before_table.emplace_back(display.data ? display.data : "", display.length);
             uasset_string_release(&display);
         }
-        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
-                                                       replacement, sizeof(replacement),
-                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_set_soft_path_property_inline(
+                  p.get(), &range, 0, {Renamed, 2}, replacement, sizeof(replacement), nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         for (const int32_t rejected : {2, 3, 4})
-            CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
-                  UASSET_ERROR_UNSUPPORTED_OPERATION);
+            CHECK(uasset_package_set_soft_path_property_index(
+                      p.get(), &range, 0, rejected, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
         for (const int32_t rejected : {-1, 5})
-            CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, rejected, nullptr) ==
-                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_set_soft_path_property_index(
+                      p.get(), &range, 0, rejected, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         exact(p, wire);
-        CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, 1, nullptr) == UASSET_OK);
+        CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, 1, nullptr) ==
+              UASSET_OK);
         word(expected, 1, swapped);
     } else {
         CHECK(uasset_package_set_soft_path_property_index(p.get(), &range, 0, 0, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION);
-        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2}, nullptr, 0,
-                                                       nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
+                                                           nullptr, 0, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
         exact(p, wire);
         CHECK(uasset_package_set_soft_path_property_inline(p.get(), &range, 0, {Renamed, 2},
-                                                       replacement, sizeof(replacement),
-                                                       nullptr) == UASSET_OK);
+                                                           replacement, sizeof(replacement),
+                                                           nullptr) == UASSET_OK);
         name(expected, OwnerPath, 1, swapped);
         name(expected, Renamed, 2, swapped);
         word(expected, sizeof(replacement), swapped);
@@ -249,7 +255,8 @@ void exercise(bool indexed, bool swapped, int32_t version) {
         return;
     exact(result, wire);
     uasset_soft_path_value view{};
-    CHECK(uasset_package_get_soft_path_property(result.get(), &range, 0, &view, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_soft_path_property(result.get(), &range, 0, &view, nullptr) ==
+          UASSET_OK);
     CHECK(view.table_index == (indexed ? 1 : -1) && view.package_name.index == OwnerPath &&
           view.package_name.number == 1 && view.asset_name.index == Renamed &&
           view.asset_name.number == (indexed ? 0 : 2));
@@ -267,13 +274,15 @@ void exercise(bool indexed, bool swapped, int32_t version) {
     }
     for (uint32_t i = 0; i < before_table.size(); ++i) {
         uasset_string display{};
-        CHECK(uasset_package_get_soft_object_path(result.get(), i, &display, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_get_soft_object_path(result.get(), i, &display, nullptr) ==
+                  UASSET_OK &&
               display.data && before_table[i] == std::string(display.data, display.length));
         uasset_string_release(&display);
     }
     uasset_name_ref dependency{};
     CHECK(uasset_package_soft_package_reference_count(result.get()) == 1);
-    CHECK(uasset_package_get_soft_package_reference(result.get(), 0, &dependency, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_soft_package_reference(result.get(), 0, &dependency, nullptr) ==
+              UASSET_OK &&
           dependency.index == OwnerPath && dependency.number == 1);
     const libuasset::PackageSummary& before_summary = p->package.summary;
     const libuasset::PackageSummary& after_summary = result->package.summary;

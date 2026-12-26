@@ -9,6 +9,7 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_numeric_internal.h"
 #include "property/numeric_scalar_codec.h"
 #include "property/object_property_frame.h"
 #include "property/typed_property_access.h"
@@ -35,8 +36,8 @@ uasset_status missing_property(uasset_error* error, uint32_t ordinal) {
 
 extern "C" {
 
-uasset_status uasset_package_property_count(uasset_package* package, uint32_t export_index, uint32_t* out_count,
-                                            uasset_error* error) {
+uasset_status uasset_package_property_count(uasset_package* package, uint32_t export_index,
+                                            uint32_t* out_count, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected package property count failure", [&]() -> uasset_status {
             if (package == nullptr || out_count == nullptr) {
@@ -58,8 +59,9 @@ uasset_status uasset_package_property_count(uasset_package* package, uint32_t ex
         });
 }
 
-uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t export_index, uint32_t ordinal,
-                                               uasset_string* out_name, uasset_error* error) {
+uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t export_index,
+                                               uint32_t ordinal, uasset_string* out_name,
+                                               uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected property name query failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
@@ -79,8 +81,9 @@ uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t
         });
 }
 
-uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t export_index, uint32_t ordinal,
-                                               uint8_t* out_value, uasset_error* error) {
+uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t export_index,
+                                               uint32_t ordinal, uint8_t* out_value,
+                                               uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected bool property query failure", [&]() -> uasset_status {
             if (package == nullptr || out_value == nullptr) {
@@ -97,8 +100,9 @@ uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t
         });
 }
 
-uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t export_index, uint32_t ordinal,
-                                               uint8_t value, uasset_error* error) {
+uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t export_index,
+                                               uint32_t ordinal, uint8_t value,
+                                               uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected bool property mutation failure", [&]() -> uasset_status {
             if (package == nullptr || value > 1U) {
@@ -128,7 +132,8 @@ uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t
 }
 
 uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_t export_index,
-                                                uint32_t ordinal, int32_t* out_value, uasset_error* error) {
+                                                uint32_t ordinal, int32_t* out_value,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected int32 property query failure", [&]() -> uasset_status {
             if (package == nullptr || out_value == nullptr) {
@@ -140,7 +145,7 @@ uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_
                 set_error(error, field.error());
                 return status_from_category(field.error().category);
             }
-            if (field->type->kind != UASSET_NUMERIC_INT32) {
+            if (field->type->kind != libuasset::NumericKind::int32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
             const auto decoded = libuasset::decode_numeric_scalar(
@@ -156,7 +161,8 @@ uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_
 }
 
 uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_t export_index,
-                                                uint32_t ordinal, int32_t value, uasset_error* error) {
+                                                uint32_t ordinal, int32_t value,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected int32 property mutation failure", [&]() -> uasset_status {
             if (package == nullptr) {
@@ -168,7 +174,7 @@ uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_
                 set_error(error, field.error());
                 return status_from_category(field.error().category);
             }
-            if (field->type->kind != UASSET_NUMERIC_INT32) {
+            if (field->type->kind != libuasset::NumericKind::int32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
             const auto current = libuasset::decode_numeric_scalar(
@@ -181,8 +187,8 @@ uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_
             if (current->value.i32 == value) {
                 return UASSET_OK;
             }
-            uasset_numeric_value replacement_value{};
-            replacement_value.kind = static_cast<uint32_t>(UASSET_NUMERIC_INT32);
+            libuasset::NumericValue replacement_value{};
+            replacement_value.kind = libuasset::NumericKind::int32;
             replacement_value.value.i32 = value;
             std::vector<uint8_t> replacement = libuasset::copy_export_payload(field->export_bytes);
             const libuasset::Status encoded = libuasset::encode_numeric_scalar(

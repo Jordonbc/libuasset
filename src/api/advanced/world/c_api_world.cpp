@@ -24,7 +24,8 @@ constexpr std::int64_t GPrefixBytes = 4;
 } // namespace
 
 uasset_status uasset_package_decode_world_prefix(uasset_package* package, uint32_t export_index,
-                                         uasset_world_prefix_info* out_info, uasset_error* error) {
+                                                 uasset_world_prefix_info* out_info,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

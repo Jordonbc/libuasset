@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/object_properties.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/object_reference_property.h>
 
 #include <stdio.h>
@@ -51,7 +51,8 @@ static size_t tag(uint8_t* out, uint32_t type, uint32_t value, uint32_t size, ui
     return TAG_SIZE + size;
 }
 
-static uasset_package* fixture(const uint8_t* out, size_t size, const uasset_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* out, size_t size,
+                               const uasset_tagged_stream_range* range) {
     const char* names[] = {"None",
                            "/Script/CoreUObject",
                            "Package",
@@ -124,8 +125,8 @@ static uasset_package* reopened(uasset_package* pkg) {
 static void exact(uasset_package* pkg, uint32_t index, const uint8_t* want, size_t size) {
     const uint8_t* got = NULL;
     size_t n = 0;
-    CHECK(uasset_package_get_export_payload(pkg, index, &got, &n, NULL) == UASSET_OK && got && n == size &&
-          memcmp(got, want, size) == 0);
+    CHECK(uasset_package_get_export_payload(pkg, index, &got, &n, NULL) == UASSET_OK && got &&
+          n == size && memcmp(got, want, size) == 0);
 }
 
 static void inspect_target_guid(uasset_package* pkg) {
@@ -140,7 +141,8 @@ static void inspect_target_guid(uasset_package* pkg) {
 }
 
 static void check_ref(uasset_package* p, const uasset_tagged_stream_range* range, uint32_t ordinal,
-                      uint32_t kind, int32_t index, uasset_reference_kind target, int32_t table_index) {
+                      uint32_t kind, int32_t index, uasset_reference_kind target,
+                      int32_t table_index) {
     uasset_object_ref_property_value value = {0};
     CHECK(uasset_package_get_object_ref_property(p, range, ordinal, &value, NULL) == UASSET_OK &&
           value.property_kind == kind && value.package_index == index &&
@@ -168,27 +170,29 @@ static void roundtrip(void) {
     check_ref(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, 0, UASSET_REFERENCE_NULL, -1);
     check_ref(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_WEAK, -2, UASSET_REFERENCE_IMPORT, 1);
     check_ref(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, UASSET_REFERENCE_EXPORT, 1);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, INT32_MIN,
-                                             NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, 3, NULL) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_HARD, 2, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, -2, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, NULL) ==
+    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD,
+                                                 INT32_MIN, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, 3,
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_HARD, 2,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, -2,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 2,
+                                                 NULL) ==
           UASSET_OK); /* exact no-op, not a retarget */
-    CHECK(uasset_package_set_object_ref_property(p, &range, 3, UASSET_OBJECT_REF_PROPERTY_HARD, 0, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 3, UASSET_OBJECT_REF_PROPERTY_HARD, 0,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     exact(p, 0, wire, n);
 
-    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, -2, NULL) ==
-          UASSET_OK);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_WEAK, 2, NULL) ==
-          UASSET_OK);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 0, NULL) ==
-          UASSET_OK);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, NULL) ==
+    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, -2,
+                                                 NULL) == UASSET_OK);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_WEAK, 2,
+                                                 NULL) == UASSET_OK);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 0,
+                                                 NULL) == UASSET_OK);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 2, UASSET_OBJECT_REF_PROPERTY_LAZY, 2,
+                                                 NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION); /* even an existing annotated target */
     word(wire + hard_slot, UINT32_MAX - 1);
     word(wire + weak_slot, 2);
@@ -223,8 +227,8 @@ static void rejected(uint32_t type, uint32_t size, uint32_t raw, uint8_t flags, 
     CHECK(uasset_package_get_object_ref_property(p, &range, 0, &sentinel, NULL) != UASSET_OK &&
           sentinel.property_kind == 91 && sentinel.package_index == -91 &&
           sentinel.reference_kind == UASSET_REFERENCE_INVALID && sentinel.table_index == -92);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, 0, NULL) !=
-          UASSET_OK);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 0, UASSET_OBJECT_REF_PROPERTY_HARD, 0,
+                                                 NULL) != UASSET_OK);
     exact(p, 0, wire, n);
     inspect_target_guid(p);
     uasset_package_release(p);
@@ -244,8 +248,8 @@ static void unknown_neighbor(void) {
     CHECK(uasset_package_get_object_ref_property(p, &range, 1, &sentinel, NULL) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION &&
           sentinel.property_kind == 91 && sentinel.package_index == -91);
-    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_HARD, 2, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_object_ref_property(p, &range, 1, UASSET_OBJECT_REF_PROPERTY_HARD, 2,
+                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     exact(p, 0, wire, n);
     uasset_package_release(p);
 }

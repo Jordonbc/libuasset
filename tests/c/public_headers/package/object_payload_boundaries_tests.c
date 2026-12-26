@@ -14,8 +14,8 @@ int main(void) {
     (void)found;
     return uasset_object_payload_get_prefix_bytes(NULL, &data, &size, NULL) ==
                        UASSET_ERROR_INVALID_ARGUMENT &&
-                   uasset_object_graph_get_export_payload_boundaries(NULL, 0U, &info, &found, NULL) ==
-                       UASSET_ERROR_INVALID_ARGUMENT
+                   uasset_object_graph_get_export_payload_boundaries(
+                       NULL, 0U, &info, &found, NULL) == UASSET_ERROR_INVALID_ARGUMENT
                ? 0
                : 1;
 }

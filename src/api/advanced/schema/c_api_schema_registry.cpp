@@ -6,9 +6,9 @@
 
 #include "api/common/c_api_internal.h"
 
+#include "api/advanced/schema/c_api_schema_internal.h"
 #include "api/advanced/schema/c_api_schema_registry_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "api/advanced/schema/c_api_schema_internal.h"
 #include "schema/schema_list.h"
 #include "schema/schema_registry.h"
 
@@ -17,12 +17,46 @@ namespace {
 constexpr const char* GSection = "schema-registry";
 constexpr std::uint32_t GMaxExternalExtras = 64U;
 constexpr std::uint32_t GLargestExtraKind =
-    static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_NESTED_FIELD);
-constexpr std::uint32_t GLargestNestedRole = static_cast<std::uint32_t>(UNDERLYING);
+    static_cast<std::uint32_t>(libuasset::SchemaExtraKind::nested_field) +
+    static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_UINT8);
+constexpr std::uint32_t GLargestNestedRole = libuasset::GSchemaRoleUnderlying;
 constexpr std::uint32_t GLargestPackageRefSlot =
-    static_cast<std::uint32_t>(UASSET_SCHEMA_PACKAGE_REF_SECONDARY);
+    static_cast<std::uint32_t>(libuasset::SchemaPackageRefSlot::secondary);
 
-uasset_status validate_registration(const uasset_schema_field_registration& registration, uasset_error* error) {
+} // namespace
+
+namespace libuasset {
+
+uasset_schema_extra_info project_schema_extra(const SchemaExtraRecord& extra) noexcept {
+    uasset_schema_extra_info info{};
+    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+    info.kind = static_cast<std::uint32_t>(extra.kind) +
+                static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_UINT8);
+    info.role = extra.role;
+    info.child_node_index = extra.child_node_index;
+    info.name.index = extra.name.index;
+    info.name.number = extra.name.number;
+    info.reserved[0] = 0U;
+    info.reserved[1] = 0U;
+    info.reserved[2] = 0U;
+    info.reserved[3] = 0U;
+    info.reserved[4] = 0U;
+    info.package_ref = extra.package_ref;
+    info.unsigned_value = extra.unsigned_value;
+    info.signed_value = extra.signed_value;
+    info.floating_value = extra.floating_value;
+    info.bool_value = extra.bool_value ? 1U : 0U;
+    info.has_name = extra.has_name ? 1U : 0U;
+    info.has_package_ref = extra.has_package_ref ? 1U : 0U;
+    return info;
+}
+
+} // namespace libuasset
+
+namespace {
+
+uasset_status validate_registration(const uasset_schema_field_registration& registration,
+                                    uasset_error* error) {
     if (registration.struct_size != sizeof(registration)) {
         return libuasset::c_api_detail::tagged_error(
             error, UASSET_ERROR_INVALID_ARGUMENT, "Registration struct_size is invalid", GSection);
@@ -36,8 +70,9 @@ uasset_status validate_registration(const uasset_schema_field_registration& regi
             error, UASSET_ERROR_INVALID_ARGUMENT, "External extra count exceeds limit", GSection);
     }
     if (registration.extra_count != 0U && registration.extras == nullptr) {
-        return libuasset::c_api_detail::tagged_error(
-            error, UASSET_ERROR_INVALID_ARGUMENT, "External extra descriptors are required", GSection);
+        return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                                     "External extra descriptors are required",
+                                                     GSection);
     }
     for (std::uint32_t index = 0U; index < registration.extra_count; ++index) {
         const uasset_schema_extra_descriptor& descriptor = registration.extras[index];
@@ -52,13 +87,15 @@ uasset_status validate_registration(const uasset_schema_field_registration& regi
                     GSection);
             }
         } else if (descriptor.role != 0U) {
-            return libuasset::c_api_detail::tagged_error(
-                error, UASSET_ERROR_INVALID_ARGUMENT, "Non-nested extra cannot carry a role", GSection);
+            return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                                         "Non-nested extra cannot carry a role",
+                                                         GSection);
         }
         if (descriptor.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_PACKAGE_REF)) {
             if (descriptor.slot > GLargestPackageRefSlot) {
-                return libuasset::c_api_detail::tagged_error(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid package reference slot", GSection);
+                return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                                             "Invalid package reference slot",
+                                                             GSection);
             }
         } else if (descriptor.slot != 0U) {
             return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -88,15 +125,17 @@ uasset_schema_registry* uasset_schema_registry_create(uasset_error* error) {
     }
 }
 
-uasset_status uasset_schema_registry_register_field(uasset_schema_registry* registry,
-                                            const uasset_schema_field_registration* registration,
-                                            uasset_error* error) {
+uasset_status
+uasset_schema_registry_register_field(uasset_schema_registry* registry,
+                                      const uasset_schema_field_registration* registration,
+                                      uasset_error* error) {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
     if (registry == nullptr || registration == nullptr) {
-        return libuasset::c_api_detail::tagged_error(
-            error, UASSET_ERROR_INVALID_ARGUMENT, "Registry and registration are required", GSection);
+        return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                                     "Registry and registration are required",
+                                                     GSection);
     }
     const uasset_status valid = validate_registration(*registration, error);
     if (valid != UASSET_OK) {
@@ -112,8 +151,8 @@ uasset_status uasset_schema_registry_register_field(uasset_schema_registry* regi
         for (const libuasset::ExternalFieldSpec& existing : registry->registry.fields) {
             if (existing.type_name == type_name) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "External field type is already registered",
-                    GSection);
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "External field type is already registered", GSection);
             }
         }
         libuasset::ExternalFieldSpec spec;
@@ -122,16 +161,17 @@ uasset_status uasset_schema_registry_register_field(uasset_schema_registry* regi
         for (std::uint32_t index = 0U; index < registration->extra_count; ++index) {
             const uasset_schema_extra_descriptor& descriptor = registration->extras[index];
             libuasset::ExternalExtraSpec extra;
-            extra.kind = static_cast<::uasset_schema_extra_kind>(descriptor.kind);
+            extra.kind = static_cast<libuasset::SchemaExtraKind>(
+                descriptor.kind - static_cast<std::uint32_t>(UASSET_SCHEMA_EXTRA_UINT8));
             extra.role = descriptor.role;
-            extra.slot = descriptor.slot;
+            extra.slot = static_cast<libuasset::SchemaPackageRefSlot>(descriptor.slot);
             spec.extras.push_back(extra);
         }
         registry->registry.fields.push_back(std::move(spec));
         return UASSET_OK;
     } catch (const std::bad_alloc&) {
-        return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INTERNAL, "Allocation failed",
-                                                     GSection);
+        return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INTERNAL,
+                                                     "Allocation failed", GSection);
     } catch (...) {
         return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INTERNAL,
                                                      "Unexpected registration failure", GSection);
@@ -143,8 +183,9 @@ void uasset_schema_registry_release(uasset_schema_registry* registry) {
 }
 
 uasset_status uasset_package_decode_schema_list_with_registry(
-    const uasset_package* package, const uasset_schema_registry* registry, const uint8_t* data, size_t size,
-    uint8_t editor_metadata, uasset_schema_list** out_list, size_t* out_consumed, uasset_error* error) {
+    const uasset_package* package, const uasset_schema_registry* registry, const uint8_t* data,
+    size_t size, uint8_t editor_metadata, uasset_schema_list** out_list, size_t* out_consumed,
+    uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -190,8 +231,8 @@ uint32_t uasset_schema_list_node_extra_count(const uasset_schema_list* list, uin
 }
 
 uasset_status uasset_schema_list_get_node_extra(const uasset_schema_list* list, uint32_t node_index,
-                                        uint32_t extra_index, uasset_schema_extra_info* out,
-                                        uasset_error* error) {
+                                                uint32_t extra_index, uasset_schema_extra_info* out,
+                                                uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -201,8 +242,8 @@ uasset_status uasset_schema_list_get_node_extra(const uasset_schema_list* list, 
                     error, UASSET_ERROR_INVALID_ARGUMENT,
                     "Invalid schema external extra index or output", GSection);
             }
-            *out = list->nodes[node_index].external_extras[extra_index];
-            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            *out = libuasset::project_schema_extra(
+                list->nodes[node_index].external_extras[extra_index]);
             return UASSET_OK;
         },
         GSection, "Unexpected schema extra read failure");

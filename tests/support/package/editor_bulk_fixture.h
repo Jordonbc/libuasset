@@ -15,9 +15,9 @@ namespace test_fixtures::editor_bulk {
 inline constexpr std::size_t kEditorPrefixBytes = 48U;
 inline constexpr std::size_t kEditorPrefixOffsetBytes = 56U;
 inline constexpr std::uint32_t kTrailerFlags = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER;
-inline constexpr std::uint32_t kHasOffsetFlagMask = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER |
-                                                    UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
-                                                    UASSET_EDITOR_BULK_FLAG_IS_COOKED;
+inline constexpr std::uint32_t kHasOffsetFlagMask =
+    UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
+    UASSET_EDITOR_BULK_FLAG_IS_COOKED;
 inline constexpr std::uint8_t kMethodNone = 0U;
 inline constexpr std::uint8_t kMethodOodle = 3U;
 inline constexpr std::uint32_t kCrcInitial = 0xFFFFFFFFU;

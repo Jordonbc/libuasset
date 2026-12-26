@@ -32,20 +32,78 @@ bool valid_text(const char* text) noexcept {
     return text != nullptr && text[0] != '\0';
 }
 
-uasset_status require_registry(const uasset_class_schema_registry* registry, uasset_error* error) noexcept {
+uasset_status require_registry(const uasset_class_schema_registry* registry,
+                               uasset_error* error) noexcept {
     if (registry == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Class schema registry is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Class schema registry is required", GSection);
     }
     return UASSET_OK;
 }
 
-uasset_status require_decode(const uasset_class_object_decode* decode, uasset_error* error) noexcept {
+uasset_status require_decode(const uasset_class_object_decode* decode,
+                             uasset_error* error) noexcept {
     if (decode == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Decoded class result is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Decoded class result is required", GSection);
     }
     return UASSET_OK;
+}
+
+/** Projects one private decode summary to the public C ABI layout. */
+uasset_class_object_decode_info project_info(const libuasset::ClassDecodeInfo& info) noexcept {
+    uasset_class_object_decode_info result{};
+    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+    result.export_index = info.export_index;
+    result.class_ref = info.class_ref;
+    result.object_flags = info.object_flags;
+    result.family = static_cast<std::uint32_t>(info.family);
+    result.field_count = info.field_count;
+    result.version_ue5 = info.version_ue5;
+    result.min_ue5 = info.min_ue5;
+    result.max_ue5 = info.max_ue5;
+    result.payload_size = info.payload_size;
+    result.script_offset = info.script_offset;
+    result.script_size = info.script_size;
+    result.native_tail_offset = info.native_tail_offset;
+    result.native_tail_size = info.native_tail_size;
+    result.opaque_prefix_offset = info.opaque_prefix_offset;
+    result.opaque_prefix_size = info.opaque_prefix_size;
+    result.opaque_tail_offset = info.opaque_tail_offset;
+    result.opaque_tail_size = info.opaque_tail_size;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        result.lazy_guid_words[index] = info.lazy_guid_words[index];
+    }
+    result.has_script_block = info.has_script_block ? 1U : 0U;
+    result.has_lazy_marker = info.has_lazy_marker ? 1U : 0U;
+    result.has_lazy_guid = info.has_lazy_guid ? 1U : 0U;
+    result.is_class_default_object = info.is_class_default_object ? 1U : 0U;
+    result.allow_opaque_tail = info.allow_opaque_tail ? 1U : 0U;
+    result.allow_opaque_prefix = info.allow_opaque_prefix ? 1U : 0U;
+    return result;
+}
+
+/** Projects one private field record to the public C ABI layout. */
+uasset_class_decoded_field_info project_field(const libuasset::ClassFieldRecord& record) noexcept {
+    uasset_class_decoded_field_info info{};
+    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+    info.kind = static_cast<std::uint32_t>(record.kind);
+    info.field_index = record.field_index;
+    info.parent_field = record.parent_field;
+    info.depth = record.depth;
+    info.repeat_index = record.repeat_index;
+    info.package_ref = record.package_ref;
+    info.offset = record.offset;
+    info.size = record.size;
+    info.unsigned_value = record.unsigned_value;
+    info.signed_value = record.signed_value;
+    info.floating_value = record.floating_value;
+    info.name_ref = {record.name_ref.index, record.name_ref.number};
+    info.bool_value = record.bool_value ? 1U : 0U;
+    info.has_name_ref = record.has_name_ref ? 1U : 0U;
+    info.has_package_ref = record.has_package_ref ? 1U : 0U;
+    info.has_string = record.has_string ? 1U : 0U;
+    return info;
 }
 
 } // namespace
@@ -60,15 +118,17 @@ uasset_class_schema_registry* uasset_class_schema_registry_create(uasset_error* 
         tagged_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
         return nullptr;
     } catch (...) {
-        tagged_error(error, UASSET_ERROR_INTERNAL, "Unexpected registry creation failure", GSection);
+        tagged_error(error, UASSET_ERROR_INTERNAL, "Unexpected registry creation failure",
+                     GSection);
         return nullptr;
     }
 }
 
 uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_registry* registry,
-                                                   const char* layout_name,
-                                                   const uasset_class_layout_field* fields,
-                                                   uint32_t field_count, uasset_error* error) {
+                                                           const char* layout_name,
+                                                           const uasset_class_layout_field* fields,
+                                                           uint32_t field_count,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -104,9 +164,9 @@ uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_r
                                         "Invalid class layout repeat count", GSection);
                 }
                 libuasset::ClassFieldSpec field_spec;
-                field_spec.kind = static_cast<uasset_class_field_kind>(kind_value);
+                field_spec.kind = static_cast<libuasset::ClassFieldKind>(kind_value);
                 field_spec.repeat_count = field.repeat_count;
-                if (field_spec.kind == UASSET_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
+                if (field_spec.kind == libuasset::ClassFieldKind::tagged_stream_boundary) {
                     if (field.repeat_count != 1U) {
                         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                             "Tagged stream boundary cannot repeat", GSection);
@@ -118,7 +178,7 @@ uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_r
                     }
                     field_spec.name = field.name;
                 }
-                if (field_spec.kind == UASSET_CLASS_FIELD_NESTED_LAYOUT) {
+                if (field_spec.kind == libuasset::ClassFieldKind::nested_layout) {
                     if (!valid_text(field.nested_layout_name)) {
                         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                             "Nested layout name is required", GSection);
@@ -133,9 +193,10 @@ uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_r
         GSection, "Unexpected class layout registration failure");
 }
 
-uasset_status uasset_class_schema_registry_register_class(uasset_class_schema_registry* registry,
-                                                  const uasset_class_layout_registration* registration,
-                                                  uasset_error* error) {
+uasset_status
+uasset_class_schema_registry_register_class(uasset_class_schema_registry* registry,
+                                            const uasset_class_layout_registration* registration,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -198,9 +259,10 @@ void uasset_class_schema_registry_release(uasset_class_schema_registry* registry
 }
 
 uasset_status uasset_package_decode_class_layout(const uasset_package* package,
-                                         const uasset_class_schema_registry* registry,
-                                         uint32_t export_index, uasset_class_object_decode** out_decode,
-                                         uasset_error* error) {
+                                                 const uasset_class_schema_registry* registry,
+                                                 uint32_t export_index,
+                                                 uasset_class_object_decode** out_decode,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -223,7 +285,8 @@ uasset_status uasset_package_decode_class_layout(const uasset_package* package,
 }
 
 uasset_status uasset_class_object_decode_get_info(const uasset_class_object_decode* decode,
-                                          uasset_class_object_decode_info* out_info, uasset_error* error) {
+                                                  uasset_class_object_decode_info* out_info,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -235,15 +298,14 @@ uasset_status uasset_class_object_decode_get_info(const uasset_class_object_deco
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Info output is required",
                                     GSection);
             }
-            *out_info = decode->snapshot.info;
-            out_info->struct_size = sizeof(*out_info);
+            *out_info = project_info(decode->snapshot.info);
             return UASSET_OK;
         },
         GSection, "Unexpected decoded class info read failure");
 }
 
 uasset_status uasset_class_object_decode_get_class_path(const uasset_class_object_decode* decode,
-                                                uasset_string* out, uasset_error* error) {
+                                                        uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -252,8 +314,8 @@ uasset_status uasset_class_object_decode_get_class_path(const uasset_class_objec
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "String output is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "String output is required", GSection);
             }
             return make_uasset_string(decode->snapshot.class_path, out, error);
         },
@@ -261,7 +323,7 @@ uasset_status uasset_class_object_decode_get_class_path(const uasset_class_objec
 }
 
 uasset_status uasset_class_object_decode_get_layout_name(const uasset_class_object_decode* decode,
-                                                 uasset_string* out, uasset_error* error) {
+                                                         uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -270,8 +332,8 @@ uasset_status uasset_class_object_decode_get_layout_name(const uasset_class_obje
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "String output is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "String output is required", GSection);
             }
             return make_uasset_string(decode->snapshot.layout_name, out, error);
         },
@@ -283,8 +345,9 @@ uint32_t uasset_class_object_decode_field_count(const uasset_class_object_decode
 }
 
 uasset_status uasset_class_object_decode_get_field(const uasset_class_object_decode* decode,
-                                           uint32_t field_ordinal, uasset_class_decoded_field_info* out,
-                                           uasset_error* error) {
+                                                   uint32_t field_ordinal,
+                                                   uasset_class_decoded_field_info* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -296,35 +359,15 @@ uasset_status uasset_class_object_decode_get_field(const uasset_class_object_dec
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid decoded field ordinal or output", GSection);
             }
-            *out = decode->snapshot.fields[field_ordinal];
-            out->struct_size = sizeof(*out);
+            *out = project_field(decode->snapshot.fields[field_ordinal]);
             return UASSET_OK;
         },
         GSection, "Unexpected decoded class field read failure");
 }
 
 uasset_status uasset_class_object_decode_get_field_name(const uasset_class_object_decode* decode,
-                                                uint32_t field_ordinal, uasset_string* out,
-                                                uasset_error* error) {
-    return guard_tagged_operation(
-        error,
-        [&]() -> uasset_status {
-            const uasset_status required = require_decode(decode, error);
-            if (required != UASSET_OK) {
-                return required;
-            }
-            if (out == nullptr || field_ordinal >= decode->snapshot.field_names.size()) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Invalid field ordinal or string output", GSection);
-            }
-            return make_uasset_string(decode->snapshot.field_names[field_ordinal], out, error);
-        },
-        GSection, "Unexpected field name conversion failure");
-}
-
-uasset_status uasset_class_object_decode_get_field_string(const uasset_class_object_decode* decode,
-                                                  uint32_t field_ordinal, uasset_string* out,
-                                                  uasset_error* error) {
+                                                        uint32_t field_ordinal, uasset_string* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -336,11 +379,31 @@ uasset_status uasset_class_object_decode_get_field_string(const uasset_class_obj
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid field ordinal or string output", GSection);
             }
-            if (decode->snapshot.fields[field_ordinal].has_string == 0U) {
+            return make_uasset_string(decode->snapshot.fields[field_ordinal].name, out, error);
+        },
+        GSection, "Unexpected field name conversion failure");
+}
+
+uasset_status uasset_class_object_decode_get_field_string(const uasset_class_object_decode* decode,
+                                                          uint32_t field_ordinal,
+                                                          uasset_string* out, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            const uasset_status required = require_decode(decode, error);
+            if (required != UASSET_OK) {
+                return required;
+            }
+            if (out == nullptr || field_ordinal >= decode->snapshot.fields.size()) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Invalid field ordinal or string output", GSection);
+            }
+            const libuasset::ClassFieldRecord& record = decode->snapshot.fields[field_ordinal];
+            if (!record.has_string) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Field is not a decoded FString", GSection);
             }
-            return make_uasset_string(decode->snapshot.field_strings[field_ordinal], out, error);
+            return make_uasset_string(record.string_value, out, error);
         },
         GSection, "Unexpected field string conversion failure");
 }

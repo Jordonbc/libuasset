@@ -380,7 +380,7 @@ void append_semantic_checks(const Package& package, BucketArray& buckets,
             diagnostic.message += " (" + finding.package_name + ")";
         }
         diagnostic.no_output = false;
-        if (finding.kind == UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET &&
+        if (finding.kind == SoftDependencyFindingKind::unresolved_target &&
             suppress_unresolved_external_targets) {
             buckets[GSemanticLayer].push_back(diagnostic);
             continue;

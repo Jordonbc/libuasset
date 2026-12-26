@@ -34,9 +34,10 @@ extern "C" {
  * may be NULL.
  */
 UASSET_API uasset_status uasset_package_encode_world_tile_info(
-    const uasset_package* package, const uasset_world_tile_info* info, const uasset_fstring_value* layer_name,
-    const uasset_fstring_value* parent_tile_package_name, const uasset_world_tile_lod_info* lods,
-    size_t lod_count, uint8_t** out_data, size_t* out_size, uasset_error* error);
+    const uasset_package* package, const uasset_world_tile_info* info,
+    const uasset_fstring_value* layer_name, const uasset_fstring_value* parent_tile_package_name,
+    const uasset_world_tile_lod_info* lods, size_t lod_count, uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /**
  * Encodes one FWorldCompositionTile with explicit documented gate flags.
@@ -54,10 +55,11 @@ UASSET_API uasset_status uasset_package_encode_world_tile_info(
  * be NULL.
  */
 UASSET_API uasset_status uasset_world_composition_tile_encode(
-    uint8_t swapped, uint32_t flags, uasset_name_ref package_name, const uasset_world_tile_info_data* info,
-    const uasset_fstring_value* layer_name, const uasset_fstring_value* parent_name,
-    const uasset_world_tile_lod_info* lods, size_t lod_count, const uasset_name_ref* lod_names,
-    size_t lod_name_count, uint8_t** out_data, size_t* out_size, uasset_error* error);
+    uint8_t swapped, uint32_t flags, uasset_name_ref package_name,
+    const uasset_world_tile_info_data* info, const uasset_fstring_value* layer_name,
+    const uasset_fstring_value* parent_name, const uasset_world_tile_lod_info* lods,
+    size_t lod_count, const uasset_name_ref* lod_names, size_t lod_name_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /** One caller-supplied FWorldCompositionTile for array encoding. */
 typedef struct uasset_world_composition_tile_desc {
@@ -99,10 +101,9 @@ typedef struct uasset_world_composition_tile_desc {
  * independent buffer released with uasset_buffer_release; outputs remain unchanged
  * on failure. error may be NULL.
  */
-UASSET_API uasset_status uasset_world_composition_tiles_encode(uint8_t swapped, uint32_t flags,
-                                                   const uasset_world_composition_tile_desc* tiles,
-                                                   size_t tile_count, uint8_t** out_data,
-                                                   size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tiles_encode(
+    uint8_t swapped, uint32_t flags, const uasset_world_composition_tile_desc* tiles,
+    size_t tile_count, uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Encodes the current TArray ULevel Actors package-index array.
@@ -113,10 +114,9 @@ UASSET_API uasset_status uasset_world_composition_tiles_encode(uint8_t swapped, 
  * limits. Output is an independent buffer released with uasset_buffer_release;
  * outputs remain unchanged on failure. error may be NULL.
  */
-UASSET_API uasset_status uasset_level_native_actors_encode(uint8_t swapped, const int32_t* actor_refs,
-                                               size_t actor_count, uint8_t legacy_trans_array,
-                                               uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_level_native_actors_encode(
+    uint8_t swapped, const int32_t* actor_refs, size_t actor_count, uint8_t legacy_trans_array,
+    uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Encodes FActorInstanceGuid as two consecutive 16-byte FGuids.
@@ -125,9 +125,10 @@ UASSET_API uasset_status uasset_level_native_actors_encode(uint8_t swapped, cons
  * A..D. Output is 32 bytes in the requested byte order. Outputs remain
  * unchanged on failure. error may be NULL.
  */
-UASSET_API uasset_status uasset_actor_instance_guid_encode(uint8_t swapped, const uint32_t* guid_words,
-                                               uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_actor_instance_guid_encode(uint8_t swapped,
+                                                           const uint32_t* guid_words,
+                                                           uint8_t** out_data, size_t* out_size,
+                                                           uasset_error* error);
 
 /**
  * Encodes ALevelInstance::LevelInstanceActorGuid as one 16-byte FGuid.
@@ -135,9 +136,11 @@ UASSET_API uasset_status uasset_actor_instance_guid_encode(uint8_t swapped, cons
  * guid_words must provide 4 words A..D. Output is 16 bytes in the requested
  * byte order. Outputs remain unchanged on failure. error may be NULL.
  */
-UASSET_API uasset_status uasset_level_instance_actor_guid_encode(uint8_t swapped, const uint32_t* guid_words,
-                                                     uint8_t** out_data, size_t* out_size,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_level_instance_actor_guid_encode(uint8_t swapped,
+                                                                 const uint32_t* guid_words,
+                                                                 uint8_t** out_data,
+                                                                 size_t* out_size,
+                                                                 uasset_error* error);
 
 /**
  * Encodes FDataLayerInstanceNames as a 4-byte generic bool plus TArray FName.
@@ -148,9 +151,9 @@ UASSET_API uasset_status uasset_level_instance_actor_guid_encode(uint8_t swapped
  * on failure. error may be NULL.
  */
 UASSET_API uasset_status uasset_wp_data_layer_names_encode(uint8_t swapped, uint8_t flag,
-                                               const uasset_name_ref* names, size_t count,
-                                               uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error);
+                                                           const uasset_name_ref* names,
+                                                           size_t count, uint8_t** out_data,
+                                                           size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

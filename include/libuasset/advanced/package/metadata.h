@@ -1,15 +1,6 @@
 #ifndef LIBUASSET_ADVANCED_PACKAGE_METADATA_H
 #define LIBUASSET_ADVANCED_PACKAGE_METADATA_H
 
-/** Types referenced by section queries pulled in by the umbrella header. */
-typedef struct uasset_thumbnail_info uasset_thumbnail_info;
-typedef struct uasset_world_tile_info uasset_world_tile_info;
-typedef struct uasset_world_tile_lod_info uasset_world_tile_lod_info;
-typedef struct uasset_trailer_info uasset_trailer_info;
-typedef struct uasset_trailer_entry_info uasset_trailer_entry_info;
-typedef struct uasset_export_metadata uasset_export_metadata;
-typedef struct uasset_diagnostic_info uasset_diagnostic_info;
-
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
@@ -341,7 +332,7 @@ typedef struct uasset_custom_version_info {
 /**
  * Thumbnail entry summary.
  */
-struct uasset_thumbnail_info {
+typedef struct uasset_thumbnail_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Image width in pixels. */
@@ -358,12 +349,12 @@ struct uasset_thumbnail_info {
     uint64_t compressed_size;
     /** Payload file offset in the source package. */
     uint64_t payload_offset;
-};
+} uasset_thumbnail_info;
 
 /**
  * World tile info metadata.
  */
-struct uasset_world_tile_info {
+typedef struct uasset_world_tile_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Tile position X coordinate. */
@@ -394,12 +385,12 @@ struct uasset_world_tile_info {
     uint8_t layer_distance_streaming_enabled;
     /** Reserved padding. */
     uint8_t reserved;
-};
+} uasset_world_tile_info;
 
 /**
  * World tile LOD record.
  */
-struct uasset_world_tile_lod_info {
+typedef struct uasset_world_tile_lod_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Relative streaming distance for this LOD. */
@@ -412,12 +403,12 @@ struct uasset_world_tile_lod_info {
     int32_t reserved2;
     /** Reserved field 3. */
     int32_t reserved3;
-};
+} uasset_world_tile_lod_info;
 
 /**
  * Package trailer summary.
  */
-struct uasset_trailer_info {
+typedef struct uasset_trailer_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Trailer format version. */
@@ -438,12 +429,12 @@ struct uasset_trailer_info {
     uint8_t present;
     /** Reserved padding. */
     uint8_t reserved[7];
-};
+} uasset_trailer_info;
 
 /**
  * Package trailer lookup entry.
  */
-struct uasset_trailer_entry_info {
+typedef struct uasset_trailer_entry_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Payload flags bitmask. */
@@ -462,12 +453,12 @@ struct uasset_trailer_entry_info {
     uint64_t raw_size;
     /** 20-byte content identifier. */
     uint8_t identifier[20];
-};
+} uasset_trailer_entry_info;
 
 /**
  * Derived export metadata states.
  */
-struct uasset_export_metadata {
+typedef struct uasset_export_metadata {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** ParentClass metadata state (uasset_metadata_state). */
@@ -476,12 +467,12 @@ struct uasset_export_metadata {
     uint8_t generated_class_state;
     /** Reserved padding. */
     uint8_t reserved[2];
-};
+} uasset_export_metadata;
 
 /**
  * Diagnostic detail metadata.
  */
-struct uasset_diagnostic_info {
+typedef struct uasset_diagnostic_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Diagnostic severity. */
@@ -510,7 +501,7 @@ struct uasset_diagnostic_info {
     int32_t custom_version_stored;
     /** Allowed custom-version bound when has_custom_version_bound is nonzero. */
     int32_t custom_version_bound;
-};
+} uasset_diagnostic_info;
 
 /* Extended summary and section queries. */
 /**
@@ -521,8 +512,9 @@ struct uasset_diagnostic_info {
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_status uasset_package_get_details(uasset_package* package, uasset_package_details* out_details,
-                                        uasset_error* error);
+UASSET_API uasset_status uasset_package_get_details(uasset_package* package,
+                                                    uasset_package_details* out_details,
+                                                    uasset_error* error);
 /**
  * Returns the number of named section ranges, or 0 for a NULL package.
  */
@@ -537,23 +529,28 @@ UASSET_API uint32_t uasset_package_section_count(uasset_package* package);
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_status uasset_package_get_section(uasset_package* package, uint32_t index, uasset_string* out_name,
-                                        uasset_section_info* out_info, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_section(uasset_package* package, uint32_t index,
+                                                    uasset_string* out_name,
+                                                    uasset_section_info* out_info,
+                                                    uasset_error* error);
 /**
  * Copies the package name string from the summary.
  */
-UASSET_API uasset_status uasset_package_get_package_name(uasset_package* package, uasset_string* out_name,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_package_get_package_name(uasset_package* package,
+                                                         uasset_string* out_name,
+                                                         uasset_error* error);
 /**
  * Copies the package localization ID string from the summary.
  */
-UASSET_API uasset_status uasset_package_get_localization_id(uasset_package* package, uasset_string* out_id,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_get_localization_id(uasset_package* package,
+                                                            uasset_string* out_id,
+                                                            uasset_error* error);
 /**
  * Decodes a raw package flag mask into a comma-separated name list.
  */
 UASSET_API uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t flags,
-                                           uasset_string* out_names, uasset_error* error);
+                                                       uasset_string* out_names,
+                                                       uasset_error* error);
 /**
  * Queries the saved-by or compatible engine version and branch string.
  *
@@ -563,9 +560,11 @@ UASSET_API uasset_status uasset_package_describe_flags(uasset_package* package, 
  * remains absent. This interpretation does not set the serialized-field
  * presence flags returned by uasset_package_get_details.
  */
-UASSET_API uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_engine_version_kind kind,
-                                               uasset_engine_version_info* out_info,
-                                               uasset_string* out_branch, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_engine_version(uasset_package* package,
+                                                           uasset_engine_version_kind kind,
+                                                           uasset_engine_version_info* out_info,
+                                                           uasset_string* out_branch,
+                                                           uasset_error* error);
 /**
  * Evaluates engine version compatibility between package metadata and a target
  * engine version (Specifications/04-Versioning.md section 5).
@@ -581,15 +580,16 @@ UASSET_API uasset_status uasset_package_get_engine_version(uasset_package* packa
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for NULL pointers.
  */
-UASSET_API uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_info* compatible,
-                                                 const uasset_engine_version_info* engine,
-                                                 uint8_t* out_compatible, uasset_error* error);
+UASSET_API uasset_status uasset_engine_version_is_compatible(
+    const uasset_engine_version_info* compatible, const uasset_engine_version_info* engine,
+    uint8_t* out_compatible, uasset_error* error);
 
 /**
  * Queries a package GUID field and its formatted representation.
  */
-UASSET_API uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind, uasset_guid_info* out_info,
-                                     uasset_string* out_formatted, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind,
+                                                 uasset_guid_info* out_info,
+                                                 uasset_string* out_formatted, uasset_error* error);
 /**
  * Returns the number of generation records, or 0 for a NULL package.
  */
@@ -598,7 +598,8 @@ UASSET_API uint32_t uasset_package_generation_count(uasset_package* package);
  * Copies one generation export/name count record.
  */
 UASSET_API uasset_status uasset_package_get_generation(uasset_package* package, uint32_t index,
-                                           uasset_generation_info* out_info, uasset_error* error);
+                                                       uasset_generation_info* out_info,
+                                                       uasset_error* error);
 /**
  * Returns the number of custom version entries, or 0 for a NULL package.
  */
@@ -607,19 +608,23 @@ UASSET_API uint32_t uasset_package_custom_version_count(uasset_package* package)
  * Copies a custom version entry including its GUID key, value and names.
  */
 UASSET_API uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_t index,
-                                               uasset_custom_version_info* out_info, uasset_string* out_key,
-                                               uasset_string* out_friendly_name,
-                                               uasset_string* out_registered_name, uasset_error* error);
+                                                           uasset_custom_version_info* out_info,
+                                                           uasset_string* out_key,
+                                                           uasset_string* out_friendly_name,
+                                                           uasset_string* out_registered_name,
+                                                           uasset_error* error);
 /**
  * Copies a summary chunk ID entry.
  */
-UASSET_API uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index, int32_t* out_chunk_id,
-                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index,
+                                                     int32_t* out_chunk_id, uasset_error* error);
 /**
  * Copies an additional-package-to-cook string.
  */
-UASSET_API uasset_status uasset_package_get_additional_package(uasset_package* package, uint32_t index,
-                                                   uasset_string* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_additional_package(uasset_package* package,
+                                                               uint32_t index,
+                                                               uasset_string* out_name,
+                                                               uasset_error* error);
 
 /* Asset registry queries. */
 /** Extra-package dependency flag bits (EExtraDependencyFlags). */
@@ -647,9 +652,8 @@ UASSET_API uasset_status uasset_package_get_additional_package(uasset_package* p
  * UNKNOWN_0x... so callers do not lose raw information. Flags zero returns
  * "None". out_flags is unchanged on error.
  */
-UASSET_API uasset_status uasset_asset_registry_describe_extra_dependency_flags(uint32_t flags,
-                                                                   uasset_string* out_flags,
-                                                                   uasset_error* error);
+UASSET_API uasset_status uasset_asset_registry_describe_extra_dependency_flags(
+    uint32_t flags, uasset_string* out_flags, uasset_error* error);
 
 /**
  * Dependency classes reported by package-level aggregation.
@@ -691,16 +695,18 @@ typedef struct uasset_dependency_edge_info {
 /**
  * Returns the number of aggregated dependency names for a class, or 0.
  */
-UASSET_API uint32_t uasset_package_dependency_count(const uasset_package* package, uasset_dependency_class kind);
+UASSET_API uint32_t uasset_package_dependency_count(const uasset_package* package,
+                                                    uasset_dependency_class kind);
 /**
  * Copies one aggregated dependency package name for a class.
  *
  * Self-references are excluded from these reported sets; underlying sections
  * are unchanged. Names are sorted in deterministic discovery order.
  */
-UASSET_API uasset_status uasset_package_get_dependency(const uasset_package* package, uasset_dependency_class kind,
-                                           uint32_t index, uasset_string* out_package_name,
-                                           uasset_error* error);
+UASSET_API uasset_status uasset_package_get_dependency(const uasset_package* package,
+                                                       uasset_dependency_class kind, uint32_t index,
+                                                       uasset_string* out_package_name,
+                                                       uasset_error* error);
 /**
  * Returns the number of derived preload dependency edges, or 0.
  */
@@ -711,10 +717,11 @@ UASSET_API uint32_t uasset_package_dependency_edge_count(const uasset_package* p
  * The target package name is empty for local/unresolved targets; the raw
  * target package index is always recorded.
  */
-UASSET_API uasset_status uasset_package_get_dependency_edge(const uasset_package* package, uint32_t index,
-                                                uasset_dependency_edge_info* out_info,
-                                                uasset_string* out_target_package_name,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_get_dependency_edge(const uasset_package* package,
+                                                            uint32_t index,
+                                                            uasset_dependency_edge_info* out_info,
+                                                            uasset_string* out_target_package_name,
+                                                            uasset_error* error);
 
 /**
  * Region classification of an unknown/intervening byte range.
@@ -756,8 +763,10 @@ UASSET_API uint32_t uasset_package_unknown_range_count(const uasset_package* pac
  * The underlying bytes remain available via uasset_package_get_original_bytes and
  * are preserved on rewrite.
  */
-UASSET_API uasset_status uasset_package_get_unknown_range(const uasset_package* package, uint32_t index,
-                                              uasset_unknown_range_info* out_info, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_unknown_range(const uasset_package* package,
+                                                          uint32_t index,
+                                                          uasset_unknown_range_info* out_info,
+                                                          uasset_error* error);
 
 /**
  * Returns the number of asset registry objects, or 0 for a NULL package.
@@ -766,16 +775,15 @@ UASSET_API uint32_t uasset_package_asset_registry_object_count(uasset_package* p
 /**
  * Copies an asset registry object path, class name and tag count.
  */
-UASSET_API uasset_status uasset_package_get_asset_registry_object(uasset_package* package, uint32_t index,
-                                                      uasset_string* out_object_path,
-                                                      uasset_string* out_class_name,
-                                                      uint32_t* out_tag_count, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_object(
+    uasset_package* package, uint32_t index, uasset_string* out_object_path,
+    uasset_string* out_class_name, uint32_t* out_tag_count, uasset_error* error);
 /**
  * Copies one key/value tag for an asset registry object.
  */
-UASSET_API uasset_status uasset_package_get_asset_registry_tag(uasset_package* package, uint32_t object_index,
-                                                   uint32_t tag_index, uasset_string* out_key,
-                                                   uasset_string* out_value, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_tag(
+    uasset_package* package, uint32_t object_index, uint32_t tag_index, uasset_string* out_key,
+    uasset_string* out_value, uasset_error* error);
 /**
  * Returns the number of extra package dependency records.
  */
@@ -783,10 +791,9 @@ UASSET_API uint32_t uasset_package_asset_registry_extra_dependency_count(uasset_
 /**
  * Copies an extra package dependency name reference and flags mask.
  */
-UASSET_API uasset_status uasset_package_get_asset_registry_extra_dependency(uasset_package* package, uint32_t index,
-                                                                uasset_name_ref* out_name,
-                                                                uint32_t* out_flags,
-                                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_extra_dependency(
+    uasset_package* package, uint32_t index, uasset_name_ref* out_name, uint32_t* out_flags,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

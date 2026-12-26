@@ -57,7 +57,8 @@ void plane_current(bool swapped) {
         CHECK(decoded.component_bits[i] == bits[i]);
     }
     std::vector<uint8_t> encoded(expected.size());
-    CHECK(uasset_native_shape_encode(&fmt, &decoded, encoded.data(), encoded.size(), nullptr) == UASSET_OK);
+    CHECK(uasset_native_shape_encode(&fmt, &decoded, encoded.data(), encoded.size(), nullptr) ==
+          UASSET_OK);
     CHECK(encoded == expected);
 
     uasset_native_shape_value bad = decoded;
@@ -93,7 +94,7 @@ void plane_pre_lwc_and_promotion(bool swapped) {
     high.component_bits[2] = 1ULL << 32U;
     std::vector<uint8_t> untouched_wire(expected.size(), 0xAAU);
     CHECK(uasset_native_shape_encode(&fmt, &high, untouched_wire.data(), untouched_wire.size(),
-                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched_wire[0] == 0xAAU && untouched_wire.back() == 0xAAU);
     // Current-version wide input is not a pre-LWC promotion source.
     const uasset_native_shape_format current = format(UASSET_NATIVE_SHAPE_PLANE, GUE5_LWC, swapped);
@@ -113,7 +114,8 @@ void plane_pre_lwc_and_promotion(bool swapped) {
     CHECK(uasset_lwc_promote_native_shape(&fmt, &infinity, &promoted_inf, nullptr) == UASSET_OK);
     CHECK(promoted_inf.component_bits[1] == 0xFFF0000000000000ULL);
     // Explicit float variant never promotes.
-    const uasset_native_shape_format float_fmt = format(UASSET_NATIVE_SHAPE_PLANE4F, GUE5_PRE, swapped);
+    const uasset_native_shape_format float_fmt =
+        format(UASSET_NATIVE_SHAPE_PLANE4F, GUE5_PRE, swapped);
     uasset_native_shape_value float_value = decoded;
     float_value.kind = UASSET_NATIVE_SHAPE_PLANE4F;
     CHECK(uasset_lwc_promote_native_shape(&float_fmt, &float_value, &promoted, nullptr) ==
@@ -136,7 +138,8 @@ void ray_and_sphere_variants() {
         append_u32(bytes, lane, true);
     }
     uasset_native_shape_value decoded{};
-    CHECK(uasset_native_shape_decode(&ray3f, bytes.data(), bytes.size(), &decoded, nullptr) == UASSET_OK);
+    CHECK(uasset_native_shape_decode(&ray3f, bytes.data(), bytes.size(), &decoded, nullptr) ==
+          UASSET_OK);
     CHECK(decoded.kind == UASSET_NATIVE_SHAPE_RAY3F && decoded.component_width == 4U);
     for (size_t i = 0U; i < lanes.size(); ++i) {
         CHECK(decoded.component_bits[i] == lanes[i]);
@@ -144,17 +147,20 @@ void ray_and_sphere_variants() {
     CHECK(uasset_native_shape_decode(&ray3f, bytes.data(), bytes.size() - 1U, &decoded, nullptr) ==
           UASSET_ERROR_MALFORMED_PROPERTY);
 
-    const uasset_native_shape_format sphere3f = format(UASSET_NATIVE_SHAPE_SPHERE3F, GUE5_LWC, false);
+    const uasset_native_shape_format sphere3f =
+        format(UASSET_NATIVE_SHAPE_SPHERE3F, GUE5_LWC, false);
     CHECK(uasset_native_shape_wire_size(&sphere3f, &size, nullptr) == UASSET_OK && size == 16U);
     const uasset_native_shape_format sphere = format(UASSET_NATIVE_SHAPE_SPHERE, GUE5_PRE, false);
     CHECK(uasset_native_shape_wire_size(&sphere, &size, nullptr) == UASSET_OK && size == 16U);
     const uasset_native_shape_format two = format(UASSET_NATIVE_SHAPE_TWO_VECTORS, GUE5_LWC, false);
     CHECK(uasset_native_shape_wire_size(&two, &size, nullptr) == UASSET_OK && size == 48U);
-    const uasset_native_shape_format two_pre = format(UASSET_NATIVE_SHAPE_TWO_VECTORS, GUE5_PRE, false);
+    const uasset_native_shape_format two_pre =
+        format(UASSET_NATIVE_SHAPE_TWO_VECTORS, GUE5_PRE, false);
     CHECK(uasset_native_shape_wire_size(&two_pre, &size, nullptr) == UASSET_OK && size == 24U);
 
     const uasset_native_shape_format unsupported = format(UASSET_NATIVE_SHAPE_PLANE, 9999, false);
-    CHECK(uasset_native_shape_wire_size(&unsupported, &size, nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_native_shape_wire_size(&unsupported, &size, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_VERSION);
 }
 
 } // namespace

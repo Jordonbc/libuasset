@@ -14,8 +14,8 @@ typedef enum uasset_native_shape_kind {
     UASSET_NATIVE_SHAPE_TWO_VECTORS = 3, /**< FTwoVectors: V1 XYZ, V2 XYZ (LWC gated). */
     UASSET_NATIVE_SHAPE_SPHERE = 4,      /**< FSphere/FSphere3d: Center XYZ, W (LWC gated). */
     UASSET_NATIVE_SHAPE_SPHERE3F = 5,    /**< FSphere3f: Center XYZ, W always binary32. */
-    UASSET_NATIVE_SHAPE_RAY = 6,         /**< FRay/FRay3d: Origin XYZ, Direction XYZ, MaxDistance. */
-    UASSET_NATIVE_SHAPE_RAY3F = 7        /**< FRay3f: same lanes, always binary32. */
+    UASSET_NATIVE_SHAPE_RAY = 6,  /**< FRay/FRay3d: Origin XYZ, Direction XYZ, MaxDistance. */
+    UASSET_NATIVE_SHAPE_RAY3F = 7 /**< FRay3f: same lanes, always binary32. */
 } uasset_native_shape_kind;
 
 /** Exact package object versions and byte order supplied by the caller. */
@@ -39,29 +39,31 @@ typedef struct uasset_native_shape_value {
 /** Exact byte count for the selected kind/version. Invalid arguments or byte
  * order: INVALID_ARGUMENT; out-of-range versions: UNSUPPORTED_VERSION.
  * out_size is unchanged on failure. error may be NULL. */
-UASSET_API uasset_status uasset_native_shape_wire_size(const uasset_native_shape_format* format, size_t* out_size,
-                                           uasset_error* error);
+UASSET_API uasset_status uasset_native_shape_wire_size(const uasset_native_shape_format* format,
+                                                       size_t* out_size, uasset_error* error);
 
 /** Decode exactly one known native shape value. Wrong length returns
  * MALFORMED_PROPERTY; out is unchanged on any failure. */
-UASSET_API uasset_status uasset_native_shape_decode(const uasset_native_shape_format* format, const uint8_t* data,
-                                        size_t size, uasset_native_shape_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_native_shape_decode(const uasset_native_shape_format* format,
+                                                    const uint8_t* data, size_t size,
+                                                    uasset_native_shape_value* out,
+                                                    uasset_error* error);
 
 /** Encode exactly one native shape value. Invalid output length, kind/width
  * mismatch or nonzero high bits in a binary32 lane: INVALID_ARGUMENT with no
  * output bytes written. No arithmetic, normalization or precision conversion. */
 UASSET_API uasset_status uasset_native_shape_encode(const uasset_native_shape_format* format,
-                                        const uasset_native_shape_value* value, uint8_t* out,
-                                        size_t size, uasset_error* error);
+                                                    const uasset_native_shape_value* value,
+                                                    uint8_t* out, size_t size, uasset_error* error);
 
 /** Explicitly widen a pre-LWC Plane, TwoVectors, Sphere or Ray from binary32
  * to binary64. source_format describes the original pre-LWC package.
  * Finite values, signed zero, subnormals and infinities are widened exactly;
  * NaN payloads are refused (UNSUPPORTED_OPERATION). Float-suffixed kinds,
  * binary64 inputs and non-pre-LWC versions are INVALID_ARGUMENT. */
-UASSET_API uasset_status uasset_lwc_promote_native_shape(const uasset_native_shape_format* source_format,
-                                             const uasset_native_shape_value* value,
-                                             uasset_native_shape_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_lwc_promote_native_shape(
+    const uasset_native_shape_format* source_format, const uasset_native_shape_value* value,
+    uasset_native_shape_value* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

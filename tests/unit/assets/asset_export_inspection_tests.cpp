@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -81,8 +81,8 @@ PackageOwner make_regions_package(const std::string& class_name,
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -164,7 +164,8 @@ void test_common_region_ordering_and_opaque_preservation() {
     CHECK(plain_package != nullptr);
     if (plain_package) {
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.payload_size == plain_payload.size());
         CHECK(info.has_native_prefix == 0U && info.has_opaque_native_prefix == 0U);
         CHECK(info.native_prefix_size == 0U);
@@ -183,7 +184,8 @@ void test_unframed_opaque_and_cooked_rejection() {
         CHECK(copy_payload(data_asset.get(), before));
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(data_asset.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(data_asset.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.family == UASSET_ASSET_FAMILY_DATA_ASSET && info.has_property_frame == 0U);
         CHECK(info.payload_size == opaque_payload.size());
         CHECK(info.has_native_prefix == 0U && info.has_opaque_native_prefix == 0U);
@@ -203,11 +205,12 @@ void test_unframed_opaque_and_cooked_rejection() {
     if (texture_without_frame) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(texture_without_frame.get(), 0U, &info, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(texture_without_frame.get(), 0U, &info,
+                                                  nullptr) == UASSET_OK);
         CHECK(info.family == UASSET_ASSET_FAMILY_TEXTURE2D && info.has_property_frame == 0U);
         CHECK(info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 }
 
@@ -244,7 +247,8 @@ void test_texture_and_sound_cooked_checks() {
         CHECK(uasset_package_inspect_asset_export(cooked.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 1U);
         CHECK(info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     const std::vector<uint8_t> truncated_tail = {kGlobalStripByte, kClassStripByte};
@@ -255,11 +259,13 @@ void test_texture_and_sound_cooked_checks() {
     if (truncated) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(truncated.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(truncated.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_strip_flags == 0U && info.has_cooked_flag == 0U);
         CHECK(info.has_opaque_native_block == 1U && info.opaque_is_cooked_only == 1U);
         CHECK(uasset_asset_export_validate_layout(&info, nullptr) == UASSET_OK);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     std::vector<uint8_t> bad_bool_tail = {kGlobalStripByte, kClassStripByte, 2U, 0U, 0U, 0U};
@@ -273,7 +279,8 @@ void test_texture_and_sound_cooked_checks() {
         CHECK(uasset_package_inspect_asset_export(bad_bool.get(), 0U, &info, nullptr) == UASSET_OK);
         CHECK(info.has_strip_flags == 0U && info.has_cooked_flag == 0U);
         CHECK(info.has_opaque_native_block == 1U && info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     const std::vector<uint8_t> sound_uncooked_tail = {0U, 0U, 0U, 0U};
@@ -286,7 +293,8 @@ void test_texture_and_sound_cooked_checks() {
     if (sound_uncooked) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(sound_uncooked.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(sound_uncooked.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_sound_wave_flags == 1U && info.sound_wave_flags == 0U);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 0U &&
               info.opaque_is_cooked_only == 0U);
@@ -304,11 +312,13 @@ void test_texture_and_sound_cooked_checks() {
     if (sound_cooked) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(sound_cooked.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(sound_cooked.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_sound_wave_flags == 1U && info.sound_wave_flags == kSoundCookedFlag);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 1U &&
               info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     const std::vector<uint8_t> sound_truncated_tail = {0U, 0U};
@@ -321,10 +331,12 @@ void test_texture_and_sound_cooked_checks() {
     if (sound_truncated) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(sound_truncated.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(sound_truncated.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_sound_wave_flags == 0U && info.has_cooked_flag == 0U);
         CHECK(info.has_opaque_native_block == 1U && info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 }
 

@@ -45,7 +45,8 @@ Package open_package(const std::uint8_t* bytes, std::size_t length) {
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1U;
     uasset_error error{};
-    Package package(uasset_package_open_memory(bytes, length, &options, &error), uasset_package_release);
+    Package package(uasset_package_open_memory(bytes, length, &options, &error),
+                    uasset_package_release);
     if (!package) {
         std::cerr << "Open failed: " << error.section << ": " << error.message << '\n';
     }
@@ -60,7 +61,8 @@ void check_view(const uasset_package* package, std::uint32_t index,
     error.code = UASSET_ERROR_INTERNAL;
     const std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    CHECK(uasset_package_get_trailer_local_payload(package, index, &data, &size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_trailer_local_payload(package, index, &data, &size, &error) ==
+          UASSET_OK);
     CHECK(error.code == UASSET_OK);
     CHECK(data != nullptr);
     CHECK(size == encoded.size());
@@ -183,7 +185,7 @@ void test_versioned_views() {
         std::uint8_t* rewritten_data = nullptr;
         std::size_t rewritten_size = 0U;
         CHECK(uasset_package_write_memory(package.get(), &options, &rewritten_data, &rewritten_size,
-                                      nullptr) == UASSET_OK);
+                                          nullptr) == UASSET_OK);
         const Buffer rewritten(rewritten_data, uasset_buffer_release);
         CHECK(rewritten != nullptr && rewritten_size == original.size());
         if (rewritten && rewritten_size == original.size()) {
@@ -285,8 +287,8 @@ void test_relocated_trailer() {
     uasset_trailer_info before{};
     CHECK(uasset_package_get_trailer_info(package.get(), &before, nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> new_export = test_fixtures::build_f6_payload_hello();
-    CHECK(uasset_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(), 0,
-                                        GF6NewScriptEnd, nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(),
+                                            0, GF6NewScriptEnd, nullptr) == UASSET_OK);
 
     uasset_write_options options{};
     uasset_write_options_init(&options);
@@ -294,8 +296,8 @@ void test_relocated_trailer() {
     options.verify_saved_hash = 1U;
     std::uint8_t* output_data = nullptr;
     std::size_t output_size = 0U;
-    CHECK(uasset_package_write_memory(package.get(), &options, &output_data, &output_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), &options, &output_data, &output_size,
+                                      nullptr) == UASSET_OK);
     const Buffer output(output_data, uasset_buffer_release);
     CHECK(output != nullptr && output_size == original.size() + GF6Growth);
     if (!output) {

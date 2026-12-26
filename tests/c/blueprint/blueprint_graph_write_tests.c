@@ -1,8 +1,8 @@
 #include "support/blueprint/blueprint_fixture.h"
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include "support/blueprint/blueprint_write_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 static void test_graph_payload_builder(void) {
     blueprint_fixture_pkg pkg;
@@ -78,8 +78,9 @@ static void test_graph_payload_builder(void) {
     size_t out_size = 0U;
     uasset_error error;
     memset(&error, 0, sizeof error);
-    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, fields, 4U, NULL, 0U, NULL, 0U,
-                                            1U, marker_words, &out, &out_size, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, fields, 4U, NULL, 0U, NULL,
+                                                0U, 1U, marker_words, &out, &out_size,
+                                                &error) == UASSET_OK);
     blueprint_fixture_buf expected = {0};
     blueprint_fixture_put_u8(&expected, 0U);
     {
@@ -110,8 +111,8 @@ static void test_graph_payload_builder(void) {
                                      expected.size, (int64_t)script_end, 0U);
     CHECK(export_index >= 0);
     uasset_blueprint_graph* graph = NULL;
-    CHECK(uasset_blueprint_decode_graph(pkg.package, (uint32_t)export_index, &format, &graph, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_decode_graph(pkg.package, (uint32_t)export_index, &format, &graph,
+                                        &error) == UASSET_OK);
     uasset_blueprint_graph_info info;
     memset(&info, 0, sizeof info);
     CHECK(uasset_blueprint_graph_get_info(graph, &info, &error) == UASSET_OK);
@@ -125,9 +126,9 @@ static void test_graph_payload_builder(void) {
     uint8_t sentinel = 0x6BU;
     uint8_t* bad_out = &sentinel;
     size_t bad_size = 17U;
-    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, duplicate, 2U, NULL, 0U, NULL, 0U,
-                                            1U, marker_words, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, duplicate, 2U, NULL, 0U, NULL,
+                                                0U, 1U, marker_words, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 17U);
     uasset_package_release(pkg.package);
 }
@@ -187,7 +188,7 @@ static void test_graph_big_endian_pins(void) {
     uasset_error error;
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_encode_pin_array(package, &entry, 1U, &format, &encoded, &encoded_size,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     wire_buf expected;
     memset(&expected, 0, sizeof expected);
     expected.swapped = 1U;

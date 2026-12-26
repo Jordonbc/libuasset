@@ -5,17 +5,20 @@ using namespace libuasset::c_api_detail;
 using namespace libuasset::c_api_detail::frame_time_detail;
 
 uasset_status uasset_package_set_frame_time_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* outer, uint32_t ordinal,
-                                             const uasset_frame_time_value* value, uasset_error* error) {
+                                                     const uasset_tagged_stream_range* outer,
+                                                     uint32_t ordinal,
+                                                     const uasset_frame_time_value* value,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !value || value->present == 0U)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or value");
             LocatedStream property;
             LocatedStream nested;
             uasset_status status = open_property_nested(package->package, *outer, ordinal,
-                                                    GFrameTimeName, property, nested, error);
+                                                        GFrameTimeName, property, nested, error);
             if (status != UASSET_OK)
                 return status;
             std::vector<std::uint8_t> replacement(nested.parsed.payload.begin(),
@@ -31,17 +34,20 @@ uasset_status uasset_package_set_frame_time_property(uasset_package* package,
 }
 
 uasset_status uasset_package_set_frame_rate_property(uasset_package* package,
-                                             const uasset_tagged_stream_range* outer, uint32_t ordinal,
-                                             const uasset_frame_rate_value* value, uasset_error* error) {
+                                                     const uasset_tagged_stream_range* outer,
+                                                     uint32_t ordinal,
+                                                     const uasset_frame_rate_value* value,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !value || value->present == 0U)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or value");
             LocatedStream property;
             LocatedStream nested;
             uasset_status status = open_property_nested(package->package, *outer, ordinal,
-                                                    GFrameRateName, property, nested, error);
+                                                        GFrameRateName, property, nested, error);
             if (status != UASSET_OK)
                 return status;
             std::vector<std::uint8_t> replacement(nested.parsed.payload.begin(),
@@ -56,9 +62,11 @@ uasset_status uasset_package_set_frame_rate_property(uasset_package* package,
         GSection, "Unexpected tagged FrameRate edit failure");
 }
 
-uasset_status uasset_package_set_timecode_property(uasset_package* package, const uasset_tagged_stream_range* outer,
-                                           uint32_t ordinal, const uasset_timecode_value* value,
-                                           uasset_error* error) {
+uasset_status uasset_package_set_timecode_property(uasset_package* package,
+                                                   const uasset_tagged_stream_range* outer,
+                                                   uint32_t ordinal,
+                                                   const uasset_timecode_value* value,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -67,11 +75,12 @@ uasset_status uasset_package_set_timecode_property(uasset_package* package, cons
                                                   UASSET_TIMECODE_DROP_FRAME;
             if (!package || !outer || !value || value->present == 0U || value->drop_frame > 1U ||
                 (value->present & ~GTimecodeMembers) != 0U)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or value");
             LocatedStream property;
             LocatedStream nested;
             uasset_status status = open_property_nested(package->package, *outer, ordinal,
-                                                    GTimecodeName, property, nested, error);
+                                                        GTimecodeName, property, nested, error);
             if (status != UASSET_OK)
                 return status;
             std::vector<std::uint8_t> replacement(nested.parsed.payload.begin(),
@@ -86,18 +95,17 @@ uasset_status uasset_package_set_timecode_property(uasset_package* package, cons
         GSection, "Unexpected tagged Timecode edit failure");
 }
 
-uasset_status uasset_package_set_qualified_frame_time_property(uasset_package* package,
-                                                       const uasset_tagged_stream_range* outer,
-                                                       uint32_t ordinal,
-                                                       const uasset_qualified_frame_time_value* value,
-                                                       uasset_error* error) {
+uasset_status uasset_package_set_qualified_frame_time_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    const uasset_qualified_frame_time_value* value, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !value || value->present == 0U)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
-            if ((value->present & ~(UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE)) !=
-                0U)
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or value");
+            if ((value->present &
+                 ~(UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE)) != 0U)
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Unknown QualifiedFrameTime member mask");
             LocatedStream property;
@@ -119,8 +127,8 @@ uasset_status uasset_package_set_qualified_frame_time_property(uasset_package* p
                 const bool time_field = tag.name_text == GTimeFieldName;
                 if (!time_field && tag.name_text != GRateFieldName)
                     continue;
-                const uint32_t member =
-                    time_field ? UASSET_QUALIFIED_FRAME_TIME_TIME : UASSET_QUALIFIED_FRAME_TIME_RATE;
+                const uint32_t member = time_field ? UASSET_QUALIFIED_FRAME_TIME_TIME
+                                                   : UASSET_QUALIFIED_FRAME_TIME_RATE;
                 if ((seen & member) != 0U || array_indexed(tag))
                     return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "Duplicate or array-indexed QualifiedFrameTime child");

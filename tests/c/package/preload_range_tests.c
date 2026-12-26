@@ -1,8 +1,8 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
-#include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/libuasset.h>
 
 #include <stdint.h>
@@ -92,11 +92,13 @@ static int make_fixture(struct fixture* out) {
             goto done;
         }
         entry.object_name.index = (int32_t)name;
-        if (uasset_package_add_export(package, &entry, NULL, 0, &unused_index, &error) != UASSET_OK) {
+        if (uasset_package_add_export(package, &entry, NULL, 0, &unused_index, &error) !=
+            UASSET_OK) {
             goto done;
         }
     }
-    if (uasset_package_write_memory(package, NULL, &original, &original_size, &error) != UASSET_OK) {
+    if (uasset_package_write_memory(package, NULL, &original, &original_size, &error) !=
+        UASSET_OK) {
         goto done;
     }
     seed = uasset_package_open_memory(original, original_size, NULL, &error);
@@ -151,13 +153,15 @@ done:
     return ok;
 }
 
-static int check_contents(uasset_package* package, const struct dependency_range expected[EXPORTS]) {
+static int check_contents(uasset_package* package,
+                          const struct dependency_range expected[EXPORTS]) {
     if (uasset_package_preload_dependency_count(package) != DEPENDENCIES) {
         return 0;
     }
     for (uint32_t i = 0; i < DEPENDENCIES; ++i) {
         int32_t value = 0;
-        if (uasset_package_get_preload_dependency(package, i, &value, NULL) != UASSET_OK || value != 1) {
+        if (uasset_package_get_preload_dependency(package, i, &value, NULL) != UASSET_OK ||
+            value != 1) {
             return 0;
         }
     }
@@ -175,20 +179,21 @@ static int check_contents(uasset_package* package, const struct dependency_range
     return 1;
 }
 
-static int verify_round_trip(uasset_package* package, const struct dependency_range expected[EXPORTS],
-                             uasset_error* error) {
+static int verify_round_trip(uasset_package* package,
+                             const struct dependency_range expected[EXPORTS], uasset_error* error) {
     uint8_t *serialized = NULL, *second = NULL;
     size_t size = 0, second_size = 0;
     uasset_package* reopened = NULL;
     uasset_open_options verify;
     uasset_open_options_init(&verify);
     verify.verify_saved_hash = 1;
-    int ok = check_contents(package, expected) &&
-             uasset_package_write_memory(package, NULL, &serialized, &size, error) == UASSET_OK &&
-             (reopened = uasset_package_open_memory(serialized, size, &verify, error)) != NULL &&
-             check_contents(reopened, expected) &&
-             uasset_package_write_memory(reopened, NULL, &second, &second_size, error) == UASSET_OK &&
-             size == second_size && memcmp(serialized, second, size) == 0;
+    int ok =
+        check_contents(package, expected) &&
+        uasset_package_write_memory(package, NULL, &serialized, &size, error) == UASSET_OK &&
+        (reopened = uasset_package_open_memory(serialized, size, &verify, error)) != NULL &&
+        check_contents(reopened, expected) &&
+        uasset_package_write_memory(reopened, NULL, &second, &second_size, error) == UASSET_OK &&
+        size == second_size && memcmp(serialized, second, size) == 0;
     uasset_package_release(reopened);
     uasset_buffer_release(serialized);
     uasset_buffer_release(second);
@@ -239,10 +244,11 @@ static int run_case(struct fixture* f, const char* name,
     unchecked_seed.verify_saved_hash = 0;
     uasset_error error = {0};
     uasset_package* read = uasset_package_open_memory(f->bytes, f->size, &unchecked_seed, &error);
-    int ok = expected_error == NULL ? read != NULL && verify_round_trip(read, ranges, &error)
-                                    : read == NULL && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
-                                          strcmp(error.section, "export-table") == 0 &&
-                                          strstr(error.message, expected_error) != NULL;
+    int ok = expected_error == NULL
+                 ? read != NULL && verify_round_trip(read, ranges, &error)
+                 : read == NULL && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                       strcmp(error.section, "export-table") == 0 &&
+                       strstr(error.message, expected_error) != NULL;
     if (!ok) {
         fprintf(stderr, "%s: package=%s code=%d section=%s error=%s\n", name,
                 read == NULL ? "rejected" : "accepted", (int)error.code, error.section,

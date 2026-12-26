@@ -23,8 +23,8 @@ void sweep_inspection_open(const std::vector<std::uint8_t>& bytes) {
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
             inspection = uasset_package_inspection_open_memory(
-                bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr,
-                &error);
+                bytes.data(), bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL),
+                nullptr, &error);
             return inspection != nullptr ? UASSET_OK : error.code;
         });
         if (result.status == UASSET_OK) {
@@ -115,7 +115,8 @@ void sweep_inspection_getters(const uasset_package_inspection* inspection) {
     sweep_package_case<TwoStrings>(
         "uasset_package_inspection_get_metadata_object_tag", inspection,
         [](const uasset_package_inspection* i, TwoStrings& o, uasset_error* e) {
-            return uasset_package_inspection_get_metadata_object_tag(i, 0U, 0U, &o.first, &o.second, e);
+            return uasset_package_inspection_get_metadata_object_tag(i, 0U, 0U, &o.first, &o.second,
+                                                                     e);
         },
         [](const TwoStrings& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -180,8 +181,8 @@ void sweep_inspection_getters(const uasset_package_inspection* inspection) {
     sweep_package_case<RegistryObjectOutputs>(
         "uasset_package_inspection_get_asset_registry_object", inspection,
         [](const uasset_package_inspection* i, RegistryObjectOutputs& o, uasset_error* e) {
-            return uasset_package_inspection_get_asset_registry_object(i, 0U, &o.path, &o.class_name,
-                                                                   &o.tag_count, e);
+            return uasset_package_inspection_get_asset_registry_object(
+                i, 0U, &o.path, &o.class_name, &o.tag_count, e);
         },
         [](const RegistryObjectOutputs& o, const SweepResult& r) {
             verify_string(o.path, r);
@@ -195,7 +196,8 @@ void sweep_inspection_getters(const uasset_package_inspection* inspection) {
     sweep_package_case<TwoStrings>(
         "uasset_package_inspection_get_asset_registry_tag", inspection,
         [](const uasset_package_inspection* i, TwoStrings& o, uasset_error* e) {
-            return uasset_package_inspection_get_asset_registry_tag(i, 0U, 0U, &o.first, &o.second, e);
+            return uasset_package_inspection_get_asset_registry_tag(i, 0U, 0U, &o.first, &o.second,
+                                                                    e);
         },
         [](const TwoStrings& o, const SweepResult& r) {
             verify_string(o.first, r);

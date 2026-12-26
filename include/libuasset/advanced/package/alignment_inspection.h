@@ -158,8 +158,10 @@ UASSET_API uint32_t uasset_package_alignment_span_count(const uasset_package* pa
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for NULL arguments or out-of-range
  *         index, or UASSET_ERROR_INTERNAL on allocation failure.
  */
-UASSET_API uasset_status uasset_package_get_alignment_span(const uasset_package* package, uint32_t index,
-                                               uasset_alignment_span_info* out_info, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_alignment_span(const uasset_package* package,
+                                                           uint32_t index,
+                                                           uasset_alignment_span_info* out_info,
+                                                           uasset_error* error);
 
 /**
  * Copies the alignment report for a package.
@@ -175,8 +177,8 @@ UASSET_API uasset_status uasset_package_get_alignment_span(const uasset_package*
  *         UASSET_ERROR_INTERNAL on allocation failure.
  */
 UASSET_API uasset_status uasset_package_get_alignment_report(const uasset_package* package,
-                                                 uasset_alignment_report_info* out_info,
-                                                 uasset_error* error);
+                                                             uasset_alignment_report_info* out_info,
+                                                             uasset_error* error);
 
 /**
  * Validates documented alignment requirements for a source layout.
@@ -191,7 +193,8 @@ UASSET_API uasset_status uasset_package_get_alignment_report(const uasset_packag
  * @return UASSET_OK when valid, UASSET_ERROR_INVALID_ARGUMENT for NULL package, or
  *         UASSET_ERROR_MALFORMED_STRUCTURE for an unsatisfied required alignment.
  */
-UASSET_API uasset_status uasset_package_validate_alignment(const uasset_package* package, uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_alignment(const uasset_package* package,
+                                                           uasset_error* error);
 
 #ifdef __cplusplus
 }

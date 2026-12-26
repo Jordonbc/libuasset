@@ -36,15 +36,15 @@ static void test_public_ftext_abi(void) {
     uasset_ftext_decode_gates gates;
     memset(&gates, 0, sizeof(gates));
     gates.struct_size = sizeof(gates);
-    CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_OK &&
           decoded != NULL && consumed == size);
     uasset_property_value_release(decoded);
     decoded = NULL;
 
     gates.legacy_namespace_key = 3U; /* invalid gate */
-    CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed, NULL) ==
-              UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_decode_ftext_value(package, value, size, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
           decoded == NULL);
     gates.legacy_namespace_key = UASSET_FTEXT_GATE_AUTO;
 
@@ -54,7 +54,7 @@ static void test_public_ftext_abi(void) {
     argument_value[av++] = 5U;
     av = pv_u64(argument_value, av, 9U);
     CHECK(uasset_package_decode_ftext_argument_value(package, argument_value, av, &gates, &decoded,
-                                                 &consumed, NULL) == UASSET_OK &&
+                                                     &consumed, NULL) == UASSET_OK &&
           decoded != NULL);
     uasset_property_value_release(decoded);
     decoded = NULL;
@@ -64,15 +64,15 @@ static void test_public_ftext_abi(void) {
     size_t ds = pv_fstring_ansi(data, 0, "Arg");
     ds = base_text(data, ds, "", "", "Body");
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     gates.argument_name_is_fstring = UASSET_FTEXT_GATE_PRESENT;
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     gates.argument_data_has_variant_type = UASSET_FTEXT_GATE_ABSENT;
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+                                                    NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     uasset_property_value_release(decoded);
     decoded = NULL;
@@ -87,7 +87,7 @@ static void test_public_ftext_abi(void) {
     integer_data[is++] = 0U;
     is = pv_u64(integer_data, is, 42U);
     CHECK(uasset_package_decode_ftext_argument_data(package, integer_data, is, &explicit_gates,
-                                                &decoded, &consumed, NULL) == UASSET_OK &&
+                                                    &decoded, &consumed, NULL) == UASSET_OK &&
           decoded != NULL);
     uasset_property_value_release(decoded);
     decoded = NULL;
@@ -109,8 +109,8 @@ static void test_argument_value_and_data_semantics(void) {
     size_t size = 0;
     value[size++] = 2U; /* Float */
     size = pv_float(value, size, 1.5f);
-    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded, &consumed,
-                                                 NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded,
+                                                     &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == size);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK &&
@@ -122,8 +122,8 @@ static void test_argument_value_and_data_semantics(void) {
     size = 0;
     value[size++] = 3U; /* Double */
     size = pv_double(value, size, 2.5);
-    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded, &consumed,
-                                                 NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded,
+                                                     &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == size);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK &&
@@ -135,8 +135,8 @@ static void test_argument_value_and_data_semantics(void) {
     size = 0;
     value[size++] = 4U; /* Text */
     size = base_text(value, size, "NS", "K", "Body");
-    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded, &consumed,
-                                                 NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded,
+                                                     &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == size);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK &&
@@ -148,8 +148,8 @@ static void test_argument_value_and_data_semantics(void) {
     size = 0;
     value[size++] = 5U; /* Gender */
     size = pv_u64(value, size, 9U);
-    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded, &consumed,
-                                                 NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_argument_value(package, value, size, NULL, &decoded,
+                                                     &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == size);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK &&
@@ -170,7 +170,7 @@ static void test_argument_value_and_data_semantics(void) {
     data[ds++] = 2U; /* Float */
     ds = pv_float(data, ds, 1.5f);
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+                                                    NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK &&
@@ -183,7 +183,7 @@ static void test_argument_value_and_data_semantics(void) {
     data[ds++] = 3U; /* Double */
     ds = pv_double(data, ds, 2.5);
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+                                                    NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK &&
@@ -196,7 +196,7 @@ static void test_argument_value_and_data_semantics(void) {
     data[ds++] = 4U; /* Text */
     ds = base_text(data, ds, "", "", "Value");
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+                                                    NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK &&
@@ -209,7 +209,7 @@ static void test_argument_value_and_data_semantics(void) {
     data[ds++] = 5U; /* Gender */
     data[ds++] = 1U; /* uint8 */
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+                                                    NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK &&
@@ -224,8 +224,8 @@ static void test_argument_value_and_data_semantics(void) {
     ds = base_text(data, 0, "NS", "Name", "ArgName");
     data[ds++] = 4U; /* Text value */
     ds = base_text(data, ds, "", "", "Value");
-    CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &text_name, &decoded, &consumed,
-                                                NULL) == UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &text_name, &decoded,
+                                                    &consumed, NULL) == UASSET_OK &&
           decoded != NULL && consumed == ds);
     if (decoded != NULL) {
         CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK &&
@@ -255,7 +255,7 @@ static void test_argument_provenance_gates(void) {
     data[ds++] = 0U; /* Int */
     ds = pv_u64(data, ds, 1U);
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
 
     /* UInt width is absent from specification 12.3 section 1.5 and has no
@@ -264,7 +264,7 @@ static void test_argument_provenance_gates(void) {
     data[ds++] = 1U; /* UInt */
     ds = pv_u64(data, ds, 1U);
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
-                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
 
     /* A stored nonzero FEditorObjectVersion leaves the variant ordinal unresolved. */
@@ -277,7 +277,8 @@ static void test_argument_provenance_gates(void) {
     ds = pv_fstring_ansi(data, 0, "Arg");
     ds = base_text(data, ds, "", "", "Value");
     CHECK(uasset_package_decode_ftext_argument_data(package, data, ds, &auto_variant, &decoded,
-                                                &consumed, NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    &consumed,
+                                                    NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     uasset_package_release(package);
 }
@@ -300,12 +301,12 @@ static void test_currency_and_options_gates(void) {
     cs = pv_u64(currency, cs, 42U);
     cs = pv_word(currency, cs, 0U); /* bHasFormatOptions */
     cs = pv_fstring_ansi(currency, cs, "en-US");
-    CHECK(uasset_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed, NULL) ==
-              UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     gates.currency_code_present = UASSET_FTEXT_GATE_PRESENT;
-    CHECK(uasset_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_OK &&
           decoded != NULL && consumed == cs);
     if (decoded != NULL) {
         uasset_value_node_info info;
@@ -324,7 +325,7 @@ static void test_currency_and_options_gates(void) {
     ns = pv_fstring_ansi(no_currency, ns, "en-US");
     gates.currency_code_present = UASSET_FTEXT_GATE_ABSENT;
     CHECK(uasset_package_decode_ftext_value(package, no_currency, ns, &gates, &decoded, &consumed,
-                                        NULL) == UASSET_OK &&
+                                            NULL) == UASSET_OK &&
           decoded != NULL && consumed == ns);
     if (decoded != NULL) {
         uasset_string label = {0};
@@ -348,12 +349,12 @@ static void test_currency_and_options_gates(void) {
     os = pv_fstring_ansi(options, os, "en");
     memset(&gates, 0, sizeof(gates));
     gates.struct_size = sizeof(gates);
-    CHECK(uasset_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed, NULL) ==
-              UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     gates.options_always_sign = UASSET_FTEXT_GATE_ABSENT;
-    CHECK(uasset_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_OK &&
           decoded != NULL && consumed == os);
     uasset_property_value_release(decoded);
     uasset_package_release(package);

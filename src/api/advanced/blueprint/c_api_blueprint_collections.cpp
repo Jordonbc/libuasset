@@ -33,7 +33,8 @@ constexpr const char* GSection = "blueprint";
 
 /** Returns the decoded value document of a matched tag, or nullptr. */
 const DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
-    if (record == nullptr || record->decode_state != UASSET_BLUEPRINT_TAG_DECODED ||
+    if (record == nullptr ||
+        record->state != libuasset::blueprint_reflected::ReflectedTagState::decoded ||
         record->document.nodes.empty()) {
         return nullptr;
     }
@@ -43,7 +44,8 @@ const DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
 /** Returns true for decoded nodes convertible to owned UTF-8 text. */
 bool is_text_kind(std::uint32_t kind) noexcept {
     return kind == UASSET_VALUE_FSTRING || kind == UASSET_VALUE_UTF8_STRING ||
-           kind == UASSET_VALUE_ANSI_STRING || kind == UASSET_VALUE_NAME || kind == UASSET_VALUE_ENUM;
+           kind == UASSET_VALUE_ANSI_STRING || kind == UASSET_VALUE_NAME ||
+           kind == UASSET_VALUE_ENUM;
 }
 
 /** Returns direct children with the requested role in wire order. */
@@ -71,8 +73,8 @@ std::vector<std::uint32_t> active_text_entries(const DecodedPropertyValue& docum
         return {};
     }
     out_root_kind = root->kind;
-    const std::uint32_t role =
-        root->kind == UASSET_VALUE_ARRAY ? UASSET_VALUE_ROLE_ELEMENT : UASSET_VALUE_ROLE_SET_ELEMENT;
+    const std::uint32_t role = root->kind == UASSET_VALUE_ARRAY ? UASSET_VALUE_ROLE_ELEMENT
+                                                                : UASSET_VALUE_ROLE_SET_ELEMENT;
     const std::vector<std::uint32_t> entries = children_with_role(document, root_index, role);
     std::vector<std::uint32_t> selected;
     selected.reserve(entries.size());
@@ -141,8 +143,8 @@ std::vector<std::uint32_t> active_name_int_entries(const DecodedPropertyValue& d
 } // namespace
 
 uasset_status uasset_blueprint_object_text_collection_count(const uasset_blueprint_object* object,
-                                                    uint32_t field_id, uint32_t* out_count,
-                                                    uasset_error* error) {
+                                                            uint32_t field_id, uint32_t* out_count,
+                                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -164,11 +166,11 @@ uasset_status uasset_blueprint_object_text_collection_count(const uasset_bluepri
         GSection, "Unexpected Blueprint text collection count failure");
 }
 
-uasset_status uasset_blueprint_object_get_text_collection_entry(const uasset_blueprint_object* object,
-                                                        uint32_t field_id, uint32_t index,
-                                                        uasset_name_ref* out_name,
-                                                        uint8_t* out_has_name, uasset_string* out_text,
-                                                        uasset_error* error) {
+uasset_status
+uasset_blueprint_object_get_text_collection_entry(const uasset_blueprint_object* object,
+                                                  uint32_t field_id, uint32_t index,
+                                                  uasset_name_ref* out_name, uint8_t* out_has_name,
+                                                  uasset_string* out_text, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -219,8 +221,8 @@ uasset_status uasset_blueprint_object_get_text_collection_entry(const uasset_blu
 }
 
 uasset_status uasset_blueprint_object_name_int_map_count(const uasset_blueprint_object* object,
-                                                 uint32_t field_id, uint32_t* out_count,
-                                                 uasset_error* error) {
+                                                         uint32_t field_id, uint32_t* out_count,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -243,9 +245,11 @@ uasset_status uasset_blueprint_object_name_int_map_count(const uasset_blueprint_
 }
 
 uasset_status uasset_blueprint_object_get_name_int_map_entry(const uasset_blueprint_object* object,
-                                                     uint32_t field_id, uint32_t index,
-                                                     uasset_name_ref* out_key, uasset_string* out_key_text,
-                                                     int32_t* out_value, uasset_error* error) {
+                                                             uint32_t field_id, uint32_t index,
+                                                             uasset_name_ref* out_key,
+                                                             uasset_string* out_key_text,
+                                                             int32_t* out_value,
+                                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -266,12 +270,14 @@ uasset_status uasset_blueprint_object_get_name_int_map_entry(const uasset_bluepr
                             "Name/integer map field is not present or decoded");
             }
             if (static_cast<std::size_t>(index) >= entries.size()) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Map entry index is out of range");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Map entry index is out of range");
             }
             std::uint32_t key_node = 0U;
             std::uint32_t value_node = 0U;
             if (!valid_name_int_entry(*document, entries[index], key_node, value_node)) {
-                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Map entry changed during access");
+                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                            "Map entry changed during access");
             }
             const ValueResult<libuasset::NameRef> key = node_to_name(*document, key_node);
             const ValueResult<std::string> key_text = node_to_string(*document, key_node);

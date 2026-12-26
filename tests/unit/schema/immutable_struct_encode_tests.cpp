@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/struct_decode.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/property/struct_decode.h>
 #include <libuasset/advanced/schema/schema.h>
 
 #include <array>
@@ -62,9 +62,9 @@ uasset_value_type_desc leaf(const char* name) {
     return descriptor;
 }
 
-uasset_struct_field_desc field(const char* name, const uasset_value_type_desc* type, uint32_t dim = 1U,
-                           const uasset_struct_field_desc* nested = nullptr,
-                           uint32_t nested_count = 0U) {
+uasset_struct_field_desc field(const char* name, const uasset_value_type_desc* type,
+                               uint32_t dim = 1U, const uasset_struct_field_desc* nested = nullptr,
+                               uint32_t nested_count = 0U) {
     uasset_struct_field_desc descriptor{};
     descriptor.struct_size = sizeof(descriptor);
     descriptor.field_name = name;
@@ -74,6 +74,25 @@ uasset_struct_field_desc field(const char* name, const uasset_value_type_desc* t
     descriptor.nested_field_count = nested_count;
     return descriptor;
 }
+
+struct ExtendedFieldDesc {
+    uasset_struct_field_desc base;
+    std::uint64_t future_padding;
+};
+
+struct ExtendedFieldValue {
+    uasset_struct_field_value base;
+    std::uint64_t future_padding;
+};
+
+struct ExtendedTypeDesc {
+    uasset_value_type_desc base;
+    std::uint64_t future_padding;
+};
+
+static_assert(sizeof(ExtendedFieldDesc) > sizeof(uasset_struct_field_desc));
+static_assert(sizeof(ExtendedFieldValue) > sizeof(uasset_struct_field_value));
+static_assert(sizeof(ExtendedTypeDesc) > sizeof(uasset_value_type_desc));
 
 std::vector<uint8_t> encode(const uasset_package* package, const uasset_struct_field_desc* fields,
                             uint32_t field_count, const uasset_struct_field_value* values,
@@ -94,9 +113,10 @@ std::vector<uint8_t> encode(const uasset_package* package, const uasset_struct_f
     return result;
 }
 
-std::vector<uint8_t> encode_from_schema(const uasset_package* package, const uasset_schema_list* schema,
-                                        const uasset_struct_field_value* values, uint32_t value_count,
-                                        uasset_status* status_out = nullptr) {
+std::vector<uint8_t> encode_from_schema(const uasset_package* package,
+                                        const uasset_schema_list* schema,
+                                        const uasset_struct_field_value* values,
+                                        uint32_t value_count, uasset_status* status_out = nullptr) {
     uint8_t* data = nullptr;
     size_t size = 0U;
     uasset_error error{};
@@ -184,11 +204,12 @@ void rejections() {
     const uasset_value_type_desc int_type = leaf("IntProperty");
     const uasset_value_type_desc text_type = leaf("TextProperty");
     const std::array<uint32_t, 1> value = {7U};
-    const uasset_struct_field_value good[1] = {
-        {sizeof(uasset_struct_field_value), 0U, reinterpret_cast<const uint8_t*>(value.data()), 4U}};
+    const uasset_struct_field_value good[1] = {{sizeof(uasset_struct_field_value), 0U,
+                                                reinterpret_cast<const uint8_t*>(value.data()),
+                                                4U}};
 
     const uasset_struct_field_desc wrong_count[2] = {field("FieldA", &int_type, 2U),
-                                                 field("FieldB", &int_type)};
+                                                     field("FieldB", &int_type)};
     uasset_status status = UASSET_OK;
     CHECK(encode(package.get(), wrong_count, 2U, good, 1U, &status).empty());
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
@@ -206,14 +227,96 @@ void rejections() {
     uint8_t* data = nullptr;
     size_t size = 99U;
     uasset_error error{};
-    CHECK(uasset_package_encode_immutable_struct_value(package.get(), wrong_width, 1U, good, 2U, &data,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_immutable_struct_value(package.get(), wrong_width, 1U, good, 2U,
+                                                       &data, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 99U);
     const uint8_t bad_bool = 2U;
     const uasset_value_type_desc bool_type = leaf("BoolProperty");
     const uasset_struct_field_desc bool_field[1] = {field("FieldA", &bool_type)};
     const uasset_struct_field_value bad_bool_value[1] = {{0U, 0U, &bad_bool, 1U}};
     CHECK(encode(package.get(), bool_field, 1U, bad_bool_value, 1U, &status).empty());
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
+}
+
+void extended_abi_record_layouts() {
+    PackageOwner package = make_package(false);
+    const uasset_value_type_desc int_type = leaf("IntProperty");
+    const uasset_value_type_desc bool_type = leaf("BoolProperty");
+    ExtendedFieldDesc fields[2] = {};
+    fields[0].base = field("FieldA", &int_type);
+    fields[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldDesc));
+    fields[1].base = field("FieldB", &bool_type);
+    fields[1].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldDesc));
+    const std::array<uint8_t, 4> int_value = {9U, 0U, 0U, 0U};
+    const uint8_t bool_value = 1U;
+    ExtendedFieldValue values[2] = {};
+    values[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldValue));
+    values[0].base.data = int_value.data();
+    values[0].base.size = int_value.size();
+    values[1].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldValue));
+    values[1].base.data = &bool_value;
+    values[1].base.size = 1U;
+    uasset_status status = UASSET_OK;
+    const std::vector<uint8_t> expected = {9U, 0U, 0U, 0U, 1U};
+    CHECK(encode(package.get(), &fields[0].base, 2U, &values[0].base, 2U, &status) == expected);
+    CHECK(status == UASSET_OK);
+
+    // Extended type descriptor child arrays use their declared stride too.
+    ExtendedTypeDesc type_children[2] = {};
+    type_children[0].base = leaf("MyStruct");
+    type_children[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedTypeDesc));
+    type_children[1].base = leaf("/Script/CoreUObject");
+    type_children[1].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedTypeDesc));
+    ExtendedTypeDesc struct_type = {};
+    struct_type.base = leaf("StructProperty");
+    struct_type.base.struct_size = static_cast<uint32_t>(sizeof(ExtendedTypeDesc));
+    struct_type.base.children = &type_children[0].base;
+    struct_type.base.child_count = 2U;
+    ExtendedFieldDesc nested_fields[1] = {};
+    nested_fields[0].base = field("Inner", &int_type);
+    nested_fields[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldDesc));
+    ExtendedFieldDesc struct_fields[1] = {};
+    struct_fields[0].base = field("Outer", &struct_type.base, 1U, &nested_fields[0].base, 1U);
+    struct_fields[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldDesc));
+    ExtendedFieldValue struct_values[1] = {};
+    struct_values[0].base.struct_size = static_cast<uint32_t>(sizeof(ExtendedFieldValue));
+    struct_values[0].base.data = int_value.data();
+    struct_values[0].base.size = int_value.size();
+    CHECK(encode(package.get(), &struct_fields[0].base, 1U, &struct_values[0].base, 1U, &status) ==
+          std::vector<uint8_t>(int_value.begin(), int_value.end()));
+    CHECK(status == UASSET_OK);
+
+    // Older/smaller layouts are rejected before any trailing fields are read.
+    uasset_struct_field_desc small_field = field("FieldA", &int_type);
+    small_field.struct_size = static_cast<uint32_t>(sizeof(uasset_struct_field_desc) - 1U);
+    uasset_struct_field_value good_value = {};
+    good_value.struct_size = static_cast<uint32_t>(sizeof(uasset_struct_field_value));
+    good_value.data = int_value.data();
+    good_value.size = int_value.size();
+    CHECK(encode(package.get(), &small_field, 1U, &good_value, 1U, &status).empty());
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
+
+    uasset_struct_field_value small_value = good_value;
+    small_value.struct_size = static_cast<uint32_t>(sizeof(uasset_struct_field_value) - 1U);
+    const uasset_struct_field_desc one_field[1] = {field("FieldA", &int_type)};
+    CHECK(encode(package.get(), one_field, 1U, &small_value, 1U, &status).empty());
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
+
+    // Mixed layouts in one array are rejected instead of using a wrong stride.
+    ExtendedFieldValue mixed_values[2] = {values[0], values[1]};
+    mixed_values[1].base.struct_size = static_cast<uint32_t>(sizeof(uasset_struct_field_value));
+    CHECK(encode(package.get(), &fields[0].base, 2U, &mixed_values[0].base, 2U, &status).empty());
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
+
+    // Reserved padding remains required to be zero.
+    uasset_struct_field_desc reserved_field = field("FieldA", &int_type);
+    reserved_field.reserved = 1U;
+    CHECK(encode(package.get(), &reserved_field, 1U, &good_value, 1U, &status).empty());
+    CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
+    uasset_struct_field_value reserved_value = good_value;
+    reserved_value.reserved = 1U;
+    CHECK(encode(package.get(), one_field, 1U, &reserved_value, 1U, &status).empty());
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
@@ -263,8 +366,9 @@ void big_endian_name_and_numeric() {
     uint8_t* data = nullptr;
     size_t size = 77U;
     uasset_error error{};
-    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, bad_values, 2U, &data,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, bad_values, 2U,
+                                                       &data, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 77U);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
@@ -273,17 +377,18 @@ void big_endian_name_and_numeric() {
         {sizeof(uasset_struct_field_value), 0U, int_bytes, sizeof(int_bytes)},
         {0U, 0U, name_bytes, 4U},
     };
-    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, short_name, 2U, &data,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, short_name, 2U,
+                                                       &data, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 77U);
 
     const uasset_struct_field_value oversized_numeric[2] = {
         {sizeof(uasset_struct_field_value), 0U, name_bytes, sizeof(name_bytes)},
         {0U, 0U, name_bytes, sizeof(name_bytes)},
     };
-    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, oversized_numeric, 2U,
-                                                   &data, &size,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_immutable_struct_value(package.get(), fields, 2U, oversized_numeric,
+                                                       2U, &data, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 77U);
 }
 
@@ -335,7 +440,8 @@ void nested_struct_arrays() {
     size_t size = 33U;
     uasset_error error{};
     CHECK(uasset_package_encode_immutable_struct_value(package.get(), outer, 1U, values, 4U, &data,
-                                                   &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 33U);
     CHECK(std::strstr(error.message, "node budget") != nullptr);
 }
@@ -361,8 +467,8 @@ void schema_list_array_dim() {
     uasset_schema_list* schema = nullptr;
     size_t consumed = 0U;
     uasset_error error{};
-    const uasset_status decoded = uasset_package_decode_schema_list(package.get(), wire.data(), wire.size(),
-                                                            1U, &schema, &consumed, &error);
+    const uasset_status decoded = uasset_package_decode_schema_list(
+        package.get(), wire.data(), wire.size(), 1U, &schema, &consumed, &error);
     CHECK(decoded == UASSET_OK && schema != nullptr && consumed == wire.size());
     if (schema == nullptr) {
         return;
@@ -409,9 +515,9 @@ void rejects_exponential_expansion() {
     uasset_error error{};
     uint8_t* data = nullptr;
     size_t size = 55U;
-    CHECK(uasset_package_encode_immutable_struct_value(package.get(), &level[GDepth - 1U], 1U, &value,
-                                                   1U, &data, &size,
-                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_immutable_struct_value(package.get(), &level[GDepth - 1U], 1U,
+                                                       &value, 1U, &data, &size,
+                                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(data == nullptr && size == 55U);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::strstr(error.message, "node budget") != nullptr);
@@ -426,6 +532,7 @@ int main() {
     schema_list_array_dim();
     big_endian_name_and_numeric();
     rejections();
+    extended_abi_record_layouts();
     rejects_exponential_expansion();
     return GFailures != 0 ? 1 : 0;
 }

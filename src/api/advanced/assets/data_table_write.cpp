@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "assets/asset_payload_write.h"
@@ -38,8 +39,9 @@ bool reserved_zero(const std::uint8_t* reserved, std::size_t count) noexcept {
 }
 
 /** Validates one pre-encoded RowStruct tagged stream and its exact extent. */
-uasset_status validate_encoded_row_stream(const Package& package, std::span<const std::uint8_t> bytes,
-                                      uasset_error* error) {
+uasset_status validate_encoded_row_stream(const Package& package,
+                                          std::span<const std::uint8_t> bytes,
+                                          uasset_error* error) {
     if (bytes.empty()) {
         return invalid(error, "Encoded DataTable row stream is empty");
     }
@@ -60,20 +62,21 @@ uasset_status validate_encoded_row_stream(const Package& package, std::span<cons
 
 /** Encodes one row value through the shared tagged struct writer. */
 uasset_status encode_generated_row_value(const uasset_package* package, const NameRef& none_name,
-                                     const uasset_data_table_row_write_desc& row, uint8_t** out_data,
-                                     std::size_t* out_size, uasset_error* error) {
+                                         const uasset_data_table_row_write_desc& row,
+                                         uint8_t** out_data, std::size_t* out_size,
+                                         uasset_error* error) {
     if (row.field_count != 0U && row.fields == nullptr) {
         return invalid(error, "DataTable row field descriptions are missing");
     }
     return uasset_package_encode_tagged_struct_value(package, {none_name.index, none_name.number},
-                                                 row.fields, row.field_count, out_data, out_size,
-                                                 error);
+                                                     row.fields, row.field_count, out_data,
+                                                     out_size, error);
 }
 
 /** Validates one row descriptor and appends its exact FName + value bytes. */
-uasset_status append_row(const uasset_package* package, const Package& source, const NameRef& none_name,
-                     const uasset_data_table_row_write_desc& row, BinaryWriter& writer,
-                     uasset_error* error) {
+uasset_status append_row(const uasset_package* package, const Package& source,
+                         const NameRef& none_name, const uasset_data_table_row_write_desc& row,
+                         BinaryWriter& writer, uasset_error* error) {
     if (row.struct_size != sizeof(uasset_data_table_row_write_desc) ||
         !reserved_zero(row.reserved, sizeof(row.reserved)) || row.has_encoded_value > 1U) {
         return invalid(error, "Invalid DataTable row descriptor size or flags");
@@ -108,7 +111,8 @@ uasset_status append_row(const uasset_package* package, const Package& source, c
     if (encoded != UASSET_OK) {
         return encoded;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> owner(raw, uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> owner(
+        raw, uasset_buffer_release);
     if (raw == nullptr || raw_size == 0U) {
         return tagged_error(error, UASSET_ERROR_INTERNAL,
                             "Tagged struct writer returned an empty row stream", GSection);
@@ -120,9 +124,9 @@ uasset_status append_row(const uasset_package* package, const Package& source, c
 } // namespace
 
 uasset_status uasset_package_encode_data_table_payload(const uasset_package* package,
-                                               const uasset_data_table_payload_desc* desc,
-                                               std::uint8_t** out_data, std::size_t* out_size,
-                                               uasset_error* error) {
+                                                       const uasset_data_table_payload_desc* desc,
+                                                       std::uint8_t** out_data,
+                                                       std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -57,13 +57,16 @@ static void test_raw_hash_and_blocks(void) {
     buffer[66] = 'c';
     size_t consumed = 0U;
     uint8_t matches = 0U;
-    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &matches, NULL) == UASSET_OK);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &matches, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 67U && matches == 1U);
     buffer[65] = 'X';
-    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, &matches, NULL) == UASSET_OK &&
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, &matches, NULL) ==
+              UASSET_OK &&
           matches == 0U);
     uint8_t unchanged = 9U;
-    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &unchanged, NULL) == UASSET_OK);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, &consumed, &unchanged, NULL) ==
+          UASSET_OK);
     CHECK(uasset_compressed_buffer_verify_raw_hash(NULL, 67U, &consumed, &matches, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_compressed_buffer_verify_raw_hash(buffer, 67U, NULL, NULL, NULL) ==

@@ -84,8 +84,9 @@ uasset_engine_version_info engine_version_info(const EngineVersion& version) noe
 } // namespace
 
 uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uasset_engine_version_info* out_info, uasset_string* out_branch,
-                                   size_t* out_consumed, uasset_error* error) {
+                                           uasset_engine_version_info* out_info,
+                                           uasset_string* out_branch, size_t* out_consumed,
+                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -118,7 +119,7 @@ uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data,
 }
 
 uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
-                               size_t* out_consumed, uasset_error* error) {
+                                       size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -141,7 +142,7 @@ uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size, uint32_
 }
 
 uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
-                               size_t* out_consumed, uasset_error* error) {
+                                       size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -163,8 +164,9 @@ uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size, uint64_
         GSection, "Unexpected packed 64-bit integer decode error");
 }
 
-uasset_status uasset_package_get_version_layout(const uasset_package* package, uasset_package_version_layout* out,
-                                        uasset_error* error) {
+uasset_status uasset_package_get_version_layout(const uasset_package* package,
+                                                uasset_package_version_layout* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

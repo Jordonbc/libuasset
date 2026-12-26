@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <stdio.h>
@@ -17,7 +17,8 @@ static unsigned Failures;
     } while (0)
 
 enum { HEADER = 25, TEXT_TYPE = 7, NEIGHBOR_TYPE = 8 };
-static const uasset_custom_version_key GFortnite = {0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+static const uasset_custom_version_key GFortnite = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+                                                    0x0deac7d6U};
 
 static void word(uint8_t* wire, uint32_t n) {
     for (size_t i = 0; i < 4; ++i)
@@ -54,8 +55,8 @@ static size_t base(uint8_t* bytes, uint32_t flags, uint8_t history, int notes) {
     return n;
 }
 
-static uasset_package* fixture(const uint8_t* payload, size_t size, const uasset_tagged_stream_range* range,
-                           int32_t version) {
+static uasset_package* fixture(const uint8_t* payload, size_t size,
+                               const uasset_tagged_stream_range* range, int32_t version) {
     const char* names[] = {
         "None",    "/Script/CoreUObject", "Package",        "Class", "Object", "Asset",
         "Caption", "TextProperty",        "UnknownProperty"};
@@ -101,19 +102,20 @@ static uasset_package* reopen(uasset_package* p) {
 static void same(uasset_package* p, const uint8_t* expected, size_t n) {
     const uint8_t* bytes = NULL;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK && bytes && size == n &&
-          memcmp(bytes, expected, n) == 0);
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK && bytes &&
+          size == n && memcmp(bytes, expected, n) == 0);
 }
 
 static void is_ansi(const uasset_fstring_value* value, const char* expected) {
     uasset_fstring_view view = {0};
-    CHECK(uasset_fstring_get_view(value, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
-          view.ansi && view.units == strlen(expected) &&
+    CHECK(uasset_fstring_get_view(value, &view, NULL) == UASSET_OK &&
+          view.form == UASSET_FSTRING_ANSI && view.ansi && view.units == strlen(expected) &&
           memcmp(view.ansi, expected, view.units) == 0);
 }
 
 static uasset_fstring_value* source(const char* value) {
-    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(value), (const uint8_t*)value, NULL};
+    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(value), (const uint8_t*)value,
+                                      NULL};
     uasset_fstring_value* out = NULL;
     CHECK(uasset_fstring_create(&view, &out, NULL) == UASSET_OK && out);
     return out;

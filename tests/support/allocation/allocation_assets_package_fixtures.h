@@ -10,10 +10,10 @@
  */
 
 #include <cstddef>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <cstdint>
 #include <cstring>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <string>
 #include <vector>
 
@@ -120,8 +120,8 @@ inline bool add_material_export(uasset_package* package, std::int32_t class_inde
     entry.outer_index = outer_index;
     entry.object_name.index = static_cast<std::int32_t>(object_name);
     entry.first_export_dependency = -1;
-    return uasset_package_add_export(package, &entry, payload, sizeof(payload), out_index, nullptr) ==
-           UASSET_OK;
+    return uasset_package_add_export(package, &entry, payload, sizeof(payload), out_index,
+                                     nullptr) == UASSET_OK;
 }
 
 /** Builds a Material package with EditorOnlyData and expression subobjects. */

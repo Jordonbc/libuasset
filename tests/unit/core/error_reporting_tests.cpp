@@ -86,7 +86,8 @@ const StatusMapping kStatusMappings[] = {
      "malformed-structure"},
     {UASSET_ERROR_MALFORMED_PROPERTY, libuasset::ErrorCategory::malformed_property,
      "malformed-property"},
-    {UASSET_ERROR_SCHEMA_UNRESOLVED, libuasset::ErrorCategory::schema_unresolved, "schema-unresolved"},
+    {UASSET_ERROR_SCHEMA_UNRESOLVED, libuasset::ErrorCategory::schema_unresolved,
+     "schema-unresolved"},
     {UASSET_ERROR_HASH_MISMATCH, libuasset::ErrorCategory::hash_mismatch, "hash-mismatch"},
     {UASSET_ERROR_PRESERVATION, libuasset::ErrorCategory::preservation, "preservation-error"},
     {UASSET_ERROR_UNSUPPORTED_OPERATION, libuasset::ErrorCategory::unsupported_operation,
@@ -101,11 +102,12 @@ void test_status_and_category_names() {
         CHECK(libuasset::c_api_detail::status_from_category(mapping.category) == mapping.status);
         CHECK(libuasset::c_api_detail::hook_error_category(mapping.status) == mapping.category);
     }
-    CHECK(std::string(uasset_status_name(static_cast<uasset_status>(kUnknownStatus))) == "internal-error");
+    CHECK(std::string(uasset_status_name(static_cast<uasset_status>(kUnknownStatus))) ==
+          "internal-error");
     CHECK(std::string(libuasset::error_category_name(
               static_cast<libuasset::ErrorCategory>(kUnknownCategory))) == "internal-error");
-    CHECK(libuasset::c_api_detail::hook_error_category(static_cast<uasset_status>(kUnknownStatus)) ==
-          libuasset::ErrorCategory::internal_error);
+    CHECK(libuasset::c_api_detail::hook_error_category(static_cast<uasset_status>(
+              kUnknownStatus)) == libuasset::ErrorCategory::internal_error);
 }
 
 void test_structured_error_helpers() {
@@ -487,23 +489,25 @@ void test_bounded_error_utility() {
     CHECK(libuasset::c_api_detail::set_bounded_error(&error, UASSET_ERROR_MALFORMED_PROPERTY,
                                                      "bounded failure", "bounded-section") ==
           UASSET_ERROR_MALFORMED_PROPERTY);
-    check_failure_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "bounded-section", "bounded failure");
-    CHECK(libuasset::c_api_detail::set_bounded_error(nullptr, UASSET_ERROR_IO, "ignored", "ignored") ==
-          UASSET_ERROR_IO);
+    check_failure_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "bounded-section",
+                        "bounded failure");
+    CHECK(libuasset::c_api_detail::set_bounded_error(nullptr, UASSET_ERROR_IO, "ignored",
+                                                     "ignored") == UASSET_ERROR_IO);
 }
 
 void test_manual_error_helpers() {
     uasset_error error;
 
     seed_stale_error(error);
-    CHECK(uasset_core_struct_decode(0U, 0U, nullptr, 0U, nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_core_struct_decode(0U, 0U, nullptr, 0U, nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "core-struct",
                         "Unknown kind or invalid decode argument");
     std::array<std::uint8_t, kCoreIntVectorWireSize> core_wire{};
     uasset_core_struct_value core_value{};
     seed_stale_error(error);
     CHECK(uasset_core_struct_decode(UASSET_CORE_INT_VECTOR, 0U, core_wire.data(), core_wire.size(),
-                                &core_value, &error) == UASSET_OK);
+                                    &core_value, &error) == UASSET_OK);
     check_cleared_error(error);
     CHECK(core_value.kind == UASSET_CORE_INT_VECTOR);
     for (std::size_t index = 0U; index < kCoreIntVectorCoordinates; ++index) {
@@ -515,7 +519,8 @@ void test_manual_error_helpers() {
           UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "float-struct",
                         "Missing input bytes or value output");
-    const uasset_float_struct_format float_format{UASSET_FLOAT_STRUCT_VECTOR3F, kUe4Current, kUe5None, 0U};
+    const uasset_float_struct_format float_format{UASSET_FLOAT_STRUCT_VECTOR3F, kUe4Current,
+                                                  kUe5None, 0U};
     std::size_t float_size = 0U;
     seed_stale_error(error);
     CHECK(uasset_float_struct_wire_size(&float_format, &float_size, &error) == UASSET_OK);
@@ -527,13 +532,15 @@ void test_manual_error_helpers() {
           UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "lwc-promotion",
                         "Promotion requires matching binary32 float-struct input");
-    const uasset_float_struct_format lwc_format{UASSET_FLOAT_STRUCT_VECTOR, kUe4Current, kUe5PreLwc, 0U};
+    const uasset_float_struct_format lwc_format{UASSET_FLOAT_STRUCT_VECTOR, kUe4Current, kUe5PreLwc,
+                                                0U};
     uasset_float_struct_value lwc_input{};
     lwc_input.kind = UASSET_FLOAT_STRUCT_VECTOR;
     lwc_input.component_width = UASSET_FLOAT_STRUCT_BINARY32;
     uasset_float_struct_value lwc_output{};
     seed_stale_error(error);
-    CHECK(uasset_lwc_promote_float_struct(&lwc_format, &lwc_input, &lwc_output, &error) == UASSET_OK);
+    CHECK(uasset_lwc_promote_float_struct(&lwc_format, &lwc_input, &lwc_output, &error) ==
+          UASSET_OK);
     check_cleared_error(error);
     CHECK(lwc_output.kind == UASSET_FLOAT_STRUCT_VECTOR);
     CHECK(lwc_output.component_width == UASSET_FLOAT_STRUCT_BINARY64);
@@ -543,7 +550,8 @@ void test_manual_error_helpers() {
           UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "native-geometry",
                         "Missing geometry input or output");
-    const uasset_native_geometry_format geometry_format{UASSET_NATIVE_MATRIX44F, kUe4Current, kUe5None, 0U};
+    const uasset_native_geometry_format geometry_format{UASSET_NATIVE_MATRIX44F, kUe4Current,
+                                                        kUe5None, 0U};
     std::size_t geometry_size = 0U;
     seed_stale_error(error);
     CHECK(uasset_native_geometry_wire_size(&geometry_format, &geometry_size, &error) == UASSET_OK);
@@ -559,8 +567,8 @@ void test_manual_error_helpers() {
     const std::uint8_t* thumbnail_data = reinterpret_cast<const std::uint8_t*>(1);
     std::size_t thumbnail_size = 99U;
     seed_stale_error(error);
-    CHECK(uasset_package_get_thumbnail_payload(nullptr, 0U, &thumbnail_data, &thumbnail_size, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_thumbnail_payload(nullptr, 0U, &thumbnail_data, &thumbnail_size,
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "thumbnails",
                         "Package and thumbnail payload outputs must be non-NULL");
     CHECK(thumbnail_data == nullptr);
@@ -569,8 +577,8 @@ void test_manual_error_helpers() {
     const std::uint8_t* trailer_data = reinterpret_cast<const std::uint8_t*>(1);
     std::size_t trailer_size = 99U;
     seed_stale_error(error);
-    CHECK(uasset_package_get_trailer_local_payload(nullptr, 0U, &trailer_data, &trailer_size, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_trailer_local_payload(nullptr, 0U, &trailer_data, &trailer_size,
+                                                   &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, UASSET_ERROR_INVALID_ARGUMENT, "trailer-payload",
                         "Package and payload output pointers must be non-NULL");
     CHECK(trailer_data == nullptr);
@@ -592,14 +600,16 @@ void test_manual_error_helpers() {
         std::uint8_t found = 1U;
         std::int32_t version = 7;
         seed_stale_error(error);
-        CHECK(uasset_package_find_custom_version(package, key, &found, &version, &error) == UASSET_OK);
+        CHECK(uasset_package_find_custom_version(package, key, &found, &version, &error) ==
+              UASSET_OK);
         check_cleared_error(error);
         CHECK(found == 0U);
         CHECK(version == 0);
 
         std::uint8_t at_least = 1U;
         seed_stale_error(error);
-        CHECK(uasset_package_custom_version_at_least(package, key, 1, &at_least, &error) == UASSET_OK);
+        CHECK(uasset_package_custom_version_at_least(package, key, 1, &at_least, &error) ==
+              UASSET_OK);
         check_cleared_error(error);
         CHECK(at_least == 0U);
         uasset_package_release(package);
@@ -614,7 +624,8 @@ void test_manual_error_helpers() {
         seed_stale_error(error);
         const std::uint8_t* rich_data = nullptr;
         std::size_t rich_size = 0U;
-        CHECK(uasset_package_get_thumbnail_payload(rich, 0U, &rich_data, &rich_size, &error) == UASSET_OK);
+        CHECK(uasset_package_get_thumbnail_payload(rich, 0U, &rich_data, &rich_size, &error) ==
+              UASSET_OK);
         check_cleared_error(error);
         uasset_package_release(rich);
     }

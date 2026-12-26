@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/container_semantics.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/container_semantics.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -52,7 +52,7 @@ Result encode(const uasset_package* package, const uasset_typed_container_schema
     std::size_t size = 0U;
     uasset_error error{};
     result.status = uasset_encode_typed_container_value(package, schema, schema_count, nodes,
-                                                    node_count, swapped, &data, &size, &error);
+                                                        node_count, swapped, &data, &size, &error);
     if (result.status == UASSET_OK && data != nullptr) {
         result.bytes.assign(data, data + size);
     }
@@ -63,8 +63,8 @@ Result encode(const uasset_package* package, const uasset_typed_container_schema
 Result transform(const uasset_package* package, const uasset_typed_container_schema_step* schema,
                  std::size_t schema_count, const std::vector<std::uint8_t>& original,
                  std::uint32_t operation, std::uint32_t target, std::uint32_t position,
-                 std::uint32_t flags, const uasset_typed_container_node* nodes, std::size_t node_count,
-                 std::uint8_t swapped = 0U) {
+                 std::uint32_t flags, const uasset_typed_container_node* nodes,
+                 std::size_t node_count, std::uint8_t swapped = 0U) {
     Result result;
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
@@ -88,7 +88,7 @@ uasset_typed_container_node int_node(std::int32_t value) {
 }
 
 uasset_typed_container_node struct_node(const std::uint8_t* data, std::size_t size,
-                                    const void* context = nullptr) {
+                                        const void* context = nullptr) {
     uasset_typed_container_node node{};
     node.kind = UASSET_TYPED_CONTAINER_STRUCT;
     node.value.structure.data = data;
@@ -101,7 +101,8 @@ void test_legacy_optional() {
     PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK &&
+          index == 1U);
     CHECK(uasset_package_add_name(package.get(), "IntProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
     package->package.summary.versions.ue5 = 1011;
@@ -113,7 +114,8 @@ void test_legacy_optional() {
     const uasset_typed_container_schema_step schema[] = {
         {UASSET_TYPED_CONTAINER_OPTIONAL, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
          "OptionalProperty", nullptr, &tag},
-        {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", nullptr, nullptr}};
+        {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", nullptr,
+         nullptr}};
     uasset_typed_container_node nodes[2]{};
     nodes[0].kind = UASSET_TYPED_CONTAINER_OPTIONAL;
     nodes[0].child_count = 1U;
@@ -159,8 +161,8 @@ void test_legacy_optional() {
     Result encoded_big = encode(package.get(), schema, 2U, nodes, 2U, 1U);
     CHECK(encoded_big.status == UASSET_OK && encoded_big.bytes == big);
     Result cleared_big =
-        transform(package.get(), schema, 2U, big, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U, 0U,
-                  0U, nullptr, 0U, 1U);
+        transform(package.get(), schema, 2U, big, UASSET_TYPED_CONTAINER_EDIT_OPTIONAL_UNSET, 0U,
+                  0U, 0U, nullptr, 0U, 1U);
     const std::vector<std::uint8_t> unset_big = {0U, 0U, 0U, 0U};
     CHECK(cleared_big.status == UASSET_OK && cleared_big.bytes == unset_big);
 }
@@ -169,8 +171,9 @@ int GDecodeCalls = 0;
 int GEncodeCalls = 0;
 const std::uint8_t GEncodedStruct[] = {0x5AU, 0xA5U};
 
-uasset_status hook_decode(void*, const uasset_package*, std::uint8_t, const void*, const std::uint8_t* data,
-                      std::size_t size, std::size_t* out_consumed, uasset_error*) {
+uasset_status hook_decode(void*, const uasset_package*, std::uint8_t, const void*,
+                          const std::uint8_t* data, std::size_t size, std::size_t* out_consumed,
+                          uasset_error*) {
     ++GDecodeCalls;
     if (size < 3U || data == nullptr)
         return UASSET_ERROR_MALFORMED_PROPERTY;
@@ -179,7 +182,7 @@ uasset_status hook_decode(void*, const uasset_package*, std::uint8_t, const void
 }
 
 uasset_status hook_encode(void*, const uasset_package*, std::uint8_t, const void*, const void*,
-                      const std::uint8_t** out_data, std::size_t* out_size, uasset_error*) {
+                          const std::uint8_t** out_data, std::size_t* out_size, uasset_error*) {
     ++GEncodeCalls;
     *out_data = GEncodedStruct;
     *out_size = sizeof GEncodedStruct;
@@ -190,10 +193,12 @@ void test_legacy_array_of_structs() {
     PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK &&
+          index == 1U);
     CHECK(uasset_package_add_name(package.get(), "StructProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
-    CHECK(uasset_package_add_name(package.get(), "MyStruct", &index, nullptr) == UASSET_OK && index == 3U);
+    CHECK(uasset_package_add_name(package.get(), "MyStruct", &index, nullptr) == UASSET_OK &&
+          index == 3U);
     package->package.summary.versions.ue5 = 1011;
     package->package.summary.versions.ue4 = 522;
 
@@ -208,8 +213,8 @@ void test_legacy_array_of_structs() {
     tag.struct_guid_words[2] = 3U;
     tag.struct_guid_words[3] = 4U;
     const uasset_typed_container_schema_step schema[] = {
-        {UASSET_TYPED_CONTAINER_ARRAY, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG, "ArrayProperty",
-         nullptr, &tag},
+        {UASSET_TYPED_CONTAINER_ARRAY, 0U, UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG,
+         "ArrayProperty", nullptr, &tag},
         {UASSET_TYPED_CONTAINER_STRUCT, 0U, 0U, "StructProperty", &codec, nullptr}};
     const std::uint8_t first[] = {0xAAU, 0xBBU, 0xCCU};
     const std::uint8_t second[] = {0x11U, 0x22U, 0x33U};
@@ -239,8 +244,8 @@ void test_legacy_array_of_structs() {
     /* Insert between elements; unchanged elements keep exact bytes and tag size updates. */
     const std::uint8_t inserted[] = {0x77U, 0x88U, 0x99U};
     uasset_typed_container_node insert = struct_node(inserted, sizeof inserted);
-    Result grown = transform(package.get(), schema, 2U, expected, UASSET_TYPED_CONTAINER_EDIT_INSERT,
-                             0U, 1U, 0U, &insert, 1U);
+    Result grown = transform(package.get(), schema, 2U, expected,
+                             UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 1U, 0U, &insert, 1U);
     std::vector<std::uint8_t> expected_grown;
     word(expected_grown, 3U);
     fname(expected_grown, 1U);
@@ -332,8 +337,8 @@ void test_package_edit_map_refusal() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(source.get(), &entry, payload.data(), payload.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     std::uint8_t* written = nullptr;
     std::size_t written_size = 0U;
     CHECK(uasset_package_write_memory(source.get(), nullptr, &written, &written_size, nullptr) ==
@@ -357,9 +362,9 @@ void test_package_edit_map_refusal() {
     insert[2].kind = UASSET_TYPED_CONTAINER_BOOL;
     insert[2].value.boolean = 1U;
     uasset_error error{};
-    const uasset_status status = uasset_package_edit_container_value(owner.get(), &range, 0U, nullptr,
-                                                             UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U,
-                                                             0U, insert, 3U, &error);
+    const uasset_status status = uasset_package_edit_container_value(
+        owner.get(), &range, 0U, nullptr, UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U, 0U, insert,
+        3U, &error);
     CHECK(status == UASSET_OK);
     std::vector<std::uint8_t> expected(payload.begin(), payload.begin() + 45);
     word(expected, 13U);
@@ -369,7 +374,8 @@ void test_package_edit_map_refusal() {
     expected.insert(expected.end(), payload.begin() + 58, payload.end());
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0U;
-    CHECK(uasset_package_get_export_payload(owner.get(), 0U, &actual, &actual_size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_export_payload(owner.get(), 0U, &actual, &actual_size, nullptr) ==
+          UASSET_OK);
     CHECK(actual_size == expected.size() && actual != nullptr &&
           std::memcmp(actual, expected.data(), expected.size()) == 0);
 }
@@ -395,8 +401,8 @@ void test_soft_paths() {
     uasset_typed_container_node insert{};
     insert.kind = UASSET_TYPED_CONTAINER_SOFT_PATH;
     insert.value.soft_path.table_index = 0;
-    Result grown = transform(package.get(), schema, 2U, expected, UASSET_TYPED_CONTAINER_EDIT_INSERT,
-                             0U, 1U, 0U, &insert, 1U);
+    Result grown = transform(package.get(), schema, 2U, expected,
+                             UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 1U, 0U, &insert, 1U);
     const std::vector<std::uint8_t> expected_grown = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     CHECK(grown.status == UASSET_OK && grown.bytes == expected_grown);
 
@@ -416,7 +422,8 @@ void test_soft_paths() {
     std::uint32_t name_index = 0U;
     CHECK(uasset_package_add_name(inline_package.get(), "Pkg", &name_index, nullptr) == UASSET_OK &&
           name_index == 1U);
-    CHECK(uasset_package_add_name(inline_package.get(), "Asset", &name_index, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_add_name(inline_package.get(), "Asset", &name_index, nullptr) ==
+              UASSET_OK &&
           name_index == 2U);
     nodes[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     nodes[0].child_count = 1U;
@@ -455,7 +462,8 @@ void test_legacy_bool_inner_tag_malformed_value() {
     PackageOwner package(uasset_package_create(nullptr), uasset_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_name(package.get(), "Property", &index, nullptr) == UASSET_OK &&
+          index == 1U);
     CHECK(uasset_package_add_name(package.get(), "BoolProperty", &index, nullptr) == UASSET_OK &&
           index == 2U);
     package->package.summary.versions.ue5 = 1011;
@@ -478,8 +486,8 @@ void test_legacy_bool_inner_tag_malformed_value() {
     std::uint8_t* out = &sentinel;
     std::size_t size = 17U;
     uasset_error error{};
-    const uasset_status status = uasset_encode_typed_container_value(package.get(), schema, 2U, nodes, 2U,
-                                                             0U, &out, &size, &error);
+    const uasset_status status = uasset_encode_typed_container_value(
+        package.get(), schema, 2U, nodes, 2U, 0U, &out, &size, &error);
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT &&
           std::strstr(error.message, "zero or one") != nullptr && out == &sentinel && size == 17U &&
           sentinel == 0x6BU);

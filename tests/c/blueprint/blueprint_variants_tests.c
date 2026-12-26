@@ -129,7 +129,8 @@ static void test_anim_blueprint(void) {
     uasset_blueprint_format format = make_format();
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -138,11 +139,12 @@ static void test_anim_blueprint(void) {
           info.target_skeleton_ref == pkg.obj_ed_graph_schema_ref);
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
-    CHECK(uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_IS_TEMPLATE, &bool_value,
-                                       &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_IS_TEMPLATE,
+                                           &bool_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 1U);
-    CHECK(uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
-                                       &bool_value, &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_bool(object,
+                                           UASSET_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
+                                           &bool_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 0U);
     CHECK(uasset_blueprint_object_anim_group_count(object) == 1U);
     uasset_blueprint_anim_group group_out;
@@ -239,7 +241,8 @@ static void test_widget_blueprint(void) {
     uasset_blueprint_format format = make_format();
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -249,27 +252,28 @@ static void test_widget_blueprint(void) {
           info.widget_generated_class_ref == pkg.class_extension_ref);
     uasset_string text = {0};
     CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_PALETTE_CATEGORY, &text,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(string_is(&text, "Palette"));
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
     CHECK(uasset_blueprint_object_get_bool(
-              object, UASSET_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT, &bool_value,
-              &present, &error) == UASSET_OK);
+              object, UASSET_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT,
+              &bool_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 1U);
     uint32_t count = 0U;
-    CHECK(uasset_blueprint_object_field_array_count(object, UASSET_BLUEPRINT_FIELD_ANIMATIONS, &count,
-                                                &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_field_array_count(object, UASSET_BLUEPRINT_FIELD_ANIMATIONS,
+                                                    &count, &error) == UASSET_OK &&
           count == 1U);
     CHECK(uasset_blueprint_object_field_array_count(object, UASSET_BLUEPRINT_FIELD_BINDINGS, &count,
-                                                &error) == UASSET_OK &&
+                                                    &error) == UASSET_OK &&
           count == 2U);
-    CHECK(uasset_blueprint_object_guid_map_count(object, UASSET_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES) ==
-          1U);
+    CHECK(uasset_blueprint_object_guid_map_count(
+              object, UASSET_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES) == 1U);
     uint8_t guid[16] = {0};
     uint8_t found = 0U;
-    CHECK(uasset_blueprint_object_find_guid_by_name(object, UASSET_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES,
-                                                "WidgetName", guid, &found, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_find_guid_by_name(
+              object, UASSET_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES, "WidgetName", guid, &found,
+              &error) == UASSET_OK);
     CHECK(found == 1U && guid_is(guid, 0x71U, 0x72U, 0x73U, 0x74U));
     uasset_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
@@ -320,7 +324,8 @@ static void test_interface_function_library_and_extension(void) {
     uasset_blueprint_format format = make_format();
     uasset_error error = {0};
     uasset_blueprint_object* object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -328,13 +333,15 @@ static void test_interface_function_library_and_extension(void) {
     uasset_blueprint_object_release(object);
 
     object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_FUNCTION_LIBRARY);
     uasset_blueprint_object_release(object);
 
     object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 2U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 2U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_EXTENSION);
     CHECK(info.tag_count == 1U && info.unknown_field_count == 1U);
@@ -373,7 +380,8 @@ static void test_user_defined_enum(void) {
     uasset_blueprint_format format = make_format();
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -511,7 +519,8 @@ static void test_user_defined_struct(void) {
     context.user_defined_struct_status_up_to_date = 1U;
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -519,12 +528,12 @@ static void test_user_defined_struct(void) {
     CHECK(info.has_editor_data == 1U && info.editor_data_ref == pkg.obj_ed_graph_schema_ref);
     uint8_t byte_value = 0U;
     uint8_t present = 0U;
-    CHECK(uasset_blueprint_object_get_u8(object, UASSET_BLUEPRINT_FIELD_USER_STRUCT_STATUS, &byte_value,
-                                     &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_u8(object, UASSET_BLUEPRINT_FIELD_USER_STRUCT_STATUS,
+                                         &byte_value, &present, &error) == UASSET_OK);
     CHECK(present == 1U && byte_value == 3U);
     uint8_t guid_bytes[16] = {0};
-    CHECK(uasset_blueprint_object_get_guid(object, UASSET_BLUEPRINT_FIELD_USER_STRUCT_GUID, guid_bytes,
-                                       &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_guid(object, UASSET_BLUEPRINT_FIELD_USER_STRUCT_GUID,
+                                           guid_bytes, &present, &error) == UASSET_OK);
     CHECK(present == 1U && guid_is(guid_bytes, 0x31U, 0x32U, 0x33U, 0x34U));
     CHECK(uasset_blueprint_object_property_id_count(object) == 2U);
     uasset_blueprint_property_id_entry entry;
@@ -545,14 +554,15 @@ static void test_user_defined_struct(void) {
           info.user_struct_data_size > 8U);
     const uint8_t* data_bytes = NULL;
     size_t data_size = 0U;
-    CHECK(uasset_blueprint_object_get_user_struct_data_value(object, &data_bytes, &data_size, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_object_get_user_struct_data_value(object, &data_bytes, &data_size,
+                                                             &error) == UASSET_OK &&
           data_size == info.user_struct_data_size && data_bytes != NULL);
     uasset_blueprint_object_release(object);
 
     /* Missing caller gate context preserves/skips Data instead of decoding it. */
     object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.has_user_struct_data == 1U && info.user_struct_data_gate_satisfied == 0U &&
@@ -569,15 +579,16 @@ static void test_user_defined_struct(void) {
         uasset_blueprint_tag_info_release(&tag);
     }
     CHECK(saw_data == 1);
-    CHECK(uasset_blueprint_object_get_user_struct_data_value(object, &data_bytes, &data_size, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_object_get_user_struct_data_value(object, &data_bytes, &data_size,
+                                                             &error) == UASSET_OK &&
           data_size == info.user_struct_data_size);
     uasset_blueprint_object_release(object);
 
     /* CDO/duplicate gate also skips Data. */
     context.user_defined_struct_cdo_or_duplicate = 1U;
     object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.user_struct_data_gate_satisfied == 0U && info.user_struct_data_skipped == 1U);
@@ -684,18 +695,19 @@ static void test_pin_ftext_materialization(void) {
         memset(&pin, 0, sizeof(pin));
         size_t consumed = 0U;
         uasset_error error = {0};
-        CHECK(uasset_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin, &consumed,
-                                      &error) == UASSET_OK);
+        CHECK(uasset_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin,
+                                          &consumed, &error) == UASSET_OK);
         CHECK(consumed == wire.size && pin.has_friendly_name == 1U);
         uasset_string text = {0};
         CHECK(uasset_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                                &pin.friendly_name, NULL, &text, &error) == UASSET_OK);
+                                                    &pin.friendly_name, NULL, &text,
+                                                    &error) == UASSET_OK);
         CHECK(string_is(&text, kind == 0U ? "FriendlyText" : "InvariantFriendly"));
         text.data = NULL;
         text.length = 0;
         CHECK(uasset_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                                &pin.default_text_value, NULL, &text,
-                                                &error) == UASSET_OK);
+                                                    &pin.default_text_value, NULL, &text,
+                                                    &error) == UASSET_OK);
         CHECK(string_is(&text, kind == 0U ? "DefaultText" : "InvariantDefault"));
         uasset_blueprint_pin_release(&pin);
     }
@@ -717,12 +729,13 @@ static void test_pin_ftext_materialization(void) {
     size_t consumed = 0U;
     uasset_error error = {0};
     CHECK(uasset_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin, &consumed,
-                                  &error) == UASSET_OK);
+                                      &error) == UASSET_OK);
     uasset_ftext_decode_gates gates = {0};
     gates.struct_size = (uint32_t)sizeof(gates);
     uasset_string text = {0};
     CHECK(uasset_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                            &pin.friendly_name, &gates, &text, &error) == UASSET_OK);
+                                                &pin.friendly_name, &gates, &text,
+                                                &error) == UASSET_OK);
     CHECK(string_is(&text, "MIXEDCASE"));
     uasset_blueprint_pin_release(&pin);
 
@@ -737,9 +750,10 @@ static void test_pin_ftext_materialization(void) {
                          &plain_default);
     memset(&pin, 0, sizeof(pin));
     CHECK(uasset_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin, &consumed,
-                                  &error) == UASSET_OK);
+                                      &error) == UASSET_OK);
     CHECK(uasset_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                            &pin.friendly_name, NULL, &text, &error) == UASSET_OK);
+                                                &pin.friendly_name, NULL, &text,
+                                                &error) == UASSET_OK);
     CHECK(string_is(&text, "Template"));
     uasset_blueprint_pin_release(&pin);
 
@@ -756,12 +770,12 @@ static void test_pin_ftext_materialization(void) {
                          &plain_default);
     memset(&pin, 0, sizeof(pin));
     CHECK(uasset_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin, &consumed,
-                                  &error) == UASSET_OK);
+                                      &error) == UASSET_OK);
     text.data = NULL;
     text.length = 0;
     CHECK(uasset_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                            &pin.friendly_name, NULL, &text,
-                                            &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                &pin.friendly_name, NULL, &text,
+                                                &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(text.data == NULL);
     uasset_blueprint_pin_release(&pin);
 
@@ -777,7 +791,7 @@ static void test_pin_ftext_materialization(void) {
     uasset_string unknown_out = sentinel;
     const uasset_status unknown_status =
         uasset_blueprint_pin_text_materialize(pkg.package, unknown_text.data, unknown_text.size,
-                                          &format, &unknown_span, NULL, &unknown_out, &error);
+                                              &format, &unknown_span, NULL, &unknown_out, &error);
     CHECK(unknown_status == UASSET_ERROR_SCHEMA_UNRESOLVED ||
           unknown_status == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unknown_out.data == sentinel.data && unknown_out.length == sentinel.length);

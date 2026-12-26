@@ -19,7 +19,7 @@ ValueResult<std::uint32_t> decode_name_value(DecodeState& state, BinaryReader& r
     if (!reference) {
         return std::unexpected(reference.error());
     }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_NAME, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, GValueKindName, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -46,14 +46,15 @@ ValueResult<std::uint32_t> decode_fstring_value(DecodeState& state, BinaryReader
         return std::unexpected(state.malformed("Decoded string byte budget exceeded", start));
     }
     const std::uint64_t consumed = reader.position() - (start - base_offset);
-    const ValueResult<std::uint32_t> created = state.create_node(parent, UASSET_VALUE_FSTRING, role, 0);
+    const ValueResult<std::uint32_t> created =
+        state.create_node(parent, GValueKindFstring, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
     DecodedValueNode& node = state.doc.nodes[*created];
-    node.string_form = parsed->encoded_as_zero_length ? UASSET_VALUE_STRING_FORM_EMPTY
-                       : parsed->is_wide()            ? UASSET_VALUE_STRING_FORM_UTF16
-                                                      : UASSET_VALUE_STRING_FORM_ANSI;
+    node.string_form = parsed->encoded_as_zero_length ? GValueStringFormEmpty
+                       : parsed->is_wide()            ? GValueStringFormUtf16
+                                                      : GValueStringFormAnsi;
     const std::uint64_t units = parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
     node.string_units = units;
     node.string_swapped = parsed->is_wide() && state.byte_swapped ? 1U : 0U;
@@ -101,8 +102,8 @@ ValueResult<std::uint32_t> decode_compact_string_value(DecodeState& state, Binar
         return std::unexpected(created.error());
     }
     DecodedValueNode& node = state.doc.nodes[*created];
-    node.string_form = node_kind == UASSET_VALUE_UTF8_STRING ? UASSET_VALUE_STRING_FORM_UTF8
-                                                         : UASSET_VALUE_STRING_FORM_ANSI_COMPACT;
+    node.string_form =
+        node_kind == GValueKindUtf8String ? GValueStringFormUtf8 : GValueStringFormAnsiCompact;
     node.string_units = length;
     node.string_swapped = 0U;
     node.payload_offset = start + GCountWireBytes;

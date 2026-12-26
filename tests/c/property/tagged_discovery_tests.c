@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/numeric.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
 
@@ -118,8 +118,8 @@ static size_t append_rich_tag(uint8_t* bytes, uint8_t number, uint8_t type, int3
     return len;
 }
 
-static int list_has_diagnostic_containing(const uasset_tagged_property_list* list, uasset_severity wanted,
-                                          const char* needle) {
+static int list_has_diagnostic_containing(const uasset_tagged_property_list* list,
+                                          uasset_severity wanted, const char* needle) {
     const uint32_t count = uasset_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0U; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
@@ -141,7 +141,8 @@ static int value_has_warning_containing(const uasset_property_value* value, cons
     for (uint32_t index = 0U; index < count; ++index) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
         uasset_string message = {0};
-        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, NULL) == UASSET_OK) {
+        if (uasset_property_value_get_diagnostic(value, index, &severity, &message, NULL) ==
+            UASSET_OK) {
             const int match = severity == UASSET_SEVERITY_WARNING && message.data != NULL &&
                               strstr(message.data, needle) != NULL;
             uasset_string_release(&message);
@@ -197,8 +198,9 @@ static uasset_package* reserialize(uasset_package* p) {
 /** Caller-side discovery deliberately does not choose a first or last match.
  * The suffix and array identity from the original tag disambiguate most
  * entries, while two exact matching tags stay ambiguous. */
-static uint32_t discover(uasset_package* p, const uasset_tagged_stream_range* range, int array_index,
-                         uint32_t* inout_ordinal, uasset_tagged_property_info* inout_info) {
+static uint32_t discover(uasset_package* p, const uasset_tagged_stream_range* range,
+                         int array_index, uint32_t* inout_ordinal,
+                         uasset_tagged_property_info* inout_info) {
     uasset_tagged_property_list* list = NULL;
     CHECK(uasset_package_read_tagged_properties(p, range, &list, NULL) == UASSET_OK && list);
     uint32_t count = 0, ordinal = 0;
@@ -290,12 +292,13 @@ static void roundtrip(void) {
           info.root_type.index == UNKNOWN_TYPE && info.value_size == 3 && !info.flags);
     CHECK(uasset_tagged_property_list_get(owned, 1, &info, NULL) == UASSET_OK &&
           info.binary_or_native_serialize && info.flags == (NATIVE_FLAG | ARRAY_FLAG));
-    CHECK(uasset_tagged_property_list_get(owned, 2, &info, NULL) == UASSET_OK && info.name.number == 1);
-    CHECK(uasset_tagged_property_list_get(owned, 6, &info, NULL) == UASSET_OK && info.has_unknown_flags &&
-          info.flags == (FUTURE_FLAG | ARRAY_FLAG));
-    CHECK(uasset_tagged_property_list_get(owned, 7, &info, NULL) == UASSET_OK && info.skipped_serialize &&
-          !info.has_value_bytes && !info.value_offset && !info.value_size &&
-          info.declared_size == 4);
+    CHECK(uasset_tagged_property_list_get(owned, 2, &info, NULL) == UASSET_OK &&
+          info.name.number == 1);
+    CHECK(uasset_tagged_property_list_get(owned, 6, &info, NULL) == UASSET_OK &&
+          info.has_unknown_flags && info.flags == (FUTURE_FLAG | ARRAY_FLAG));
+    CHECK(uasset_tagged_property_list_get(owned, 7, &info, NULL) == UASSET_OK &&
+          info.skipped_serialize && !info.has_value_bytes && !info.value_offset &&
+          !info.value_size && info.declared_size == 4);
     CHECK(uasset_tagged_property_list_get(owned, 8, &info, NULL) == UASSET_OK && info.bool_true &&
           !info.has_value_bytes && !info.value_offset);
     info.name.index = 999;
@@ -308,12 +311,13 @@ static void roundtrip(void) {
     CHECK(uasset_tagged_property_list_count(NULL) == 0);
 }
 
-static void failed_range(uasset_package* p, uasset_tagged_stream_range range, uasset_status expected) {
+static void failed_range(uasset_package* p, uasset_tagged_stream_range range,
+                         uasset_status expected) {
     uasset_error error;
     uasset_tagged_property_list* list = NULL;
     const uasset_status actual = uasset_package_read_tagged_properties(p, &range, &list, &error);
-    CHECK((expected == UASSET_OK ? actual != UASSET_OK : actual == expected) && error.code == actual &&
-          list == NULL);
+    CHECK((expected == UASSET_OK ? actual != UASSET_OK : actual == expected) &&
+          error.code == actual && list == NULL);
     uasset_tagged_property_list_release(list);
 }
 
@@ -324,11 +328,14 @@ static void framing(void) {
     uasset_package* p = make_package(bytes, complete + 1);
     if (!p)
         return;
-    failed_range(p, (uasset_tagged_stream_range){0, complete + 1, 0, 0}, UASSET_ERROR_MALFORMED_PROPERTY);
+    failed_range(p, (uasset_tagged_stream_range){0, complete + 1, 0, 0},
+                 UASSET_ERROR_MALFORMED_PROPERTY);
     failed_range(p, (uasset_tagged_stream_range){0, complete, 0, 2}, UASSET_ERROR_INVALID_ARGUMENT);
     failed_range(p, (uasset_tagged_stream_range){0, complete, 1, 0}, UASSET_ERROR_INVALID_ARGUMENT);
-    failed_range(p, (uasset_tagged_stream_range){UINT64_MAX, 0, 0, 0}, UASSET_ERROR_INVALID_ARGUMENT);
-    failed_range(p, (uasset_tagged_stream_range){1, UINT64_MAX, 0, 0}, UASSET_ERROR_INVALID_ARGUMENT);
+    failed_range(p, (uasset_tagged_stream_range){UINT64_MAX, 0, 0, 0},
+                 UASSET_ERROR_INVALID_ARGUMENT);
+    failed_range(p, (uasset_tagged_stream_range){1, UINT64_MAX, 0, 0},
+                 UASSET_ERROR_INVALID_ARGUMENT);
     for (size_t n = 0; n < complete; ++n)
         failed_range(p, (uasset_tagged_stream_range){0, n, 0, 0}, UASSET_OK);
     const uasset_tagged_stream_range empty = {tag, NONE_SIZE, 0, 0};
@@ -336,9 +343,11 @@ static void framing(void) {
     CHECK(uasset_package_read_tagged_properties(p, &empty, &list, NULL) == UASSET_OK && list &&
           uasset_tagged_property_list_count(list) == 0);
     uasset_tagged_property_list* previous = list;
-    CHECK(uasset_package_read_tagged_properties(p, NULL, &list, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_read_tagged_properties(p, NULL, &list, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           list == previous);
-    CHECK(uasset_package_read_tagged_properties(p, &empty, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_read_tagged_properties(p, &empty, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_tagged_property_list_release(list);
     uasset_package_release(p);
     const size_t unknown = append_tag(bytes, 0, NUMERIC_TYPE, 4, EXTENSIONS_FLAG, 0, 0);
@@ -363,7 +372,8 @@ static void limits(void) {
         CHECK(append_tag(raw + i * ENTRY, 0, NUMERIC_TYPE, 4, 0, 0, 0) == ENTRY);
     uasset_package* p = make_package(raw, over_len);
     if (p) {
-        failed_range(p, (uasset_tagged_stream_range){0, over_len, 0, 0}, UASSET_ERROR_MALFORMED_PROPERTY);
+        failed_range(p, (uasset_tagged_stream_range){0, over_len, 0, 0},
+                     UASSET_ERROR_MALFORMED_PROPERTY);
         uasset_package_release(p);
     }
     memset(raw + MAX_TAGS * ENTRY, 0, NONE_SIZE);
@@ -388,7 +398,8 @@ static int list_has_diagnostic(const uasset_tagged_property_list* list, uasset_s
     for (uint32_t i = 0U; i < count; ++i) {
         uasset_severity severity = UASSET_SEVERITY_INFO;
         uasset_string message = {0};
-        if (uasset_tagged_property_list_get_diagnostic(list, i, &severity, &message, NULL) == UASSET_OK) {
+        if (uasset_tagged_property_list_get_diagnostic(list, i, &severity, &message, NULL) ==
+            UASSET_OK) {
             const int match =
                 severity == wanted && message.data != NULL && strstr(message.data, needle) != NULL;
             uasset_string_release(&message);
@@ -450,7 +461,8 @@ static void duplicate_static_array_index(void) {
     CHECK(uasset_package_read_tagged_properties(package, &range, &list, NULL) == UASSET_OK && list);
     if (list) {
         CHECK(uasset_tagged_property_list_count(list) == 2U);
-        CHECK(list_has_diagnostic(list, UASSET_SEVERITY_WARNING, "Duplicate property tag identity"));
+        CHECK(
+            list_has_diagnostic(list, UASSET_SEVERITY_WARNING, "Duplicate property tag identity"));
         uasset_tagged_property_list_release(list);
     }
     uasset_package_release(package);
@@ -471,8 +483,8 @@ static void negative_array_index(void) {
     if (list) {
         uasset_tagged_property_info info = {0};
         CHECK(uasset_tagged_property_list_count(list) == 1U);
-        CHECK(uasset_tagged_property_list_get(list, 0U, &info, NULL) == UASSET_OK && info.has_array_index &&
-              info.array_index == -1);
+        CHECK(uasset_tagged_property_list_get(list, 0U, &info, NULL) == UASSET_OK &&
+              info.has_array_index && info.array_index == -1);
         CHECK(list_has_diagnostic(list, UASSET_SEVERITY_ERROR, "negative ArrayIndex"));
         uasset_tagged_property_list_release(list);
     }
@@ -539,10 +551,10 @@ static void metadata_and_value_spans(void) {
         CHECK(uasset_tagged_property_list_get(list, 2U, &info, NULL) == UASSET_OK &&
               info.has_unknown_flags && info.flags == FUTURE_FLAG &&
               info.value_offset == info.tag_offset + info.tag_size && info.value_size == 2U);
-        CHECK(uasset_tagged_property_list_get(list, 3U, &info, NULL) == UASSET_OK && info.bool_true &&
-              !info.skipped_serialize && !info.has_value_bytes);
-        CHECK(uasset_tagged_property_list_get(list, 4U, &info, NULL) == UASSET_OK && info.bool_true &&
-              info.skipped_serialize && !info.has_value_bytes);
+        CHECK(uasset_tagged_property_list_get(list, 3U, &info, NULL) == UASSET_OK &&
+              info.bool_true && !info.skipped_serialize && !info.has_value_bytes);
+        CHECK(uasset_tagged_property_list_get(list, 4U, &info, NULL) == UASSET_OK &&
+              info.bool_true && info.skipped_serialize && !info.has_value_bytes);
         CHECK(list_has_diagnostic_containing(list, UASSET_SEVERITY_WARNING,
                                              "SkippedSerialize tag has nonzero Size"));
         CHECK(list_has_diagnostic_containing(list, UASSET_SEVERITY_WARNING, "unknown flag bits"));
@@ -557,7 +569,8 @@ static void metadata_and_value_spans(void) {
     uasset_property_value* value = NULL;
     uasset_value_node_info node = {0};
     uasset_value_wire_view wire = {0};
-    CHECK(uasset_package_decode_property_value(package, &range, 0U, &value, NULL) == UASSET_OK && value);
+    CHECK(uasset_package_decode_property_value(package, &range, 0U, &value, NULL) == UASSET_OK &&
+          value);
     if (value) {
         CHECK(uasset_property_value_get_node(value, 0U, &node, NULL) == UASSET_OK);
         CHECK(node.kind == UASSET_VALUE_INT32 && node.numeric.value.i32 == 42 &&
@@ -567,13 +580,14 @@ static void metadata_and_value_spans(void) {
               node.overridden_property_operation == EXTENSION_OP &&
               node.experimental_overridable_logic && node.has_external_objects &&
               node.experimental_external_objects && node.has_array_index && node.array_index == 2);
-        CHECK(uasset_property_value_get_wire(value, 0U, &wire, NULL) == UASSET_OK && wire.size == 4U &&
-              memcmp(wire.data, GIntValue, sizeof(GIntValue)) == 0);
+        CHECK(uasset_property_value_get_wire(value, 0U, &wire, NULL) == UASSET_OK &&
+              wire.size == 4U && memcmp(wire.data, GIntValue, sizeof(GIntValue)) == 0);
         uasset_property_value_release(value);
         value = NULL;
     }
 
-    CHECK(uasset_package_decode_property_value(package, &range, 1U, &value, NULL) == UASSET_OK && value);
+    CHECK(uasset_package_decode_property_value(package, &range, 1U, &value, NULL) == UASSET_OK &&
+          value);
     if (value) {
         CHECK(uasset_property_value_get_node(value, 0U, &node, NULL) == UASSET_OK &&
               node.kind == UASSET_VALUE_NONE && (node.flags & UASSET_VALUE_FLAG_SKIPPED) != 0U &&
@@ -583,19 +597,21 @@ static void metadata_and_value_spans(void) {
         value = NULL;
     }
 
-    CHECK(uasset_package_decode_property_value(package, &range, 2U, &value, NULL) == UASSET_OK && value);
+    CHECK(uasset_package_decode_property_value(package, &range, 2U, &value, NULL) == UASSET_OK &&
+          value);
     if (value) {
         CHECK(uasset_property_value_get_node(value, 0U, &node, NULL) == UASSET_OK &&
-              node.kind == UASSET_VALUE_UNKNOWN && node.value_offset == 0U && node.value_size == 2U &&
-              node.raw_tag_flags == FUTURE_FLAG && node.modern_tag == 1U);
-        CHECK(uasset_property_value_get_wire(value, 0U, &wire, NULL) == UASSET_OK && wire.size == 2U &&
-              memcmp(wire.data, GUnknownValue, sizeof(GUnknownValue)) == 0);
+              node.kind == UASSET_VALUE_UNKNOWN && node.value_offset == 0U &&
+              node.value_size == 2U && node.raw_tag_flags == FUTURE_FLAG && node.modern_tag == 1U);
+        CHECK(uasset_property_value_get_wire(value, 0U, &wire, NULL) == UASSET_OK &&
+              wire.size == 2U && memcmp(wire.data, GUnknownValue, sizeof(GUnknownValue)) == 0);
         CHECK(value_has_warning_containing(value, "unknown flag bits"));
         uasset_property_value_release(value);
         value = NULL;
     }
 
-    CHECK(uasset_package_decode_property_value(package, &range, 4U, &value, NULL) == UASSET_OK && value);
+    CHECK(uasset_package_decode_property_value(package, &range, 4U, &value, NULL) == UASSET_OK &&
+          value);
     if (value) {
         CHECK(uasset_property_value_get_node(value, 0U, &node, NULL) == UASSET_OK &&
               node.kind == UASSET_VALUE_NONE && (node.flags & UASSET_VALUE_FLAG_SKIPPED) != 0U &&
@@ -614,7 +630,8 @@ static int expect_read_failure(const uint8_t* bytes, size_t size, uint8_t class_
     uasset_tagged_property_list* list = sentinel;
     uasset_error error = {0};
     const uasset_tagged_stream_range range = {0U, size, 0U, class_stream};
-    const uasset_status status = uasset_package_read_tagged_properties(package, &range, &list, &error);
+    const uasset_status status =
+        uasset_package_read_tagged_properties(package, &range, &list, &error);
     const int match = (exact_status ? status == expected : status != UASSET_OK);
     const int unchanged = list == sentinel && error.code == status;
     uasset_package_release(package);
@@ -649,8 +666,8 @@ static void root_control_and_failures(void) {
                   root.size == 2U);
             const uint8_t* export_bytes = NULL;
             size_t export_size = 0U;
-            CHECK(uasset_package_get_export_payload(package, 0U, &export_bytes, &export_size, NULL) ==
-                      UASSET_OK &&
+            CHECK(uasset_package_get_export_payload(package, 0U, &export_bytes, &export_size,
+                                                    NULL) == UASSET_OK &&
                   export_bytes != NULL && export_size == n && export_bytes[root.offset] == 0x02U &&
                   export_bytes[root.offset + 1U] == EXTENSION_OP);
             uasset_tagged_property_info info = {0};
@@ -713,8 +730,8 @@ static void root_control_and_failures(void) {
     const uint8_t bad_root_op[] = {0x02U, 0x07U};
     CHECK(expect_read_failure(bad_root_mask, sizeof(bad_root_mask), 1U, 1,
                               UASSET_ERROR_MALFORMED_PROPERTY));
-    CHECK(
-        expect_read_failure(bad_root_op, sizeof(bad_root_op), 1U, 1, UASSET_ERROR_MALFORMED_PROPERTY));
+    CHECK(expect_read_failure(bad_root_op, sizeof(bad_root_op), 1U, 1,
+                              UASSET_ERROR_MALFORMED_PROPERTY));
     (void)bad_len;
 }
 

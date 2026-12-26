@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "package/package_util.h"
 
@@ -175,23 +176,61 @@ ValueResult<std::string> resolve_export_object_path(const Package& package,
 /// Finds the first local export whose canonical path equals path under ASCII case folding.
 ValueResult<std::optional<std::uint32_t>> find_export_index_by_path(const Package& package,
                                                                     std::string_view path) {
-    const std::size_t export_count = package.exports.entries().size();
-    for (std::size_t index = 0U; index < export_count; ++index) {
-        if (static_cast<std::uint64_t>(index) >
-            static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Export index exceeds supported range",
-                                              "object-reference"));
-        }
+    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
         ValueResult<std::string> candidate =
             resolve_export_object_path(package, static_cast<std::uint32_t>(index));
         if (!candidate) {
             return std::unexpected(candidate.error());
         }
         if (object_paths_equal(*candidate, path)) {
-            return std::optional<std::uint32_t>(static_cast<std::uint32_t>(index));
+            return std::optional<std::uint32_t>(index);
+        }
+        if (index == std::numeric_limits<std::uint32_t>::max()) {
+            break;
         }
     }
     return std::optional<std::uint32_t>();
+}
+
+std::string format_soft_object_path(const Package& package, const SoftObjectPath& path) {
+    if (path.variant == SoftObjectPath::Variant::legacy_fstring_only) {
+        return path.legacy_full_path.to_utf8();
+    }
+    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
+        ValueResult<std::string> base = package.names.resolve_utf8(path.legacy_asset_path);
+        std::string result = base ? *base : std::string();
+        const std::string sub = path.legacy_sub_path.to_utf8();
+        if (!sub.empty()) {
+            result.push_back(':');
+            result += sub;
+        }
+        return result;
+    }
+    const bool package_none = package.names.is_none(path.package_name);
+    const bool asset_none = package.names.is_none(path.asset_name);
+    if (package_none && asset_none && path.sub_path.bytes.empty()) {
+        return {};
+    }
+    std::string result;
+    if (!package_none) {
+        ValueResult<std::string> package_part = package.names.resolve_utf8(path.package_name);
+        if (package_part) {
+            result = *package_part;
+        }
+    }
+    if (!asset_none) {
+        ValueResult<std::string> asset_part = package.names.resolve_utf8(path.asset_name);
+        if (asset_part) {
+            if (!result.empty()) {
+                result.push_back('.');
+            }
+            result += *asset_part;
+        }
+    }
+    if (!path.sub_path.bytes.empty()) {
+        result.push_back(':');
+        result += path.sub_path.bytes;
+    }
+    return result;
 }
 } // namespace libuasset

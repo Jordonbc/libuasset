@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/property_lookup.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/property_lookup.h>
 
 #include <cstdint>
 #include <cstring>
@@ -24,8 +24,8 @@ namespace {
 
 constexpr const char* GSection = "property-lookup";
 constexpr std::uint32_t GAllKeyFlags =
-    UASSET_PROPERTY_KEY_HAS_NAME | UASSET_PROPERTY_KEY_HAS_PROPERTY_GUID | UASSET_PROPERTY_KEY_HAS_ARRAY_INDEX |
-    UASSET_PROPERTY_KEY_HAS_ROOT_TYPE;
+    UASSET_PROPERTY_KEY_HAS_NAME | UASSET_PROPERTY_KEY_HAS_PROPERTY_GUID |
+    UASSET_PROPERTY_KEY_HAS_ARRAY_INDEX | UASSET_PROPERTY_KEY_HAS_ROOT_TYPE;
 
 using libuasset::NameRef;
 using libuasset::Package;
@@ -94,10 +94,11 @@ bool key_matches(const Package& package, const uasset_property_lookup_key& key,
 
 } // namespace
 
-uasset_status uasset_package_lookup_export_properties(const uasset_package* package, uint32_t export_index,
-                                              const uasset_property_lookup_key* key,
-                                              uasset_property_lookup_result** out_result,
-                                              uasset_error* error) {
+uasset_status uasset_package_lookup_export_properties(const uasset_package* package,
+                                                      uint32_t export_index,
+                                                      const uasset_property_lookup_key* key,
+                                                      uasset_property_lookup_result** out_result,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -132,7 +133,7 @@ uasset_status uasset_package_lookup_export_properties(const uasset_package* pack
                 libuasset::decode_object_payload(source, export_index);
             bool has_script = false;
             if (frame) {
-                has_script = frame->info.has_script_block != 0U;
+                has_script = frame->info.has_script_block;
                 result->range.offset = frame->info.script_offset;
                 result->range.length = frame->info.script_size;
                 result->range.export_index = export_index;
@@ -226,8 +227,9 @@ uint32_t uasset_property_lookup_result_count(const uasset_property_lookup_result
 }
 
 uasset_status uasset_property_lookup_result_get(const uasset_property_lookup_result* result,
-                                        uint32_t match_index, uasset_property_lookup_match* out,
-                                        uasset_error* error) {
+                                                uint32_t match_index,
+                                                uasset_property_lookup_match* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -242,10 +244,9 @@ uasset_status uasset_property_lookup_result_get(const uasset_property_lookup_res
         GSection, "Unexpected property lookup match read failure");
 }
 
-uasset_status uasset_property_lookup_result_decode_value(const uasset_package* package,
-                                                 const uasset_property_lookup_result* result,
-                                                 uint32_t match_index,
-                                                 uasset_property_value** out_value, uasset_error* error) {
+uasset_status uasset_property_lookup_result_decode_value(
+    const uasset_package* package, const uasset_property_lookup_result* result,
+    uint32_t match_index, uasset_property_value** out_value, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -315,7 +316,7 @@ uasset_status uasset_property_lookup_result_decode_value(const uasset_package* p
                                     GSection);
             }
             return uasset_package_decode_property_value(package, &range, expected.property_ordinal,
-                                                    out_value, error);
+                                                        out_value, error);
         },
         GSection, "Unexpected property lookup value decode failure");
 }

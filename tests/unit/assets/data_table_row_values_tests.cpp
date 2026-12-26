@@ -126,8 +126,8 @@ void test_row_values_with_caller_schema() {
                         kIntElementSize);
     uasset_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
-    CHECK(uasset_package_decode_schema_list(package.get(), schema_bytes.data(), schema_bytes.size(), 1U,
-                                        &schema, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), schema_bytes.data(), schema_bytes.size(),
+                                            1U, &schema, &consumed, nullptr) == UASSET_OK);
     CHECK(schema != nullptr && consumed == schema_bytes.size() &&
           uasset_schema_list_node_count(schema) == kSchemaNodeCount);
     if (schema == nullptr) {
@@ -137,14 +137,14 @@ void test_row_values_with_caller_schema() {
 
     uasset_data_table_row_values* values = nullptr;
     CHECK(uasset_package_decode_data_table_row_values(package.get(), rows, 0U, schema, &values,
-                                                  nullptr) == UASSET_OK);
+                                                      nullptr) == UASSET_OK);
     CHECK(values != nullptr && uasset_data_table_row_values_count(values) == 2U);
     if (values != nullptr) {
         std::uint32_t schema_node = 0U;
         std::uint32_t tag_ordinal = 0U;
         uasset_property_value* value = nullptr;
         CHECK(uasset_data_table_row_values_get(values, 0U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == UASSET_OK);
+                                               nullptr) == UASSET_OK);
         CHECK(value != nullptr && schema_node == kSchemaFieldIntNode && tag_ordinal == 0U);
         if (value != nullptr) {
             uasset_value_node_info info;
@@ -164,7 +164,7 @@ void test_row_values_with_caller_schema() {
         tag_ordinal = 0U;
         value = nullptr;
         CHECK(uasset_data_table_row_values_get(values, 1U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == UASSET_OK);
+                                               nullptr) == UASSET_OK);
         CHECK(value != nullptr && schema_node == kSchemaFieldStrNode && tag_ordinal == 1U);
         if (value != nullptr) {
             uasset_value_node_info info;
@@ -182,7 +182,7 @@ void test_row_values_with_caller_schema() {
         CHECK(uasset_property_value_get_type_name(nullptr, 0U, &path_text, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_data_table_row_values_get(values, 2U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_data_table_row_values_release(values);
     }
 
@@ -195,17 +195,17 @@ void test_row_values_with_caller_schema() {
     uasset_schema_list* wrong_schema = nullptr;
     consumed = 0U;
     CHECK(uasset_package_decode_schema_list(package.get(), wrong_schema_bytes.data(),
-                                        wrong_schema_bytes.size(), 1U, &wrong_schema, &consumed,
-                                        nullptr) == UASSET_OK &&
+                                            wrong_schema_bytes.size(), 1U, &wrong_schema, &consumed,
+                                            nullptr) == UASSET_OK &&
           wrong_schema != nullptr);
     if (wrong_schema != nullptr) {
         uasset_error error;
         std::memset(&error, 0, sizeof(error));
         CHECK(uasset_package_decode_data_table_row_values(package.get(), rows, 0U, wrong_schema,
-                                                      &unchanged,
-                                                      &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
-        CHECK(unchanged ==
-                  reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U)) &&
+                                                          &unchanged, &error) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED);
+        CHECK(unchanged == reinterpret_cast<uasset_data_table_row_values*>(
+                               static_cast<std::uintptr_t>(1U)) &&
               error.code == UASSET_ERROR_SCHEMA_UNRESOLVED);
         uasset_schema_list_release(wrong_schema);
     }
@@ -213,13 +213,13 @@ void test_row_values_with_caller_schema() {
     uasset_name_ref row_name;
     std::uint64_t stream_offset = 0U;
     std::uint64_t stream_length = 0U;
-    CHECK(uasset_data_table_rows_get(rows, 0U, &row_name, &stream_offset, &stream_length, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_data_table_rows_get(rows, 0U, &row_name, &stream_offset, &stream_length,
+                                     nullptr) == UASSET_OK);
     CHECK(row_name.index == static_cast<std::int32_t>(kRowName) &&
           stream_length == row_stream.size());
     CHECK(uasset_data_table_row_values_count(nullptr) == 0U);
     CHECK(uasset_package_decode_data_table_row_values(package.get(), rows, 1U, schema, &unchanged,
-                                                  nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged ==
           reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U)));
     CHECK(uasset_data_table_row_values_get(nullptr, 0U, nullptr, nullptr, nullptr, nullptr) ==

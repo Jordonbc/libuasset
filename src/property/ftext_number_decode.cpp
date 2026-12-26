@@ -1,3 +1,4 @@
+#include "property/ftext_constants.h"
 #include "property/ftext_decode_util.h"
 #include "property/ftext_value_internal.h"
 
@@ -6,9 +7,8 @@ namespace libuasset::ftext_detail {
 Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                              std::uint32_t parent, std::size_t depth, const DecodeGates& gates) {
     const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<std::uint32_t> created =
-        create_named_node(state, parent, UASSET_VALUE_STRUCT, UASSET_VALUE_ROLE_TEXT_FIELD, "Options",
-                          "NumberFormattingOptions");
+    const ValueResult<std::uint32_t> created = create_named_node(
+        state, parent, GValueKindStruct, GValueRoleTextField, "Options", "NumberFormattingOptions");
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t options = *created;
@@ -32,19 +32,19 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
     if (!grouping)
         return std::unexpected(grouping.error());
     const ValueResult<std::uint32_t> rounding =
-        decode_typed_field(state, reader, base_offset, options, UASSET_VALUE_ROLE_TEXT_FIELD,
-                           "RoundingMode", leaf_type("Int8Property"), depth, gates);
+        decode_typed_field(state, reader, base_offset, options, GValueRoleTextField, "RoundingMode",
+                           leaf_type("Int8Property"), depth, gates);
     if (!rounding)
         return std::unexpected(rounding.error());
     const std::int8_t rounding_value = state.doc.nodes[*rounding].numeric.value.i8;
-    if (rounding_value < 0 || rounding_value > 6)
+    if (rounding_value < 0 || static_cast<std::uint8_t>(rounding_value) > GTextRoundingModeMaximum)
         return std::unexpected(malformed("FNumberFormattingOptions RoundingMode is outside 0..6",
                                          base_offset + reader.position()));
     const char* const limits[] = {"MinimumIntegralDigits", "MaximumIntegralDigits",
                                   "MinimumFractionalDigits", "MaximumFractionalDigits"};
     for (const char* field : limits) {
         const ValueResult<std::uint32_t> node =
-            decode_typed_field(state, reader, base_offset, options, UASSET_VALUE_ROLE_TEXT_FIELD, field,
+            decode_typed_field(state, reader, base_offset, options, GValueRoleTextField, field,
                                leaf_type("IntProperty"), depth, gates);
         if (!node)
             return std::unexpected(node.error());
@@ -57,7 +57,7 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
 Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                             std::uint32_t root, std::size_t depth, const DecodeGates& gates) {
     const ValueResult<std::uint32_t> source = decode_format_argument_value(
-        state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD, depth, gates);
+        state, reader, base_offset, root, GValueRoleTextField, depth, gates);
     if (!source)
         return std::unexpected(source.error());
     const Status source_name =
@@ -70,7 +70,7 @@ Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint6
     if (!read_bool)
         return std::unexpected(normalized(read_bool.error()));
     const ValueResult<std::uint32_t> options_marker = create_named_node(
-        state, root, UASSET_VALUE_BOOL, UASSET_VALUE_ROLE_TEXT_FIELD, "HasFormatOptions", "bool");
+        state, root, GValueKindBool, GValueRoleTextField, "HasFormatOptions", "bool");
     if (!options_marker)
         return std::unexpected(options_marker.error());
     state.doc.nodes[*options_marker].boolean = has_options ? 1U : 0U;
@@ -83,8 +83,8 @@ Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint6
             return std::unexpected(options.error());
     }
     const ValueResult<std::uint32_t> culture =
-        decode_typed_field(state, reader, base_offset, root, UASSET_VALUE_ROLE_TEXT_FIELD,
-                           "CultureName", leaf_type("StrProperty"), depth, gates);
+        decode_typed_field(state, reader, base_offset, root, GValueRoleTextField, "CultureName",
+                           leaf_type("StrProperty"), depth, gates);
     if (!culture)
         return std::unexpected(culture.error());
     return {};

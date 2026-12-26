@@ -385,8 +385,10 @@ inline bool add_blueprint_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_i32(&value, 1);
     blueprint_fixture_put_i32(&value, package->class_extension_ref);
     put_array_tag(&payload, package, "Extensions", "ObjectProperty", value);
-    put_fstring_tag(&payload, package, "Status", "StrProperty", "OK");
-    put_fstring_tag(&payload, package, "BlueprintDisplayName", "StrProperty", "My Display");
+    put_fstring_tag(&payload, package, "Status", "StrProperty",
+                    "Blueprint status string long enough to allocate");
+    put_fstring_tag(&payload, package, "BlueprintDisplayName", "StrProperty",
+                    "Blueprint display name long enough to allocate");
     put_i32_tag(&payload, package, "UnknownCustomProperty", 123);
 
     value.size = 0U;
@@ -397,8 +399,8 @@ inline bool add_blueprint_export(BlueprintSweepFixture& fixture) {
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 0);
     blueprint_fixture_put_i32(&value, 2);
-    blueprint_fixture_put_fstring(&value, "NS1");
-    blueprint_fixture_put_fstring(&value, "NS3");
+    blueprint_fixture_put_fstring(&value, "Imported namespace one long enough to allocate");
+    blueprint_fixture_put_fstring(&value, "Imported namespace two long enough to allocate");
     {
         const blueprint_fixture_type_node nodes[] = {{tag_name(package, "SetProperty"), 1},
                                                      {tag_name(package, "StrProperty"), 0}};
@@ -407,8 +409,8 @@ inline bool add_blueprint_export(BlueprintSweepFixture& fixture) {
     }
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 2);
-    blueprint_fixture_put_fstring(&value, "HiddenA");
-    blueprint_fixture_put_fstring(&value, "HiddenB");
+    blueprint_fixture_put_fstring(&value, "Hidden category A long enough to allocate");
+    blueprint_fixture_put_fstring(&value, "Hidden category B long enough to allocate");
     put_array_tag(&payload, package, "HideCategories", "StrProperty", value);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 0);
@@ -513,8 +515,10 @@ inline bool add_node_export(BlueprintSweepFixture& fixture) {
     put_i32_tag(&payload, package, "ErrorType", 3);
     put_u8_tag(&payload, package, "AdvancedPinDisplay", "ByteProperty", 1U);
     put_u8_tag(&payload, package, "EnabledState", "ByteProperty", 2U);
-    put_fstring_tag(&payload, package, "NodeComment", "StrProperty", "Node Comment");
-    put_fstring_tag(&payload, package, "ErrorMsg", "StrProperty", "Error Text");
+    put_fstring_tag(&payload, package, "NodeComment", "StrProperty",
+                    "Node comment long enough to allocate");
+    put_fstring_tag(&payload, package, "ErrorMsg", "StrProperty",
+                    "Error message long enough to allocate");
     put_guid_tag(&payload, package, "NodeGuid", 0xDEU, 0xADU, 0xBEU, 0xEFU);
     blueprint_fixture_put_terminator(&payload);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size);
@@ -695,8 +699,8 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
         const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result =
-            injected_call(failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
+        SweepResult result = injected_call(
+            failure_index, [&]() -> uasset_status { return operation(outputs, &error); });
         end_injection();
         check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
         if (result.escaped_exception) {
@@ -745,8 +749,8 @@ void free_case(const char* label, Operation operation, Verify verify, Cleanup cl
     Outputs outputs{};
     uasset_error error{};
     std::memset(&error, 0x5A, sizeof(error));
-    SweepResult result =
-        injected_call(kFailureDisabled, [&]() -> uasset_status { return operation(outputs, &error); });
+    SweepResult result = injected_call(
+        kFailureDisabled, [&]() -> uasset_status { return operation(outputs, &error); });
     end_injection();
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
     check(result.allocation_attempts == 0, "result.allocation_attempts == 0", __LINE__);

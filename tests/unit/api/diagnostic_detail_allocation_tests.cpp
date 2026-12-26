@@ -129,8 +129,8 @@ void test_make_uasset_strings_allocation_failure() {
 }
 
 /** Verifies aliased diagnostic detail output strings are rejected without mutation. */
-void check_aliased_diagnostic_outputs(uasset_package* package, uasset_string* category, uasset_string* section,
-                                      uasset_string* message) {
+void check_aliased_diagnostic_outputs(uasset_package* package, uasset_string* category,
+                                      uasset_string* section, uasset_string* message) {
     const long baseline = live_allocations();
     uasset_diagnostic_info info;
     std::memset(&info, 0x5A, sizeof(info));
@@ -139,8 +139,8 @@ void check_aliased_diagnostic_outputs(uasset_package* package, uasset_string* ca
     const uasset_string before_section = *section;
     const uasset_string before_message = *message;
     uasset_error error{};
-    const uasset_status status =
-        uasset_package_get_diagnostic_detail(package, 0U, &info, category, section, message, &error);
+    const uasset_status status = uasset_package_get_diagnostic_detail(package, 0U, &info, category,
+                                                                      section, message, &error);
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
@@ -154,7 +154,8 @@ void check_aliased_diagnostic_outputs(uasset_package* package, uasset_string* ca
 void test_diagnostic_detail_rejects_aliased_outputs() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -198,8 +199,8 @@ void test_asset_registry_object_rejects_aliased_outputs() {
     uint32_t tag_count = 0x5AU;
     const long baseline = live_allocations();
     uasset_error error{};
-    const uasset_status status =
-        uasset_package_get_asset_registry_object(package, 0U, &aliased, &aliased, &tag_count, &error);
+    const uasset_status status = uasset_package_get_asset_registry_object(
+        package, 0U, &aliased, &aliased, &tag_count, &error);
     CHECK(status == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(aliased.data == before.data && aliased.length == before.length);
@@ -219,7 +220,8 @@ void test_diagnostic_detail_allocation_failures() {
     }
     const long before_open = live_allocations();
     uasset_error open_error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -248,7 +250,7 @@ void test_diagnostic_detail_allocation_failures() {
         begin_injection(failure_index);
         try {
             status = uasset_package_get_diagnostic_detail(package, 0U, &info, &category, &section,
-                                                      &message, &error);
+                                                          &message, &error);
         } catch (...) {
             escaped = true;
         }

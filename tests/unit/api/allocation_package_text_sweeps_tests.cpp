@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/compact_string.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/compact_string.h>
 #include <libuasset/advanced/property/delegates.h>
 #include <libuasset/advanced/property/field_path.h>
 #include <libuasset/advanced/property/fstring.h>
@@ -25,7 +25,8 @@ namespace {
 
 using PackageOwner = std::unique_ptr<uasset_package, decltype(&uasset_package_release)>;
 using FStringOwner = std::unique_ptr<uasset_fstring_value, decltype(&uasset_fstring_release)>;
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 constexpr std::uint32_t GModernUe5 = 1012U;
 constexpr std::int32_t GFtextNoneMarkerVersion = 32;
@@ -83,7 +84,8 @@ constexpr std::size_t GDirectSoftWidth = 22U;
 constexpr std::size_t GIndexedSoftWidth = 4U;
 constexpr int32_t GSoftModernVersion = 193;
 constexpr std::uint32_t GSoftReplacementIndex = 1U;
-const uasset_custom_version_key GSoftFortniteKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
+const uasset_custom_version_key GSoftFortniteKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
+                                                 0x0DEAC7D6U};
 
 struct PayloadState {
     std::uint32_t schema_kind = GHookKind;
@@ -92,8 +94,8 @@ struct PayloadState {
 };
 
 uasset_status decode_payload(void* user_data, const std::uint8_t* data, std::size_t available_size,
-                         uasset_delegate_payload_value* out_value, std::size_t* consumed,
-                         uasset_error* error) {
+                             uasset_delegate_payload_value* out_value, std::size_t* consumed,
+                             uasset_error* error) {
     (void)data;
     (void)error;
     const PayloadState* state = static_cast<const PayloadState*>(user_data);
@@ -188,8 +190,8 @@ PackageOwner make_compact_package(uasset_tagged_stream_range& range) {
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index,
+                                    nullptr) == UASSET_OK);
     return package;
 }
 
@@ -232,7 +234,7 @@ PackageOwner make_delegate_package(bool with_export, bool suffix_names) {
     import.object_name.index = 4;
     CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK);
     CHECK(uasset_package_declare_custom_version(package.get(), GForniteKey, GForniteDelegateVersion,
-                                            nullptr) == UASSET_OK);
+                                                nullptr) == UASSET_OK);
     if (with_export) {
         const std::uint8_t holder[] = {0x19U};
         uasset_export_info entry{};
@@ -240,7 +242,7 @@ PackageOwner make_delegate_package(bool with_export, bool suffix_names) {
         entry.object_name.index = 5;
         entry.first_export_dependency = -1;
         CHECK(uasset_package_add_export(package.get(), &entry, holder, sizeof(holder), &index,
-                                    nullptr) == UASSET_OK);
+                                        nullptr) == UASSET_OK);
     } else {
         (void)suffix_names;
     }
@@ -294,7 +296,7 @@ DelegateStream make_delegate_stream(std::vector<std::uint8_t> stream) {
     entry.script_serialization_end_offset = static_cast<std::int64_t>(end);
     std::uint32_t index = 0U;
     CHECK(uasset_package_add_export(fixture.package.get(), &entry, fixture.payload.data(),
-                                fixture.payload.size(), &index, nullptr) == UASSET_OK);
+                                    fixture.payload.size(), &index, nullptr) == UASSET_OK);
     fixture.range = uasset_tagged_stream_range{begin, end - begin, index, 1U};
     return fixture;
 }
@@ -340,7 +342,7 @@ SoftPathFixture make_soft_fixture(bool indexed) {
         return fixture;
     }
     CHECK(uasset_package_declare_custom_version(fixture.package.get(), GSoftFortniteKey,
-                                            GSoftModernVersion, nullptr) == UASSET_OK);
+                                                GSoftModernVersion, nullptr) == UASSET_OK);
     const char* const names[] = {
         "None",   "/Script/CoreUObject", "Package",        "Class",       "Object", "Holder",
         "Target", "SoftObjectProperty",  "/Game/Original", "/Game/Other", "Asset",  "Renamed"};
@@ -380,7 +382,7 @@ SoftPathFixture make_soft_fixture(bool indexed) {
     entry.script_serialization_end_offset =
         static_cast<std::int64_t>(fixture.range.offset + fixture.range.length);
     CHECK(uasset_package_add_export(fixture.package.get(), &entry, fixture.wire.data(),
-                                fixture.wire.size(), &index, nullptr) == UASSET_OK);
+                                    fixture.wire.size(), &index, nullptr) == UASSET_OK);
     fixture.package->package.summary.soft_object_paths_count =
         static_cast<std::int32_t>(fixture.package->package.soft_object_paths.entries.size());
     return fixture;
@@ -431,7 +433,8 @@ void sweep_ftext_histories() {
         sweep_package_case<NoOutput>(
             "uasset_package_set_ftext_base_source", base.package.get(),
             [&base, &replacement](uasset_package* p, NoOutput&, uasset_error* e) {
-                return uasset_package_set_ftext_base_source(p, &base.range, 0U, replacement.get(), e);
+                return uasset_package_set_ftext_base_source(p, &base.range, 0U, replacement.get(),
+                                                            e);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
     }
@@ -468,7 +471,8 @@ void sweep_ftext_histories() {
         sweep_package_case<NoOutput>(
             "uasset_package_set_ftext_none_string", none_package.get(),
             [none_range, &replacement](uasset_package* p, NoOutput&, uasset_error* e) {
-                return uasset_package_set_ftext_none_string(p, &none_range, 0U, replacement.get(), e);
+                return uasset_package_set_ftext_none_string(p, &none_range, 0U, replacement.get(),
+                                                            e);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
     }
@@ -500,7 +504,8 @@ void sweep_ftext_histories() {
         sweep_package_case<NoOutput>(
             "uasset_package_set_ftext_table_key", table.package.get(),
             [&table, &replacement](uasset_package* p, NoOutput&, uasset_error* e) {
-                return uasset_package_set_ftext_table_key(p, &table.range, 0U, replacement.get(), e);
+                return uasset_package_set_ftext_table_key(p, &table.range, 0U, replacement.get(),
+                                                          e);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
     }
@@ -512,8 +517,8 @@ void sweep_ftext_histories() {
         sweep_package_case<TextOutput>(
             "uasset_package_get_ftext_property_value", base.package.get(),
             [&base](uasset_package* p, TextOutput& o, uasset_error* e) {
-                return uasset_package_get_ftext_property_value(p, &base.range, 0U, nullptr, &o.value,
-                                                           e);
+                return uasset_package_get_ftext_property_value(p, &base.range, 0U, nullptr,
+                                                               &o.value, e);
             },
             [](const TextOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -542,7 +547,7 @@ void sweep_compact_strings() {
         "uasset_package_get_compact_string_property", package.get(),
         [range](uasset_package* p, CompactOutput& o, uasset_error* e) {
             return uasset_package_get_compact_string_property(p, &range, 0U, &o.encoding, &o.bytes,
-                                                          &o.size, e);
+                                                              &o.size, e);
         },
         [](const CompactOutput& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -559,8 +564,8 @@ void sweep_compact_strings() {
     sweep_package_case<NoOutput>(
         "uasset_package_set_compact_string_property", package.get(),
         [range](uasset_package* p, NoOutput&, uasset_error* e) {
-            return uasset_package_set_compact_string_property(p, &range, 0U, UASSET_COMPACT_STRING_UTF8,
-                                                          GCompactTo, GCompactLength, e);
+            return uasset_package_set_compact_string_property(
+                p, &range, 0U, UASSET_COMPACT_STRING_UTF8, GCompactTo, GCompactLength, e);
         },
         [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
 }
@@ -586,8 +591,8 @@ void sweep_delegates() {
     sweep_package_case<ScriptOutput>(
         "uasset_package_decode_script_delegate", package.get(),
         [&suffix_record, &hook](uasset_package* p, ScriptOutput& o, uasset_error* e) {
-            return uasset_package_decode_script_delegate(p, suffix_record.data(), suffix_record.size(),
-                                                     &hook, &o.value, &o.consumed, e);
+            return uasset_package_decode_script_delegate(
+                p, suffix_record.data(), suffix_record.size(), &hook, &o.value, &o.consumed, e);
         },
         [](const ScriptOutput& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -608,7 +613,7 @@ void sweep_delegates() {
         "uasset_package_decode_multicast_delegate", package.get(),
         [&multicast](uasset_package* p, ListOutput& o, uasset_error* e) {
             return uasset_package_decode_multicast_delegate(p, multicast.data(), multicast.size(),
-                                                        nullptr, &o.list, e);
+                                                            nullptr, &o.list, e);
         },
         [](const ListOutput& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -637,7 +642,8 @@ void sweep_delegates() {
         sweep_package_case<SingleOutput>(
             "uasset_package_get_delegate_property", stream.package.get(),
             [&stream](uasset_package* p, SingleOutput& o, uasset_error* e) {
-                return uasset_package_get_delegate_property(p, &stream.range, 0U, nullptr, &o.value, e);
+                return uasset_package_get_delegate_property(p, &stream.range, 0U, nullptr, &o.value,
+                                                            e);
             },
             [](const SingleOutput&, const SweepResult&) {},
             [](SingleOutput& o) { uasset_script_delegate_value_release(&o.value); });
@@ -645,7 +651,7 @@ void sweep_delegates() {
             "uasset_package_get_multicast_delegate_property", stream.package.get(),
             [&stream](uasset_package* p, ListOutput& o, uasset_error* e) {
                 return uasset_package_get_multicast_delegate_property(p, &stream.range, 1U, nullptr,
-                                                                  &o.list, e);
+                                                                      &o.list, e);
             },
             [](const ListOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -697,8 +703,8 @@ void sweep_soft_paths() {
         sweep_package_case<ValueOutput>(
             "uasset_package_decode_soft_path_value", direct.package.get(),
             [value_data, &direct](uasset_package* p, ValueOutput& o, uasset_error* e) {
-                return uasset_package_decode_soft_path_value(p, value_data, direct.value_size, &o.value,
-                                                         e);
+                return uasset_package_decode_soft_path_value(p, value_data, direct.value_size,
+                                                             &o.value, e);
             },
             [](const ValueOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -710,7 +716,7 @@ void sweep_soft_paths() {
             "uasset_package_decode_soft_path_compat", direct.package.get(),
             [value_data, &direct](uasset_package* p, DecodedOutput& o, uasset_error* e) {
                 return uasset_package_decode_soft_path_compat(p, value_data, direct.value_size,
-                                                          &o.value, e);
+                                                              &o.value, e);
             },
             [](const DecodedOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -735,7 +741,8 @@ void sweep_soft_paths() {
         sweep_package_case<DecodedOutput>(
             "uasset_package_get_soft_path_property_compat", direct.package.get(),
             [&direct](uasset_package* p, DecodedOutput& o, uasset_error* e) {
-                return uasset_package_get_soft_path_property_compat(p, &direct.range, 0U, &o.value, e);
+                return uasset_package_get_soft_path_property_compat(p, &direct.range, 0U, &o.value,
+                                                                    e);
             },
             [](const DecodedOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {

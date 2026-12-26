@@ -7,12 +7,13 @@
 #include <utility>
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
+#include "api/advanced/blueprint/c_api_blueprint_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
 #include "blueprint/blueprint_reflected.h"
 #include "blueprint/blueprint_value_node.h"
 #include "package/package_object_class.h"
-#include <libuasset/advanced/property/object_properties.h>
+#include "property/object_property_frame.h"
 
 /** Owned C ABI graph snapshot. */
 struct uasset_blueprint_graph {
@@ -26,10 +27,13 @@ using libuasset::BlueprintFormat;
 using libuasset::DecodedPropertyValue;
 using libuasset::Guid;
 using libuasset::ValueResult;
+using libuasset::blueprint_reflected::ReflectedField;
 using libuasset::blueprint_reflected::ReflectedObject;
 using libuasset::blueprint_reflected::ReflectedTag;
+using libuasset::blueprint_reflected::ReflectedTagState;
 using libuasset::c_api_blueprint_detail::copy_string;
 using libuasset::c_api_blueprint_detail::fail;
+using libuasset::c_api_blueprint_detail::find_public_tag;
 using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
@@ -38,7 +42,7 @@ constexpr const char* GSection = "blueprint";
 
 /** Decoded document when the tag value decoded successfully. */
 const DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
-    if (record == nullptr || record->decode_state != UASSET_BLUEPRINT_TAG_DECODED ||
+    if (record == nullptr || record->state != ReflectedTagState::decoded ||
         record->document.nodes.empty()) {
         return nullptr;
     }
@@ -47,7 +51,7 @@ const DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
 
 /** Extracts an optional scalar reference field. */
 std::int32_t optional_ref(const ReflectedObject& object, uint32_t field_id, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     present = false;
     if (document == nullptr) {
@@ -64,7 +68,7 @@ std::int32_t optional_ref(const ReflectedObject& object, uint32_t field_id, bool
 
 /** Extracts an optional signed integer field. */
 std::int32_t optional_i32(const ReflectedObject& object, uint32_t field_id, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     present = false;
     if (document == nullptr) {
@@ -80,7 +84,7 @@ std::int32_t optional_i32(const ReflectedObject& object, uint32_t field_id, bool
 
 /** Extracts an optional byte field. */
 std::uint8_t optional_u8(const ReflectedObject& object, uint32_t field_id, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     present = false;
     if (document == nullptr) {
@@ -96,7 +100,7 @@ std::uint8_t optional_u8(const ReflectedObject& object, uint32_t field_id, bool&
 
 /** Extracts an optional boolean field. */
 bool optional_bool(const ReflectedObject& object, uint32_t field_id, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     present = false;
     if (document == nullptr) {
@@ -112,7 +116,7 @@ bool optional_bool(const ReflectedObject& object, uint32_t field_id, bool& prese
 
 /** Extracts an optional GUID field. */
 Guid optional_guid(const ReflectedObject& object, uint32_t field_id, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     present = false;
     if (document == nullptr) {
@@ -128,7 +132,7 @@ Guid optional_guid(const ReflectedObject& object, uint32_t field_id, bool& prese
 
 /** Counts decoded array elements for a field. */
 std::uint32_t array_count(const ReflectedObject& object, uint32_t field_id) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object, field_id);
+    const ReflectedTag* record = find_public_tag(object, field_id);
     const DecodedPropertyValue* document = decoded_document(record);
     if (document == nullptr || document->nodes.empty() ||
         document->nodes[0].kind != UASSET_VALUE_ARRAY) {
@@ -140,11 +144,11 @@ std::uint32_t array_count(const ReflectedObject& object, uint32_t field_id) {
 
 /** Fills public tag metadata for a graph tag. */
 uasset_status fill_tag_info(const ReflectedObject& object, const ReflectedTag& record,
-                        uasset_blueprint_tag_info& target, uasset_error* error) {
+                            uasset_blueprint_tag_info& target, uasset_error* error) {
     target = {};
     target.struct_size = static_cast<std::uint32_t>(sizeof(target));
-    target.matched_field = record.field_id;
-    target.decode_state = record.decode_state;
+    target.matched_field = libuasset::c_api_blueprint_detail::field_to_public(record.field);
+    target.decode_state = libuasset::c_api_blueprint_detail::tag_state_to_public(record.state);
     target.name.index = record.tag.name.index;
     target.name.number = record.tag.name.number;
     target.root_type.index = record.tag.legacy_type.index;
@@ -159,14 +163,14 @@ uasset_status fill_tag_info(const ReflectedObject& object, const ReflectedTag& r
     target.skipped_serialize = record.skipped_serialize ? 1U : 0U;
     target.modern = record.modern ? 1U : 0U;
     target.flags = record.tag.flags;
-    target.tag_offset = object.frame.stream.offset + record.tag.tag_offset;
+    target.tag_offset = object.frame.stream_offset + record.tag.tag_offset;
     target.tag_size = record.tag.tag_size;
-    target.value_offset = object.frame.stream.offset + record.tag.value_offset;
+    target.value_offset = object.frame.stream_offset + record.tag.value_offset;
     target.value_size = record.tag.value_size;
     const std::string* strings[4] = {&record.stored_name, &record.effective_name,
                                      &record.root_type_name, &record.type_tree_text};
-    uasset_string* outputs[4] = {&target.property_name, &target.effective_name, &target.root_type_name,
-                             &target.type_tree_text};
+    uasset_string* outputs[4] = {&target.property_name, &target.effective_name,
+                                 &target.root_type_name, &target.type_tree_text};
     for (std::size_t index = 0; index < 4U; ++index) {
         const uasset_status status = copy_string(*strings[index], outputs[index], error);
         if (status != UASSET_OK) {
@@ -188,8 +192,8 @@ uasset_status fill_tag_info(const ReflectedObject& object, const ReflectedTag& r
 } // namespace
 
 uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t export_index,
-                                    const uasset_blueprint_format* format, uasset_blueprint_graph** out,
-                                    uasset_error* error) {
+                                            const uasset_blueprint_format* format,
+                                            uasset_blueprint_graph** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -197,7 +201,8 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format and output are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -207,8 +212,8 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
             const libuasset::ExportEntry& entry = package->package.exports.entries()[export_index];
             const uint32_t object_kind = libuasset::blueprint_reflected::classify_object_path(
                 package->package, entry.class_index);
-            if (object_kind != UASSET_BLUEPRINT_OBJECT_ED_GRAPH &&
-                object_kind != UASSET_BLUEPRINT_OBJECT_ED_GRAPH_NODE) {
+            if (object_kind != libuasset::blueprint_reflected::object_kind::ed_graph &&
+                object_kind != libuasset::blueprint_reflected::object_kind::ed_graph_node) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Export class path is not UEdGraph or UEdGraphNode");
             }
@@ -217,17 +222,15 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            uasset_object_property_frame frame{};
-            uasset_tagged_property_list* list = nullptr;
-            const uasset_status frame_status =
-                uasset_package_read_export_properties(package, export_index, &frame, &list, error);
-            if (frame_status != UASSET_OK) {
-                return frame_status;
+            const ValueResult<libuasset::blueprint_reflected::ReflectedFrame> frame =
+                libuasset::c_api_blueprint_detail::read_reflected_frame(package->package,
+                                                                        export_index);
+            if (!frame) {
+                return set_error(error, frame.error());
             }
-            uasset_tagged_property_list_release(list);
             ValueResult<ReflectedObject> reflected =
                 libuasset::blueprint_reflected::parse_reflected_object(
-                    package->package, export_index, frame, object_kind, *class_path);
+                    package->package, export_index, *frame, object_kind, *class_path);
             if (!reflected) {
                 return set_error(error, reflected.error());
             }
@@ -243,8 +246,9 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
         GSection, "Unexpected Blueprint graph decode failure");
 }
 
-uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* graph, uasset_blueprint_graph_info* out,
-                                      uasset_error* error) {
+uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* graph,
+                                              uasset_blueprint_graph_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -252,34 +256,35 @@ uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* grap
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Graph and output are required");
             }
             const ReflectedObject& data = graph->data;
+            const libuasset::blueprint_reflected::ReflectedFrame& frame = data.frame;
             uasset_blueprint_graph_info info{};
             info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-            info.kind = data.kind == UASSET_BLUEPRINT_OBJECT_ED_GRAPH
+            info.kind = data.kind == libuasset::blueprint_reflected::object_kind::ed_graph
                             ? UASSET_BLUEPRINT_GRAPH_ED_GRAPH
                             : UASSET_BLUEPRINT_GRAPH_ED_GRAPH_NODE;
             info.export_index = data.export_index;
             info.tag_count = static_cast<std::uint32_t>(data.tags.size());
             for (const ReflectedTag& tag : data.tags) {
-                if (tag.field_id == UASSET_BLUEPRINT_FIELD_UNKNOWN) {
+                if (tag.field == ReflectedField::unknown) {
                     ++info.unknown_field_count;
                 }
-                if (tag.decode_state == UASSET_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED) {
+                if (tag.state == ReflectedTagState::opaque_unsupported) {
                     ++info.opaque_value_count;
                 }
             }
             info.node_ref_count = array_count(data, UASSET_BLUEPRINT_FIELD_NODES);
             info.subgraph_ref_count = array_count(data, UASSET_BLUEPRINT_FIELD_SUBGRAPHS);
-            info.stream_offset = data.frame.stream.offset;
-            info.stream_length = data.frame.stream.length;
-            info.native_tail_offset = data.frame.native_tail_offset;
-            info.trailing_offset = data.frame.native_tail_offset;
+            info.stream_offset = frame.stream_offset;
+            info.stream_length = frame.stream_length;
+            info.native_tail_offset = frame.native_tail_offset;
+            info.trailing_offset = frame.native_tail_offset;
             info.trailing_size = data.trailing_bytes.size();
             for (std::size_t index = 0; index < 4U; ++index) {
-                info.lazy_guid_words[index] = data.frame.lazy_guid_words[index];
+                info.lazy_guid_words[index] = frame.lazy_guid_words[index];
             }
-            info.has_lazy_guid_marker = data.frame.has_lazy_guid_marker;
-            info.has_lazy_guid = data.frame.has_lazy_guid;
-            info.is_class_default_object = data.frame.is_class_default_object;
+            info.has_lazy_guid_marker = frame.has_lazy_guid_marker;
+            info.has_lazy_guid = frame.has_lazy_guid;
+            info.is_class_default_object = frame.is_class_default_object;
             info.has_trailing_bytes = !data.trailing_bytes.empty() ? 1U : 0U;
             bool present = false;
             info.schema_ref = optional_ref(data, UASSET_BLUEPRINT_FIELD_SCHEMA, present);
@@ -287,10 +292,12 @@ uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* grap
             const bool editable = optional_bool(data, UASSET_BLUEPRINT_FIELD_B_EDITABLE, present);
             info.has_editable = present ? 1U : 0U;
             info.editable = editable ? 1U : 0U;
-            const bool deletion = optional_bool(data, UASSET_BLUEPRINT_FIELD_B_ALLOW_DELETION, present);
+            const bool deletion =
+                optional_bool(data, UASSET_BLUEPRINT_FIELD_B_ALLOW_DELETION, present);
             info.has_allow_deletion = present ? 1U : 0U;
             info.allow_deletion = deletion ? 1U : 0U;
-            const bool renaming = optional_bool(data, UASSET_BLUEPRINT_FIELD_B_ALLOW_RENAMING, present);
+            const bool renaming =
+                optional_bool(data, UASSET_BLUEPRINT_FIELD_B_ALLOW_RENAMING, present);
             info.has_allow_renaming = present ? 1U : 0U;
             info.allow_renaming = renaming ? 1U : 0U;
             const Guid graph_guid = optional_guid(data, UASSET_BLUEPRINT_FIELD_GRAPH_GUID, present);
@@ -330,8 +337,8 @@ uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* grap
         GSection, "Unexpected Blueprint graph info failure");
 }
 
-uasset_status uasset_blueprint_graph_get_class_path(const uasset_blueprint_graph* graph, uasset_string* out,
-                                            uasset_error* error) {
+uasset_status uasset_blueprint_graph_get_class_path(const uasset_blueprint_graph* graph,
+                                                    uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -357,7 +364,7 @@ uint32_t uasset_blueprint_graph_tag_count(const uasset_blueprint_graph* graph) {
 }
 
 uasset_status uasset_blueprint_graph_get_tag(const uasset_blueprint_graph* graph, uint32_t index,
-                                     uasset_blueprint_tag_info* out, uasset_error* error) {
+                                             uasset_blueprint_tag_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -378,9 +385,9 @@ uasset_status uasset_blueprint_graph_get_tag(const uasset_blueprint_graph* graph
         GSection, "Unexpected Blueprint graph tag info failure");
 }
 
-uasset_status uasset_blueprint_graph_get_tag_raw(const uasset_blueprint_graph* graph, uint32_t index,
-                                         const uint8_t** out_data, size_t* out_size,
-                                         uasset_error* error) {
+uasset_status uasset_blueprint_graph_get_tag_raw(const uasset_blueprint_graph* graph,
+                                                 uint32_t index, const uint8_t** out_data,
+                                                 size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -404,8 +411,8 @@ uasset_status uasset_blueprint_graph_get_tag_raw(const uasset_blueprint_graph* g
 }
 
 uasset_status uasset_blueprint_graph_get_trailing_bytes(const uasset_blueprint_graph* graph,
-                                                const uint8_t** out_data, size_t* out_size,
-                                                uasset_error* error) {
+                                                        const uint8_t** out_data, size_t* out_size,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -420,8 +427,9 @@ uasset_status uasset_blueprint_graph_get_trailing_bytes(const uasset_blueprint_g
         GSection, "Unexpected Blueprint graph trailing bytes failure");
 }
 
-uasset_status uasset_blueprint_graph_ref_array_count(const uasset_blueprint_graph* graph, uint32_t field_id,
-                                             uint32_t* out_count, uasset_error* error) {
+uasset_status uasset_blueprint_graph_ref_array_count(const uasset_blueprint_graph* graph,
+                                                     uint32_t field_id, uint32_t* out_count,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -434,16 +442,16 @@ uasset_status uasset_blueprint_graph_ref_array_count(const uasset_blueprint_grap
         GSection, "Unexpected Blueprint graph reference array count failure");
 }
 
-uasset_status uasset_blueprint_graph_ref_array_get(const uasset_blueprint_graph* graph, uint32_t field_id,
-                                           uint32_t index, int32_t* out_ref, uasset_error* error) {
+uasset_status uasset_blueprint_graph_ref_array_get(const uasset_blueprint_graph* graph,
+                                                   uint32_t field_id, uint32_t index,
+                                                   int32_t* out_ref, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (graph == nullptr || out_ref == nullptr) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Graph and output are required");
             }
-            const ReflectedTag* record =
-                libuasset::blueprint_reflected::find_tag(graph->data, field_id);
+            const ReflectedTag* record = find_public_tag(graph->data, field_id);
             const DecodedPropertyValue* document = decoded_document(record);
             if (document == nullptr) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -466,16 +474,16 @@ uasset_status uasset_blueprint_graph_ref_array_get(const uasset_blueprint_graph*
         GSection, "Unexpected Blueprint graph reference array failure");
 }
 
-uasset_status uasset_blueprint_graph_get_string(const uasset_blueprint_graph* graph, uint32_t field_id,
-                                        uasset_string* out, uasset_error* error) {
+uasset_status uasset_blueprint_graph_get_string(const uasset_blueprint_graph* graph,
+                                                uint32_t field_id, uasset_string* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (graph == nullptr || out == nullptr) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Graph and output are required");
             }
-            const ReflectedTag* record =
-                libuasset::blueprint_reflected::find_tag(graph->data, field_id);
+            const ReflectedTag* record = find_public_tag(graph->data, field_id);
             const DecodedPropertyValue* document = decoded_document(record);
             if (document == nullptr) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -498,8 +506,8 @@ uasset_status uasset_blueprint_graph_get_string(const uasset_blueprint_graph* gr
 }
 
 uasset_status uasset_blueprint_graph_get_raw_stream(const uasset_blueprint_graph* graph,
-                                            const uint8_t** out_data, size_t* out_size,
-                                            uasset_error* error) {
+                                                    const uint8_t** out_data, size_t* out_size,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -519,9 +527,10 @@ void uasset_blueprint_graph_release(uasset_blueprint_graph* graph) {
 }
 
 uasset_status uasset_blueprint_decode_node_pins_auto(uasset_package* package, uint32_t export_index,
-                                             const uasset_blueprint_format* format,
-                                             uasset_blueprint_pin_list** out, uint64_t* out_pins_offset,
-                                             uasset_error* error) {
+                                                     const uasset_blueprint_format* format,
+                                                     uasset_blueprint_pin_list** out,
+                                                     uint64_t* out_pins_offset,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -530,7 +539,8 @@ uasset_status uasset_blueprint_decode_node_pins_auto(uasset_package* package, ui
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, outputs are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -551,27 +561,26 @@ uasset_status uasset_blueprint_decode_node_pins_auto(uasset_package* package, ui
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Automatic Pins discovery requires an exact UEdGraphNode export");
             }
-            uasset_object_property_frame frame{};
-            uasset_tagged_property_list* list = nullptr;
-            const uasset_status frame_status =
-                uasset_package_read_export_properties(package, export_index, &frame, &list, error);
-            if (frame_status != UASSET_OK) {
-                return frame_status;
+            const ValueResult<libuasset::blueprint_reflected::ReflectedFrame> frame =
+                libuasset::c_api_blueprint_detail::read_reflected_frame(package->package,
+                                                                        export_index);
+            if (!frame) {
+                return set_error(error, frame.error());
             }
-            uasset_tagged_property_list_release(list);
-            if (frame.is_class_default_object != 0U) {
+            if (frame->is_class_default_object) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "CDO bodies do not carry the UEdGraphNode native Pins array");
             }
             std::span<const std::uint8_t> payload;
             if (!package->package.get_export_payload(export_index, payload)) {
-                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable");
+                return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                            "Export payload is unavailable");
             }
-            if (frame.native_tail_offset > payload.size()) {
+            if (frame->native_tail_offset > payload.size()) {
                 return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "UEdGraphNode native tail offset exceeds payload");
             }
-            const std::uint64_t pins_offset = frame.native_tail_offset;
+            const std::uint64_t pins_offset = frame->native_tail_offset;
             if (pins_offset == payload.size()) {
                 return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "UEdGraphNode payload lacks the required native Pins array");

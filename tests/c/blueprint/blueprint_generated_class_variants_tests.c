@@ -65,7 +65,8 @@ static void test_generated_class_variants(void) {
     uasset_blueprint_format format = make_format();
     uasset_error error = {0};
     uasset_blueprint_object* object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     uasset_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
@@ -74,7 +75,8 @@ static void test_generated_class_variants(void) {
     uasset_blueprint_object_release(object);
 
     object = NULL;
-    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) ==
+          UASSET_OK);
     CHECK(uasset_blueprint_object_get_info(object, &info, &error) == UASSET_OK);
     CHECK(info.kind == UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS &&
           info.has_target_skeleton == 1U && info.target_skeleton_ref == pkg.class_extension_ref);

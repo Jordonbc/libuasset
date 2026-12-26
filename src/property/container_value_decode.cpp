@@ -13,12 +13,11 @@
 #include "format/binary_io.h"
 #include "format/binary_types.h"
 #include "package/package_tables.h"
+#include "property/numeric_scalar_codec.h"
 #include "property/properties.h"
 
 namespace libuasset::container_detail {
 namespace {
-
-using c_api_detail::numeric_type;
 
 constexpr std::int32_t GReplaceSentinel = -1;
 
@@ -104,13 +103,13 @@ class Decoder {
         out.flags = 0U;
         out.member_flags = 0U;
         switch (type.kind) {
-        case UASSET_TYPED_CONTAINER_ARRAY:
+        case ContainerValueKind::array:
             return read_array(type, depth, out);
-        case UASSET_TYPED_CONTAINER_SET:
+        case ContainerValueKind::set:
             return read_set(type, depth, out);
-        case UASSET_TYPED_CONTAINER_MAP:
+        case ContainerValueKind::map:
             return read_map(type, depth, out);
-        case UASSET_TYPED_CONTAINER_OPTIONAL:
+        case ContainerValueKind::optional:
             return read_optional(type, depth, out);
         default:
             return read_leaf(type, out);
@@ -124,7 +123,7 @@ class Decoder {
             return false;
         include_shadowed = context_.package->summary.versions.ue5 >=
                                ue5_version::kOsSubObjectShadowSerialization &&
-                           (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_OMIT_SHADOWED) == 0U;
+                           (type.flags & GStepFlagOverrideOmitShadowed) == 0U;
         return true;
     }
 
@@ -145,12 +144,11 @@ class Decoder {
             }
             return {};
         }
-        out.flags |= UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
-        const std::uint32_t sections[4] = {
-            UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED, UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
-            UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED, UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
+        out.flags |= GValueFlagOverrideDelta;
+        const std::uint32_t sections[4] = {GValueFlagOverrideRemoved, GValueFlagOverrideModified,
+                                           GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
         for (std::uint32_t section : sections) {
-            if (section == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
+            if (section == GValueFlagOverrideShadowed && !include_shadowed)
                 continue;
             const ValueResult<std::int32_t> count =
                 read_count(false, "Override array section count is invalid");
@@ -169,7 +167,7 @@ class Decoder {
     }
 
     Status read_array(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
+        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
         if (override_mode) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
@@ -181,7 +179,7 @@ class Decoder {
         const ValueResult<std::int32_t> count = read_count(false, "Array element count is invalid");
         if (!count)
             return std::unexpected(count.error());
-        const bool legacy_tag = (type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
+        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
         if (legacy_tag) {
             if (context_.package == nullptr) {
                 return std::unexpected(
@@ -227,7 +225,7 @@ class Decoder {
         if (context_.package != nullptr &&
             context_.package->summary.versions.ue5 < ue5_version::kPropertyTagCompleteTypeName &&
             context_.package->summary.versions.ue4 >= ue4_version::kInnerArrayTagInfo &&
-            type.children[0].kind == UASSET_TYPED_CONTAINER_STRUCT) {
+            type.children[0].kind == ContainerValueKind::structure) {
             return std::unexpected(
                 unsupported("Legacy array of structs requires the inner tag form"));
         }
@@ -251,7 +249,7 @@ class Decoder {
             Status status = read_value(type.children[0], depth + 1U, child);
             if (!status)
                 return status;
-            child.member_flags = UASSET_TYPED_CONTAINER_NODE_SET_REMOVAL;
+            child.member_flags = GValueFlagSetRemoval;
             out.children.push_back(std::move(child));
         }
         const ValueResult<std::int32_t> elements =
@@ -272,7 +270,7 @@ class Decoder {
     Status read_map_pair(const TypeSpec& type, std::size_t depth, std::uint32_t pair_flags,
                          Value& out) {
         Value pair;
-        pair.kind = UASSET_TYPED_CONTAINER_MAP_PAIR;
+        pair.kind = ContainerValueKind::map_pair;
         pair.member_flags = pair_flags;
         pair.children.resize(2U);
         Status status = read_value(type.children[0], depth + 1U, pair.children[0]);
@@ -288,7 +286,7 @@ class Decoder {
     }
 
     Status read_map(const TypeSpec& type, std::size_t depth, Value& out) {
-        const bool override_mode = (type.flags & UASSET_TYPED_CONTAINER_STEP_OVERRIDE_RECORD) != 0U;
+        const bool override_mode = (type.flags & GStepFlagOverrideRecord) != 0U;
         if (override_mode) {
             bool include_shadowed = false;
             if (!override_runtime(type, include_shadowed)) {
@@ -309,7 +307,7 @@ class Decoder {
                 }
                 return {};
             }
-            out.flags |= UASSET_TYPED_CONTAINER_NODE_OVERRIDE_DELTA;
+            out.flags |= GValueFlagOverrideDelta;
             const ValueResult<std::int32_t> removed =
                 read_count(false, "Override map removal count is invalid");
             if (!removed)
@@ -319,15 +317,13 @@ class Decoder {
                 Status status = read_value(type.children[0], depth + 1U, key);
                 if (!status)
                     return status;
-                key.member_flags =
-                    UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL | UASSET_TYPED_CONTAINER_NODE_OVERRIDE_REMOVED;
+                key.member_flags = GValueFlagMapRemoval | GValueFlagOverrideRemoved;
                 out.children.push_back(std::move(key));
             }
-            const std::uint32_t sections[3] = {UASSET_TYPED_CONTAINER_NODE_OVERRIDE_MODIFIED,
-                                               UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED,
-                                               UASSET_TYPED_CONTAINER_NODE_OVERRIDE_ADDED};
+            const std::uint32_t sections[3] = {GValueFlagOverrideModified,
+                                               GValueFlagOverrideShadowed, GValueFlagOverrideAdded};
             for (std::uint32_t section : sections) {
-                if (section == UASSET_TYPED_CONTAINER_NODE_OVERRIDE_SHADOWED && !include_shadowed)
+                if (section == GValueFlagOverrideShadowed && !include_shadowed)
                     continue;
                 const ValueResult<std::int32_t> count =
                     read_count(false, "Override map section count is invalid");
@@ -351,14 +347,14 @@ class Decoder {
         if (!removals)
             return std::unexpected(removals.error());
         if (*removals == GReplaceSentinel) {
-            out.flags |= UASSET_TYPED_CONTAINER_NODE_MAP_REPLACE_SENTINEL;
+            out.flags |= GValueFlagMapReplaceSentinel;
         } else {
             for (std::int32_t index = 0; index < *removals; ++index) {
                 Value key;
                 Status status = read_value(type.children[0], depth + 1U, key);
                 if (!status)
                     return status;
-                key.member_flags = UASSET_TYPED_CONTAINER_NODE_MAP_REMOVAL;
+                key.member_flags = GValueFlagMapRemoval;
                 out.children.push_back(std::move(key));
             }
         }
@@ -399,7 +395,7 @@ class Decoder {
             return std::unexpected(
                 malformed("Legacy optional inner tag does not match the inner type"));
         }
-        if (inner.kind == UASSET_TYPED_CONTAINER_BOOL) {
+        if (inner.kind == ContainerValueKind::boolean) {
             if (inner_tag->has_value_bytes || inner_tag->size != 0) {
                 return std::unexpected(
                     malformed("Legacy optional bool inner tag has unexpected value bytes"));
@@ -408,7 +404,7 @@ class Decoder {
             if (!child_count_status)
                 return child_count_status;
             out = Value{};
-            out.kind = UASSET_TYPED_CONTAINER_BOOL;
+            out.kind = ContainerValueKind::boolean;
             out.boolean = inner_tag->legacy_bool_value ? 1U : 0U;
             return {};
         }
@@ -435,7 +431,7 @@ class Decoder {
         }
         if (!present)
             return {};
-        const bool legacy_tag = (type.flags & UASSET_TYPED_CONTAINER_STEP_LEGACY_INNER_TAG) != 0U;
+        const bool legacy_tag = (type.flags & GStepFlagLegacyInnerTag) != 0U;
         if (legacy_tag) {
             Value child;
             const Status status = read_legacy_optional_child(type.children[0], depth, child);
@@ -456,8 +452,8 @@ class Decoder {
     Status read_leaf(const TypeSpec& type, Value& out) {
         const std::uint64_t start = reader_.position();
         switch (type.kind) {
-        case UASSET_TYPED_CONTAINER_NUMERIC: {
-            const c_api_detail::NumericType* numeric = numeric_type(type.numeric_kind);
+        case ContainerValueKind::numeric: {
+            const NumericType* numeric = numeric_type(type.numeric_kind);
             if (numeric == nullptr) {
                 return std::unexpected(unsupported("Unknown numeric container leaf kind"));
             }
@@ -466,15 +462,17 @@ class Decoder {
             if (!encoded) {
                 return std::unexpected(malformed("Truncated numeric container leaf"));
             }
-            if (uasset_numeric_decode(type.numeric_kind, context_.swapped ? 1U : 0U, encoded->data(),
-                                  encoded->size(), &out.numeric, nullptr) != UASSET_OK) {
+            const ValueResult<NumericValue> decoded =
+                decode_numeric_scalar(*numeric, context_.swapped, *encoded);
+            if (!decoded) {
                 return std::unexpected(malformed("Invalid numeric container leaf"));
             }
+            out.numeric = *decoded;
             out.has_raw = true;
             out.raw.assign(encoded->begin(), encoded->end());
             return {};
         }
-        case UASSET_TYPED_CONTAINER_BOOL: {
+        case ContainerValueKind::boolean: {
             std::uint8_t byte = 0U;
             if (!reader_.read_u8(byte) || byte > 1U) {
                 return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
@@ -484,8 +482,8 @@ class Decoder {
             out.raw.push_back(byte);
             return {};
         }
-        case UASSET_TYPED_CONTAINER_BYTE: {
-            if ((type.flags & UASSET_TYPED_CONTAINER_STEP_BYTE_ENUM) == 0U) {
+        case ContainerValueKind::byte: {
+            if ((type.flags & GStepFlagByteEnum) == 0U) {
                 std::uint8_t byte = 0U;
                 if (!reader_.read_u8(byte)) {
                     return std::unexpected(malformed("Truncated byte container leaf"));
@@ -497,8 +495,8 @@ class Decoder {
             }
             [[fallthrough]];
         }
-        case UASSET_TYPED_CONTAINER_NAME:
-        case UASSET_TYPED_CONTAINER_ENUM: {
+        case ContainerValueKind::name:
+        case ContainerValueKind::enum_value: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
                 return std::unexpected(
                     malformed("FName container leaf requires a matching package context"));
@@ -517,7 +515,7 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case UASSET_TYPED_CONTAINER_FSTRING: {
+        case ContainerValueKind::fstring: {
             if (string_count_ >= context_.limits.max_strings) {
                 return std::unexpected(
                     unsupported("Container FString count exceeds the entry budget"));
@@ -538,7 +536,7 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case UASSET_TYPED_CONTAINER_OBJECT: {
+        case ContainerValueKind::object: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {
                 return std::unexpected(
                     malformed("Object container leaf requires a matching package context"));
@@ -567,9 +565,9 @@ class Decoder {
             out.raw = raw.raw;
             return {};
         }
-        case UASSET_TYPED_CONTAINER_SOFT_PATH:
+        case ContainerValueKind::soft_path:
             return read_soft_path(out, start);
-        case UASSET_TYPED_CONTAINER_STRUCT:
+        case ContainerValueKind::structure:
             return read_struct(type, out, start);
         default:
             return std::unexpected(unsupported("Unhandled container leaf kind"));
@@ -637,16 +635,17 @@ class Decoder {
     }
 
     Status read_struct(const TypeSpec& type, Value& out, std::uint64_t start) {
-        if (type.struct_codec == nullptr || type.struct_codec->decode == nullptr) {
+        if (type.struct_codec.decode == nullptr) {
             return std::unexpected(
                 unsupported("Struct-valued container decoding requires a struct decode hook"));
         }
         const std::uint8_t* data = context_handle_data(reader_.position());
         const std::size_t remaining = static_cast<std::size_t>(reader_.remaining());
         std::size_t consumed = 0U;
-        const uasset_status status = type.struct_codec->decode(
-            type.struct_codec->user, context_.handle, context_.swapped ? 1U : 0U,
-            type.struct_codec->schema, data, remaining, &consumed, nullptr);
+        const uasset_status status = type.struct_codec.decode(
+            type.struct_codec.user, reinterpret_cast<const uasset_package*>(context_.handle),
+            context_.swapped ? 1U : 0U, type.struct_codec.schema, data, remaining, &consumed,
+            nullptr);
         if (status != UASSET_OK) {
             return std::unexpected(malformed("Struct decode hook rejected the element"));
         }

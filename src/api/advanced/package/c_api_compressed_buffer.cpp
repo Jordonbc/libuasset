@@ -29,8 +29,8 @@ constexpr std::uint8_t GMethodLz4 = 4U;
 } // namespace
 
 uasset_status uasset_compressed_buffer_decode(const uint8_t* data, size_t size,
-                                      uasset_compressed_buffer_info* out, size_t* out_consumed,
-                                      uasset_error* error) {
+                                              uasset_compressed_buffer_info* out,
+                                              size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -74,7 +74,7 @@ uasset_status uasset_compressed_buffer_decode(const uint8_t* data, size_t size,
 }
 
 uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
-                        uasset_error* error) {
+                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -92,9 +92,9 @@ uasset_status uasset_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initi
 }
 
 uasset_status uasset_package_decode_trailer_compressed_buffer(const uasset_package* package,
-                                                      uint32_t entry_index,
-                                                      uasset_compressed_buffer_info* out,
-                                                      uasset_error* error) {
+                                                              uint32_t entry_index,
+                                                              uasset_compressed_buffer_info* out,
+                                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -159,8 +159,8 @@ uasset_status uasset_package_decode_trailer_compressed_buffer(const uasset_packa
 }
 
 uasset_status uasset_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
-                                         uint64_t* out_offset, uint64_t* out_size,
-                                         uasset_error* error) {
+                                                 uint64_t* out_offset, uint64_t* out_size,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -182,10 +182,11 @@ uasset_status uasset_compressed_buffer_get_block(const uint8_t* data, size_t siz
         GSection, "Unexpected compressed buffer block lookup failure");
 }
 
-uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size, uint8_t compressor,
-                                           uint8_t compression_level, uint8_t block_size_exponent,
-                                           uint8_t* out, size_t out_capacity, size_t* out_consumed,
-                                           uasset_error* error) {
+uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size,
+                                                   uint8_t compressor, uint8_t compression_level,
+                                                   uint8_t block_size_exponent, uint8_t* out,
+                                                   size_t out_capacity, size_t* out_consumed,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -216,8 +217,8 @@ uasset_status uasset_compressed_buffer_encode_none(const uint8_t* raw, size_t ra
 }
 
 uasset_status uasset_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
-                                               size_t* out_consumed, uint8_t* out_matches,
-                                               uasset_error* error) {
+                                                       size_t* out_consumed, uint8_t* out_matches,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

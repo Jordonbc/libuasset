@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/enum_object.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/enum_object.h>
 
 #include <cstdint>
 #include <cstring>
@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/objects/c_api_object_payload_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "objects/object_payload.h"
@@ -61,15 +62,18 @@ NameRef tag_root_type(const TaggedPropertyTag& tag) noexcept {
 
 uasset_status require_enum(const uasset_enum_object* object, uasset_error* error) noexcept {
     if (object == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Enum object is required", GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Enum object is required",
+                            GSection);
     }
     return UASSET_OK;
 }
 
 } // namespace
 
-uasset_status uasset_package_decode_enum_object(const uasset_package* package, uint32_t export_index,
-                                        uasset_enum_object** out_object, uasset_error* error) {
+uasset_status uasset_package_decode_enum_object(const uasset_package* package,
+                                                uint32_t export_index,
+                                                uasset_enum_object** out_object,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -89,7 +93,7 @@ uasset_status uasset_package_decode_enum_object(const uasset_package* package, u
                     ? std::string_view(class_path)
                     : std::string_view(class_path).substr(separator + 1U);
             uasset_enum_object_class class_kind = UASSET_ENUM_OBJECT_UNKNOWN;
-            if (frame->info.family == UASSET_OBJECT_PAYLOAD_ENUM) {
+            if (frame->info.family == libuasset::ObjectPayloadFamily::enum_type) {
                 if (minor == "Enum") {
                     class_kind = UASSET_ENUM_OBJECT_ENUM;
                 } else if (minor == "UserDefinedEnum") {
@@ -104,7 +108,7 @@ uasset_status uasset_package_decode_enum_object(const uasset_package* package, u
             std::unique_ptr<uasset_enum_object> result = std::make_unique<uasset_enum_object>();
             result->info.struct_size = static_cast<std::uint32_t>(sizeof(result->info));
             result->info.class_kind = static_cast<std::uint32_t>(class_kind);
-            result->info.family = frame->info.family;
+            result->info.family = static_cast<std::uint32_t>(frame->info.family);
             result->info.object_flags = frame->info.object_flags;
             result->info.class_ref = frame->info.class_ref;
             result->info.payload_size = frame->info.payload_size;
@@ -115,10 +119,10 @@ uasset_status uasset_package_decode_enum_object(const uasset_package* package, u
             for (std::size_t index = 0U; index < 4U; ++index) {
                 result->info.lazy_guid_words[index] = frame->info.lazy_guid_words[index];
             }
-            result->info.has_script_block = frame->info.has_script_block;
-            result->info.has_lazy_marker = frame->info.has_lazy_marker;
-            result->info.has_lazy_guid = frame->info.has_lazy_guid;
-            result->info.is_class_default_object = frame->info.is_class_default_object;
+            result->info.has_script_block = frame->info.has_script_block ? 1U : 0U;
+            result->info.has_lazy_marker = frame->info.has_lazy_marker ? 1U : 0U;
+            result->info.has_lazy_guid = frame->info.has_lazy_guid ? 1U : 0U;
+            result->info.is_class_default_object = frame->info.is_class_default_object ? 1U : 0U;
             result->class_path = std::move(class_path);
             result->range = {frame->info.script_offset, frame->info.script_size, export_index, 1U};
             if (result->info.has_script_block != 0U) {
@@ -182,8 +186,8 @@ uasset_status uasset_package_decode_enum_object(const uasset_package* package, u
         GSection, "Unexpected enum object decode failure");
 }
 
-uasset_status uasset_enum_object_get_info(const uasset_enum_object* object, uasset_enum_object_info* out_info,
-                                  uasset_error* error) {
+uasset_status uasset_enum_object_get_info(const uasset_enum_object* object,
+                                          uasset_enum_object_info* out_info, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -202,8 +206,8 @@ uasset_status uasset_enum_object_get_info(const uasset_enum_object* object, uass
         GSection, "Unexpected enum object info read failure");
 }
 
-uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object, uasset_string* out,
-                                        uasset_error* error) {
+uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object,
+                                                uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -212,8 +216,8 @@ uasset_status uasset_enum_object_get_class_path(const uasset_enum_object* object
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "String output is required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "String output is required", GSection);
             }
             return make_uasset_string(object->class_path, out, error);
         },
@@ -225,7 +229,8 @@ uint32_t uasset_enum_object_property_count(const uasset_enum_object* object) {
 }
 
 uasset_status uasset_enum_object_get_property(const uasset_enum_object* object, uint32_t ordinal,
-                                      uasset_enum_object_property_info* out, uasset_error* error) {
+                                              uasset_enum_object_property_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -244,10 +249,11 @@ uasset_status uasset_enum_object_get_property(const uasset_enum_object* object, 
         GSection, "Unexpected enum property read failure");
 }
 
-uasset_status uasset_enum_object_lookup_properties(const uasset_package* package, const uasset_enum_object* object,
-                                           const uasset_property_lookup_key* key,
-                                           uasset_property_lookup_result** out_result,
-                                           uasset_error* error) {
+uasset_status uasset_enum_object_lookup_properties(const uasset_package* package,
+                                                   const uasset_enum_object* object,
+                                                   const uasset_property_lookup_key* key,
+                                                   uasset_property_lookup_result** out_result,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -260,15 +266,16 @@ uasset_status uasset_enum_object_lookup_properties(const uasset_package* package
                                     GSection);
             }
             return uasset_package_lookup_export_properties(package, object->range.export_index, key,
-                                                       out_result, error);
+                                                           out_result, error);
         },
         GSection, "Unexpected enum property lookup failure");
 }
 
 uasset_status uasset_enum_object_decode_property_value(const uasset_package* package,
-                                               const uasset_enum_object* object,
-                                               uint32_t property_ordinal,
-                                               uasset_property_value** out_value, uasset_error* error) {
+                                                       const uasset_enum_object* object,
+                                                       uint32_t property_ordinal,
+                                                       uasset_property_value** out_value,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -282,8 +289,8 @@ uasset_status uasset_enum_object_decode_property_value(const uasset_package* pac
                                     "Invalid package, property ordinal or output", GSection);
             }
             const uasset_tagged_stream_range range = object->range;
-            return uasset_package_decode_property_value(package, &range, property_ordinal, out_value,
-                                                    error);
+            return uasset_package_decode_property_value(package, &range, property_ordinal,
+                                                        out_value, error);
         },
         GSection, "Unexpected enum property value decode failure");
 }

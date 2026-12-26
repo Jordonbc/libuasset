@@ -41,8 +41,8 @@ void test_number_formatting_options() {
         options.minimum_fractional_digits = 3;
         options.maximum_fractional_digits = 4;
         std::uint8_t output[25]{};
-        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 21U, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 21U,
+                                                            nullptr) == UASSET_OK);
         std::vector<std::uint8_t> expected;
         append_i32(expected, 1, swapped);
         append_i8(expected, 3U);
@@ -53,8 +53,8 @@ void test_number_formatting_options() {
         CHECK(expected.size() == 21U && std::memcmp(output, expected.data(), expected.size()) == 0);
         options.always_sign = 1U;
         options.always_sign_serialized = 1U;
-        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 25U, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 25U,
+                                                            nullptr) == UASSET_OK);
         expected.clear();
         append_i32(expected, 1, swapped);
         append_i32(expected, 1, swapped);
@@ -68,17 +68,17 @@ void test_number_formatting_options() {
         std::uint8_t untouched[25];
         std::memset(untouched, 0xaa, sizeof(untouched));
         uasset_error error{};
-        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, untouched, 21U,
-                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_ftext_encode_number_formatting_options(
+                  p.get(), &options, untouched, 21U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(untouched[0] == 0xaa && untouched[24] == 0xaa);
         options.rounding_mode = 7U;
-        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 25U, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_ftext_encode_number_formatting_options(
+                  p.get(), &options, output, 25U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         options.rounding_mode = 0U;
         options.always_sign = 1U;
         options.always_sign_serialized = 0U;
-        CHECK(uasset_ftext_encode_number_formatting_options(p.get(), &options, output, 21U, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_ftext_encode_number_formatting_options(
+                  p.get(), &options, output, 21U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -104,8 +104,8 @@ void test_none_and_base_histories() {
         Desc invariant = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NONE);
         Str ci = make_ansi("CI");
         if (invariant && ci) {
-            CHECK(uasset_ftext_encode_desc_set_none_invariant(invariant.get(), 1U, ci.get(), nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_none_invariant(invariant.get(), 1U, ci.get(),
+                                                              nullptr) == UASSET_OK);
             Encoded encoded = encode(p, invariant.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -143,7 +143,7 @@ void test_none_and_base_histories() {
         Desc old_invariant = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NONE);
         if (old_invariant && ci) {
             CHECK(uasset_ftext_encode_desc_set_none_invariant(old_invariant.get(), 1U, ci.get(),
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
             CHECK(encode(p, old_invariant.get()).status == UASSET_ERROR_UNSUPPORTED_VERSION);
         }
     }
@@ -161,7 +161,7 @@ void test_none_and_base_histories() {
         CHECK(base && ns && key && source);
         if (base && ns && key && source) {
             CHECK(uasset_ftext_encode_desc_set_base(base.get(), ns.get(), key.get(), source.get(),
-                                                nullptr, nullptr) == UASSET_OK);
+                                                    nullptr, nullptr) == UASSET_OK);
             Encoded encoded = encode(p, base.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -175,8 +175,8 @@ void test_none_and_base_histories() {
         Str wide = make_utf16(wide_text, 3U);
         Desc wide_desc = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_BASE);
         if (wide_desc && ns && key && wide) {
-            CHECK(uasset_ftext_encode_desc_set_base(wide_desc.get(), ns.get(), key.get(), wide.get(),
-                                                nullptr, nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_base(wide_desc.get(), ns.get(), key.get(),
+                                                    wide.get(), nullptr, nullptr) == UASSET_OK);
             Encoded encoded = encode(p, wide_desc.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -191,8 +191,9 @@ void test_none_and_base_histories() {
         Str notes = make_ansi("DN");
         Desc notes_desc = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_BASE);
         if (notes_desc && ns && key && source && notes) {
-            CHECK(uasset_ftext_encode_desc_set_base(notes_desc.get(), ns.get(), key.get(), source.get(),
-                                                notes.get(), nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_base(notes_desc.get(), ns.get(), key.get(),
+                                                    source.get(), notes.get(),
+                                                    nullptr) == UASSET_OK);
             Encoded encoded = encode(p, notes_desc.get());
             std::vector<std::uint8_t> expected;
             word(expected, 0U, swapped);
@@ -208,17 +209,19 @@ void test_none_and_base_histories() {
             CHECK(encode(p, notes_desc.get()).status == UASSET_ERROR_UNSUPPORTED_VERSION);
         }
         // Serialized history cannot carry the culture-invariant flag.
-        Desc flagged = make_desc(UASSET_FTEXT_FLAG_CULTURE_INVARIANT, UASSET_FTEXT_ENCODE_HISTORY_BASE);
+        Desc flagged =
+            make_desc(UASSET_FTEXT_FLAG_CULTURE_INVARIANT, UASSET_FTEXT_ENCODE_HISTORY_BASE);
         if (flagged && ns && key && source) {
-            CHECK(uasset_ftext_encode_desc_set_base(flagged.get(), ns.get(), key.get(), source.get(),
-                                                nullptr, nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_base(flagged.get(), ns.get(), key.get(),
+                                                    source.get(), nullptr, nullptr) == UASSET_OK);
             CHECK(encode(p, flagged.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         // Base requires all core strings.
         Desc incomplete = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_BASE);
         if (incomplete && ns && key) {
             CHECK(uasset_ftext_encode_desc_set_base(incomplete.get(), ns.get(), key.get(), nullptr,
-                                                nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    nullptr,
+                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(encode(p, incomplete.get()).status == UASSET_ERROR_INVALID_ARGUMENT);
         }
         // Out-of-range history is refused by the setter.
@@ -252,8 +255,8 @@ void test_format_histories() {
         // NamedFormat count 0.
         Desc named0 = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NAMED_FORMAT);
         if (named0) {
-            CHECK(uasset_ftext_encode_desc_set_format_text(named0.get(), nested.data(), nested.size(),
-                                                       nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_format_text(named0.get(), nested.data(),
+                                                           nested.size(), nullptr) == UASSET_OK);
             Encoded encoded = encode(p, named0.get());
             std::vector<std::uint8_t> expected = prefix;
             expected.push_back(1U);
@@ -266,15 +269,15 @@ void test_format_histories() {
         const std::vector<std::uint8_t> key_bytes{0x11U, 0x22U};
         const std::vector<std::uint8_t> value_wire = arg_int_wire(5, swapped);
         if (named1) {
-            CHECK(uasset_ftext_encode_desc_set_format_text(named1.get(), nested.data(), nested.size(),
-                                                       nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_format_text(named1.get(), nested.data(),
+                                                           nested.size(), nullptr) == UASSET_OK);
             const std::uint8_t* key_ptr = key_bytes.data();
             const std::uint8_t* value_ptr = value_wire.data();
             const std::size_t key_size = key_bytes.size();
             const std::size_t value_size = value_wire.size();
             CHECK(uasset_ftext_encode_desc_set_named_format(named1.get(), &key_ptr, &key_size,
-                                                        &value_ptr, &value_size, 1U,
-                                                        nullptr) == UASSET_OK);
+                                                            &value_ptr, &value_size, 1U,
+                                                            nullptr) == UASSET_OK);
             CHECK(encode(p, named1.get()).status == UASSET_ERROR_SCHEMA_UNRESOLVED);
             KeyHookState hook_state{};
             uasset_ftext_named_format_hook hook{};
@@ -303,12 +306,12 @@ void test_format_histories() {
         const std::vector<std::uint8_t> first = arg_int_wire(1, swapped);
         const std::vector<std::uint8_t> second = arg_float_wire(0x3f800000U, swapped);
         if (ordered) {
-            CHECK(uasset_ftext_encode_desc_set_format_text(ordered.get(), nested.data(), nested.size(),
-                                                       nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_format_text(ordered.get(), nested.data(),
+                                                           nested.size(), nullptr) == UASSET_OK);
             const std::uint8_t* values[] = {first.data(), second.data()};
             const std::size_t sizes[] = {first.size(), second.size()};
             CHECK(uasset_ftext_encode_desc_set_ordered_arguments(ordered.get(), values, sizes, 2U,
-                                                             nullptr) == UASSET_OK);
+                                                                 nullptr) == UASSET_OK);
             Encoded encoded = encode(p, ordered.get());
             std::vector<std::uint8_t> expected = prefix;
             expected.push_back(2U);
@@ -325,12 +328,12 @@ void test_format_histories() {
         word(data_wire, 0x40000000U, swapped);
         Desc arg_fmt = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT);
         if (arg_fmt) {
-            CHECK(uasset_ftext_encode_desc_set_format_text(arg_fmt.get(), nested.data(), nested.size(),
-                                                       nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_format_text(arg_fmt.get(), nested.data(),
+                                                           nested.size(), nullptr) == UASSET_OK);
             const std::uint8_t* values[] = {data_wire.data()};
             const std::size_t sizes[] = {data_wire.size()};
             CHECK(uasset_ftext_encode_desc_set_argument_data(arg_fmt.get(), values, sizes, 1U,
-                                                         nullptr) == UASSET_OK);
+                                                             nullptr) == UASSET_OK);
             CHECK(encode(p, arg_fmt.get()).status == UASSET_ERROR_SCHEMA_UNRESOLVED);
             uasset_ftext_decode_gates gates = make_gates();
             gates.argument_name_is_fstring = 2U;
@@ -349,12 +352,12 @@ void test_format_histories() {
         append_i64(int_data, 7, swapped);
         Desc int_fmt = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT);
         if (int_fmt) {
-            CHECK(uasset_ftext_encode_desc_set_format_text(int_fmt.get(), nested.data(), nested.size(),
-                                                       nullptr) == UASSET_OK);
+            CHECK(uasset_ftext_encode_desc_set_format_text(int_fmt.get(), nested.data(),
+                                                           nested.size(), nullptr) == UASSET_OK);
             const std::uint8_t* values[] = {int_data.data()};
             const std::size_t sizes[] = {int_data.size()};
             CHECK(uasset_ftext_encode_desc_set_argument_data(int_fmt.get(), values, sizes, 1U,
-                                                         nullptr) == UASSET_OK);
+                                                             nullptr) == UASSET_OK);
             uasset_ftext_decode_gates gates = make_gates();
             gates.argument_name_is_fstring = 2U;
             gates.argument_data_has_variant_type = 2U;
@@ -385,15 +388,15 @@ void test_encode_record_and_gates() {
         if (!base || !ns || !key || !src)
             continue;
         CHECK(uasset_ftext_encode_desc_set_base(base.get(), ns.get(), key.get(), src.get(), nullptr,
-                                            nullptr) == UASSET_OK);
+                                                nullptr) == UASSET_OK);
         Encoded encoded = encode(p, base.get());
         CHECK(encoded.status == UASSET_OK);
         std::uint8_t* raw = nullptr;
         std::size_t size = 0;
         std::size_t consumed = 0;
         uasset_error error{};
-        CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(), nullptr,
-                                     &raw, &size, &consumed, nullptr) == UASSET_OK);
+        CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(),
+                                         nullptr, &raw, &size, &consumed, nullptr) == UASSET_OK);
         Buffer owner(raw, uasset_buffer_release);
         CHECK(size == encoded.bytes.size() && consumed == size &&
               std::memcmp(raw, encoded.bytes.data(), size) == 0);
@@ -402,18 +405,19 @@ void test_encode_record_and_gates() {
         size = 77U;
         consumed = 88U;
         CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size() - 1U,
-                                     nullptr, &raw, &size, &consumed, &error) != UASSET_OK);
+                                         nullptr, &raw, &size, &consumed, &error) != UASSET_OK);
         CHECK(raw == reinterpret_cast<std::uint8_t*>(0x1) && size == 77U && consumed == 88U);
         // Invalid gate structures fail closed.
         uasset_ftext_decode_gates bad_struct = make_gates();
         bad_struct.struct_size = 1U;
         CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(),
-                                     &bad_struct, &raw, &size, &consumed,
-                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                         &bad_struct, &raw, &size, &consumed,
+                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_ftext_decode_gates reserved = make_gates();
         reserved.reserved[0] = 1U;
-        CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(), &reserved,
-                                     &raw, &size, &consumed, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_ftext_encode_record(p.get(), encoded.bytes.data(), encoded.bytes.size(),
+                                         &reserved, &raw, &size, &consumed,
+                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
         // NamedFormat count 1 without a hook fails closed through record encode.
         Desc nested = make_desc(0U, UASSET_FTEXT_ENCODE_HISTORY_NONE);
         Encoded nested_encoded = encode(p, nested.get());
@@ -429,8 +433,9 @@ void test_encode_record_and_gates() {
         raw = reinterpret_cast<std::uint8_t*>(0x1);
         size = 77U;
         consumed = 0U;
-        CHECK(uasset_ftext_encode_record(p.get(), named_wire.data(), named_wire.size(), nullptr, &raw,
-                                     &size, &consumed, &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+        CHECK(uasset_ftext_encode_record(p.get(), named_wire.data(), named_wire.size(), nullptr,
+                                         &raw, &size, &consumed,
+                                         &error) == UASSET_ERROR_SCHEMA_UNRESOLVED);
         CHECK(raw == reinterpret_cast<std::uint8_t*>(0x1) && size == 77U);
     }
 }

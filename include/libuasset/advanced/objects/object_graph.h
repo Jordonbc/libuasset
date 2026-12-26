@@ -266,7 +266,8 @@ typedef struct uasset_object_graph_edge_info {
  * *out_graph is unchanged. Release success with uasset_object_graph_release.
  */
 UASSET_API uasset_status uasset_package_build_object_graph(const uasset_package* package,
-                                               uasset_object_graph** out_graph, uasset_error* error);
+                                                           uasset_object_graph** out_graph,
+                                                           uasset_error* error);
 
 /**
  * Builds an immutable object graph snapshot with caller-supplied archive
@@ -293,8 +294,9 @@ UASSET_API uint32_t uasset_object_graph_import_count(const uasset_object_graph* 
 
 /** Copies one export node record. out is unchanged on error. */
 UASSET_API uasset_status uasset_object_graph_get_export_node(const uasset_object_graph* graph,
-                                                 uint32_t export_index,
-                                                 uasset_object_graph_node_info* out, uasset_error* error);
+                                                             uint32_t export_index,
+                                                             uasset_object_graph_node_info* out,
+                                                             uasset_error* error);
 
 /**
  * Copies cached object payload framing boundaries for one export.
@@ -306,15 +308,15 @@ UASSET_API uasset_status uasset_object_graph_get_export_node(const uasset_object
  * available through the object-payload API for the same package/export.
  * Outputs are unchanged on error; error may be NULL.
  */
-UASSET_API uasset_status uasset_object_graph_get_export_payload_boundaries(const uasset_object_graph* graph,
-                                                               uint32_t export_index,
-                                                               uasset_object_payload_info* out_info,
-                                                               uint8_t* out_found, uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_export_payload_boundaries(
+    const uasset_object_graph* graph, uint32_t export_index, uasset_object_payload_info* out_info,
+    uint8_t* out_found, uasset_error* error);
 
 /** Copies one import node record. out is unchanged on error. */
 UASSET_API uasset_status uasset_object_graph_get_import_node(const uasset_object_graph* graph,
-                                                 uint32_t import_index,
-                                                 uasset_object_graph_node_info* out, uasset_error* error);
+                                                             uint32_t import_index,
+                                                             uasset_object_graph_node_info* out,
+                                                             uasset_error* error);
 
 /**
  * Writes the circular-safe outer chain starting at package_index itself.
@@ -327,19 +329,23 @@ UASSET_API uasset_status uasset_object_graph_get_import_node(const uasset_object
  * UASSET_ERROR_MALFORMED_STRUCTURE.
  */
 UASSET_API uasset_status uasset_object_graph_get_outer_chain(const uasset_object_graph* graph,
-                                                 int32_t package_index, int32_t* out_links,
-                                                 uint32_t capacity, uint32_t* out_count,
-                                                 uasset_error* error);
+                                                             int32_t package_index,
+                                                             int32_t* out_links, uint32_t capacity,
+                                                             uint32_t* out_count,
+                                                             uasset_error* error);
 
 /** Returns the number of exports whose stored outer_ref equals outer_package_index. */
 UASSET_API uasset_status uasset_object_graph_child_export_count(const uasset_object_graph* graph,
-                                                    int32_t outer_package_index,
-                                                    uint32_t* out_count, uasset_error* error);
+                                                                int32_t outer_package_index,
+                                                                uint32_t* out_count,
+                                                                uasset_error* error);
 
 /** Copies the ordinal-th export index owned by outer_package_index. */
 UASSET_API uasset_status uasset_object_graph_get_child_export(const uasset_object_graph* graph,
-                                                  int32_t outer_package_index, uint32_t ordinal,
-                                                  uint32_t* out_export_index, uasset_error* error);
+                                                              int32_t outer_package_index,
+                                                              uint32_t ordinal,
+                                                              uint32_t* out_export_index,
+                                                              uasset_error* error);
 
 /**
  * Finds the first local class default object export for a class reference.
@@ -347,37 +353,40 @@ UASSET_API uasset_status uasset_object_graph_get_child_export(const uasset_objec
  * Uses an explicit UClass ClassDefaultObject reference when decoded and falls
  * back to exports carrying the class-default-object flag with matching class.
  */
-UASSET_API uasset_status uasset_object_graph_find_class_default_object(const uasset_object_graph* graph,
-                                                           int32_t class_package_index,
-                                                           uint32_t* out_export_index,
-                                                           uint8_t* out_found, uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_find_class_default_object(
+    const uasset_object_graph* graph, int32_t class_package_index, uint32_t* out_export_index,
+    uint8_t* out_found, uasset_error* error);
 
 /** Returns the class reference of an export flagged as a class default object. */
-UASSET_API uasset_status uasset_object_graph_get_default_object_class(const uasset_object_graph* graph,
-                                                          uint32_t cdo_export_index,
-                                                          int32_t* out_class_package_index,
-                                                          uint8_t* out_found, uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_default_object_class(
+    const uasset_object_graph* graph, uint32_t cdo_export_index, int32_t* out_class_package_index,
+    uint8_t* out_found, uasset_error* error);
 
 /** Resolves the canonical object path of any node reference (circular-safe). */
 UASSET_API uasset_status uasset_object_graph_get_object_path(const uasset_object_graph* graph,
-                                                 int32_t package_index, uasset_string* out,
-                                                 uasset_error* error);
+                                                             int32_t package_index,
+                                                             uasset_string* out,
+                                                             uasset_error* error);
 
 /** Returns the total number of serialized reference edges; zero for NULL. */
 UASSET_API uint32_t uasset_object_graph_edge_count(const uasset_object_graph* graph);
 
 /** Copies one edge record by global edge ordinal. */
-UASSET_API uasset_status uasset_object_graph_get_edge(const uasset_object_graph* graph, uint32_t edge_index,
-                                          uasset_object_graph_edge_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_edge(const uasset_object_graph* graph,
+                                                      uint32_t edge_index,
+                                                      uasset_object_graph_edge_info* out,
+                                                      uasset_error* error);
 
 /** Returns the number of serialized reference edges for one source export. */
 UASSET_API uint32_t uasset_object_graph_export_edge_count(const uasset_object_graph* graph,
-                                                  uint32_t export_index);
+                                                          uint32_t export_index);
 
 /** Copies one source-export edge by per-export ordinal. */
 UASSET_API uasset_status uasset_object_graph_get_export_edge(const uasset_object_graph* graph,
-                                                 uint32_t export_index, uint32_t ordinal,
-                                                 uasset_object_graph_edge_info* out, uasset_error* error);
+                                                             uint32_t export_index,
+                                                             uint32_t ordinal,
+                                                             uasset_object_graph_edge_info* out,
+                                                             uasset_error* error);
 
 /** Copies the decoded reference path text for one edge by global ordinal.
  *
@@ -385,15 +394,13 @@ UASSET_API uasset_status uasset_object_graph_get_export_edge(const uasset_object
  * expose the rendered soft path (including legacy inline forms). The string is
  * owned by the library and released with uasset_string_release. Out remains
  * unchanged on error. error may be NULL. */
-UASSET_API uasset_status uasset_object_graph_get_edge_reference_path(const uasset_object_graph* graph,
-                                                         uint32_t edge_index, uasset_string* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_edge_reference_path(
+    const uasset_object_graph* graph, uint32_t edge_index, uasset_string* out, uasset_error* error);
 
 /** Copies the decoded reference path text for one source-export edge. */
-UASSET_API uasset_status uasset_object_graph_get_export_edge_reference_path(const uasset_object_graph* graph,
-                                                                uint32_t export_index,
-                                                                uint32_t ordinal, uasset_string* out,
-                                                                uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_export_edge_reference_path(
+    const uasset_object_graph* graph, uint32_t export_index, uint32_t ordinal, uasset_string* out,
+    uasset_error* error);
 
 /**
  * Borrows the exact validated lazy-object GUID marker bytes for one export.
@@ -406,10 +413,9 @@ UASSET_API uasset_status uasset_object_graph_get_export_edge_reference_path(cons
  * released and must not be freed. Outputs are unchanged on error. error may be
  * NULL.
  */
-UASSET_API uasset_status uasset_object_graph_get_export_lazy_guid_annotation(const uasset_object_graph* graph,
-                                                                 uint32_t export_index,
-                                                                 const uint8_t** out_data,
-                                                                 size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_object_graph_get_export_lazy_guid_annotation(
+    const uasset_object_graph* graph, uint32_t export_index, const uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /** Releases an object graph snapshot. NULL is accepted. */
 UASSET_API void uasset_object_graph_release(uasset_object_graph* graph);

@@ -11,26 +11,26 @@ namespace libuasset::ftext_detail {
 
 /** Version-gated Base headers and FString ranges. */
 struct BaseLayout {
-uint32_t flags = 0;
-StringPosition name_space;
-StringPosition key;
-StringPosition source;
-StringPosition dev_notes;
-bool has_dev_notes = false;
+    uint32_t flags = 0;
+    StringPosition name_space;
+    StringPosition key;
+    StringPosition source;
+    StringPosition dev_notes;
+    bool has_dev_notes = false;
 };
 
 /** Exact None layout and optional invariant FString range. */
 struct NoneLayout {
-uint32_t flags = 0;
-bool marker_serialized = false;
-std::optional<StringPosition> invariant_string;
+    uint32_t flags = 0;
+    bool marker_serialized = false;
+    std::optional<StringPosition> invariant_string;
 };
 
 /** A fully validated StringTableEntry history with an editable key range. */
 struct TableLayout {
-uint32_t flags;
-NameRef table_id;
-StringPosition key;
+    uint32_t flags;
+    NameRef table_id;
+    StringPosition key;
 };
 
 /** Validate the entire Base history before exposing or modifying a field. */

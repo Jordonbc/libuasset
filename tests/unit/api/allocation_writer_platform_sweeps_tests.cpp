@@ -1,12 +1,12 @@
 #include <libuasset/advanced/assets/data_asset.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/assets/data_table.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
 #include <libuasset/advanced/blueprint/blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/world/world_composition.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
@@ -84,14 +84,15 @@ void sweep_package_payloads(PackageOwner& package) {
     uasset_data_asset_payload_desc asset{};
     asset.struct_size = sizeof(asset);
     asset.stream = &stream;
-    sweep_buffer("uasset_package_encode_data_asset_payload", [&](std::uint8_t** data, std::size_t* size,
-                                                             uasset_error* error) {
-        return uasset_package_encode_data_asset_payload(package.get(), &asset, data, size, error);
-    });
+    sweep_buffer("uasset_package_encode_data_asset_payload",
+                 [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                     return uasset_package_encode_data_asset_payload(package.get(), &asset, data,
+                                                                     size, error);
+                 });
     sweep_buffer("uasset_package_encode_asset_user_data_payload",
                  [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
-                     return uasset_package_encode_asset_user_data_payload(package.get(), &asset, data,
-                                                                      size, error);
+                     return uasset_package_encode_asset_user_data_payload(package.get(), &asset,
+                                                                          data, size, error);
                  });
 
     uasset_asset_import_data_payload_desc import_data{};
@@ -99,17 +100,18 @@ void sweep_package_payloads(PackageOwner& package) {
     import_data.stream = &stream;
     sweep_buffer("uasset_package_encode_asset_import_data_payload",
                  [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
-                     return uasset_package_encode_asset_import_data_payload(package.get(), &import_data,
-                                                                        data, size, error);
+                     return uasset_package_encode_asset_import_data_payload(
+                         package.get(), &import_data, data, size, error);
                  });
 
     uasset_data_table_payload_desc table{};
     table.struct_size = sizeof(table);
     table.stream = &stream;
-    sweep_buffer("uasset_package_encode_data_table_payload", [&](std::uint8_t** data, std::size_t* size,
-                                                             uasset_error* error) {
-        return uasset_package_encode_data_table_payload(package.get(), &table, data, size, error);
-    });
+    sweep_buffer("uasset_package_encode_data_table_payload",
+                 [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
+                     return uasset_package_encode_data_table_payload(package.get(), &table, data,
+                                                                     size, error);
+                 });
 
     uasset_object_payload_compose_desc object{};
     object.struct_size = sizeof(object);
@@ -117,13 +119,13 @@ void sweep_package_payloads(PackageOwner& package) {
     object.include_marker = 1U;
     object.stream = &stream;
     sweep_buffer("uasset_package_encode_object_payload", [&](std::uint8_t** data, std::size_t* size,
-                                                         uasset_error* error) {
+                                                             uasset_error* error) {
         return uasset_package_encode_object_payload(package.get(), &object, data, size, error);
     });
     sweep_buffer("uasset_package_encode_material_cached_stream",
                  [&](std::uint8_t** data, std::size_t* size, uasset_error* error) {
-                     return uasset_package_encode_material_cached_stream(package.get(), 0U, 0U, nullptr,
-                                                                     0U, data, size, error);
+                     return uasset_package_encode_material_cached_stream(
+                         package.get(), 0U, 0U, nullptr, 0U, data, size, error);
                  });
 
     sweep_buffer("uasset_package_encode_reflected_property_stream",
@@ -146,8 +148,9 @@ void sweep_world_exports(PackageOwner& package) {
 
     sweep_buffer("uasset_package_encode_world_native",
                  [&](std::uint8_t** out, std::size_t* out_size, uasset_error* encode_error) {
-                     return uasset_package_encode_world_native(package.get(), 1U, -1, nullptr, 0U, -2,
-                                                           layer, out, out_size, encode_error);
+                     return uasset_package_encode_world_native(package.get(), 1U, -1, nullptr, 0U,
+                                                               -2, layer, out, out_size,
+                                                               encode_error);
                  });
 
     uasset_wp_native_info wp{};
@@ -166,34 +169,36 @@ void sweep_world_exports(PackageOwner& package) {
     uasset_world_tile_info_data tile{};
     tile.struct_size = sizeof(tile);
     tile.lod_count = 1U;
-    sweep_buffer("uasset_world_composition_tile_encode", [&](std::uint8_t** out, std::size_t* out_size,
-                                                         uasset_error* encode_error) {
-        return uasset_world_composition_tile_encode(0U, 3U, uasset_name_ref{7, 0}, &tile, layer, layer,
-                                                &lod, 1U, nullptr, 0U, out, out_size, encode_error);
-    });
+    sweep_buffer("uasset_world_composition_tile_encode",
+                 [&](std::uint8_t** out, std::size_t* out_size, uasset_error* encode_error) {
+                     return uasset_world_composition_tile_encode(
+                         0U, 3U, uasset_name_ref{7, 0}, &tile, layer, layer, &lod, 1U, nullptr, 0U,
+                         out, out_size, encode_error);
+                 });
 
     const int32_t actors[] = {-1, -2};
     sweep_buffer("uasset_level_native_actors_encode", [&](std::uint8_t** out, std::size_t* out_size,
-                                                      uasset_error* encode_error) {
+                                                          uasset_error* encode_error) {
         return uasset_level_native_actors_encode(0U, actors, 2U, 0U, out, out_size, encode_error);
     });
 
     const std::uint32_t guid_words[8] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
     sweep_buffer("uasset_actor_instance_guid_encode", [&](std::uint8_t** out, std::size_t* out_size,
-                                                      uasset_error* encode_error) {
+                                                          uasset_error* encode_error) {
         return uasset_actor_instance_guid_encode(0U, guid_words, out, out_size, encode_error);
     });
     sweep_buffer("uasset_level_instance_actor_guid_encode",
                  [&](std::uint8_t** out, std::size_t* out_size, uasset_error* encode_error) {
                      return uasset_level_instance_actor_guid_encode(0U, guid_words, out, out_size,
-                                                                encode_error);
+                                                                    encode_error);
                  });
 
     const uasset_name_ref layer_names[] = {{7, 0}};
-    sweep_buffer("uasset_wp_data_layer_names_encode", [&](std::uint8_t** out, std::size_t* out_size,
-                                                      uasset_error* encode_error) {
-        return uasset_wp_data_layer_names_encode(0U, 1U, layer_names, 1U, out, out_size, encode_error);
-    });
+    sweep_buffer("uasset_wp_data_layer_names_encode",
+                 [&](std::uint8_t** out, std::size_t* out_size, uasset_error* encode_error) {
+                     return uasset_wp_data_layer_names_encode(0U, 1U, layer_names, 1U, out,
+                                                              out_size, encode_error);
+                 });
 
     uasset_actor_metadata_version version{};
     version.struct_size = sizeof(version);
@@ -211,8 +216,8 @@ void sweep_world_exports(PackageOwner& package) {
         uasset_error encode_error{};
         std::memset(&encode_error, 0x5A, sizeof(encode_error));
         SweepResult result = injected_call(failure_index, [&]() {
-            return uasset_actor_metadata_encode(descriptor, sizeof(descriptor), &version, 1U, &output,
-                                            &encode_error);
+            return uasset_actor_metadata_encode(descriptor, sizeof(descriptor), &version, 1U,
+                                                &output, &encode_error);
         });
         if (result.status == UASSET_OK) {
             CHECK(encode_error.code == UASSET_OK && output.data != nullptr && output.length > 0U);
@@ -270,7 +275,7 @@ void sweep_blueprint_graph_edit(PackageOwner& package) {
     std::size_t pins_size = 0U;
     uasset_error error{};
     CHECK(uasset_blueprint_encode_pin_array(package.get(), entries, 2U, &format, &pins_bytes,
-                                        &pins_size, &error) == UASSET_OK);
+                                            &pins_size, &error) == UASSET_OK);
     if (pins_bytes == nullptr || pins_size == 0U) {
         return;
     }
@@ -279,27 +284,28 @@ void sweep_blueprint_graph_edit(PackageOwner& package) {
     update.from_owning_node = -1;
     update.to_pin_id[0] = 0x20U;
     update.to_owning_node = -1;
-    sweep_buffer("uasset_blueprint_pin_array_edit_links", [&](std::uint8_t** data, std::size_t* size,
-                                                          uasset_error* encode_error) {
-        return uasset_blueprint_pin_array_edit_links(package.get(), &format, pins_bytes, pins_size,
-                                                 nullptr, 0U, &update, 1U, nullptr, 0U, data, size,
-                                                 encode_error);
-    });
+    sweep_buffer("uasset_blueprint_pin_array_edit_links",
+                 [&](std::uint8_t** data, std::size_t* size, uasset_error* encode_error) {
+                     return uasset_blueprint_pin_array_edit_links(
+                         package.get(), &format, pins_bytes, pins_size, nullptr, 0U, &update, 1U,
+                         nullptr, 0U, data, size, encode_error);
+                 });
     uasset_buffer_release(pins_bytes);
 
     const uint32_t marker[4] = {1U, 2U, 3U, 4U};
-    sweep_buffer("uasset_blueprint_encode_graph_payload", [&](std::uint8_t** data, std::size_t* size,
-                                                          uasset_error* encode_error) {
-        return uasset_blueprint_encode_graph_payload(package.get(), &format, nullptr, 0U, nullptr, 0U,
-                                                 nullptr, 0U, 1U, marker, data, size, encode_error);
-    });
+    sweep_buffer("uasset_blueprint_encode_graph_payload",
+                 [&](std::uint8_t** data, std::size_t* size, uasset_error* encode_error) {
+                     return uasset_blueprint_encode_graph_payload(package.get(), &format, nullptr,
+                                                                  0U, nullptr, 0U, nullptr, 0U, 1U,
+                                                                  marker, data, size, encode_error);
+                 });
     const std::uint8_t graph_script[2] = {0U, 0U};
-    sweep_buffer("uasset_blueprint_rebuild_graph_payload", [&](std::uint8_t** data, std::size_t* size,
-                                                           uasset_error* encode_error) {
-        return uasset_blueprint_rebuild_graph_payload(package.get(), 0U, nullptr, nullptr, 0U,
-                                                  graph_script, sizeof(graph_script), nullptr, 0U,
-                                                  nullptr, 0U, data, size, encode_error);
-    });
+    sweep_buffer("uasset_blueprint_rebuild_graph_payload",
+                 [&](std::uint8_t** data, std::size_t* size, uasset_error* encode_error) {
+                     return uasset_blueprint_rebuild_graph_payload(
+                         package.get(), 0U, nullptr, nullptr, 0U, graph_script,
+                         sizeof(graph_script), nullptr, 0U, nullptr, 0U, data, size, encode_error);
+                 });
 }
 
 void sweep_property_stream_edits() {
@@ -336,8 +342,8 @@ void sweep_property_stream_edits() {
             std::uint8_t* bytes = nullptr;
             std::size_t extent = 0U;
             uasset_package* package = nullptr;
-            if (added == UASSET_OK &&
-                uasset_package_write_memory(created, nullptr, &bytes, &extent, nullptr) == UASSET_OK) {
+            if (added == UASSET_OK && uasset_package_write_memory(created, nullptr, &bytes, &extent,
+                                                                  nullptr) == UASSET_OK) {
                 uasset_open_options options{};
                 uasset_open_options_init(&options);
                 options.verify_saved_hash = 1U;
@@ -366,15 +372,17 @@ void sweep_property_stream_edits() {
     sweep_edit("uasset_package_replace_tagged_property",
                [&](uasset_package* package, uasset_error* edit_error) {
                    return uasset_package_replace_tagged_property(package, 0U, 1U, &tag, int_value,
-                                                             sizeof(int_value), edit_error);
+                                                                 sizeof(int_value), edit_error);
                });
-    sweep_edit("uasset_package_insert_tagged_property", [&](uasset_package* package, uasset_error* edit_error) {
-        return uasset_package_insert_tagged_property(package, 0U, 2U, &str_tag, text_value,
-                                                 sizeof(text_value), edit_error);
-    });
-    sweep_edit("uasset_package_remove_tagged_property", [&](uasset_package* package, uasset_error* edit_error) {
-        return uasset_package_remove_tagged_property(package, 0U, 1U, edit_error);
-    });
+    sweep_edit("uasset_package_insert_tagged_property",
+               [&](uasset_package* package, uasset_error* edit_error) {
+                   return uasset_package_insert_tagged_property(
+                       package, 0U, 2U, &str_tag, text_value, sizeof(text_value), edit_error);
+               });
+    sweep_edit("uasset_package_remove_tagged_property",
+               [&](uasset_package* package, uasset_error* edit_error) {
+                   return uasset_package_remove_tagged_property(package, 0U, 1U, edit_error);
+               });
     (void)body;
 }
 

@@ -26,8 +26,8 @@ constexpr const char* GSection = "blueprint";
 } // namespace
 
 uasset_status uasset_blueprint_object_field_array_count(const uasset_blueprint_object* object,
-                                                uint32_t field_id, uint32_t* out_count,
-                                                uasset_error* error) {
+                                                        uint32_t field_id, uint32_t* out_count,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -36,7 +36,8 @@ uasset_status uasset_blueprint_object_field_array_count(const uasset_blueprint_o
             }
             *out_count = 0U;
             const ReflectedTag* record = find_field_tag(object->data, field_id);
-            if (record == nullptr || record->decode_state != UASSET_BLUEPRINT_TAG_DECODED ||
+            if (record == nullptr ||
+                record->state != libuasset::blueprint_reflected::ReflectedTagState::decoded ||
                 record->document.nodes.empty()) {
                 return UASSET_OK;
             }
@@ -63,14 +64,17 @@ uint32_t uasset_blueprint_object_anim_group_count(const uasset_blueprint_object*
     return static_cast<uint32_t>(object->data.anim_groups.size());
 }
 
-uasset_status uasset_blueprint_object_get_anim_group(const uasset_blueprint_object* object, uint32_t index,
-                                             uasset_blueprint_anim_group* out, uasset_error* error) {
+uasset_status uasset_blueprint_object_get_anim_group(const uasset_blueprint_object* object,
+                                                     uint32_t index,
+                                                     uasset_blueprint_anim_group* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.anim_groups.size()) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Object, index or output is invalid");
             }
             const AnimGroupEntry& source = object->data.anim_groups[index];
             uasset_blueprint_anim_group result{};
@@ -83,7 +87,8 @@ uasset_status uasset_blueprint_object_get_anim_group(const uasset_blueprint_obje
                 result.rgba[component] = source.rgba[component];
             }
             if (source.has_name) {
-                const uasset_status status = copy_string(source.name_text, &result.name_text, error);
+                const uasset_status status =
+                    copy_string(source.name_text, &result.name_text, error);
                 if (status != UASSET_OK) {
                     return status;
                 }
@@ -109,15 +114,17 @@ uint32_t uasset_blueprint_object_display_name_count(const uasset_blueprint_objec
     return static_cast<uint32_t>(object->data.display_names.size());
 }
 
-uasset_status uasset_blueprint_object_get_display_name(const uasset_blueprint_object* object, uint32_t index,
-                                               uasset_blueprint_display_name_entry* out,
-                                               uasset_error* error) {
+uasset_status uasset_blueprint_object_get_display_name(const uasset_blueprint_object* object,
+                                                       uint32_t index,
+                                                       uasset_blueprint_display_name_entry* out,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.display_names.size()) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Object, index or output is invalid");
             }
             const DisplayNameEntry& source = object->data.display_names[index];
             uasset_blueprint_display_name_entry result{};
@@ -159,15 +166,17 @@ uint32_t uasset_blueprint_object_property_id_count(const uasset_blueprint_object
     return static_cast<uint32_t>(object->data.property_ids.size());
 }
 
-uasset_status uasset_blueprint_object_get_property_id(const uasset_blueprint_object* object, uint32_t index,
-                                              uasset_blueprint_property_id_entry* out,
-                                              uasset_error* error) {
+uasset_status uasset_blueprint_object_get_property_id(const uasset_blueprint_object* object,
+                                                      uint32_t index,
+                                                      uasset_blueprint_property_id_entry* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.property_ids.size()) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Object, index or output is invalid");
             }
             const PropertyIdEntry& source = object->data.property_ids[index];
             uasset_blueprint_property_id_entry result{};
@@ -180,7 +189,8 @@ uasset_status uasset_blueprint_object_get_property_id(const uasset_blueprint_obj
                 store_guid_bytes(source.guid, result.guid);
             }
             if (source.has_name) {
-                const uasset_status status = copy_string(source.name_text, &result.name_text, error);
+                const uasset_status status =
+                    copy_string(source.name_text, &result.name_text, error);
                 if (status != UASSET_OK) {
                     return status;
                 }

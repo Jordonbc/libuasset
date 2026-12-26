@@ -8,8 +8,9 @@
 #include <utility>
 #include <vector>
 
-#include "api/common/c_api_internal.h"
+#include "blueprint/blueprint_object_constants.h"
 #include "blueprint/blueprint_reflected.h"
+#include "package/package.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
@@ -140,8 +141,7 @@ void validate_metadata(const Package& package, const std::set<std::string>& curr
     std::set<std::string> seen_object_paths;
     for (std::size_t index = 0U; index < metadata.object_entries.size(); ++index) {
         const MetadataObjectEntry& entry = metadata.object_entries[index];
-        const std::string formatted =
-            c_api_detail::format_soft_object_path(package, entry.object_path);
+        const std::string formatted = format_soft_object_path(package, entry.object_path);
         const std::string normalized = normalize_object_path(formatted);
         if (!normalized.empty()) {
             if (!seen_object_paths.insert(normalized).second) {
@@ -455,9 +455,7 @@ bool is_generated_class_export(const Package& package, std::size_t export_index)
     }
     const std::uint32_t kind = blueprint_reflected::classify_object_path(
         package, package.exports.entries()[export_index].class_index);
-    return kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
-           kind == UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
-           kind == UASSET_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
+    return blueprint_reflected::object_kind::is_generated_class_kind(kind);
 }
 
 } // namespace

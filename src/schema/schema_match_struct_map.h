@@ -11,10 +11,37 @@
 #include "package/package.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
-#include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/schema/schema_match.h>
 
 namespace libuasset::schema_match_detail {
+
+/** C-neutral private struct mapping entry backing the public C ABI. */
+struct StructMapEntry {
+    /** Size of this entry in bytes. */
+    std::uint32_t struct_size = 0U;
+    /** Mapping entry kind. */
+    std::uint32_t kind = 0U;
+    /** Stored path or modern GUID child FName text. */
+    const char* stored_text = nullptr;
+    /** Expected schema struct object path or final short name. */
+    const char* expected_path = nullptr;
+    /** Legacy StructGuid bytes in A, B, C, D word order. */
+    std::uint8_t stored_legacy_guid[16] = {};
+    /** Reserved padding, zero. */
+    std::uint8_t reserved[4] = {};
+    /** Expected modern custom-struct GUID child FName text. */
+    const char* expected_modern_guid = nullptr;
+    /** Expected legacy custom-struct Guid bytes in A, B, C, D word order. */
+    std::uint8_t expected_legacy_guid[16] = {};
+};
+
+/** Private struct mapping kind and match flag numeric values. */
+inline constexpr std::uint32_t GSchemaStructMapPath = 1U;
+inline constexpr std::uint32_t GSchemaStructMapModernGuid = 2U;
+inline constexpr std::uint32_t GSchemaStructMapLegacyGuid = 3U;
+inline constexpr std::uint32_t GSchemaStructMapExpectedGuid = 4U;
+inline constexpr std::uint32_t GSchemaMatchStructPath = 1U << 4;
+inline constexpr std::uint32_t GSchemaMatchStructGuid = 1U << 5;
+inline constexpr std::uint32_t GSchemaMatchStructExpectedGuid = 1U << 6;
 
 /** Folds ASCII letters to lowercase for case-insensitive identity keys. */
 std::string fold_ascii(std::string_view text);
@@ -129,10 +156,10 @@ class StructMapIndex {
 /**
  * Validates public mapping/expected-GUID entries and builds the lookup index.
  *
- * Every entry must use the current uasset_schema_match_struct_map_entry size so
+ * Every entry must use the current StructMapEntry size so
  * array element indexing always matches the declared C structure stride.
  */
-Status build_struct_map_index(const uasset_schema_match_struct_map_entry* entries, std::uint32_t count,
+Status build_struct_map_index(const StructMapEntry* entries, std::uint32_t count,
                               const ParseLimits& limits, StructMapIndex& out);
 
 } // namespace libuasset::schema_match_detail

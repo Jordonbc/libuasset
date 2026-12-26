@@ -1,7 +1,7 @@
 #include <libuasset/advanced/assets/data_table.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -232,7 +232,7 @@ bool add_export(uasset_package* package, std::int32_t class_index, std::uint32_t
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 PackageOwner make_package(const Bytes& row_stream, const std::vector<Bytes>& struct_payloads,
@@ -249,8 +249,8 @@ PackageOwner make_package(const Bytes& row_stream, const std::vector<Bytes>& str
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != UASSET_OK) {
+    if (uasset_package_declare_custom_version(
+            package.get(), GCoreKey, GCurrentCorePropertiesVersion, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
@@ -337,8 +337,8 @@ void test_inherited_row_decode(bool swapped) {
             std::uint32_t schema_node = 0U;
             std::uint32_t tag_ordinal = 0U;
             uasset_property_value* value = nullptr;
-            CHECK(uasset_data_table_row_values_get(values, index, &schema_node, &tag_ordinal, &value,
-                                               nullptr) == UASSET_OK);
+            CHECK(uasset_data_table_row_values_get(values, index, &schema_node, &tag_ordinal,
+                                                   &value, nullptr) == UASSET_OK);
             CHECK(schema_node == index + 1U);
             CHECK(tag_ordinal == index);
             if (value != nullptr) {
@@ -386,7 +386,7 @@ void test_nested_struct_row_decode(bool swapped) {
         std::uint32_t tag_ordinal = 0U;
         uasset_property_value* value = nullptr;
         CHECK(uasset_data_table_row_values_get(values, 1U, &schema_node, &tag_ordinal, &value,
-                                           nullptr) == UASSET_OK);
+                                               nullptr) == UASSET_OK);
         CHECK(schema_node == GSchemaStructNode && tag_ordinal == 1U);
         if (value != nullptr) {
             uasset_value_node_info struct_node;
@@ -396,7 +396,7 @@ void test_nested_struct_row_decode(bool swapped) {
             uasset_value_node_info nested_node;
             std::memset(&nested_node, 0, sizeof(nested_node));
             CHECK(uasset_property_value_get_node(value, struct_node.first_child, &nested_node,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
             CHECK(nested_node.kind == UASSET_VALUE_INT32 &&
                   nested_node.numeric.value.u32 == GNestedValue);
             uasset_property_value_release(value);

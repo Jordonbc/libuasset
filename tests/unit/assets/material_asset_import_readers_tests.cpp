@@ -69,8 +69,8 @@ PackageOwner make_engine_class_package(const char* class_name,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -112,39 +112,39 @@ void test_force_nanite_usage_decode() {
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 99U;
     CHECK(uasset_material_force_nanite_usage_decode(0U, little_true, sizeof(little_true), 1U, &info,
-                                                &consumed, nullptr) == UASSET_OK);
+                                                    &consumed, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_field == 1U &&
           info.force_nanite_usage == 1U && info.opaque_tail_offset == 4U &&
           consumed == ByteRangeConstants::kFieldBytes);
 
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_material_force_nanite_usage_decode(1U, big_true, sizeof(big_true), 1U, &info,
-                                                &consumed, nullptr) == UASSET_OK);
+                                                    &consumed, nullptr) == UASSET_OK);
     CHECK(info.force_nanite_usage == 1U && info.opaque_tail_offset == 4U);
     const std::uint8_t little_false[4] = {0U, 0U, 0U, 0U};
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_material_force_nanite_usage_decode(0U, little_false, sizeof(little_false), 1U, &info,
-                                                &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_material_force_nanite_usage_decode(0U, little_false, sizeof(little_false), 1U,
+                                                    &info, &consumed, nullptr) == UASSET_OK);
     CHECK(info.has_field == 1U && info.force_nanite_usage == 0U);
 
     const std::uint8_t untouched[4] = {0xAAU, 0xBBU, 0xCCU, 0xDDU};
     std::memset(&info, 0x55, sizeof(info));
     consumed = 77U;
     CHECK(uasset_material_force_nanite_usage_decode(0U, untouched, sizeof(untouched), 0U, &info,
-                                                &consumed, nullptr) == UASSET_OK);
+                                                    &consumed, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_field == 0U &&
           info.force_nanite_usage == 0U && info.opaque_tail_offset == 0U && consumed == 0U);
 
     const std::uint8_t truncated[3] = {0U, 0U, 0U};
     CHECK(uasset_material_force_nanite_usage_decode(0U, truncated, sizeof(truncated), 1U, &info,
-                                                &consumed,
-                                                nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                    &consumed,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     const std::uint8_t invalid_bool[4] = {2U, 0U, 0U, 0U};
-    CHECK(uasset_material_force_nanite_usage_decode(0U, invalid_bool, sizeof(invalid_bool), 1U, &info,
-                                                &consumed,
-                                                nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
-    CHECK(uasset_material_force_nanite_usage_decode(0U, nullptr, 1U, 1U, &info, &consumed, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_material_force_nanite_usage_decode(0U, invalid_bool, sizeof(invalid_bool), 1U,
+                                                    &info, &consumed,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_material_force_nanite_usage_decode(0U, nullptr, 1U, 1U, &info, &consumed,
+                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_legacy_color_decode() {
@@ -154,26 +154,26 @@ void test_legacy_color_decode() {
     std::memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
     CHECK(uasset_material_expression_legacy_color_decode(0U, little_word, sizeof(little_word), 1U,
-                                                     &info, &consumed, nullptr) == UASSET_OK);
+                                                         &info, &consumed, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_color_constant == 1U &&
           info.color_word == ByteRangeConstants::kColorWord && info.opaque_tail_offset == 4U &&
           consumed == ByteRangeConstants::kFieldBytes);
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_material_expression_legacy_color_decode(1U, big_word, sizeof(big_word), 1U, &info,
-                                                     &consumed, nullptr) == UASSET_OK);
+                                                         &consumed, nullptr) == UASSET_OK);
     CHECK(info.has_color_constant == 1U && info.color_word == ByteRangeConstants::kColorWord);
     std::memset(&info, 0x55, sizeof(info));
     consumed = 77U;
     CHECK(uasset_material_expression_legacy_color_decode(0U, little_word, sizeof(little_word), 0U,
-                                                     &info, &consumed, nullptr) == UASSET_OK);
+                                                         &info, &consumed, nullptr) == UASSET_OK);
     CHECK(info.has_color_constant == 0U && info.color_word == 0U && info.opaque_tail_offset == 0U &&
           consumed == 0U);
     const std::uint8_t truncated[3] = {0U, 0U, 0U};
-    CHECK(uasset_material_expression_legacy_color_decode(0U, truncated, sizeof(truncated), 1U, &info,
-                                                     &consumed,
-                                                     nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_material_expression_legacy_color_decode(0U, truncated, sizeof(truncated), 1U,
+                                                         &info, &consumed, nullptr) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(uasset_material_expression_legacy_color_decode(0U, nullptr, 1U, 1U, &info, &consumed,
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_material_shader_maps_package() {
@@ -196,8 +196,8 @@ void test_material_shader_maps_package() {
     std::memset(blocks, 0, sizeof(blocks));
     uasset_material_shader_maps_inspection info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, blocks, 2U, &info, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, blocks, 2U, &info,
+                                                     nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_shader_map_blocks == 1U &&
           info.block_count == 2U && info.native_tail_size == tail.size());
     CHECK(info.consumed_size == 17U && info.opaque_tail_size == 2U);
@@ -209,18 +209,18 @@ void test_material_shader_maps_package() {
     std::memset(&one_block, 0x5A, sizeof(one_block));
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, &one_block, 1U, &info,
-                                                 nullptr) == UASSET_OK);
+                                                     nullptr) == UASSET_OK);
     CHECK(info.block_count == 2U && one_block.offset == info.native_tail_offset + 8U &&
           one_block.size == 3U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, nullptr, 0U, &info, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, nullptr, 0U, &info,
+                                                     nullptr) == UASSET_OK);
     CHECK(info.block_count == 2U && info.opaque_tail_size == 2U);
-    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, nullptr, 1U, &info, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_decode_material_shader_maps(package.get(), 1U, blocks, 2U, &info, nullptr) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_material_shader_maps(package.get(), 0U, nullptr, 1U, &info,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_material_shader_maps(package.get(), 1U, blocks, 2U, &info,
+                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_decode_material_shader_maps(nullptr, 0U, blocks, 2U, &info, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
 
@@ -231,7 +231,8 @@ void test_material_shader_maps_package() {
     CHECK(other_package != nullptr);
     if (other_package != nullptr) {
         CHECK(uasset_package_decode_material_shader_maps(other_package.get(), 0U, blocks, 2U, &info,
-                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                         nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 
@@ -245,7 +246,7 @@ void test_asset_import_data_record() {
     uasset_string json = {nullptr, 0U};
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_asset_import_data_record_decode(0U, little_record.data(), little_record.size(), 1U,
-                                             &info, &json, nullptr) == UASSET_OK);
+                                                 &info, &json, nullptr) == UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_json_blob == 1U &&
           info.json_blob_offset == 0U && info.json_blob_wire_size == little_json.size() &&
           info.tagged_properties_offset == little_json.size() &&
@@ -257,8 +258,8 @@ void test_asset_import_data_record() {
     std::vector<std::uint8_t> big_record = big_json;
     big_record.push_back(0x44U);
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_asset_import_data_record_decode(1U, big_record.data(), big_record.size(), 1U, &info,
-                                             &json, nullptr) == UASSET_OK);
+    CHECK(uasset_asset_import_data_record_decode(1U, big_record.data(), big_record.size(), 1U,
+                                                 &info, &json, nullptr) == UASSET_OK);
     CHECK(info.json_blob_wire_size == big_json.size() && info.tagged_properties_size == 1U);
     CHECK(json.data != nullptr && std::string(json.data, json.length) == json_text);
     uasset_string_release(&json);
@@ -266,7 +267,7 @@ void test_asset_import_data_record() {
     const std::uint8_t no_json[2] = {0xAAU, 0xBBU};
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_asset_import_data_record_decode(0U, no_json, sizeof(no_json), 0U, &info, &json,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
     CHECK(info.has_json_blob == 0U && info.json_blob_wire_size == 0U &&
           info.tagged_properties_offset == 0U && info.tagged_properties_size == 2U &&
           info.has_tagged_properties_tail == 1U);
@@ -275,13 +276,13 @@ void test_asset_import_data_record() {
 
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_asset_import_data_record_decode(0U, no_json, sizeof(no_json), 0U, &info, nullptr,
-                                             nullptr) == UASSET_OK);
+                                                 nullptr) == UASSET_OK);
     CHECK(info.tagged_properties_size == 2U);
 
     std::vector<std::uint8_t> bad = little_json;
     bad.resize(3U);
     CHECK(uasset_asset_import_data_record_decode(0U, bad.data(), bad.size(), 1U, &info, &json,
-                                             nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                 nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(uasset_asset_import_data_record_decode(0U, nullptr, 1U, 1U, &info, &json, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
 }
@@ -298,7 +299,7 @@ void test_asset_import_data_package() {
         uasset_string json = {nullptr, 0U};
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_package_decode_asset_import_data_export(package.get(), 0U, 1U, &info, &json,
-                                                         nullptr) == UASSET_OK);
+                                                             nullptr) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info) &&
               info.family == UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA &&
               info.payload_size == export_payload.size() && info.has_json_blob == 1U &&
@@ -310,11 +311,11 @@ void test_asset_import_data_package() {
 
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_package_decode_asset_import_data_export(package.get(), 0U, 0U, &info, nullptr,
-                                                         nullptr) == UASSET_OK);
+                                                             nullptr) == UASSET_OK);
         CHECK(info.has_json_blob == 0U && info.tagged_properties_offset == 0U &&
               info.tagged_properties_size == export_payload.size());
-        CHECK(uasset_package_decode_asset_import_data_export(package.get(), 1U, 0U, &info, nullptr,
-                                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_asset_import_data_export(
+                  package.get(), 1U, 0U, &info, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     size_t other_script_end = 0U;
@@ -324,22 +325,25 @@ void test_asset_import_data_package() {
     if (other != nullptr) {
         uasset_package_asset_import_data_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_decode_asset_import_data_export(
-                  other.get(), 0U, 1U, &info, nullptr, nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(uasset_package_decode_asset_import_data_export(other.get(), 0U, 1U, &info, nullptr,
+                                                             nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 
 void test_asset_user_data_classify() {
     uasset_asset_user_data_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(uasset_asset_user_data_classify("/Script/Engine.AssetUserData", &info, nullptr) == UASSET_OK);
+    CHECK(uasset_asset_user_data_classify("/Script/Engine.AssetUserData", &info, nullptr) ==
+          UASSET_OK);
     CHECK(info.struct_size == sizeof(info) && info.family == UASSET_ASSET_FAMILY_ASSET_USER_DATA &&
           info.is_documented_base_class == 1U && info.has_native_prefix == 0U &&
           info.has_tagged_properties == 0U && info.uses_instanced_owner_reference == 1U &&
           info.has_serialize_override == 0U);
     CHECK(uasset_asset_user_data_classify("/Script/Engine.Material", &info, nullptr) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_asset_user_data_classify(nullptr, &info, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_asset_user_data_classify(nullptr, &info, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_asset_user_data_classify("/Script/Engine.AssetUserData", nullptr, nullptr) ==
           UASSET_ERROR_INVALID_ARGUMENT);
 }

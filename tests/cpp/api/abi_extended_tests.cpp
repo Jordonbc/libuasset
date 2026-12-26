@@ -343,7 +343,8 @@ void test_extended_soft_reference_fixture() {
 
     uasset_open_options options;
     uasset_open_options_init(&options);
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "extended fixture open error: " << error.message << "\n";
@@ -430,7 +431,8 @@ void test_extended_soft_reference_fixture() {
 
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0;
-    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) ==
+          UASSET_OK);
     CHECK(payload_size == kExtendedPayloadSize);
     CHECK(payload != nullptr);
     if (payload != nullptr) {
@@ -458,12 +460,14 @@ void test_trailer_and_info_fields() {
     uasset_open_options options;
     uasset_open_options_init(&options);
     options.verify_saved_hash = 1U;
-    uasset_package* rejected = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* rejected =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(rejected == nullptr);
     CHECK(error.code == UASSET_ERROR_HASH_MISMATCH);
 
     options.verify_saved_hash = 0U;
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "trailer fixture open error: " << error.message << "\n";
@@ -501,7 +505,8 @@ void test_open_memory_options_and_errors() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error;
 
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     CHECK(error.code == UASSET_OK);
     uasset_package_release(package);
@@ -525,13 +530,14 @@ void test_open_memory_options_and_errors() {
     CHECK(package != nullptr);
     uasset_package_release(package);
 
-    const std::uint32_t small_sizes[3] = {1U, 4U,
-                                          static_cast<std::uint32_t>(sizeof(uasset_open_options) - 1U)};
+    const std::uint32_t small_sizes[3] = {
+        1U, 4U, static_cast<std::uint32_t>(sizeof(uasset_open_options) - 1U)};
     for (std::size_t index = 0; index < 3U; ++index) {
         uasset_open_options bad_options;
         uasset_open_options_init(&bad_options);
         bad_options.struct_size = small_sizes[index];
-        uasset_package* bad = uasset_package_open_memory(bytes.data(), bytes.size(), &bad_options, &error);
+        uasset_package* bad =
+            uasset_package_open_memory(bytes.data(), bytes.size(), &bad_options, &error);
         CHECK(bad == nullptr);
         CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(error.struct_size == static_cast<std::uint32_t>(sizeof(uasset_error)));
@@ -550,12 +556,14 @@ void test_open_memory_options_and_errors() {
     const std::uint8_t short_buffer[8] = {0};
     CHECK(uasset_package_open_memory(short_buffer, 0U, nullptr, &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
-    CHECK(uasset_package_open_memory(short_buffer, sizeof(short_buffer), nullptr, &error) == nullptr);
+    CHECK(uasset_package_open_memory(short_buffer, sizeof(short_buffer), nullptr, &error) ==
+          nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<std::uint8_t> truncated = bytes;
     truncated.resize(kTruncatedPrefixSize);
-    CHECK(uasset_package_open_memory(truncated.data(), truncated.size(), nullptr, &error) == nullptr);
+    CHECK(uasset_package_open_memory(truncated.data(), truncated.size(), nullptr, &error) ==
+          nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.category[0] != '\0');
 
@@ -594,7 +602,8 @@ void test_open_memory_options_and_errors() {
 void test_validate_malformed_and_hash() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error;
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -646,10 +655,11 @@ void test_validate_malformed_and_hash() {
         const std::uint8_t payload[1] = {0};
         std::uint32_t export_index = 0;
         CHECK(uasset_package_add_export(programmatic, &export_info, payload, sizeof(payload),
-                                    &export_index, &error) == UASSET_OK);
+                                        &export_index, &error) == UASSET_OK);
         CHECK(export_index == 0U);
         CHECK(uasset_package_validate(programmatic, 1U, &error) != UASSET_OK);
-        CHECK(error.code == UASSET_ERROR_INTERNAL || error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
+        CHECK(error.code == UASSET_ERROR_INTERNAL ||
+              error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(error.code != UASSET_ERROR_HASH_MISMATCH);
         CHECK(error.message[0] != '\0');
         uasset_package_release(programmatic);
@@ -658,7 +668,8 @@ void test_validate_malformed_and_hash() {
 void test_queries_invalid_arguments_and_lifetimes() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error;
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -669,23 +680,27 @@ void test_queries_invalid_arguments_and_lifetimes() {
     const std::int32_t invalid_indexes[5] = {std::numeric_limits<std::int32_t>::min(), -3, 3,
                                              std::numeric_limits<std::int32_t>::max(), 100};
     for (std::size_t index = 0; index < 5U; ++index) {
-        CHECK(uasset_package_classify_reference(package, invalid_indexes[index], &kind, &resolved_index,
-                                            &error) == UASSET_OK);
+        CHECK(uasset_package_classify_reference(package, invalid_indexes[index], &kind,
+                                                &resolved_index, &error) == UASSET_OK);
         CHECK(kind == UASSET_REFERENCE_INVALID);
         CHECK(resolved_index == -1);
         CHECK(error.code == UASSET_OK);
     }
 
-    CHECK(uasset_package_classify_reference(package, 0, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(package, 0, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     CHECK(kind == UASSET_REFERENCE_NULL);
     CHECK(resolved_index == -1);
-    CHECK(uasset_package_classify_reference(package, 1, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(package, 1, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     CHECK(kind == UASSET_REFERENCE_EXPORT);
     CHECK(resolved_index == 0);
-    CHECK(uasset_package_classify_reference(package, -1, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(package, -1, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     CHECK(kind == UASSET_REFERENCE_IMPORT);
     CHECK(resolved_index == 0);
-    CHECK(uasset_package_classify_reference(package, -2, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(package, -2, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     CHECK(kind == UASSET_REFERENCE_IMPORT);
     CHECK(resolved_index == 1);
 
@@ -732,7 +747,8 @@ void test_queries_invalid_arguments_and_lifetimes() {
     uasset_write_options zero_write{};
     uint8_t* output = nullptr;
     std::size_t output_size = 0;
-    CHECK(uasset_package_write_memory(package, &zero_write, &output, &output_size, &error) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package, &zero_write, &output, &output_size, &error) ==
+          UASSET_OK);
     CHECK(output != nullptr);
     CHECK(output_size > 32U);
     uasset_buffer_release(output);

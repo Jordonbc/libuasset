@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/array.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/array.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/numeric.h>
 #include <libuasset/advanced/property/object_reference_property.h>
@@ -107,7 +107,7 @@ PackageOwner make_enum_package(uasset_tagged_stream_range& range) {
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -144,7 +144,7 @@ PackageOwner make_enum_conversion_package(uasset_tagged_stream_range& range) {
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -192,11 +192,11 @@ PackageOwner make_object_ref_package(uasset_tagged_stream_range& range) {
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     CHECK(uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &export_index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     const std::uint8_t target[] = {0x37U, 0x97U, 0x30U};
     entry.object_name.index = 6;
     CHECK(uasset_package_add_export(package.get(), &entry, target, sizeof(target), &export_index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     return package;
 }
 
@@ -238,7 +238,7 @@ PackageOwner make_numeric_array_package(uasset_tagged_stream_range& range) {
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
     CHECK(uasset_package_add_export(package.get(), &entry, wire.data(), wire.size(), &export_index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     return package;
 }
 
@@ -273,8 +273,8 @@ void sweep_enum_and_reference_properties() {
         sweep_package_case<ResolvedOutput>(
             "uasset_package_get_enum_property_resolved", enum_package.get(),
             [enum_range, &schema](uasset_package* p, ResolvedOutput& o, uasset_error* e) {
-                return uasset_package_get_enum_property_resolved(p, &enum_range, 0U, &schema, &o.raw,
-                                                             &o.resolved, e);
+                return uasset_package_get_enum_property_resolved(p, &enum_range, 0U, &schema,
+                                                                 &o.raw, &o.resolved, e);
             },
             [](const ResolvedOutput& o, const SweepResult& r) {
                 if (r.status == UASSET_OK) {
@@ -343,8 +343,8 @@ void sweep_enum_and_reference_properties() {
         sweep_package_case<NoOutputs>(
             "uasset_package_set_object_ref_property", ref_package.get(),
             [ref_range](uasset_package* p, NoOutputs&, uasset_error* e) {
-                return uasset_package_set_object_ref_property(p, &ref_range, 0U,
-                                                          UASSET_OBJECT_REF_PROPERTY_HARD, -2, e);
+                return uasset_package_set_object_ref_property(
+                    p, &ref_range, 0U, UASSET_OBJECT_REF_PROPERTY_HARD, -2, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
         struct ReferenceOutput {
@@ -379,7 +379,8 @@ void sweep_numeric_arrays() {
     sweep_package_case<ArrayOutput>(
         "uasset_package_get_numeric_array", package.get(),
         [range](uasset_package* p, ArrayOutput& o, uasset_error* e) {
-            return uasset_package_get_numeric_array(p, &range, 0U, o.values, 2U, &o.count, &o.kind, e);
+            return uasset_package_get_numeric_array(p, &range, 0U, o.values, 2U, &o.count, &o.kind,
+                                                    e);
         },
         [](const ArrayOutput& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -395,7 +396,8 @@ void sweep_numeric_arrays() {
     sweep_package_case<NoOutputs>(
         "uasset_package_set_numeric_array", package.get(),
         [range, &values](uasset_package* p, NoOutputs&, uasset_error* e) {
-            return uasset_package_set_numeric_array(p, &range, 0U, UASSET_NUMERIC_INT32, values, 2U, e);
+            return uasset_package_set_numeric_array(p, &range, 0U, UASSET_NUMERIC_INT32, values, 2U,
+                                                    e);
         },
         [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
 }

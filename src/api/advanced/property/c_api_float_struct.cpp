@@ -67,19 +67,23 @@ struct Layout {
 };
 
 /** Populate the library's bounded C diagnostic without allocation. */
-uasset_status float_struct_error(uasset_error* error, uasset_status status, std::string_view message) noexcept {
+uasset_status float_struct_error(uasset_error* error, uasset_status status,
+                                 std::string_view message) noexcept {
     return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
 /** Resolve the actual wire layout from type and object versions, never data length. */
-uasset_status layout_for(const uasset_float_struct_format* format, Layout& out, uasset_error* error) noexcept {
+uasset_status layout_for(const uasset_float_struct_format* format, Layout& out,
+                         uasset_error* error) noexcept {
     using namespace libuasset;
     if (format == nullptr || format->swapped > 1)
-        return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid format or byte order");
+        return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                  "Invalid format or byte order");
 
     const TypeLayout* type = type_layout(format->kind);
     if (type == nullptr)
-        return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Unknown native float kind");
+        return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                  "Unknown native float kind");
 
     const int32_t ue4 = format->file_version_ue4;
     const int32_t ue5 = format->file_version_ue5;
@@ -100,12 +104,13 @@ uasset_status layout_for(const uasset_float_struct_format* format, Layout& out, 
 
 } // namespace
 
-uasset_status uasset_float_struct_wire_size(const uasset_float_struct_format* format, size_t* out_size,
-                                    uasset_error* error) {
+uasset_status uasset_float_struct_wire_size(const uasset_float_struct_format* format,
+                                            size_t* out_size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected float struct size failure", [&]() -> uasset_status {
             if (out_size == nullptr)
-                return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing size output");
+                return float_struct_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                          "Missing size output");
             Layout layout{};
             const uasset_status status = layout_for(format, layout, error);
             if (status != UASSET_OK)
@@ -115,8 +120,9 @@ uasset_status uasset_float_struct_wire_size(const uasset_float_struct_format* fo
         });
 }
 
-uasset_status uasset_float_struct_decode(const uasset_float_struct_format* format, const uint8_t* data,
-                                 size_t size, uasset_float_struct_value* out, uasset_error* error) {
+uasset_status uasset_float_struct_decode(const uasset_float_struct_format* format,
+                                         const uint8_t* data, size_t size,
+                                         uasset_float_struct_value* out, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected float struct decode failure", [&]() -> uasset_status {
             if (data == nullptr || out == nullptr)
@@ -147,8 +153,8 @@ uasset_status uasset_float_struct_decode(const uasset_float_struct_format* forma
 }
 
 uasset_status uasset_float_struct_encode(const uasset_float_struct_format* format,
-                                 const uasset_float_struct_value* value, uint8_t* out, size_t size,
-                                 uasset_error* error) {
+                                         const uasset_float_struct_value* value, uint8_t* out,
+                                         size_t size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected float struct encode failure", [&]() -> uasset_status {
             if (value == nullptr || out == nullptr)

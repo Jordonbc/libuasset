@@ -1,22 +1,15 @@
 #include <libuasset/advanced/property/fstring.h>
 
 #include <algorithm>
-#include <cstdlib>
-#include <cstring>
 #include <memory>
 
 #include "api/advanced/property/c_api_tagged_reconstruction.h"
+#include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "property/fstring_value_internal.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-
-struct uasset_fstring_value {
-    uint32_t form = UASSET_FSTRING_EMPTY;
-    std::vector<uint8_t> ansi;
-    std::vector<uint16_t> utf16;
-};
 
 namespace {
 
@@ -26,52 +19,47 @@ uasset_status report(uasset_error* error, uasset_status status, const char* mess
     return tagged_error(error, status, message, kSection);
 }
 
-ValueResult<FString> read_string(std::span<const uint8_t> wire, bool swapped,
-                                 const ParseLimits& limits) {
-    BinaryReader reader(wire, swapped);
-    ValueResult<FString> value = reader.read_fstring(limits);
-    if (!value)
-        return std::unexpected(value.error());
-    if (reader.remaining() != 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "FString does not exactly consume the value", kSection,
-                                          reader.position()));
-    }
-    return value;
+uasset_status view_error(uasset_error* error, const char* message) noexcept {
+    return report(error, UASSET_ERROR_INVALID_ARGUMENT, message);
 }
 
-std::unique_ptr<uasset_fstring_value> own(const FString& value) {
-    std::unique_ptr<uasset_fstring_value> result = std::make_unique<uasset_fstring_value>();
-    if (!value.encoded_as_zero_length) {
-        if (value.is_wide()) {
-            result->form = UASSET_FSTRING_UTF16;
-            if (!value.utf16.empty())
-                result->utf16.assign(value.utf16.begin(), value.utf16.end());
-        } else {
-            result->form = UASSET_FSTRING_ANSI;
-            result->ansi.resize(value.ansi.size());
-            if (!value.ansi.empty())
-                std::memcpy(result->ansi.data(), value.ansi.data(), value.ansi.size());
+/** Encodes a raw public view through the private FString codec. */
+uasset_status encode_public_view(const uasset_fstring_view& view, bool byte_swapped,
+                                 std::vector<std::uint8_t>& out, uasset_error* error) {
+    if (view.form > UASSET_FSTRING_UTF16) {
+        return view_error(error, "Invalid FString form");
+    }
+    if (view.form == UASSET_FSTRING_EMPTY && view.units != 0U) {
+        return view_error(error, "Canonical EMPTY FString must have zero units");
+    }
+    if (view.units > ParseLimits{}.max_string_characters) {
+        return view_error(error, "FString units exceed the supported string limit");
+    }
+    if (view.form != UASSET_FSTRING_EMPTY && view.units != 0U &&
+        (view.form == UASSET_FSTRING_ANSI ? view.ansi == nullptr : view.utf16 == nullptr)) {
+        return view_error(error, "Missing FString unit data");
+    }
+    FString input;
+    if (view.form == UASSET_FSTRING_EMPTY) {
+        input = FString::empty();
+    } else {
+        input.encoded_as_zero_length = false;
+        if (view.form == UASSET_FSTRING_UTF16) {
+            input.encoding = FString::Encoding::utf16;
+            if (view.units != 0U) {
+                input.utf16.assign(view.utf16, view.utf16 + view.units);
+            }
+        } else if (view.units != 0U) {
+            input.ansi.assign(reinterpret_cast<const char*>(view.ansi), view.units);
         }
     }
-    return result;
-}
-
-ValueResult<std::vector<uint8_t>> encode(const uasset_fstring_value& value, bool swapped) {
-    FString input;
-    input.encoded_as_zero_length = value.form == UASSET_FSTRING_EMPTY;
-    if (value.form == UASSET_FSTRING_UTF16) {
-        input.encoding = FString::Encoding::utf16;
-        if (!value.utf16.empty())
-            input.utf16.assign(value.utf16.begin(), value.utf16.end());
-    } else if (!value.ansi.empty()) {
-        input.ansi.assign(reinterpret_cast<const char*>(value.ansi.data()), value.ansi.size());
+    const ValueResult<std::vector<std::uint8_t>> encoded =
+        fstring_detail::encode_fstring_wire(input, byte_swapped);
+    if (!encoded) {
+        return set_error(error, encoded.error());
     }
-    BinaryWriter writer(swapped);
-    const auto status = writer.write_fstring(input);
-    if (!status)
-        return std::unexpected(status.error());
-    return writer.take_bytes();
+    out = std::move(*encoded);
+    return UASSET_OK;
 }
 
 struct Field {
@@ -112,7 +100,8 @@ ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_ran
 }
 } // namespace
 
-uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstring_value** out, uasset_error* error) {
+uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstring_value** out,
+                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -129,7 +118,8 @@ uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstr
                 else if (view->form == UASSET_FSTRING_UTF16 && view->utf16)
                     value->utf16.assign(view->utf16, view->utf16 + view->units);
                 else
-                    return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing FString unit data");
+                    return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                  "Missing FString unit data");
             }
             *out = value.release();
             return UASSET_OK;
@@ -138,52 +128,31 @@ uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstr
 }
 
 uasset_status uasset_fstring_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                            uasset_fstring_value** out, uasset_error* error) {
+                                    uasset_fstring_value** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (swapped > 1 || !data || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, input or output");
-            const auto parsed = read_string({data, size}, swapped != 0, ParseLimits{});
+            const auto parsed = fstring_detail::decode_fstring_wire(
+                swapped != 0, std::span<const uint8_t>(data, size), ParseLimits{});
             if (!parsed)
                 return set_error(error, parsed.error());
-            *out = own(*parsed).release();
+            *out = make_public_fstring(*parsed).release();
             return UASSET_OK;
         },
         kSection);
 }
 
-namespace libuasset::c_api_detail {
-
-uasset_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
-                                           std::size_t size, const ParseLimits& limits,
-                                           uasset_fstring_value** out, uasset_error* error) {
-    return guard_tagged_operation(
-        error,
-        [&]() -> uasset_status {
-            if (data == nullptr || out == nullptr)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
-                              "Invalid FString byte order, input or output");
-            const auto parsed =
-                read_string(std::span<const uint8_t>(data, size), byte_swapped, limits);
-            if (!parsed)
-                return set_error(error, parsed.error());
-            *out = own(*parsed).release();
-            return UASSET_OK;
-        },
-        kSection, "Unexpected FString value decode failure");
-}
-
-} // namespace libuasset::c_api_detail
-
 uasset_status uasset_fstring_get_view(const uasset_fstring_value* value, uasset_fstring_view* out,
-                              uasset_error* error) {
+                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!value || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing FString value or view");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing FString value or view");
             const bool wide = value->form == UASSET_FSTRING_UTF16;
             *out = {value->form, wide ? value->utf16.size() : value->ansi.size(),
                     value->ansi.empty() ? nullptr : value->ansi.data(),
@@ -193,79 +162,40 @@ uasset_status uasset_fstring_get_view(const uasset_fstring_value* value, uasset_
         kSection);
 }
 
-uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view, uint8_t swapped, uint8_t** out_data,
-                                 size_t* out_size, uasset_error* error) {
+uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view, uint8_t swapped,
+                                         uint8_t** out_data, size_t* out_size,
+                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            if (view == nullptr || swapped > 1U || out_data == nullptr || out_size == nullptr ||
-                view->form > UASSET_FSTRING_UTF16) {
+            if (view == nullptr || swapped > 1U || out_data == nullptr || out_size == nullptr) {
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid FString view, byte order or output");
             }
-            if (view->form != UASSET_FSTRING_EMPTY && view->units != 0U &&
-                (view->form == UASSET_FSTRING_ANSI ? view->ansi == nullptr : view->utf16 == nullptr)) {
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing FString unit data");
+            std::vector<uint8_t> bytes;
+            const uasset_status encoded = encode_public_view(*view, swapped != 0U, bytes, error);
+            if (encoded != UASSET_OK) {
+                return encoded;
             }
-            if (view->form == UASSET_FSTRING_EMPTY && view->units != 0U) {
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
-                              "Canonical EMPTY FString must have zero units");
-            }
-            const std::size_t limit = ParseLimits{}.max_string_characters;
-            if (view->units > limit) {
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
-                              "FString units exceed the supported string limit");
-            }
-            FString input;
-            if (view->form == UASSET_FSTRING_EMPTY) {
-                input = FString::empty();
-            } else {
-                input.encoded_as_zero_length = false;
-                if (view->form == UASSET_FSTRING_UTF16) {
-                    input.encoding = FString::Encoding::utf16;
-                    if (view->units != 0U) {
-                        input.utf16.assign(view->utf16, view->utf16 + view->units);
-                    }
-                } else if (view->units != 0U) {
-                    input.ansi.assign(reinterpret_cast<const char*>(view->ansi), view->units);
-                }
-            }
-            BinaryWriter writer(swapped != 0U);
-            const Status status = writer.write_fstring(input);
-            if (!status) {
-                return set_error(error, status.error());
-            }
-            std::vector<uint8_t> bytes = writer.take_bytes();
-            std::uint8_t* data = static_cast<std::uint8_t*>(std::malloc(bytes.size()));
-            if (data == nullptr) {
-                return report(error, UASSET_ERROR_INTERNAL, "FString output allocation failed");
-            }
-            std::memcpy(data, bytes.data(), bytes.size());
-            *out_data = data;
-            *out_size = bytes.size();
-            return UASSET_OK;
+            return publish_uasset_bytes(bytes, out_data, out_size,
+                                        "FString output allocation failed", kSection, error);
         },
         kSection, "Unexpected FString view encode failure");
 }
 
-uasset_status uasset_fstring_encode(const uasset_fstring_value* value, uint8_t swapped, uint8_t** out_data,
-                            size_t* out_size, uasset_error* error) {
+uasset_status uasset_fstring_encode(const uasset_fstring_value* value, uint8_t swapped,
+                                    uint8_t** out_data, size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!value || swapped > 1 || !out_data || !out_size)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, value or output");
-            const auto bytes = encode(*value, swapped != 0);
+            const auto bytes = encode_public_fstring_wire(*value, swapped != 0);
             if (!bytes)
                 return set_error(error, bytes.error());
-            auto* data = static_cast<uint8_t*>(std::malloc(bytes->size()));
-            if (!data)
-                return report(error, UASSET_ERROR_INTERNAL, "FString output allocation failed");
-            std::memcpy(data, bytes->data(), bytes->size());
-            *out_data = data;
-            *out_size = bytes->size();
-            return UASSET_OK;
+            return publish_uasset_bytes(*bytes, out_data, out_size,
+                                        "FString output allocation failed", kSection, error);
         },
         kSection);
 }
@@ -274,43 +204,48 @@ void uasset_fstring_release(uasset_fstring_value* value) {
     delete value;
 }
 
-uasset_status uasset_package_get_fstring_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                          uint32_t ordinal, uasset_fstring_value** out,
-                                          uasset_error* error) {
+uasset_status uasset_package_get_fstring_property(uasset_package* package,
+                                                  const uasset_tagged_stream_range* range,
+                                                  uint32_t ordinal, uasset_fstring_value** out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value =
-                read_string(field->wire(), package->package.byte_swapped, package->package.limits);
+            const auto value = fstring_detail::decode_fstring_wire(
+                package->package.byte_swapped, field->wire(), package->package.limits);
             if (!value)
                 return set_error(error, value.error());
-            *out = own(*value).release();
+            *out = make_public_fstring(*value).release();
             return UASSET_OK;
         },
         kSection);
 }
 
-uasset_status uasset_package_set_fstring_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                          uint32_t ordinal, const uasset_fstring_value* value,
-                                          uasset_error* error) {
+uasset_status uasset_package_set_fstring_property(uasset_package* package,
+                                                  const uasset_tagged_stream_range* range,
+                                                  uint32_t ordinal,
+                                                  const uasset_fstring_value* value,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !value)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or value");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or value");
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto existing =
-                read_string(field->wire(), package->package.byte_swapped, package->package.limits);
+            const auto existing = fstring_detail::decode_fstring_wire(
+                package->package.byte_swapped, field->wire(), package->package.limits);
             if (!existing)
                 return set_error(error, existing.error());
-            const auto bytes = encode(*value, package->package.byte_swapped);
+            const auto bytes = encode_public_fstring_wire(*value, package->package.byte_swapped);
             if (!bytes)
                 return set_error(error, bytes.error());
             if (bytes->size() != field->size)
@@ -330,17 +265,20 @@ uasset_status uasset_package_set_fstring_property(uasset_package* package, const
         kSection);
 }
 
-uasset_status uasset_package_resize_fstring_property(uasset_package* package, std::uint32_t export_index,
-                                             std::uint32_t ordinal, const uasset_fstring_value* value,
-                                             uasset_error* error) {
+uasset_status uasset_package_resize_fstring_property(uasset_package* package,
+                                                     std::uint32_t export_index,
+                                                     std::uint32_t ordinal,
+                                                     const uasset_fstring_value* value,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || value == nullptr) {
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package or FString value");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package or FString value");
             }
             const ValueResult<std::vector<std::uint8_t>> encoded =
-                encode(*value, package->package.byte_swapped);
+                encode_public_fstring_wire(*value, package->package.byte_swapped);
             if (!encoded) {
                 return set_error(error, encoded.error());
             }

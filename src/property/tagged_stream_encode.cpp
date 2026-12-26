@@ -233,7 +233,7 @@ Status validate_tagged_source_value(const Package& package, const TaggedProperty
             "Property type and value are not fully proved by the canonical decoder"));
     }
     for (const DecodedValueNode& node : decoded->nodes) {
-        if (node.kind == UASSET_VALUE_UNKNOWN) {
+        if (node.kind == GValueKindUnknown) {
             return std::unexpected(stream_encode_error(
                 ErrorCategory::unsupported_operation,
                 "Property type and value are not fully proved by the canonical decoder"));
@@ -243,8 +243,7 @@ Status validate_tagged_source_value(const Package& package, const TaggedProperty
 }
 
 bool is_standard_scalar_width(const std::string& root_type_name, std::size_t value_size) noexcept {
-    const c_api_detail::NumericType* numeric =
-        c_api_detail::numeric_type(std::string_view(root_type_name));
+    const NumericType* numeric = numeric_type(std::string_view(root_type_name));
     return numeric != nullptr && numeric->width == value_size;
 }
 

@@ -62,7 +62,8 @@ static void test_crc_primitive(void) {
     CHECK(crc == 0x0376E6E7U);
     CHECK(uasset_crc32_mpeg(text, sizeof(text) - 1U, 0xFFFFFFFFU, &crc, NULL) == UASSET_OK);
     uint32_t unchanged = 0x12345678U;
-    CHECK(uasset_crc32_mpeg(NULL, 1U, 0xFFFFFFFFU, &unchanged, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_crc32_mpeg(NULL, 1U, 0xFFFFFFFFU, &unchanged, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 0x12345678U);
     CHECK(uasset_crc32_mpeg(text, 0U, 0xFFFFFFFFU, &unchanged, NULL) == UASSET_OK);
     CHECK(unchanged == 0xFFFFFFFFU);
@@ -116,8 +117,8 @@ static void test_compressed_block_table(void) {
     memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
     CHECK(uasset_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == UASSET_OK);
-    CHECK(consumed == 75U && info.method == UASSET_COMPRESSED_METHOD_LZ4 && info.block_count == 2U &&
-          info.total_raw_size == 5U);
+    CHECK(consumed == 75U && info.method == UASSET_COMPRESSED_METHOD_LZ4 &&
+          info.block_count == 2U && info.total_raw_size == 5U);
 
     /* Block sum mismatch. */
     uint8_t bad[96] = {0};

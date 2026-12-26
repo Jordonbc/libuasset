@@ -6,10 +6,11 @@
 #include <string_view>
 #include <vector>
 
+#include <span>
+
 #include "core/error.h"
 #include "package/package.h"
 #include "property/property_values.h"
-#include <libuasset/advanced/property/values.h>
 
 namespace libuasset::blueprint_value {
 

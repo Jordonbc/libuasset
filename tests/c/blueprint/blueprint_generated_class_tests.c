@@ -165,7 +165,8 @@ static void test_bgc_cdo_property_guids(void) {
     context.sparse_class_data_serializable = 1U;
     uasset_blueprint_object* object = NULL;
     uasset_error error = {0};
-    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
+          UASSET_OK);
     CHECK(object != NULL);
 
     uasset_blueprint_object_info info;
@@ -189,21 +190,21 @@ static void test_bgc_cdo_property_guids(void) {
           trailing_size == 0U);
     const uint8_t* sparse_data = NULL;
     size_t sparse_data_size = 0U;
-    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(object, &sparse_data, &sparse_data_size,
-                                                          &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_sparse_class_data_bytes(
+              object, &sparse_data, &sparse_data_size, &error) == UASSET_OK);
     CHECK(sparse_data_size == 2U && sparse_data != NULL && sparse_data[0] == 0xAAU &&
           sparse_data[1] == 0xBBU);
 
     uasset_string text = {0};
-    CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, &text,
-                                         &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,
+                                             &text, &error) == UASSET_OK);
     CHECK(string_is(&text, "Redirected Display"));
 
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
-    CHECK(uasset_blueprint_object_get_bool(object,
-                                       UASSET_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
-                                       &bool_value, &present, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_bool(
+              object, UASSET_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE, &bool_value,
+              &present, &error) == UASSET_OK);
     CHECK(present == 1U && bool_value == 1U);
 
     int saw_redirect = 0;
@@ -227,13 +228,14 @@ static void test_bgc_cdo_property_guids(void) {
     }
     CHECK(saw_redirect == 1);
 
-    CHECK(uasset_blueprint_object_guid_map_count(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS) == 2U);
-    CHECK(uasset_blueprint_object_guid_map_count(object, UASSET_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS) ==
-          1U);
+    CHECK(uasset_blueprint_object_guid_map_count(object,
+                                                 UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS) == 2U);
+    CHECK(uasset_blueprint_object_guid_map_count(
+              object, UASSET_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS) == 1U);
     uasset_blueprint_guid_entry entry;
     memset(&entry, 0, sizeof(entry));
-    CHECK(uasset_blueprint_object_get_guid_map_entry(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U,
-                                                 &entry, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_guid_map_entry(
+              object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U, &entry, &error) == UASSET_OK);
     CHECK(entry.struct_size == (uint32_t)sizeof(entry));
     CHECK(entry.name.index == (int32_t)n_display_name &&
           guid_is(entry.guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
@@ -242,25 +244,29 @@ static void test_bgc_cdo_property_guids(void) {
 
     uint8_t found = 0U;
     uint8_t lookup_guid[16];
-    CHECK(uasset_blueprint_object_find_name_by_guid(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid1,
-                                                &text, &found, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_find_name_by_guid(object,
+                                                    UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid1,
+                                                    &text, &found, &error) == UASSET_OK);
     CHECK(found == 1U && string_is(&text, "BlueprintDisplayName"));
     found = 0U;
-    CHECK(uasset_blueprint_object_find_name_by_guid(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                                guid_unknown, &text, &found, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_find_name_by_guid(
+              object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid_unknown, &text, &found,
+              &error) == UASSET_OK);
     CHECK(found == 0U);
-    CHECK(uasset_blueprint_object_find_guid_by_name(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                                "NumReplicatedProperties", lookup_guid, &found,
-                                                &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_find_guid_by_name(
+              object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, "NumReplicatedProperties",
+              lookup_guid, &found, &error) == UASSET_OK);
     CHECK(found == 1U && guid_is(lookup_guid, 0xB1U, 0xB2U, 0xB3U, 0xB4U));
     found = 1U;
-    CHECK(uasset_blueprint_object_find_guid_by_name(object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                                "Missing", lookup_guid, &found, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_find_guid_by_name(
+              object, UASSET_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, "Missing", lookup_guid, &found,
+              &error) == UASSET_OK);
     CHECK(found == 0U);
 
     uasset_blueprint_guid_validation validation;
     memset(&validation, 0, sizeof(validation));
-    CHECK(uasset_blueprint_object_validate_property_guids(object, &validation, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_validate_property_guids(object, &validation, &error) ==
+          UASSET_OK);
     CHECK(validation.struct_size == (uint32_t)sizeof(validation));
     CHECK(validation.map_entry_count == 2U && validation.duplicate_map_name_count == 0U &&
           validation.duplicate_map_guid_count == 0U);

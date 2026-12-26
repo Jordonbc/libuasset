@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_PROPERTY_DELTA_H
 #define LIBUASSET_ADVANCED_PROPERTY_PROPERTY_DELTA_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -339,16 +339,15 @@ typedef struct uasset_property_delta_field_result {
  * failure *out_result is unchanged. Release with
  * uasset_property_delta_result_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_resolve_property_delta(const uasset_package* package, uint32_t export_index,
-                                                   const uasset_schema_list* schema,
-                                                   const uasset_property_delta_context* context,
-                                                   uasset_property_delta_result** out_result,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_resolve_property_delta(
+    const uasset_package* package, uint32_t export_index, const uasset_schema_list* schema,
+    const uasset_property_delta_context* context, uasset_property_delta_result** out_result,
+    uasset_error* error);
 
 /** Copies the result summary. */
-UASSET_API uasset_status uasset_property_delta_result_get_summary(const uasset_property_delta_result* result,
-                                                      uasset_property_delta_summary* out_summary,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_property_delta_result_get_summary(
+    const uasset_property_delta_result* result, uasset_property_delta_summary* out_summary,
+    uasset_error* error);
 
 /**
  * Copies save-context classification and filtering counters.
@@ -362,23 +361,22 @@ UASSET_API uasset_status uasset_property_delta_result_get_filter_summary(
     uasset_error* error);
 
 /** Returns the number of logical fields in the result. */
-UASSET_API uint32_t uasset_property_delta_result_field_count(const uasset_property_delta_result* result);
+UASSET_API uint32_t
+uasset_property_delta_result_field_count(const uasset_property_delta_result* result);
 
 /** Copies one logical field result by input field ordinal. */
-UASSET_API uasset_status uasset_property_delta_result_get_field(const uasset_property_delta_result* result,
-                                                    uint32_t field_index,
-                                                    uasset_property_delta_field_result* out,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_property_delta_result_get_field(
+    const uasset_property_delta_result* result, uint32_t field_index,
+    uasset_property_delta_field_result* out, uasset_error* error);
 
 /**
  * Borrows the semantic value snapshot of one field. The borrowed pointer is
  * valid until the delta result is released; NULL means no value was available.
  * The caller must not release the borrowed snapshot.
  */
-UASSET_API uasset_status uasset_property_delta_result_get_value(const uasset_property_delta_result* result,
-                                                    uint32_t field_index,
-                                                    const uasset_property_value** out_value,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_property_delta_result_get_value(
+    const uasset_property_delta_result* result, uint32_t field_index,
+    const uasset_property_value** out_value, uasset_error* error);
 
 /** Releases a delta result and all owned value snapshots. NULL is accepted. */
 UASSET_API void uasset_property_delta_result_release(uasset_property_delta_result* result);

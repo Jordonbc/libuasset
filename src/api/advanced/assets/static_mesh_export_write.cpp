@@ -4,14 +4,13 @@
 #include <cstdint>
 #include <vector>
 
+#include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "assets/asset_payload_write.h"
 #include "format/binary_io.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-using namespace libuasset::asset_write_detail;
 
 namespace {
 
@@ -20,10 +19,9 @@ constexpr std::size_t GReservedCount = 3U;
 
 } // namespace
 
-uasset_status uasset_package_encode_static_mesh_export_payload(const uasset_package* package,
-                                                       const uasset_static_mesh_export_write_desc* desc,
-                                                       std::uint8_t** out_data,
-                                                       std::size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_static_mesh_export_payload(
+    const uasset_package* package, const uasset_static_mesh_export_write_desc* desc,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -38,9 +36,9 @@ uasset_status uasset_package_encode_static_mesh_export_payload(const uasset_pack
                 if (desc->reserved[index] != 0U)
                     reserved_zero = false;
             }
-            if (desc->struct_size != sizeof(uasset_static_mesh_export_write_desc) || !reserved_zero ||
-                desc->has_nav_collision_ref > 1U || desc->is_class_default_object > 1U ||
-                desc->has_lazy_guid > 1U) {
+            if (desc->struct_size != sizeof(uasset_static_mesh_export_write_desc) ||
+                !reserved_zero || desc->has_nav_collision_ref > 1U ||
+                desc->is_class_default_object > 1U || desc->has_lazy_guid > 1U) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Invalid StaticMesh payload descriptor size, flags or padding",
                                     GSection);

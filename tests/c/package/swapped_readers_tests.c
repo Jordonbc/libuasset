@@ -1,5 +1,4 @@
 #include <libuasset/advanced/assets/asset_animation.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/audio_assets.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
@@ -7,6 +6,7 @@
 #include <libuasset/advanced/package/bulk_data.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/section_inspection.h>
 #include <libuasset/advanced/package/strip_data_flags.h>
 #include <libuasset/advanced/property/core_struct.h>
@@ -193,7 +193,8 @@ static void test_swapped_section_readers(void) {
         memset(&tile, 0, sizeof(tile));
         uasset_string layer = {0};
         uasset_string parent = {0};
-        CHECK(uasset_package_get_world_tile_info(package, &tile, &layer, &parent, NULL) == UASSET_OK);
+        CHECK(uasset_package_get_world_tile_info(package, &tile, &layer, &parent, NULL) ==
+              UASSET_OK);
         CHECK(tile.present == 1U && tile.position_x == 1 && tile.position_y == 2 &&
               tile.position_z == 3 && tile.bounds[0] == 1.0F && tile.bounds[5] == 6.0F &&
               tile.layer_reserved0 == 5 && tile.layer_reserved1_x == 6 &&
@@ -209,7 +210,8 @@ static void test_swapped_section_readers(void) {
         CHECK(uasset_package_get_world_tile_lod(package, 0U, &lod, NULL) == UASSET_OK);
         CHECK(lod.relative_streaming_distance == -9 && lod.reserved0 == 1.5F &&
               lod.reserved1 == -2.5F && lod.reserved2 == 11 && lod.reserved3 == 12);
-        CHECK(uasset_package_get_world_tile_lod(package, 1U, &lod, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_get_world_tile_lod(package, 1U, &lod, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_release(package);
     }
 
@@ -244,7 +246,8 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_bulk_record_info bulk_info;
     memset(&bulk_info, 0x5A, sizeof(bulk_info));
     size_t consumed = 99U;
-    CHECK(uasset_bulk_record_decode(1U, bulk, sizeof(bulk), &bulk_info, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_bulk_record_decode(1U, bulk, sizeof(bulk), &bulk_info, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == sizeof(bulk) && bulk_info.flags == 0x40U && bulk_info.element_count == 2 &&
           bulk_info.size_on_disk == 8 && bulk_info.offset == 40 &&
           bulk_info.placement == UASSET_BULK_PLACEMENT_INLINE);
@@ -270,8 +273,8 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_editor_bulk_data_info editor_info;
     memset(&editor_info, 0, sizeof(editor_info));
     consumed = 0U;
-    CHECK(uasset_editor_bulk_data_decode(1U, editor, sizeof(editor), &editor_info, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_editor_bulk_data_decode(1U, editor, sizeof(editor), &editor_info, &consumed,
+                                         NULL) == UASSET_OK);
     CHECK(consumed == 48U && editor_info.flags == 0x00000300U &&
           editor_info.bulk_data_id_words[0] == 0x11111111U &&
           editor_info.bulk_data_id_words[3] == 0x44444444U &&
@@ -300,7 +303,7 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&placement_info, 0, sizeof(placement_info));
     consumed = 0U;
     CHECK(uasset_editor_bulk_classify(1U, editor_placement, sizeof(editor_placement), 48U,
-                                  &placement_info, &consumed, NULL) == UASSET_OK);
+                                      &placement_info, &consumed, NULL) == UASSET_OK);
     CHECK(consumed == 48U && placement_info.flags == 0x00000200U &&
           placement_info.branch == UASSET_EDITOR_BULK_BRANCH_TRAILER &&
           placement_info.has_offset_in_file == 0U && placement_info.payload_size == 42 &&
@@ -309,8 +312,8 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_editor_bulk_placement_info placement_sentinel = placement_info;
     placement_sentinel.payload_size = 7777;
     consumed = 88U;
-    CHECK(uasset_editor_bulk_classify(1U, editor_placement, 47U, 48U, &placement_sentinel, &consumed,
-                                  NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(uasset_editor_bulk_classify(1U, editor_placement, 47U, 48U, &placement_sentinel,
+                                      &consumed, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           placement_sentinel.payload_size == 7777 && consumed == 88U);
 
     /* Legacy compressed bulk framing v2 swapped. */
@@ -327,10 +330,11 @@ static void test_swapped_public_buffer_readers(void) {
     framing[at++] = 3U;
     uasset_bulk_compressed_framing_info framing_info;
     memset(&framing_info, 0, sizeof(framing_info));
-    CHECK(uasset_bulk_compressed_framing_decode(1U, framing, sizeof(framing), &framing_info, NULL) ==
-          UASSET_OK);
-    CHECK(framing_info.format == UASSET_BULK_COMPRESSED_FORMAT_V2 && framing_info.chunk_size == 65536 &&
-          framing_info.compressor_name.index == 5 && framing_info.summary_compressed_size == 100 &&
+    CHECK(uasset_bulk_compressed_framing_decode(1U, framing, sizeof(framing), &framing_info,
+                                                NULL) == UASSET_OK);
+    CHECK(framing_info.format == UASSET_BULK_COMPRESSED_FORMAT_V2 &&
+          framing_info.chunk_size == 65536 && framing_info.compressor_name.index == 5 &&
+          framing_info.summary_compressed_size == 100 &&
           framing_info.summary_uncompressed_size == 12345 &&
           framing_info.opaque_tail_offset == 40U && framing_info.opaque_tail_size == 3U);
     uasset_bulk_compressed_framing_info framing_sentinel = framing_info;
@@ -348,8 +352,8 @@ static void test_swapped_public_buffer_readers(void) {
     put_be32(guid_bytes, &at, 4U);
     uasset_core_struct_value guid;
     memset(&guid, 0, sizeof(guid));
-    CHECK(uasset_core_struct_decode(UASSET_CORE_GUID, 1U, guid_bytes, sizeof(guid_bytes), &guid, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_core_struct_decode(UASSET_CORE_GUID, 1U, guid_bytes, sizeof(guid_bytes), &guid,
+                                    NULL) == UASSET_OK);
     CHECK(guid.kind == UASSET_CORE_GUID && guid.value.guid_words[0] == 1U &&
           guid.value.guid_words[3] == 4U);
     uasset_core_struct_value guid_sentinel = guid;
@@ -364,7 +368,8 @@ static void test_swapped_public_buffer_readers(void) {
     put_fstring_ascii(json, &at, "JSON");
     uasset_string json_out = {0};
     consumed = 0U;
-    CHECK(uasset_asset_import_data_decode(1U, json, at, 1U, &json_out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_asset_import_data_decode(1U, json, at, 1U, &json_out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 9U && json_out.data != NULL && json_out.length == 4U &&
           memcmp(json_out.data, "JSON", 4U) == 0);
     uasset_string_release(&json_out);
@@ -391,14 +396,14 @@ static void test_swapped_public_buffer_readers(void) {
     uint32_t block_count = 0U;
     uint64_t map_consumed = 0U;
     CHECK(uasset_material_shader_maps_decode(1U, maps, at, blocks, 2U, &block_count, &map_consumed,
-                                         NULL) == UASSET_OK);
+                                             NULL) == UASSET_OK);
     CHECK(block_count == 2U && map_consumed == at && blocks[0].offset == 8U &&
           blocks[0].size == 3U && blocks[1].offset == 15U && blocks[1].size == 2U);
     uint32_t blocks_sentinel = block_count;
     block_count = 999U;
     map_consumed = 888U;
     CHECK(uasset_material_shader_maps_decode(1U, maps, 3U, blocks, 2U, &block_count, &map_consumed,
-                                         NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                             NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           block_count == 999U && map_consumed == 888U);
 
     /* FExpressionInput material-input swapped prefix. */
@@ -429,7 +434,7 @@ static void test_swapped_public_buffer_readers(void) {
     expr_sentinel.expression_ref = 1234;
     expr_consumed = 44U;
     CHECK(uasset_expression_input_decode(1U, expr, at - 1U, 1U, 1U, &expr_sentinel, &expr_consumed,
-                                     NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                         NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           expr_sentinel.expression_ref == 1234 && expr_consumed == 44U);
 
     /* UTexture2D swapped bCooked and bSerializeMipData. */
@@ -443,7 +448,7 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&texture_info, 0, sizeof(texture_info));
     size_t texture_consumed = 0U;
     CHECK(uasset_texture2d_native_decode(1U, texture, 10U, 0U, &texture_info, &texture_consumed,
-                                     NULL) == UASSET_OK);
+                                         NULL) == UASSET_OK);
     CHECK(texture_consumed == 10U && texture_info.b_cooked == 1U &&
           texture_info.has_cooked_branch == 1U && texture_info.serialize_mip_data == 0U &&
           texture_info.cooked_platform_block_offset == 10U);
@@ -455,7 +460,7 @@ static void test_swapped_public_buffer_readers(void) {
     texture[8] = 0x00U;
     texture[9] = 0x02U; /* invalid generic bool */
     CHECK(uasset_texture2d_native_decode(1U, texture, 10U, 0U, &texture_sentinel, &texture_consumed,
-                                     NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                         NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           texture_sentinel.b_cooked == 0U && texture_consumed == 33U);
 
     /* UStaticMesh swapped bCooked/refs/GUID. */
@@ -483,7 +488,7 @@ static void test_swapped_public_buffer_readers(void) {
     mesh_sentinel.b_cooked = 0U;
     mesh_consumed = 12U;
     CHECK(uasset_static_mesh_prefix_decode(1U, mesh, at - 1U, 1U, &mesh_sentinel, &mesh_consumed,
-                                       NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                           NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           mesh_sentinel.b_cooked == 0U && mesh_consumed == 12U);
 
     /* USoundWave swapped flags and legacy compression FName. */
@@ -504,8 +509,8 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_sound_wave_prefix_info sound_sentinel = sound_info;
     sound_sentinel.flags = 77U;
     sound_consumed = 22U;
-    CHECK(uasset_sound_wave_prefix_decode(1U, sound, 6U, 1U, &sound_sentinel, &sound_consumed, NULL) ==
-              UASSET_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(uasset_sound_wave_prefix_decode(1U, sound, 6U, 1U, &sound_sentinel, &sound_consumed,
+                                          NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           sound_sentinel.flags == 77U && sound_consumed == 22U);
 
     /* USoundCue swapped graph reference. */
@@ -517,8 +522,8 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_sound_cue_prefix_info cue_info;
     memset(&cue_info, 0, sizeof(cue_info));
     size_t cue_consumed = 0U;
-    CHECK(uasset_sound_cue_prefix_decode(1U, cue, sizeof(cue), 1U, &cue_info, &cue_consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_sound_cue_prefix_decode(1U, cue, sizeof(cue), 1U, &cue_info, &cue_consumed,
+                                         NULL) == UASSET_OK);
     CHECK(cue_consumed == 6U && cue_info.has_strip_and_graph == 1U &&
           cue_info.sound_cue_graph_ref == -5 && cue_info.opaque_tail_offset == 6U);
     uasset_sound_cue_prefix_info cue_sentinel = cue_info;
@@ -533,8 +538,9 @@ static void test_swapped_public_buffer_readers(void) {
     uasset_material_force_nanite_usage_info nanite_info;
     memset(&nanite_info, 0, sizeof(nanite_info));
     size_t nanite_consumed = 0U;
-    CHECK(uasset_material_force_nanite_usage_decode(1U, bool_buf, sizeof(bool_buf), 1U, &nanite_info,
-                                                &nanite_consumed, NULL) == UASSET_OK);
+    CHECK(uasset_material_force_nanite_usage_decode(1U, bool_buf, sizeof(bool_buf), 1U,
+                                                    &nanite_info, &nanite_consumed,
+                                                    NULL) == UASSET_OK);
     CHECK(nanite_consumed == 4U && nanite_info.has_field == 1U &&
           nanite_info.force_nanite_usage == 1U && nanite_info.opaque_tail_offset == 4U);
     uint8_t color_buf[4] = {0x11U, 0x22U, 0x33U, 0x44U};
@@ -542,14 +548,15 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&color_info, 0, sizeof(color_info));
     size_t color_consumed = 0U;
     CHECK(uasset_material_expression_legacy_color_decode(1U, color_buf, sizeof(color_buf), 1U,
-                                                     &color_info, &color_consumed, NULL) == UASSET_OK);
+                                                         &color_info, &color_consumed,
+                                                         NULL) == UASSET_OK);
     CHECK(color_consumed == 4U && color_info.has_color_constant == 1U &&
           color_info.color_word == 0x11223344U && color_info.opaque_tail_offset == 4U);
     uasset_material_instance_prefix_info instance_info;
     memset(&instance_info, 0, sizeof(instance_info));
     size_t instance_consumed = 0U;
     CHECK(uasset_material_instance_prefix_decode(1U, bool_buf, sizeof(bool_buf), 1U, &instance_info,
-                                             &instance_consumed, NULL) == UASSET_OK);
+                                                 &instance_consumed, NULL) == UASSET_OK);
     CHECK(instance_consumed == 4U && instance_info.has_saved_cached_data == 1U &&
           instance_info.saved_cached_data == 1U && instance_info.has_opaque_cached_data == 1U &&
           instance_info.opaque_tail_offset == 4U);
@@ -557,8 +564,8 @@ static void test_swapped_public_buffer_readers(void) {
     instance_sentinel.saved_cached_data = 0U;
     instance_consumed = 66U;
     CHECK(uasset_material_instance_prefix_decode(1U, bool_buf, 3U, 1U, &instance_sentinel,
-                                             &instance_consumed,
-                                             NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                                 &instance_consumed,
+                                                 NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           instance_sentinel.saved_cached_data == 0U && instance_consumed == 66U);
 
     /* Raw strip bytes unaffected by byte order. */
@@ -567,7 +574,7 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&strip, 0, sizeof(strip));
     size_t strip_consumed = 0U;
     CHECK(uasset_strip_data_flags_decode(strip_bytes, sizeof(strip_bytes), &strip, &strip_consumed,
-                                     NULL) == UASSET_OK);
+                                         NULL) == UASSET_OK);
     CHECK(strip_consumed == 2U && strip.global_strip_flags == 0x87U &&
           strip.class_strip_flags == 0x15U && strip.has_unknown_global_bits == 1U);
 }

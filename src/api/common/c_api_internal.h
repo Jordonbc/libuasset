@@ -11,6 +11,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "package/package.h"
 #include "package/package_writer.h"
@@ -20,7 +21,39 @@
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/libuasset.h>
 
+/** Library-owned immutable raw FString value. */
+struct uasset_fstring_value {
+    uint32_t form = UASSET_FSTRING_EMPTY;
+    std::vector<uint8_t> ansi;
+    std::vector<uint16_t> utf16;
+};
+
 namespace libuasset::c_api_detail {
+
+/** Creates an owned public FString value from a decoded internal value. */
+std::unique_ptr<uasset_fstring_value> make_public_fstring(const FString& value);
+
+/** Encodes one public FString value through the shared internal codec. */
+ValueResult<std::vector<std::uint8_t>> encode_public_fstring_wire(const uasset_fstring_value& value,
+                                                                  bool byte_swapped);
+
+/**
+ * Decodes one exact FString wire region into a newly owned public value.
+ *
+ * The caller must already have verified the region bounds. Parsing uses the
+ * supplied package limits and rejects trailing bytes.
+ *
+ * @param byte_swapped True when the wire uses byte-swapped encoding.
+ * @param data FString wire bytes.
+ * @param size Wire byte count.
+ * @param limits Package parsing limits applied to the FString.
+ * @param out Receives the newly allocated owned value on success.
+ * @param error Optional public error output.
+ * @return UASSET_OK or the decoding/allocation failure status.
+ */
+uasset_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
+                                               std::size_t size, const ParseLimits& limits,
+                                               uasset_fstring_value** out, uasset_error* error);
 
 /** Unique lifetime marker for one public package handle, not package data. */
 struct PackageEditOwner final {};
@@ -99,8 +132,9 @@ void copy_c_string(char* destination, std::size_t capacity, std::string_view sou
  * @param section Logical section associated with the failure.
  * @return The supplied status code.
  */
-inline uasset_status set_bounded_error(uasset_error* error, uasset_status status, std::string_view message,
-                                   std::string_view section = {}) noexcept {
+inline uasset_status set_bounded_error(uasset_error* error, uasset_status status,
+                                       std::string_view message,
+                                       std::string_view section = {}) noexcept {
     uasset_error_clear(error);
     if (error != nullptr) {
         error->code = status;
@@ -138,7 +172,7 @@ uasset_status set_error(uasset_error* error, const Error& source);
  * @return The supplied status code.
  */
 uasset_status make_error_status(uasset_error* error, uasset_status status, ErrorCategory category,
-                            std::string message, std::string section = {});
+                                std::string message, std::string section = {});
 /**
  * Parses a public uasset_validation_mode value into the internal policy enum.
  *
@@ -187,7 +221,7 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8);
  * @param out Destination string; receives malloc'd NUL-terminated buffer.
  * @param error Optional error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT for NULL out, or UASSET_ERROR_INTERNAL
- *         on allocation failure.
+ * on allocation failure.
  */
 uasset_status make_uasset_string(const std::string& text, uasset_string* out, uasset_error* error);
 /**
@@ -205,8 +239,8 @@ uasset_status make_uasset_string(const std::string& text, uasset_string* out, ua
  * @return UASSET_OK or UASSET_ERROR_INTERNAL on allocation failure.
  */
 uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
-                           std::size_t* out_size, const char* message, const char* section,
-                           uasset_error* error);
+                                   std::size_t* out_size, const char* message, const char* section,
+                                   uasset_error* error);
 /**
  * Copies one public owned FString into internal raw form.
  *
@@ -219,8 +253,8 @@ uasset_status publish_uasset_bytes(std::span<const std::uint8_t> bytes, std::uin
  * @param error Optional error output.
  * @return UASSET_OK or a classified conversion error.
  */
-uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, const char* section,
-                              uasset_error* error);
+uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out,
+                                  const char* section, uasset_error* error);
 /**
  * Allocates multiple uasset_string outputs from a list of string/output pairs.
  *
@@ -231,19 +265,9 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
  * @param error Optional error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
  */
-uasset_status make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                          uasset_error* error);
-/**
- * Formats a soft object path as a display string using the package name table.
- *
- * Modern paths render as Package.Asset:SubPath; legacy variants render their
- * stored field forms.
- *
- * @param package Package supplying the name table.
- * @param path Soft object path to format.
- * @return Formatted path string (may be empty for a null path).
- */
-std::string format_soft_object_path(const Package& package, const SoftObjectPath& path);
+uasset_status
+make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                    uasset_error* error);
 
 /**
  * Fills a public export info aggregate from a parsed export entry.

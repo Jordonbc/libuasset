@@ -40,7 +40,8 @@ static void check_fstring_common(void) {
     const uint8_t data[4] = {0U, 0U, 0U, 0U};
     uasset_string_wire_validation_info out;
     size_t consumed = 99U;
-    CHECK(uasset_fstring_validate_wire(0U, data, sizeof(data), 0U, &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_fstring_validate_wire(0U, data, sizeof(data), 0U, &out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 4U && out.struct_size == sizeof(out));
     CHECK(out.kind == UASSET_STRING_WIRE_FSTRING_EMPTY && out.declared_count == 0);
     CHECK(out.wire_size == 4U && out.payload_offset == 4U && out.payload_size == 0U);
@@ -72,8 +73,8 @@ static void check_fstring_valid(uint8_t swapped) {
     wire[6] = 0xAAU;
     memset(&out, 0, sizeof(out));
     CHECK(uasset_fstring_validate_wire(swapped, wire, 7U, 0U, &out, &consumed, NULL) == UASSET_OK);
-    CHECK(consumed == 6U && out.kind == UASSET_STRING_WIRE_FSTRING_ANSI && out.declared_count == 2 &&
-          out.wire_size == 6U && out.payload_size == 2U);
+    CHECK(consumed == 6U && out.kind == UASSET_STRING_WIRE_FSTRING_ANSI &&
+          out.declared_count == 2 && out.wire_size == 6U && out.payload_size == 2U);
     CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U && out.terminator_offset == 5U &&
           out.is_legacy_empty == 0U);
 
@@ -81,8 +82,8 @@ static void check_fstring_valid(uint8_t swapped) {
     put_u32(wire, 1U, swapped);
     wire[4] = 0U;
     CHECK(uasset_fstring_validate_wire(swapped, wire, 5U, 0U, &out, &consumed, NULL) == UASSET_OK);
-    CHECK(consumed == 5U && out.kind == UASSET_STRING_WIRE_FSTRING_ANSI && out.declared_count == 1 &&
-          out.payload_size == 1U && out.raw_unit_count == 0U);
+    CHECK(consumed == 5U && out.kind == UASSET_STRING_WIRE_FSTRING_ANSI &&
+          out.declared_count == 1 && out.payload_size == 1U && out.raw_unit_count == 0U);
     CHECK(out.has_terminator == 1U && out.terminator_offset == 4U && out.is_legacy_empty == 1U);
 
     /* FString UTF-16 "A": N = -2, unit 0x0041 + 0x0000. */
@@ -90,8 +91,8 @@ static void check_fstring_valid(uint8_t swapped) {
     put_u16(wire + 4U, 0x0041U, swapped);
     put_u16(wire + 6U, 0x0000U, swapped);
     CHECK(uasset_fstring_validate_wire(swapped, wire, 8U, 0U, &out, &consumed, NULL) == UASSET_OK);
-    CHECK(consumed == 8U && out.kind == UASSET_STRING_WIRE_FSTRING_UTF16 && out.declared_count == -2 &&
-          out.wire_size == 8U && out.payload_size == 4U);
+    CHECK(consumed == 8U && out.kind == UASSET_STRING_WIRE_FSTRING_UTF16 &&
+          out.declared_count == -2 && out.wire_size == 8U && out.payload_size == 4U);
     CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U && out.terminator_offset == 6U &&
           out.is_utf16 == 1U && out.is_legacy_empty == 0U);
     CHECK(out.utf16_decoded_unit_count == 1U && out.surrogate_pair_count == 0U &&
@@ -101,8 +102,8 @@ static void check_fstring_valid(uint8_t swapped) {
     put_u32(wire, 0xFFFFFFFFU, swapped);
     put_u16(wire + 4U, 0x0000U, swapped);
     CHECK(uasset_fstring_validate_wire(swapped, wire, 6U, 0U, &out, &consumed, NULL) == UASSET_OK);
-    CHECK(consumed == 6U && out.kind == UASSET_STRING_WIRE_FSTRING_UTF16 && out.declared_count == -1 &&
-          out.payload_size == 2U && out.raw_unit_count == 0U);
+    CHECK(consumed == 6U && out.kind == UASSET_STRING_WIRE_FSTRING_UTF16 &&
+          out.declared_count == -1 && out.payload_size == 2U && out.raw_unit_count == 0U);
     CHECK(out.terminator_offset == 4U && out.is_legacy_empty == 1U && out.is_utf16 == 1U);
 
     /* UTF-16 legacy U+FFFF stop with retained post-stop units and surrogates. */
@@ -189,7 +190,8 @@ static void check_utf8_common(void) {
     const uint8_t zero[4] = {0U, 0U, 0U, 0U};
     uasset_string_wire_validation_info out;
     size_t consumed = 0U;
-    CHECK(uasset_utf8_string_validate_wire(0U, zero, sizeof(zero), 0U, &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_utf8_string_validate_wire(0U, zero, sizeof(zero), 0U, &out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 4U && out.struct_size == sizeof(out) && out.kind == UASSET_STRING_WIRE_UTF8 &&
           out.declared_count == 0);
     CHECK(out.wire_size == 4U && out.payload_offset == 4U && out.payload_size == 0U &&
@@ -207,7 +209,8 @@ static void check_utf8_valid(uint8_t swapped) {
     wire[4] = 'H';
     wire[5] = 'i';
     wire[6] = 0xCCU; /* Trailing byte after this valid value. */
-    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 7U, 0U, &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 7U, 0U, &out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 6U && out.wire_size == 6U && out.payload_size == 2U &&
           out.raw_unit_count == 2U && out.declared_count == 2);
     CHECK(out.has_terminator == 0U && out.utf8_valid == 1U && out.utf8_code_point_count == 2U &&
@@ -217,7 +220,8 @@ static void check_utf8_valid(uint8_t swapped) {
     const uint8_t mixed[] = {'A', 0xC3U, 0xA9U, 0xF0U, 0x9FU, 0x98U, 0x80U};
     put_u32(wire, 7U, swapped);
     memcpy(wire + 4U, mixed, sizeof(mixed));
-    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 11U, 0U, &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 11U, 0U, &out, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 11U && out.payload_size == 7U && out.raw_unit_count == 7U &&
           out.utf8_code_point_count == 3U && out.surrogate_pair_count == 1U);
 
@@ -225,7 +229,8 @@ static void check_utf8_valid(uint8_t swapped) {
     memcpy(wire + 4U, mixed, sizeof(mixed));
     CHECK(uasset_utf8_string_validate_wire(swapped, wire, 11U, 6U, &out, &consumed, NULL) ==
           UASSET_ERROR_MALFORMED_STRUCTURE);
-    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 11U, 7U, &out, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_utf8_string_validate_wire(swapped, wire, 11U, 7U, &out, &consumed, NULL) ==
+          UASSET_OK);
 }
 
 static void check_utf8_invalid(uint8_t swapped) {
@@ -264,7 +269,8 @@ static void check_utf8_invalid(uint8_t swapped) {
         put_u32(wire, (uint32_t)invalid_sizes[i], swapped);
         memcpy(wire + 4U, invalid_sets[i], invalid_sizes[i]);
         CHECK(uasset_utf8_string_validate_wire(swapped, wire, 4U + invalid_sizes[i], 0U, &out,
-                                           &consumed, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                               &consumed,
+                                               NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     }
 }
 

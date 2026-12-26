@@ -1,7 +1,7 @@
 #include <libuasset/advanced/property/values.h>
 
 static uasset_status unused_resolver(void* user_data, const char* enum_path,
-                                 const uasset_enum_schema** out_schema, uasset_error* error) {
+                                     const uasset_enum_schema** out_schema, uasset_error* error) {
     (void)user_data;
     (void)enum_path;
     (void)out_schema;
@@ -15,10 +15,12 @@ int main(void) {
     options.enum_resolver = unused_resolver;
     const uasset_status status =
         uasset_package_decode_property_value_with_options(NULL, NULL, 0U, &options, NULL, NULL);
-    const uasset_status export_status =
-        uasset_package_decode_export_property_value_with_options(NULL, 0U, 0U, &options, NULL, NULL);
-    return UASSET_VALUE_FLAG_ENUM_RESOLVED == (1U << 10) && options.enum_resolver == unused_resolver &&
-                   status == UASSET_ERROR_INVALID_ARGUMENT && export_status == UASSET_ERROR_INVALID_ARGUMENT
+    const uasset_status export_status = uasset_package_decode_export_property_value_with_options(
+        NULL, 0U, 0U, &options, NULL, NULL);
+    return UASSET_VALUE_FLAG_ENUM_RESOLVED == (1U << 10) &&
+                   options.enum_resolver == unused_resolver &&
+                   status == UASSET_ERROR_INVALID_ARGUMENT &&
+                   export_status == UASSET_ERROR_INVALID_ARGUMENT
                ? 0
                : 1;
 }

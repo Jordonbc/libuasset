@@ -320,7 +320,8 @@ UASSET_API const char* uasset_abi_version_string(void);
  * Fills the capability and default-limit descriptor. out is unchanged on
  * error. error may be NULL.
  */
-UASSET_API uasset_status uasset_library_get_capabilities(uasset_capabilities* out, uasset_error* error);
+UASSET_API uasset_status uasset_library_get_capabilities(uasset_capabilities* out,
+                                                         uasset_error* error);
 
 #ifdef __cplusplus
 }

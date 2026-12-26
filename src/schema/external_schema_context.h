@@ -9,7 +9,9 @@
 #include <vector>
 
 #include "schema/struct_schema_resolution.h"
-#include <libuasset/advanced/schema/external_schema.h>
+
+/** Opaque public package handle kept for registration identity comparison only. */
+struct uasset_package;
 
 /** Cache key for one root schema resolution request in a context. */
 struct ExternalSchemaResolutionCacheKey {
@@ -84,9 +86,9 @@ namespace libuasset::external_schema_detail {
  * @param reference Raw package reference.
  * @return Shared cached resolution result, owned by the context.
  */
-std::shared_ptr<const StructSchemaResolution> resolve_or_cache(uasset_external_schema_context& context,
-                                                               const Package& package,
-                                                               std::int32_t reference);
+std::shared_ptr<const StructSchemaResolution>
+resolve_or_cache(uasset_external_schema_context& context, const Package& package,
+                 std::int32_t reference);
 
 /**
  * Finds one registered borrowed package by ASCII case-insensitive path.
@@ -105,7 +107,8 @@ find_registered_schema_package(const uasset_external_schema_context& context,
  * @param context Registered external schema context.
  * @return Budget configuration applied to resolutions using the context.
  */
-const SchemaResolutionBudgets& context_schema_budgets(const uasset_external_schema_context& context);
+const SchemaResolutionBudgets&
+context_schema_budgets(const uasset_external_schema_context& context);
 
 /** Schema resolution environment backed by one external schema context. */
 class ContextSchemaEnvironment final : public SchemaResolutionEnvironment {

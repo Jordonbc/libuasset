@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/property_lookup.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/property_lookup.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -130,7 +130,8 @@ static int test_lookup(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK ||
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
+            UASSET_OK ||
         index != 0U) {
         goto fail;
     }
@@ -175,7 +176,8 @@ static int test_lookup(void) {
         goto fail;
     }
     /* Decode first matched PropA semantic value (int32 7). */
-    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) != UASSET_OK ||
+    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         fprintf(stderr, "decode value failed: %s\n", error.message);
         goto fail;
@@ -216,7 +218,8 @@ static int test_lookup(void) {
         match.name.index != ni[9] || match.root_type.index != ni[7]) {
         goto fail;
     }
-    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) != UASSET_OK ||
+    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         goto fail;
     }
@@ -325,7 +328,8 @@ static int test_malformed_stream(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK) {
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
+        UASSET_OK) {
         goto fail;
     }
     memset(&key, 0, sizeof(key));

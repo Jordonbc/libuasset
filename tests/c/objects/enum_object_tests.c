@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/enum_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/enum_object.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -127,7 +127,8 @@ static int build_enum_package(uasset_package** out_package, int enum_class, int 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != UASSET_OK) {
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
+        UASSET_OK) {
         goto fail;
     }
     *out_package = package;
@@ -152,15 +153,16 @@ static int test_user_defined_enum(void) {
     if (!build_enum_package(&package, ENUM_CLASS_USER_DEFINED, 1, 0, 0)) {
         return 0;
     }
-    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK || object == NULL) {
+    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK ||
+        object == NULL) {
         fprintf(stderr, "enum decode failed: %s\n", error.message);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
     if (uasset_enum_object_get_info(object, &info, &error) != UASSET_OK ||
-        info.class_kind != UASSET_ENUM_OBJECT_USER_DEFINED || info.family != UASSET_OBJECT_PAYLOAD_ENUM ||
-        info.property_count != 2U || !info.has_script_block || info.has_lazy_guid ||
-        info.payload_size == 0U) {
+        info.class_kind != UASSET_ENUM_OBJECT_USER_DEFINED ||
+        info.family != UASSET_OBJECT_PAYLOAD_ENUM || info.property_count != 2U ||
+        !info.has_script_block || info.has_lazy_guid || info.payload_size == 0U) {
         fprintf(stderr, "enum info mismatch\n");
         goto fail;
     }
@@ -193,7 +195,8 @@ static int test_user_defined_enum(void) {
         fprintf(stderr, "enum lookup failed: %s\n", error.message);
         goto fail;
     }
-    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) != UASSET_OK ||
+    if (uasset_property_lookup_result_decode_value(package, result, 0U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         fprintf(stderr, "enum map decode failed: %s\n", error.message);
         goto fail;
@@ -208,7 +211,8 @@ static int test_user_defined_enum(void) {
     }
     uasset_property_value_release(value);
     value = NULL;
-    if (uasset_enum_object_decode_property_value(package, object, 1U, &value, &error) != UASSET_OK ||
+    if (uasset_enum_object_decode_property_value(package, object, 1U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         goto fail;
     }
@@ -227,7 +231,8 @@ static int test_user_defined_enum(void) {
         goto fail;
     }
     if (uasset_enum_object_property_count(NULL) != 0U ||
-        uasset_enum_object_get_property(object, 2U, &prop, &error) != UASSET_ERROR_INVALID_ARGUMENT) {
+        uasset_enum_object_get_property(object, 2U, &prop, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
     uasset_property_lookup_result_release(result);
@@ -277,7 +282,8 @@ static int test_core_enum_and_opaque_tail(void) {
     if (!build_enum_package(&package, ENUM_CLASS_ENUM, 0, 0, EXTRA_NATIVE_TAIL)) {
         return 0;
     }
-    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK || object == NULL) {
+    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK ||
+        object == NULL) {
         fprintf(stderr, "core enum decode failed: %s\n", error.message);
         goto fail;
     }
@@ -332,7 +338,8 @@ static int test_core_enum_and_opaque_tail(void) {
     }
     uasset_property_lookup_result_release(result);
     result = NULL;
-    if (uasset_enum_object_decode_property_value(package, object, 0U, &value, &error) != UASSET_OK ||
+    if (uasset_enum_object_decode_property_value(package, object, 0U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         fprintf(stderr, "core enum value decode failed: %s\n", error.message);
         goto fail;
@@ -367,14 +374,16 @@ static int test_user_defined_lazy_guid_and_native_tail(void) {
     if (!build_enum_package(&package, ENUM_CLASS_USER_DEFINED, 1, 1, EXTRA_NATIVE_TAIL)) {
         return 0;
     }
-    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK || object == NULL) {
+    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK ||
+        object == NULL) {
         fprintf(stderr, "lazy enum decode failed: %s\n", error.message);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
     if (uasset_enum_object_get_info(object, &info, &error) != UASSET_OK ||
-        info.class_kind != UASSET_ENUM_OBJECT_USER_DEFINED || info.family != UASSET_OBJECT_PAYLOAD_ENUM ||
-        info.property_count != 2U || info.has_lazy_marker == 0U || info.has_lazy_guid == 0U ||
+        info.class_kind != UASSET_ENUM_OBJECT_USER_DEFINED ||
+        info.family != UASSET_OBJECT_PAYLOAD_ENUM || info.property_count != 2U ||
+        info.has_lazy_marker == 0U || info.has_lazy_guid == 0U ||
         info.native_tail_offset != info.script_offset + info.script_size + MARKER_WITH_GUID ||
         info.native_tail_size != EXTRA_NATIVE_TAIL ||
         info.payload_size != info.native_tail_offset + info.native_tail_size) {
@@ -387,7 +396,8 @@ static int test_user_defined_lazy_guid_and_native_tail(void) {
             goto fail;
         }
     }
-    if (uasset_enum_object_decode_property_value(package, object, 0U, &value, &error) != UASSET_OK ||
+    if (uasset_enum_object_decode_property_value(package, object, 0U, &value, &error) !=
+            UASSET_OK ||
         value == NULL) {
         fprintf(stderr, "lazy enum map decode failed: %s\n", error.message);
         goto fail;
@@ -433,7 +443,8 @@ static int test_argument_and_output_invariants(void) {
         object_sentinel != (uasset_enum_object*)(uintptr_t)1U) {
         goto fail;
     }
-    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK || object == NULL) {
+    if (uasset_package_decode_enum_object(package, 0U, &object, &error) != UASSET_OK ||
+        object == NULL) {
         goto fail;
     }
     memset(&info, 0, sizeof(info));
@@ -447,11 +458,13 @@ static int test_argument_and_output_invariants(void) {
     }
     memset(&prop, 0, sizeof(prop));
     prop.property_ordinal = 77U;
-    if (uasset_enum_object_get_property(object, 1U, &prop, &error) != UASSET_ERROR_INVALID_ARGUMENT ||
+    if (uasset_enum_object_get_property(object, 1U, &prop, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT ||
         prop.property_ordinal != 77U) {
         goto fail;
     }
-    if (uasset_enum_object_get_property(object, 0U, NULL, &error) != UASSET_ERROR_INVALID_ARGUMENT) {
+    if (uasset_enum_object_get_property(object, 0U, NULL, &error) !=
+        UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
     if (uasset_enum_object_get_class_path(object, NULL, &error) != UASSET_ERROR_INVALID_ARGUMENT) {

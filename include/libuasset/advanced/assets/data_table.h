@@ -40,12 +40,10 @@ typedef struct uasset_data_table_row_values uasset_data_table_row_values;
  * with uasset_data_table_row_values_release. On failure *out_values is unchanged.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_data_table_row_values(const uasset_package* package,
-                                                         const uasset_data_table_rows* rows,
-                                                         uint32_t row_index,
-                                                         const uasset_schema_list* row_struct_schema,
-                                                         uasset_data_table_row_values** out_values,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_data_table_row_values(
+    const uasset_package* package, const uasset_data_table_rows* rows, uint32_t row_index,
+    const uasset_schema_list* row_struct_schema, uasset_data_table_row_values** out_values,
+    uasset_error* error);
 
 /**
  * Decodes one UDataTable row using the schema of its package-local RowStruct.
@@ -113,7 +111,8 @@ UASSET_API uasset_status uasset_package_decode_data_table_row_values_resolved(
  */
 UASSET_API uasset_status uasset_package_decode_data_table_row_values_resolved_with_context(
     const uasset_package* package, const uasset_data_table_rows* rows, uint32_t row_index,
-    uasset_external_schema_context* context, uasset_data_table_row_values** out_values, uasset_error* error);
+    uasset_external_schema_context* context, uasset_data_table_row_values** out_values,
+    uasset_error* error);
 
 /** Returns the number of present decoded row fields, or 0 for NULL. */
 UASSET_API uint32_t uasset_data_table_row_values_count(const uasset_data_table_row_values* values);
@@ -127,10 +126,9 @@ UASSET_API uint32_t uasset_data_table_row_values_count(const uasset_data_table_r
  * value snapshot released with uasset_property_value_release. Outputs are
  * unchanged on error and error may be NULL.
  */
-UASSET_API uasset_status uasset_data_table_row_values_get(const uasset_data_table_row_values* values,
-                                              uint32_t index, uint32_t* out_schema_node_index,
-                                              uint32_t* out_tag_ordinal,
-                                              uasset_property_value** out_value, uasset_error* error);
+UASSET_API uasset_status uasset_data_table_row_values_get(
+    const uasset_data_table_row_values* values, uint32_t index, uint32_t* out_schema_node_index,
+    uint32_t* out_tag_ordinal, uasset_property_value** out_value, uasset_error* error);
 
 /** Releases decoded row values. NULL is accepted. */
 UASSET_API void uasset_data_table_row_values_release(uasset_data_table_row_values* values);
@@ -213,10 +211,9 @@ typedef struct uasset_data_table_payload_desc {
  * refused. On success release out_data with uasset_buffer_release; on error both
  * outputs remain unchanged. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_encode_data_table_payload(const uasset_package* package,
-                                                      const uasset_data_table_payload_desc* desc,
-                                                      uint8_t** out_data, size_t* out_size,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_data_table_payload(
+    const uasset_package* package, const uasset_data_table_payload_desc* desc, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

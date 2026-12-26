@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/asset_preservation.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -51,8 +51,8 @@ void take_string(const OwnedUassetString& source, std::string& destination) {
 }
 
 /** Classifies one stored package index using the public reference classifier. */
-uasset_status classify_index(uasset_package* package, std::int32_t package_index, std::uint32_t* out_kind,
-                         uasset_error* error) {
+uasset_status classify_index(uasset_package* package, std::int32_t package_index,
+                             std::uint32_t* out_kind, uasset_error* error) {
     uasset_reference_kind kind = UASSET_REFERENCE_NULL;
     std::int32_t resolved = 0;
     const uasset_status status =
@@ -65,8 +65,8 @@ uasset_status classify_index(uasset_package* package, std::int32_t package_index
 }
 
 /** Copies all custom-version entries from the package into the report. */
-uasset_status copy_custom_versions(uasset_package* package, uasset_asset_preservation_report& report,
-                               uasset_error* error) {
+uasset_status copy_custom_versions(uasset_package* package,
+                                   uasset_asset_preservation_report& report, uasset_error* error) {
     const std::uint32_t count = uasset_package_custom_version_count(package);
     report.custom_versions.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -94,7 +94,8 @@ uasset_status copy_custom_versions(uasset_package* package, uasset_asset_preserv
 }
 
 /** Counts special tag metadata forms without interpreting unknown values. */
-void collect_tag_counts(const uasset_tagged_property_list* list, uasset_asset_preservation_report& report) {
+void collect_tag_counts(const uasset_tagged_property_list* list,
+                        uasset_asset_preservation_report& report) {
     const std::uint32_t count = uasset_tagged_property_list_count(list);
     report.info.tagged_property_count = count;
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
@@ -132,7 +133,7 @@ bool metadata_sections_present(const uasset_package_summary_metadata& metadata) 
 
 /** Shared preservation inspection implementation. */
 uasset_status inspect_impl(const uasset_package* package, std::uint32_t export_index,
-                       uasset_asset_preservation_report** out_report, uasset_error* error) {
+                           uasset_asset_preservation_report** out_report, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -307,8 +308,8 @@ uasset_status inspect_impl(const uasset_package* package, std::uint32_t export_i
 
 /** Shared validation helper for borrowed byte views. */
 uasset_status validate_raw_outputs(const uasset_asset_preservation_report* report,
-                               const std::uint8_t** out_data, std::size_t* out_size,
-                               uasset_error* error) {
+                                   const std::uint8_t** out_data, std::size_t* out_size,
+                                   uasset_error* error) {
     if (report == nullptr || out_data == nullptr || out_size == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Report and raw byte outputs are required", GSection);
@@ -318,10 +319,10 @@ uasset_status validate_raw_outputs(const uasset_asset_preservation_report* repor
 
 } // namespace
 
-uasset_status uasset_package_inspect_asset_preservation(const uasset_package* package,
-                                                std::uint32_t export_index,
-                                                uasset_asset_preservation_report** out_report,
-                                                uasset_error* error) {
+uasset_status
+uasset_package_inspect_asset_preservation(const uasset_package* package, std::uint32_t export_index,
+                                          uasset_asset_preservation_report** out_report,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status { return inspect_impl(package, export_index, out_report, error); },
@@ -329,7 +330,8 @@ uasset_status uasset_package_inspect_asset_preservation(const uasset_package* pa
 }
 
 uasset_status uasset_asset_preservation_get_info(const uasset_asset_preservation_report* report,
-                                         uasset_asset_preservation_info* out, uasset_error* error) {
+                                                 uasset_asset_preservation_info* out,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -344,9 +346,10 @@ uasset_status uasset_asset_preservation_get_info(const uasset_asset_preservation
         GSection, "Unexpected preservation info read failure");
 }
 
-uasset_status uasset_asset_preservation_get_summary_metadata(const uasset_asset_preservation_report* report,
-                                                     uasset_package_summary_metadata* out,
-                                                     uasset_error* error) {
+uasset_status
+uasset_asset_preservation_get_summary_metadata(const uasset_asset_preservation_report* report,
+                                               uasset_package_summary_metadata* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -362,9 +365,10 @@ uasset_status uasset_asset_preservation_get_summary_metadata(const uasset_asset_
         GSection, "Unexpected preservation summary metadata read failure");
 }
 
-uasset_status uasset_asset_preservation_get_asset_inspection(const uasset_asset_preservation_report* report,
-                                                     uasset_asset_export_inspection* out,
-                                                     uasset_error* error) {
+uasset_status
+uasset_asset_preservation_get_asset_inspection(const uasset_asset_preservation_report* report,
+                                               uasset_asset_export_inspection* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -380,9 +384,10 @@ uasset_status uasset_asset_preservation_get_asset_inspection(const uasset_asset_
         GSection, "Unexpected preservation asset inspection read failure");
 }
 
-uasset_status uasset_asset_preservation_get_export_payload(const uasset_asset_preservation_report* report,
-                                                   const std::uint8_t** out_data,
-                                                   std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_asset_preservation_get_export_payload(const uasset_asset_preservation_report* report,
+                                             const std::uint8_t** out_data, std::size_t* out_size,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -397,9 +402,10 @@ uasset_status uasset_asset_preservation_get_export_payload(const uasset_asset_pr
         GSection, "Unexpected preservation export payload read failure");
 }
 
-uasset_status uasset_asset_preservation_get_tagged_stream(const uasset_asset_preservation_report* report,
-                                                  const std::uint8_t** out_data,
-                                                  std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_asset_preservation_get_tagged_stream(const uasset_asset_preservation_report* report,
+                                            const std::uint8_t** out_data, std::size_t* out_size,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -426,9 +432,10 @@ uasset_status uasset_asset_preservation_get_tagged_stream(const uasset_asset_pre
         GSection, "Unexpected preservation tagged stream read failure");
 }
 
-uasset_status uasset_asset_preservation_get_opaque_native(const uasset_asset_preservation_report* report,
-                                                  const std::uint8_t** out_data,
-                                                  std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_asset_preservation_get_opaque_native(const uasset_asset_preservation_report* report,
+                                            const std::uint8_t** out_data, std::size_t* out_size,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -463,12 +470,10 @@ uasset_asset_preservation_custom_version_count(const uasset_asset_preservation_r
     return static_cast<std::uint32_t>(report->custom_versions.size());
 }
 
-uasset_status uasset_asset_preservation_get_custom_version(const uasset_asset_preservation_report* report,
-                                                   std::uint32_t index,
-                                                   uasset_custom_version_info* out_info,
-                                                   uasset_string* out_key, uasset_string* out_friendly_name,
-                                                   uasset_string* out_registered_name,
-                                                   uasset_error* error) {
+uasset_status uasset_asset_preservation_get_custom_version(
+    const uasset_asset_preservation_report* report, std::uint32_t index,
+    uasset_custom_version_info* out_info, uasset_string* out_key, uasset_string* out_friendly_name,
+    uasset_string* out_registered_name, uasset_error* error) {
     if (report == nullptr || out_info == nullptr || index >= report->custom_versions.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Preservation report, version index and info output are required",

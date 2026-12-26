@@ -10,7 +10,7 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "assets/texture_native.h"
 #include "package/bulk_data.h"
 #include "package/editor_bulk_data.h"
 #include "package/package.h"
@@ -20,7 +20,6 @@
 
 namespace {
 
-using libuasset::BinaryReader;
 using libuasset::EditorBulkBranch;
 using libuasset::EditorBulkPlacement;
 using libuasset::ValueResult;
@@ -30,22 +29,10 @@ using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated texture readers. */
 constexpr const char* kTextureSection = "texture-readers";
-/** Serialized FStripDataFlags byte count. */
-constexpr std::size_t kStripFlagsBytes = 2U;
-/** Serialized generic bool32 byte count. */
-constexpr std::size_t kBool32Bytes = 4U;
 /** FEditorBulkData prefix size when OffsetInFile is present (48 + 8). */
 constexpr std::uint64_t kEditorBulkOffsetPrefixBytes = 56U;
 /** Trailer lookup index reported when no entry matched or none was attempted. */
 constexpr std::int64_t kNoTrailerEntryIndex = -1;
-/** Documented global strip bits: editor-only, audio-visual, needed-for-cooking. */
-constexpr std::uint8_t kDocumentedGlobalStripMask = 0x07U;
-/** Bit 0 editor-only strip flag. */
-constexpr std::uint8_t kEditorOnlyStripBit = 0x01U;
-/** Bit 1 audio-visual strip flag. */
-constexpr std::uint8_t kAudioVisualStripBit = 0x02U;
-/** Bit 2 needed-for-cooking strip flag. */
-constexpr std::uint8_t kNeededForCookingStripBit = 0x04U;
 /** Tagged property name holding editor-only FTextureSource source data. */
 constexpr const char* kSourcePropertyName = "Source";
 /** Tagged root type required for an FTextureSource struct property. */
@@ -57,19 +44,6 @@ constexpr const char* kTextureSourceStructNameShort = "TextureSource";
 constexpr const char* kAssetImportDataPropertyName = "AssetImportData";
 /** Documented texture lighting GUID property name. */
 constexpr const char* kLightingGuidPropertyName = "LightingGuid";
-
-/** Fills common strip flag classification fields. */
-void classify_strip_flags(std::uint8_t global_flags, std::uint8_t class_flags,
-                          std::uint8_t& editor_only, std::uint8_t& audio_visual,
-                          std::uint8_t& needed_for_cooking, std::uint8_t& unknown_global,
-                          std::uint8_t& has_unknown) noexcept {
-    editor_only = (global_flags & kEditorOnlyStripBit) != 0U ? 1U : 0U;
-    audio_visual = (global_flags & kAudioVisualStripBit) != 0U ? 1U : 0U;
-    needed_for_cooking = (global_flags & kNeededForCookingStripBit) != 0U ? 1U : 0U;
-    unknown_global = static_cast<std::uint8_t>(global_flags & ~kDocumentedGlobalStripMask);
-    has_unknown = unknown_global != 0U ? 1U : 0U;
-    (void)class_flags;
-}
 
 /** True when a name reference resolves to one of the texture source struct names. */
 bool is_texture_source_struct_name(const libuasset::Package& package,
@@ -83,14 +57,16 @@ bool is_texture_source_struct_name(const libuasset::Package& package,
 
 /** Extracts the struct type FName reference from a tagged StructProperty. */
 bool tagged_struct_name_reference(const uasset_tagged_property_list* list, std::uint32_t ordinal,
-                                  const uasset_tagged_property_info& info, libuasset::NameRef& out) {
+                                  const uasset_tagged_property_info& info,
+                                  libuasset::NameRef& out) {
     if (info.modern != 0U) {
         if (uasset_tagged_property_list_type_node_count(list, ordinal) < 2U) {
             return false;
         }
         uasset_tagged_type_node_info node;
         std::memset(&node, 0, sizeof(node));
-        if (uasset_tagged_property_list_get_type_node(list, ordinal, 1U, &node, nullptr) != UASSET_OK) {
+        if (uasset_tagged_property_list_get_type_node(list, ordinal, 1U, &node, nullptr) !=
+            UASSET_OK) {
             return false;
         }
         out = libuasset::NameRef{node.name.index, node.name.number};
@@ -158,8 +134,8 @@ std::uint64_t source_bulk_stream_position(const libuasset::ExportEntry& entry,
 } // namespace
 
 uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uasset_texture_native_info* out, size_t* out_consumed,
-                                   uasset_error* error) {
+                                           uasset_texture_native_info* out, size_t* out_consumed,
+                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -167,37 +143,37 @@ uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data,
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kTextureSection);
             }
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-            std::uint8_t global_flags = 0U;
-            std::uint8_t class_flags = 0U;
-            libuasset::Status status = reader.read_u8(global_flags);
-            status = status ? reader.read_u8(class_flags) : status;
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Texture strip flags are truncated", kTextureSection);
+            const std::span<const std::uint8_t> bytes =
+                size != 0U ? std::span<const std::uint8_t>(data, size)
+                           : std::span<const std::uint8_t>{};
+            ValueResult<libuasset::TextureNativePrefix> decoded =
+                libuasset::decode_texture_native_prefix(swapped != 0U, bytes);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_texture_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.global_strip_flags = global_flags;
-            result.class_strip_flags = class_flags;
-            classify_strip_flags(global_flags, class_flags, result.editor_only_strip_flag,
-                                 result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
-                                 result.has_unknown_global_bits);
-            result.opaque_tail_offset = kStripFlagsBytes;
-            result.opaque_tail_size =
-                static_cast<std::uint64_t>(size) - static_cast<std::uint64_t>(kStripFlagsBytes);
+            result.global_strip_flags = decoded->strip.global_flags;
+            result.class_strip_flags = decoded->strip.class_flags;
+            result.editor_only_strip_flag = decoded->strip.editor_only;
+            result.audio_visual_strip_flag = decoded->strip.audio_visual;
+            result.needed_for_cooking_strip_flag = decoded->strip.needed_for_cooking;
+            result.unknown_global_bits = decoded->strip.unknown_global;
+            result.has_unknown_global_bits = decoded->strip.has_unknown_global;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
+            result.opaque_tail_size = decoded->opaque_tail_size;
             *out = result;
-            *out_consumed = kStripFlagsBytes;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         kTextureSection, "Unexpected texture prefix decode failure");
 }
 
 uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t exposed_to_cooked_path, uasset_texture2d_native_info* out,
-                                     size_t* out_consumed, uasset_error* error) {
+                                             uint8_t exposed_to_cooked_path,
+                                             uasset_texture2d_native_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -205,85 +181,66 @@ uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* dat
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kTextureSection);
             }
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-            std::uint8_t global_flags = 0U;
-            std::uint8_t class_flags = 0U;
-            libuasset::Status status = reader.read_u8(global_flags);
-            status = status ? reader.read_u8(class_flags) : status;
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Texture2D strip flags are truncated", kTextureSection);
-            }
-            bool cooked = false;
-            status = reader.read_bool32(cooked);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Texture2D bCooked bool is truncated or invalid",
-                                    kTextureSection);
+            const std::span<const std::uint8_t> bytes =
+                size != 0U ? std::span<const std::uint8_t>(data, size)
+                           : std::span<const std::uint8_t>{};
+            ValueResult<libuasset::Texture2DNativePrefix> decoded =
+                libuasset::decode_texture2d_native_prefix(swapped != 0U, bytes,
+                                                          exposed_to_cooked_path != 0U);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_texture2d_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.global_strip_flags = global_flags;
-            result.class_strip_flags = class_flags;
-            classify_strip_flags(global_flags, class_flags, result.editor_only_strip_flag,
-                                 result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
-                                 result.has_unknown_global_bits);
-            result.b_cooked = cooked ? 1U : 0U;
-            const bool cooked_branch = cooked || exposed_to_cooked_path != 0U;
-            if (cooked_branch) {
-                bool serialize_mip = false;
-                status = reader.read_bool32(serialize_mip);
-                if (!status) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "Texture2D bSerializeMipData bool is truncated or invalid",
-                                        kTextureSection);
-                }
-                result.has_cooked_branch = 1U;
-                result.has_serialize_mip_data = 1U;
-                result.serialize_mip_data = serialize_mip ? 1U : 0U;
-                result.cooked_platform_block_offset =
-                    static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes + kBool32Bytes;
-                result.cooked_platform_block_size =
-                    static_cast<std::uint64_t>(size) - result.cooked_platform_block_offset;
-                result.opaque_tail_offset = result.cooked_platform_block_offset;
-                result.opaque_tail_size = result.cooked_platform_block_size;
-                *out = result;
-                *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
-                return UASSET_OK;
-            }
-            result.opaque_tail_offset = static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes;
-            result.opaque_tail_size = static_cast<std::uint64_t>(size) - result.opaque_tail_offset;
+            result.global_strip_flags = decoded->strip.global_flags;
+            result.class_strip_flags = decoded->strip.class_flags;
+            result.editor_only_strip_flag = decoded->strip.editor_only;
+            result.audio_visual_strip_flag = decoded->strip.audio_visual;
+            result.needed_for_cooking_strip_flag = decoded->strip.needed_for_cooking;
+            result.unknown_global_bits = decoded->strip.unknown_global;
+            result.has_unknown_global_bits = decoded->strip.has_unknown_global;
+            result.b_cooked = decoded->b_cooked;
+            result.has_cooked_branch = decoded->has_cooked_branch;
+            result.has_serialize_mip_data = decoded->has_serialize_mip_data;
+            result.serialize_mip_data = decoded->serialize_mip_data;
+            result.cooked_platform_block_offset = decoded->cooked_platform_block_offset;
+            result.cooked_platform_block_size = decoded->cooked_platform_block_size;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
+            result.opaque_tail_size = decoded->opaque_tail_size;
             *out = result;
-            *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         kTextureSection, "Unexpected texture2d prefix decode failure");
 }
 
 uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_native_info* info,
-                                                uasset_error* error) {
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Texture2D info is required",
-                                    kTextureSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Texture2D info is required", kTextureSection);
             }
-            if (info->b_cooked != 0U || info->has_cooked_branch != 0U) {
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
-                                    "Cooked UTexture2D platform data is outside uncooked scope",
-                                    kTextureSection);
+            libuasset::Texture2DNativePrefix decoded;
+            decoded.b_cooked = info->b_cooked;
+            decoded.has_cooked_branch = info->has_cooked_branch;
+            const libuasset::Status uncooked = libuasset::validate_texture2d_uncooked(decoded);
+            if (!uncooked) {
+                return set_error(error, uncooked.error());
             }
             return UASSET_OK;
         },
         kTextureSection, "Unexpected texture2d uncooked validation failure");
 }
 
-uasset_status uasset_package_inspect_texture_export(const uasset_package* package, uint32_t export_index,
-                                            uint8_t exposed_to_cooked_path,
-                                            uasset_texture_export_inspection* out, uasset_error* error) {
+uasset_status uasset_package_inspect_texture_export(const uasset_package* package,
+                                                    uint32_t export_index,
+                                                    uint8_t exposed_to_cooked_path,
+                                                    uasset_texture_export_inspection* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -430,9 +387,10 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
                     if (placement.requires_trailer_lookup) {
                         std::uint8_t found = 0U;
                         std::uint32_t trailer_index = 0U;
-                        const uasset_status lookup_status = uasset_package_find_trailer_payload_by_id(
-                            package, placement.payload_content_id.data(), &found, &trailer_index,
-                            nullptr);
+                        const uasset_status lookup_status =
+                            uasset_package_find_trailer_payload_by_id(
+                                package, placement.payload_content_id.data(), &found,
+                                &trailer_index, nullptr);
                         if (lookup_status == UASSET_OK && found != 0U) {
                             result.has_source_bulk_trailer_entry = 1U;
                             result.source_bulk_trailer_entry_index =
@@ -441,54 +399,48 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
                     }
                 }
             }
-            size_t consumed = 0U;
             if (result.is_texture2d != 0U) {
-                uasset_texture2d_native_info info;
-                std::memset(&info, 0, sizeof(info));
-                const uasset_status decode_status = uasset_texture2d_native_decode(
-                    source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), exposed_to_cooked_path,
-                    &info, &consumed, error);
-                if (decode_status != UASSET_OK) {
-                    return decode_status;
+                ValueResult<libuasset::Texture2DNativePrefix> decoded =
+                    libuasset::decode_texture2d_native_prefix(source.byte_swapped, tail,
+                                                              exposed_to_cooked_path != 0U);
+                if (!decoded) {
+                    return set_error(error, decoded.error());
                 }
                 result.has_texture_prefix = 1U;
-                result.global_strip_flags = info.global_strip_flags;
-                result.class_strip_flags = info.class_strip_flags;
-                result.editor_only_strip_flag = info.editor_only_strip_flag;
-                result.audio_visual_strip_flag = info.audio_visual_strip_flag;
-                result.needed_for_cooking_strip_flag = info.needed_for_cooking_strip_flag;
-                result.unknown_global_bits = info.unknown_global_bits;
-                result.has_unknown_global_bits = info.has_unknown_global_bits;
-                result.b_cooked = info.b_cooked;
-                result.has_cooked_branch = info.has_cooked_branch;
-                result.has_serialize_mip_data = info.has_serialize_mip_data;
-                result.serialize_mip_data = info.serialize_mip_data;
-                result.prefix_consumed_size = static_cast<std::uint64_t>(consumed);
+                result.global_strip_flags = decoded->strip.global_flags;
+                result.class_strip_flags = decoded->strip.class_flags;
+                result.editor_only_strip_flag = decoded->strip.editor_only;
+                result.audio_visual_strip_flag = decoded->strip.audio_visual;
+                result.needed_for_cooking_strip_flag = decoded->strip.needed_for_cooking;
+                result.unknown_global_bits = decoded->strip.unknown_global;
+                result.has_unknown_global_bits = decoded->strip.has_unknown_global;
+                result.b_cooked = decoded->b_cooked;
+                result.has_cooked_branch = decoded->has_cooked_branch;
+                result.has_serialize_mip_data = decoded->has_serialize_mip_data;
+                result.serialize_mip_data = decoded->serialize_mip_data;
+                result.prefix_consumed_size = static_cast<std::uint64_t>(decoded->consumed);
                 result.platform_block_offset =
-                    frame.native_tail_offset + info.cooked_platform_block_offset;
-                result.platform_block_size = info.cooked_platform_block_size;
-                result.opaque_tail_offset = frame.native_tail_offset + info.opaque_tail_offset;
-                result.opaque_tail_size = info.opaque_tail_size;
+                    frame.native_tail_offset + decoded->cooked_platform_block_offset;
+                result.platform_block_size = decoded->cooked_platform_block_size;
+                result.opaque_tail_offset = frame.native_tail_offset + decoded->opaque_tail_offset;
+                result.opaque_tail_size = decoded->opaque_tail_size;
             } else {
-                uasset_texture_native_info info;
-                std::memset(&info, 0, sizeof(info));
-                const uasset_status decode_status =
-                    uasset_texture_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
-                                             tail.size(), &info, &consumed, error);
-                if (decode_status != UASSET_OK) {
-                    return decode_status;
+                ValueResult<libuasset::TextureNativePrefix> decoded =
+                    libuasset::decode_texture_native_prefix(source.byte_swapped, tail);
+                if (!decoded) {
+                    return set_error(error, decoded.error());
                 }
                 result.has_texture_prefix = 1U;
-                result.global_strip_flags = info.global_strip_flags;
-                result.class_strip_flags = info.class_strip_flags;
-                result.editor_only_strip_flag = info.editor_only_strip_flag;
-                result.audio_visual_strip_flag = info.audio_visual_strip_flag;
-                result.needed_for_cooking_strip_flag = info.needed_for_cooking_strip_flag;
-                result.unknown_global_bits = info.unknown_global_bits;
-                result.has_unknown_global_bits = info.has_unknown_global_bits;
-                result.prefix_consumed_size = static_cast<std::uint64_t>(consumed);
-                result.opaque_tail_offset = frame.native_tail_offset + info.opaque_tail_offset;
-                result.opaque_tail_size = info.opaque_tail_size;
+                result.global_strip_flags = decoded->strip.global_flags;
+                result.class_strip_flags = decoded->strip.class_flags;
+                result.editor_only_strip_flag = decoded->strip.editor_only;
+                result.audio_visual_strip_flag = decoded->strip.audio_visual;
+                result.needed_for_cooking_strip_flag = decoded->strip.needed_for_cooking;
+                result.unknown_global_bits = decoded->strip.unknown_global;
+                result.has_unknown_global_bits = decoded->strip.has_unknown_global;
+                result.prefix_consumed_size = static_cast<std::uint64_t>(decoded->consumed);
+                result.opaque_tail_offset = frame.native_tail_offset + decoded->opaque_tail_offset;
+                result.opaque_tail_size = decoded->opaque_tail_size;
             }
             result.has_opaque_native_tail = result.opaque_tail_size != 0U ? 1U : 0U;
             *out = result;

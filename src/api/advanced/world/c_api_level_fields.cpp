@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/level_fields.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/level_fields.h>
 
 #include <cstring>
 #include <memory>
@@ -34,7 +34,8 @@ struct uasset_level_streaming_fields {
 
 namespace {
 
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Owns a decoded property value for the duration of one field read. */
 PropertyValueOwner own_property_value(uasset_property_value* value) noexcept {
@@ -43,11 +44,12 @@ PropertyValueOwner own_property_value(uasset_property_value* value) noexcept {
 
 } // namespace
 
-uasset_status uasset_package_decode_data_layer_instance(const uasset_package* package, uint32_t export_index,
-                                                uasset_data_layer_instance_info* out_info,
-                                                uasset_string* out_state_name_text,
-                                                uasset_string* out_override_cvar_text,
-                                                uasset_error* error) {
+uasset_status uasset_package_decode_data_layer_instance(const uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uasset_data_layer_instance_info* out_info,
+                                                        uasset_string* out_state_name_text,
+                                                        uasset_string* out_override_cvar_text,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -92,9 +94,10 @@ uasset_status uasset_package_decode_data_layer_instance(const uasset_package* pa
                     state_text = resolved_name_text(source, name);
                 } else {
                     uasset_string text{nullptr, 0U};
-                    if (uasset_property_value_get_name_text(value.get(), 0U, &text, nullptr) == UASSET_OK) {
-                        const std::unique_ptr<uasset_string, decltype(&uasset_string_release)> text_owner(
-                            &text, &uasset_string_release);
+                    if (uasset_property_value_get_name_text(value.get(), 0U, &text, nullptr) ==
+                        UASSET_OK) {
+                        const std::unique_ptr<uasset_string, decltype(&uasset_string_release)>
+                            text_owner(&text, &uasset_string_release);
                         state_text = text.data != nullptr ? text.data : "";
                     }
                     std::int64_t number = 0;
@@ -142,9 +145,10 @@ uasset_status uasset_package_decode_data_layer_instance(const uasset_package* pa
         GSection, "Unexpected data layer instance decode failure");
 }
 
-uasset_status uasset_package_decode_world_data_layers(const uasset_package* package, uint32_t export_index,
-                                              uasset_world_data_layers_fields** out_fields,
-                                              uasset_error* error) {
+uasset_status uasset_package_decode_world_data_layers(const uasset_package* package,
+                                                      uint32_t export_index,
+                                                      uasset_world_data_layers_fields** out_fields,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -259,7 +263,8 @@ uasset_status uasset_package_decode_world_data_layers(const uasset_package* pack
 }
 
 uasset_status uasset_world_data_layers_get_info(const uasset_world_data_layers_fields* fields,
-                                        uasset_world_data_layers_info* out, uasset_error* error) {
+                                                uasset_world_data_layers_info* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -274,9 +279,10 @@ uasset_status uasset_world_data_layers_get_info(const uasset_world_data_layers_f
         GSection, "Unexpected world data layers info read failure");
 }
 
-uasset_status uasset_world_data_layers_get_data_layer_instance(const uasset_world_data_layers_fields* fields,
-                                                       uint32_t index, int32_t* out_package_index,
-                                                       uasset_error* error) {
+uasset_status
+uasset_world_data_layers_get_data_layer_instance(const uasset_world_data_layers_fields* fields,
+                                                 uint32_t index, int32_t* out_package_index,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -295,9 +301,10 @@ void uasset_world_data_layers_release(uasset_world_data_layers_fields* fields) {
     delete fields;
 }
 
-uasset_status uasset_package_decode_level_streaming(const uasset_package* package, uint32_t export_index,
-                                            uasset_level_streaming_fields** out_fields,
-                                            uasset_error* error) {
+uasset_status uasset_package_decode_level_streaming(const uasset_package* package,
+                                                    uint32_t export_index,
+                                                    uasset_level_streaming_fields** out_fields,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -372,9 +379,10 @@ uasset_status uasset_package_decode_level_streaming(const uasset_package* packag
                     decoded.info.world_asset_asset_name.index = info.soft_asset_name.index;
                     decoded.info.world_asset_asset_name.number = info.soft_asset_name.number;
                     uasset_string sub{nullptr, 0U};
-                    if (uasset_property_value_get_sub_path(value.get(), 0U, &sub, nullptr) == UASSET_OK) {
-                        const std::unique_ptr<uasset_string, decltype(&uasset_string_release)> sub_owner(
-                            &sub, &uasset_string_release);
+                    if (uasset_property_value_get_sub_path(value.get(), 0U, &sub, nullptr) ==
+                        UASSET_OK) {
+                        const std::unique_ptr<uasset_string, decltype(&uasset_string_release)>
+                            sub_owner(&sub, &uasset_string_release);
                         decoded.world_asset_subpath = sub.data != nullptr ? sub.data : "";
                     }
                 }
@@ -502,7 +510,8 @@ uasset_status uasset_package_decode_level_streaming(const uasset_package* packag
 }
 
 uasset_status uasset_level_streaming_get_info(const uasset_level_streaming_fields* fields,
-                                      uasset_level_streaming_info* out, uasset_error* error) {
+                                              uasset_level_streaming_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -517,8 +526,9 @@ uasset_status uasset_level_streaming_get_info(const uasset_level_streaming_field
         GSection, "Unexpected level streaming info read failure");
 }
 
-uasset_status uasset_level_streaming_get_lod_name(const uasset_level_streaming_fields* fields, uint32_t index,
-                                          uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_level_streaming_get_lod_name(const uasset_level_streaming_fields* fields,
+                                                  uint32_t index, uasset_name_ref* out_name,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -533,8 +543,9 @@ uasset_status uasset_level_streaming_get_lod_name(const uasset_level_streaming_f
         GSection, "Unexpected LOD package name read failure");
 }
 
-uasset_status uasset_level_streaming_get_world_asset_subpath(const uasset_level_streaming_fields* fields,
-                                                     uasset_string* out_subpath, uasset_error* error) {
+uasset_status
+uasset_level_streaming_get_world_asset_subpath(const uasset_level_streaming_fields* fields,
+                                               uasset_string* out_subpath, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -548,8 +559,8 @@ uasset_status uasset_level_streaming_get_world_asset_subpath(const uasset_level_
 }
 
 uasset_status uasset_level_streaming_get_transform_raw(const uasset_level_streaming_fields* fields,
-                                               const uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error) {
+                                                       const uint8_t** out_data, size_t* out_size,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

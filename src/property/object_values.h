@@ -53,6 +53,52 @@ struct ObjectPropertyLookupResult {
     std::uint32_t match_count = 0;
 };
 
+/** Private semantic category of one decoded value node independent of public ABI enums. */
+enum class DecodedValueCategory : std::uint8_t {
+    none = 0,
+    boolean,
+    integer,
+    unsigned_integer,
+    floating_point,
+    string,
+    name,
+    enum_value,
+    text,
+    reference,
+    delegate,
+    field_path,
+    structure,
+    array,
+    set,
+    map,
+    map_entry,
+    optional,
+    byte_array,
+    unknown,
+};
+
+/** Private decoded node classification and exact scalar payload for C ABI adapters. */
+struct DecodedValueClassification {
+    /** Semantic category used by public value adapters. */
+    DecodedValueCategory category = DecodedValueCategory::unknown;
+    /** True when the node exposes resolved name text (name, enum or delegate kinds). */
+    bool has_name_text = false;
+    /** True for a true boolean node; false for false or non-boolean nodes. */
+    bool boolean = false;
+    /** Widened signed value for signed integer nodes; zero otherwise. */
+    std::int64_t signed_integer = 0;
+    /** Widened unsigned value for unsigned integer nodes; zero otherwise. */
+    std::uint64_t unsigned_integer = 0;
+    /** Floating-point value for float or double nodes; zero otherwise. */
+    double floating_point = 0.0;
+};
+
+/**
+ * Classifies one decoded node using private value kind constants without
+ * exposing public advanced value vocabulary to simple adapters.
+ */
+DecodedValueClassification classify_decoded_value(const DecodedValueNode& node) noexcept;
+
 /**
  * Builds the private object property snapshot from one authoritative
  * read_export_property_frame call.

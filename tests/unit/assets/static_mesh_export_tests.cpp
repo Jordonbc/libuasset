@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/assets/static_mesh_reader.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -107,16 +107,16 @@ void test_package_static_mesh_inspection_both_endian() {
                 std::vector<std::uint8_t> before;
                 const std::uint8_t* raw = nullptr;
                 std::size_t raw_size = 0U;
-                CHECK(uasset_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
-                      UASSET_OK);
+                CHECK(uasset_package_get_export_payload(package.get(), 0U, &raw, &raw_size,
+                                                        nullptr) == UASSET_OK);
                 if (raw != nullptr && raw_size != 0U) {
                     before.assign(raw, raw + raw_size);
                 }
                 uasset_static_mesh_export_inspection info;
                 std::memset(&info, 0, sizeof(info));
                 CHECK(uasset_package_inspect_static_mesh_export(package.get(), 0U,
-                                                            static_cast<uint8_t>(has_nav), &info,
-                                                            nullptr) == UASSET_OK);
+                                                                static_cast<uint8_t>(has_nav),
+                                                                &info, nullptr) == UASSET_OK);
                 CHECK(info.struct_size == sizeof(info) &&
                       info.family == UASSET_ASSET_FAMILY_STATIC_MESH);
                 CHECK(info.has_property_frame == 1U && info.has_static_mesh_prefix == 1U);
@@ -144,7 +144,7 @@ void test_package_static_mesh_inspection_both_endian() {
                 const std::uint8_t* after = nullptr;
                 std::size_t after_size = 0U;
                 CHECK(uasset_package_get_export_payload(package.get(), 0U, &after, &after_size,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
                 CHECK(after_size == before.size() &&
                       (after_size == 0U || std::memcmp(after, before.data(), after_size) == 0));
                 uasset_static_mesh_native_info native;

@@ -145,7 +145,8 @@ UASSET_API void uasset_validation_report_options_init(uasset_validation_report_o
  * error may be NULL.
  */
 UASSET_API uasset_status uasset_package_validate_layers(const uasset_package* package,
-                                            uasset_validation_report** out_report, uasset_error* error);
+                                                        uasset_validation_report** out_report,
+                                                        uasset_error* error);
 
 /**
  * Builds the layered report and incorporates diagnostics already recorded on a
@@ -159,10 +160,9 @@ UASSET_API uasset_status uasset_package_validate_layers(const uasset_package* pa
  * normalization diagnostics through the layered validation report without
  * mutating the package or value.
  */
-UASSET_API uasset_status uasset_package_validate_layers_with_value(const uasset_package* package,
-                                                       const uasset_property_value* value,
-                                                       uasset_validation_report** out_report,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_layers_with_value(
+    const uasset_package* package, const uasset_property_value* value,
+    uasset_validation_report** out_report, uasset_error* error);
 
 /**
  * Builds the layered report with optional value diagnostics and report options.
@@ -182,10 +182,10 @@ UASSET_API uasset_status uasset_package_validate_layers_with_value(const uasset_
  * uasset_validation_report_release. On failure *out_report is unchanged;
  * error may be NULL.
  */
-UASSET_API uasset_status
-uasset_package_validate_layers_with_options(const uasset_package* package, const uasset_property_value* value,
-                                        const uasset_validation_report_options* options,
-                                        uasset_validation_report** out_report, uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_layers_with_options(
+    const uasset_package* package, const uasset_property_value* value,
+    const uasset_validation_report_options* options, uasset_validation_report** out_report,
+    uasset_error* error);
 
 /** Returns the total number of findings, or 0 for NULL. */
 UASSET_API uint32_t uasset_validation_report_count(const uasset_validation_report* report);
@@ -196,9 +196,10 @@ UASSET_API uint32_t uasset_validation_report_count(const uasset_validation_repor
  * Output remains unchanged on invalid arguments or layer values.
  * error may be NULL.
  */
-UASSET_API uasset_status uasset_validation_report_layer_info(const uasset_validation_report* report, uint32_t layer,
-                                                 uasset_validation_layer_info* out_info,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_validation_report_layer_info(const uasset_validation_report* report,
+                                                             uint32_t layer,
+                                                             uasset_validation_layer_info* out_info,
+                                                             uasset_error* error);
 
 /**
  * Copies the report's SavedHash field, coverage and verification summary.
@@ -207,9 +208,9 @@ UASSET_API uasset_status uasset_validation_report_layer_info(const uasset_valida
  * present and verification was not requested. Output remains unchanged on
  * invalid arguments; error may be NULL.
  */
-UASSET_API uasset_status uasset_validation_report_saved_hash_info(const uasset_validation_report* report,
-                                                      uasset_validation_saved_hash_info* out_info,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_validation_report_saved_hash_info(
+    const uasset_validation_report* report, uasset_validation_saved_hash_info* out_info,
+    uasset_error* error);
 
 /**
  * Copies one finding in layer-ordered report order.
@@ -217,9 +218,11 @@ UASSET_API uasset_status uasset_validation_report_saved_hash_info(const uasset_v
  * out_message receives an owned string released with uasset_string_release.
  * Outputs remain unchanged on failure; error may be NULL.
  */
-UASSET_API uasset_status uasset_validation_report_get(const uasset_validation_report* report, uint32_t index,
-                                          uasset_validation_finding_info* out_info,
-                                          uasset_string* out_message, uasset_error* error);
+UASSET_API uasset_status uasset_validation_report_get(const uasset_validation_report* report,
+                                                      uint32_t index,
+                                                      uasset_validation_finding_info* out_info,
+                                                      uasset_string* out_message,
+                                                      uasset_error* error);
 
 /** Releases a report; NULL is accepted. */
 UASSET_API void uasset_validation_report_release(uasset_validation_report* report);

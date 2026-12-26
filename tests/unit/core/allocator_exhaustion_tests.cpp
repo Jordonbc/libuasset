@@ -1,11 +1,11 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
+#include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
-#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/stream.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/tagged_edit.h>
@@ -104,7 +104,8 @@ void test_open_stream_allocation_failures(const std::vector<std::uint8_t>& bytes
 
 void test_decode_allocation_failures(const std::vector<std::uint8_t>& bytes) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -177,7 +178,8 @@ void test_tagged_decode_allocation_failures() {
 
 void test_write_stream_allocation_failures(const std::vector<std::uint8_t>& bytes) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -219,13 +221,14 @@ void test_mutation_allocation_failures() {
         }
         CHECK(re_add_exports(package, &body, nullptr, 0U) == UASSET_OK);
         uasset_tagged_value_edit* edit = nullptr;
-        CHECK(uasset_package_prepare_tagged_value_edit(package, 0U, 0U, &edit, &error) == UASSET_OK);
+        CHECK(uasset_package_prepare_tagged_value_edit(package, 0U, 0U, &edit, &error) ==
+              UASSET_OK);
         CHECK(edit != nullptr);
         uasset_error local_error{};
         std::memset(&local_error, 0x5A, sizeof(local_error));
         SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
             return uasset_package_apply_tagged_value_edit(package, edit, replacement.data,
-                                                      replacement.size, &local_error);
+                                                          replacement.size, &local_error);
         });
         if (result.status != UASSET_OK && !result.escaped_exception) {
             check_structured_internal(local_error);
@@ -256,7 +259,8 @@ void test_package_open_allocation_failures(const std::vector<std::uint8_t>& byte
 }
 void test_string_getter_allocation_failures(const std::vector<std::uint8_t>& metadata) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(metadata.data(), metadata.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(metadata.data(), metadata.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -430,7 +434,9 @@ void test_mutation_export_allocation_failures(const std::vector<std::uint8_t>& b
         [](uasset_package*, uasset_status) {});
     created_sweep(
         "uasset_package_set_package_flags",
-        [&](uasset_package* p, uasset_error* e) { return uasset_package_set_package_flags(p, 0U, e); },
+        [&](uasset_package* p, uasset_error* e) {
+            return uasset_package_set_package_flags(p, 0U, e);
+        },
         [](uasset_package*, uasset_status) {});
 
     sweep_allocation_failures("uasset_package_set_export_payload", [&](long failure_index) {
@@ -447,7 +453,7 @@ void test_mutation_export_allocation_failures(const std::vector<std::uint8_t>& b
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
             return uasset_package_set_export_payload(package, 0U, payload, sizeof(payload), 0, 0,
-                                                 &error);
+                                                     &error);
         });
         if (result.status != UASSET_OK && !result.escaped_exception) {
             uasset_export_info after_export{};
@@ -464,7 +470,8 @@ void test_mutation_export_allocation_failures(const std::vector<std::uint8_t>& b
 void warm_up_allocations() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     if (package != nullptr) {
         uasset_string name{};
         uasset_package_get_name(package, 0U, &name, &error);

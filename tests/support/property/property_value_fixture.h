@@ -2,9 +2,9 @@
 #define LIBUASSET_PROPERTY_VALUE_FIXTURE_H
 
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
 #include <stddef.h>
@@ -35,9 +35,9 @@ typedef struct pv_package {
 } pv_package;
 
 static const uasset_custom_version_key pv_fortnite_key = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
-                                                      0x0deac7d6U};
+                                                          0x0deac7d6U};
 static const uasset_custom_version_key pv_editor_key = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU,
-                                                    0x2e46bb41U};
+                                                        0x2e46bb41U};
 
 static inline size_t pv_word(uint8_t* out, size_t pos, uint32_t word) {
     for (uint32_t index = 0; index < 4U; ++index) {
@@ -160,7 +160,8 @@ static inline pv_package pv_make_package(const char* const* extra_names, size_t 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream_length;
-    if (uasset_package_add_export(package, &entry, copied, payload_size, &index, NULL) != UASSET_OK) {
+    if (uasset_package_add_export(package, &entry, copied, payload_size, &index, NULL) !=
+        UASSET_OK) {
         return result;
     }
     result.range.offset = 0U;
@@ -200,7 +201,8 @@ static inline uint32_t pv_child(const pv_package* fixture, uint32_t ordinal,
     if (fixture->package == NULL) {
         return UASSET_ERROR_INTERNAL;
     }
-    return uasset_package_decode_property_value(fixture->package, &fixture->range, ordinal, out, NULL);
+    return uasset_package_decode_property_value(fixture->package, &fixture->range, ordinal, out,
+                                                NULL);
 }
 
 static inline int pv_text_equals(uasset_string* text, const char* expected) {

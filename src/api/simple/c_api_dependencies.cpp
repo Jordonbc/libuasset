@@ -9,7 +9,7 @@
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
 #include "package/package.h"
-#include "package/package_util.h"
+#include "package/package_dependencies.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -24,28 +24,6 @@ namespace {
 
 /** Error section for simple package dependency inspection. */
 constexpr const char* GSection = "package-dependencies";
-
-/** Reports whether a category already contains name ignoring ASCII case. */
-bool contains_name(const std::vector<std::string>& list, const std::string& name) {
-    for (const std::string& existing : list) {
-        if (libuasset::object_paths_equal(existing, name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/** Adds source names to target, skipping duplicates across both category lists. */
-void append_category(std::vector<std::string>& target, const std::vector<std::string>& source,
-                     const uasset_dependency_snapshot& snapshot) {
-    for (const std::string& name : source) {
-        if (name.empty() || contains_name(snapshot.hard, name) ||
-            contains_name(snapshot.soft, name)) {
-            continue;
-        }
-        target.push_back(name);
-    }
-}
 
 /** Selects the dependency name list for a validated category. */
 const std::vector<std::string>*
@@ -84,14 +62,12 @@ uasset_status uasset_package_read_dependencies(const uasset_package* package,
                 set_error(error, set.error());
                 return status_from_category(set.error().category);
             }
+            libuasset::PackageDependencyNames names =
+                libuasset::project_package_dependency_names(*set);
             std::unique_ptr<uasset_dependency_snapshot> built =
                 std::make_unique<uasset_dependency_snapshot>();
-            append_category(built->hard, set->hard_packages, *built);
-            append_category(built->hard, set->registry_used_import_packages, *built);
-            append_category(built->soft, set->soft_package_declarations, *built);
-            append_category(built->soft, set->soft_object_path_packages, *built);
-            append_category(built->soft, set->registry_used_soft_packages, *built);
-            append_category(built->soft, set->registry_extra_packages, *built);
+            built->hard = std::move(names.hard);
+            built->soft = std::move(names.soft);
             *out_snapshot = built.release();
             return UASSET_OK;
         });

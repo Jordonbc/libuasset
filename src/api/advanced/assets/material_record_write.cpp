@@ -33,12 +33,12 @@ uasset_status invalid(uasset_error* error, const char* message) {
 
 /** Copies writer bytes into malloc-compatible public storage. */
 uasset_status publish(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
-                  uasset_error* error) {
+                      uasset_error* error) {
     std::vector<std::uint8_t> bytes = writer.take_bytes();
     std::uint8_t* data = static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
     if (data == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INTERNAL, "Material record output allocation failed",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INTERNAL,
+                            "Material record output allocation failed", GSection);
     }
     if (!bytes.empty())
         std::memcpy(data, bytes.data(), bytes.size());
@@ -50,9 +50,9 @@ uasset_status publish(BinaryWriter& writer, std::uint8_t** out_data, std::size_t
 } // namespace
 
 uasset_status uasset_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
-                                         const std::size_t* block_sizes, std::uint32_t block_count,
-                                         std::uint8_t** out_data, std::size_t* out_size,
-                                         uasset_error* error) {
+                                                 const std::size_t* block_sizes,
+                                                 std::uint32_t block_count, std::uint8_t** out_data,
+                                                 std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -89,9 +89,9 @@ uasset_status uasset_material_shader_maps_encode(uint8_t swapped, const uint8_t*
 }
 
 uasset_status uasset_expression_input_prefix_encode(uint8_t swapped,
-                                            const uasset_expression_input_write_desc* desc,
-                                            std::uint8_t** out_data, std::size_t* out_size,
-                                            uasset_error* error) {
+                                                    const uasset_expression_input_write_desc* desc,
+                                                    std::uint8_t** out_data, std::size_t* out_size,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -193,7 +193,8 @@ uasset_status uasset_package_encode_material_cached_stream(
 }
 
 uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
-                                                uint8_t* out, size_t size, uasset_error* error) {
+                                                        uint8_t* out, size_t size,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -209,7 +210,8 @@ uasset_status uasset_material_force_nanite_usage_encode(uint8_t swapped, uint8_t
 }
 
 uasset_status uasset_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
-                                                     uint8_t* out, size_t size, uasset_error* error) {
+                                                             uint8_t* out, size_t size,
+                                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -1,24 +1,13 @@
 #include "assets/asset_payload_write.h"
 
-#include <array>
-#include <cstring>
-
-#include "api/common/c_api_internal.h"
-#include "api/common/c_api_tagged_internal.h"
-#include "core/versioning.h"
+#include "objects/object_payload.h"
 #include "package/package_tables.h"
-#include <libuasset/advanced/objects/object_payload.h>
 
 namespace libuasset::asset_write_detail {
 namespace {
 
 constexpr const char* GSection = "asset-write";
 constexpr std::size_t GLazyGuidWordCount = 4U;
-
-/** Reports one argument error through the public error structure. */
-uasset_status invalid_argument(uasset_error* error, const char* message) {
-    return c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, message, GSection);
-}
 
 } // namespace
 
@@ -46,67 +35,46 @@ Status find_none_reference(const Package& package, NameRef& out) {
                                       GSection));
 }
 
-uasset_status validate_lazy_marker_fields(std::uint8_t is_class_default_object,
-                                      std::uint8_t has_lazy_guid,
-                                      const std::uint32_t* lazy_guid_words, uasset_error* error) {
-    if (is_class_default_object > 1U || has_lazy_guid > 1U) {
-        return invalid_argument(error, "Asset payload flags must be 0 or 1");
+Status validate_lazy_marker_fields(bool is_class_default_object, bool has_lazy_guid,
+                                   std::span<const std::uint32_t> lazy_guid_words) {
+    if (is_class_default_object && has_lazy_guid) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "A class-default-object body cannot carry a lazy GUID",
+                                          GSection));
     }
-    if (is_class_default_object != 0U && has_lazy_guid != 0U) {
-        return invalid_argument(error, "A class-default-object body cannot carry a lazy GUID");
+    if (has_lazy_guid && lazy_guid_words.size() != GLazyGuidWordCount) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "A present lazy GUID requires four words", GSection));
     }
-    if (has_lazy_guid != 0U && lazy_guid_words == nullptr) {
-        return invalid_argument(error, "A present lazy GUID requires four words");
-    }
-    if (has_lazy_guid == 0U && lazy_guid_words != nullptr) {
-        for (std::size_t index = 0U; index < GLazyGuidWordCount; ++index) {
-            if (lazy_guid_words[index] != 0U) {
-                return invalid_argument(error,
-                                        "Lazy GUID words must be zero when no GUID is present");
+    if (!has_lazy_guid) {
+        for (std::uint32_t word : lazy_guid_words) {
+            if (word != 0U) {
+                return std::unexpected(
+                    make_error(ErrorCategory::invalid_argument,
+                               "Lazy GUID words must be zero when no GUID is present", GSection));
             }
         }
     }
-    return UASSET_OK;
+    return {};
 }
 
-uasset_status compose_asset_object_payload(
-    const uasset_package* package, const uasset_property_stream_desc* stream, bool include_lazy_marker,
-    bool has_lazy_guid, const std::uint32_t lazy_guid_words[4], const std::uint8_t* prefix,
-    std::size_t prefix_size, const std::uint8_t* tail, std::size_t tail_size,
-    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
-    if (package == nullptr || out_data == nullptr || out_size == nullptr) {
-        return invalid_argument(error, "Package and output pointers are required");
-    }
-    const Status package_status = require_versioned_editor_package(package->package);
+ValueResult<std::vector<std::uint8_t>> compose_asset_object_payload(
+    const Package& package, std::span<const std::uint8_t> script, bool include_lazy_marker,
+    bool has_lazy_guid, const std::array<std::uint32_t, 4>& lazy_guid_words,
+    std::span<const std::uint8_t> prefix, std::span<const std::uint8_t> tail) {
+    const Status package_status = require_versioned_editor_package(package);
     if (!package_status) {
-        return c_api_detail::set_error(error, package_status.error());
+        return std::unexpected(package_status.error());
     }
-    if (stream != nullptr && stream->struct_size != sizeof(uasset_property_stream_desc)) {
-        return invalid_argument(error, "Invalid property stream descriptor size");
-    }
-    uasset_property_stream_desc local_stream{};
-    if (stream == nullptr) {
-        local_stream.struct_size = sizeof(local_stream);
-    } else {
-        local_stream = *stream;
-    }
-    local_stream.class_stream = 1U;
-    uasset_object_payload_compose_desc compose{};
-    compose.struct_size = sizeof(compose);
-    compose.has_script = 1U;
-    compose.include_marker = include_lazy_marker ? 1U : 0U;
-    compose.has_lazy_guid = has_lazy_guid ? 1U : 0U;
-    if (has_lazy_guid) {
-        for (std::size_t index = 0U; index < GLazyGuidWordCount; ++index) {
-            compose.lazy_guid_words[index] = lazy_guid_words[index];
-        }
-    }
-    compose.prefix = prefix;
-    compose.prefix_size = prefix_size;
-    compose.stream = &local_stream;
-    compose.tail = tail;
-    compose.tail_size = tail_size;
-    return uasset_package_encode_object_payload(package, &compose, out_data, out_size, error);
+    ObjectPayloadFrameInput input{};
+    input.has_script = true;
+    input.include_marker = include_lazy_marker;
+    input.has_lazy_guid = has_lazy_guid;
+    input.lazy_guid_words = lazy_guid_words;
+    input.prefix = prefix;
+    input.script = script;
+    input.tail = tail;
+    return compose_object_payload(package, input);
 }
 
 } // namespace libuasset::asset_write_detail

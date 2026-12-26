@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS_H
 #define LIBUASSET_ADVANCED_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/struct_serialization.h>
 #include <libuasset/advanced/schema/schema_match.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -188,22 +188,24 @@ typedef struct uasset_struct_property_info {
  * @return UASSET_OK or an argument, parse or internal error.
  */
 UASSET_API uasset_status uasset_package_analyze_struct_property(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const char* expected_struct_path, const uasset_schema_match_struct_map_entry* struct_map,
-    uint32_t struct_map_count, uint8_t caller_declares_immutable_schema,
-    uasset_struct_property_report** out_report, uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const char* expected_struct_path,
+    const uasset_schema_match_struct_map_entry* struct_map, uint32_t struct_map_count,
+    uint8_t caller_declares_immutable_schema, uasset_struct_property_report** out_report,
+    uasset_error* error);
 
 /** Copies the analyzed report summary. out is unchanged on error. */
-UASSET_API uasset_status uasset_struct_property_report_get_info(const uasset_struct_property_report* report,
-                                                    uasset_struct_property_info* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_struct_property_report_get_info(const uasset_struct_property_report* report,
+                                       uasset_struct_property_info* out, uasset_error* error);
 
 /**
  * Copies the original stored struct path text (modern rendered path or legacy
  * StructName). Returns UNSUPPORTED_OPERATION when the property has no stored
  * struct path. Output is unchanged on error; release with uasset_string_release.
  */
-UASSET_API uasset_status uasset_struct_property_report_get_stored_path(const uasset_struct_property_report* report,
-                                                           uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_stored_path(
+    const uasset_struct_property_report* report, uasset_string* out, uasset_error* error);
 
 /**
  * Copies the original stored modern struct GUID child FName text. Returns
@@ -213,8 +215,8 @@ UASSET_API uasset_status uasset_struct_property_report_get_stored_guid_name(
     const uasset_struct_property_report* report, uasset_string* out, uasset_error* error);
 
 /** Copies a brief technical explanation of the selected resolution. */
-UASSET_API uasset_status uasset_struct_property_report_get_reason(const uasset_struct_property_report* report,
-                                                      uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_reason(
+    const uasset_struct_property_report* report, uasset_string* out, uasset_error* error);
 
 /**
  * Borrows the exact stored value bytes copied into the report.
@@ -223,9 +225,9 @@ UASSET_API uasset_status uasset_struct_property_report_get_reason(const uasset_s
  * bytes, *out_size is zero and *out_data is NULL. Outputs are unchanged on
  * invalid arguments. error may be NULL.
  */
-UASSET_API uasset_status uasset_struct_property_report_get_raw_value(const uasset_struct_property_report* report,
-                                                         const uint8_t** out_data, size_t* out_size,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_struct_property_report_get_raw_value(
+    const uasset_struct_property_report* report, const uint8_t** out_data, size_t* out_size,
+    uasset_error* error);
 
 /** Releases a report. NULL is accepted. */
 UASSET_API void uasset_struct_property_report_release(uasset_struct_property_report* report);

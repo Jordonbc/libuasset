@@ -68,8 +68,9 @@ size_t uasset_core_struct_wire_size(uint32_t kind) {
     }
 }
 
-uasset_status uasset_core_struct_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
-                                uasset_core_struct_value* out, uasset_error* error) {
+uasset_status uasset_core_struct_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
+                                        size_t size, uasset_core_struct_value* out,
+                                        uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected core struct decode failure", [&]() -> uasset_status {
             const size_t expected = uasset_core_struct_wire_size(kind);
@@ -112,8 +113,8 @@ uasset_status uasset_core_struct_decode(uint32_t kind, uint8_t swapped, const ui
         });
 }
 
-uasset_status uasset_core_struct_encode(const uasset_core_struct_value* value, uint8_t swapped, uint8_t* out,
-                                size_t size, uasset_error* error) {
+uasset_status uasset_core_struct_encode(const uasset_core_struct_value* value, uint8_t swapped,
+                                        uint8_t* out, size_t size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected core struct encode failure", [&]() -> uasset_status {
             if (value == nullptr || swapped > 1 || out == nullptr)

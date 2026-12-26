@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/bool.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/numeric.h>
 
 #include <stdio.h>
@@ -36,11 +36,15 @@ static void direct(void) {
     wire[0] = 1;
     CHECK(uasset_bool_value_decode(wire, 1, &out, NULL) == UASSET_OK && out == 1);
     out = 89;
-    CHECK(uasset_bool_value_decode(wire, 4, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY && out == 89);
-    CHECK(uasset_bool_value_decode(wire, 0, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY && out == 89);
+    CHECK(uasset_bool_value_decode(wire, 4, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+          out == 89);
+    CHECK(uasset_bool_value_decode(wire, 0, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+          out == 89);
     wire[0] = 2;
-    CHECK(uasset_bool_value_decode(wire, 1, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY && out == 89);
-    CHECK(uasset_bool_value_decode(NULL, 1, &out, NULL) == UASSET_ERROR_INVALID_ARGUMENT && out == 89);
+    CHECK(uasset_bool_value_decode(wire, 1, &out, NULL) == UASSET_ERROR_MALFORMED_PROPERTY &&
+          out == 89);
+    CHECK(uasset_bool_value_decode(NULL, 1, &out, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+          out == 89);
     CHECK(uasset_bool_value_decode(wire, 1, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_bool_value_encode(2, &out, 1, NULL) == UASSET_ERROR_INVALID_ARGUMENT && out == 89);
     CHECK(uasset_bool_value_encode(0, &out, 0, NULL) == UASSET_ERROR_INVALID_ARGUMENT && out == 89);
@@ -78,7 +82,8 @@ static size_t tag(uint8_t* data, uint8_t type, uint8_t flags, uint8_t array_inde
     return at;
 }
 
-static uasset_package* fixture(const uint8_t* bytes, size_t size, const uasset_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* bytes, size_t size,
+                               const uasset_tagged_stream_range* range) {
     const char* names[] = {"None",       "/Script/CoreUObject", "Package",  "Class",
                            "Object",     "TestAsset",           "bEnabled", "BoolProperty",
                            "IntProperty"};
@@ -145,8 +150,8 @@ static uint32_t discover(uasset_package* p, const uasset_tagged_stream_range* ra
 static void same_bytes(uasset_package* p, const uint8_t* expected, size_t size) {
     const uint8_t* actual = NULL;
     size_t actual_size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK && actual &&
-          actual_size == size && memcmp(actual, expected, size) == 0);
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK &&
+          actual && actual_size == size && memcmp(actual, expected, size) == 0);
 }
 
 static void roundtrip(void) {
@@ -171,12 +176,15 @@ static void roundtrip(void) {
     CHECK(uasset_package_get_numeric_property(p, &range, 0, &v, NULL) == UASSET_OK &&
           v.kind == UASSET_NUMERIC_INT32 && v.value.i32 == 42);
     CHECK(uasset_package_get_bool_property(p, &range, 1, &value, NULL) == UASSET_OK && value == 0);
-    CHECK(uasset_package_get_bool_property(p, &range, ordinal, &value, NULL) == UASSET_OK && value == 1);
+    CHECK(uasset_package_get_bool_property(p, &range, ordinal, &value, NULL) == UASSET_OK &&
+          value == 1);
     CHECK(uasset_package_get_bool_property(p, &range, 0, &value, NULL) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION &&
           value == 1);
-    CHECK(uasset_package_set_bool_property(p, &range, ordinal, 2, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_set_bool_property(p, &range, 0, 1, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_bool_property(p, &range, ordinal, 2, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_bool_property(p, &range, 0, 1, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     const uasset_tagged_stream_range truncated = {range.offset, range.length - 1, 0, 1};
     CHECK(uasset_package_get_bool_property(p, &truncated, ordinal, &value, NULL) != UASSET_OK &&
           value == 1);
@@ -189,9 +197,11 @@ static void roundtrip(void) {
     if (!p)
         return;
     same_bytes(p, bytes, n);
-    CHECK(uasset_package_get_bool_property(p, &range, discover(p, &range), &value, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_bool_property(p, &range, discover(p, &range), &value, NULL) ==
+              UASSET_OK &&
           value == 0);
-    CHECK(uasset_package_get_numeric_property(p, &range, 0, &v, NULL) == UASSET_OK && v.value.i32 == 42);
+    CHECK(uasset_package_get_numeric_property(p, &range, 0, &v, NULL) == UASSET_OK &&
+          v.value.i32 == 42);
     uasset_export_info info = {0};
     CHECK(uasset_package_get_export(p, 0, &info, NULL) == UASSET_OK &&
           info.script_serialization_start_offset == (int64_t)range.offset &&

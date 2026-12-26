@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/scalar_property.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/scalar_property.h>
 
 #include <array>
 #include <cstddef>
@@ -47,7 +47,7 @@ bool same_name(uasset_name_ref a, uasset_name_ref b) noexcept {
  * flags, width and value before returning a typed result.
  */
 ValueResult<uasset_scalar_property_kind> classify_scalar(const Package& package,
-                                                     const uasset_tagged_property_info& tag) {
+                                                         const uasset_tagged_property_info& tag) {
     if (tag.root_type.number != 0 || tag.skipped_serialize || tag.binary_or_native_serialize ||
         tag.has_unknown_flags) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -73,8 +73,8 @@ ValueResult<uasset_scalar_property_kind> classify_scalar(const Package& package,
 }
 
 /** Decode one proved scalar and capture the original encoded tag and value. */
-uasset_status read_scalar(uasset_package* package, std::uint32_t export_index, std::uint32_t ordinal,
-                      ScalarBinding& binding, uasset_error* error) {
+uasset_status read_scalar(uasset_package* package, std::uint32_t export_index,
+                          std::uint32_t ordinal, ScalarBinding& binding, uasset_error* error) {
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* raw = nullptr;
     const uasset_status framed =
@@ -82,8 +82,9 @@ uasset_status read_scalar(uasset_package* package, std::uint32_t export_index, s
     if (framed != UASSET_OK) {
         return framed;
     }
-    const std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)> list(
-        raw, uasset_tagged_property_list_release);
+    const std::unique_ptr<uasset_tagged_property_list,
+                          decltype(&uasset_tagged_property_list_release)>
+        list(raw, uasset_tagged_property_list_release);
     uasset_tagged_property_info tag{};
     if (const uasset_status rc = uasset_tagged_property_list_get(list.get(), ordinal, &tag, error);
         rc != UASSET_OK) {
@@ -106,20 +107,21 @@ uasset_status read_scalar(uasset_package* package, std::uint32_t export_index, s
     case UASSET_SCALAR_PROPERTY_NUMERIC:
         result.value.value.numeric = {};
         rc = uasset_package_get_numeric_property(package, &frame.stream, ordinal,
-                                             &result.value.value.numeric, error);
+                                                 &result.value.value.numeric, error);
         break;
     case UASSET_SCALAR_PROPERTY_BOOL:
         result.value.value.boolean = 0;
         rc = uasset_package_get_bool_property(package, &frame.stream, ordinal,
-                                          &result.value.value.boolean, error);
+                                              &result.value.value.boolean, error);
         break;
     case UASSET_SCALAR_PROPERTY_NAME:
         result.value.value.name = {};
-        rc = uasset_package_get_name_property(package, &frame.stream, ordinal, &result.value.value.name,
-                                          error);
+        rc = uasset_package_get_name_property(package, &frame.stream, ordinal,
+                                              &result.value.value.name, error);
         break;
     default:
-        return tagged_error(error, UASSET_ERROR_INTERNAL, "Unknown scalar dispatch family", GSection);
+        return tagged_error(error, UASSET_ERROR_INTERNAL, "Unknown scalar dispatch family",
+                            GSection);
     }
     if (rc != UASSET_OK) {
         return rc;
@@ -180,8 +182,9 @@ struct uasset_scalar_property_snapshot {
 };
 
 uasset_status uasset_package_read_export_scalar(uasset_package* package, uint32_t export_index,
-                                        uint32_t ordinal, uasset_scalar_property_snapshot** out,
-                                        uasset_error* error) {
+                                                uint32_t ordinal,
+                                                uasset_scalar_property_snapshot** out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -203,8 +206,9 @@ uasset_status uasset_package_read_export_scalar(uasset_package* package, uint32_
         GSection);
 }
 
-uasset_status uasset_scalar_property_snapshot_get_info(const uasset_scalar_property_snapshot* snapshot,
-                                               uasset_scalar_property_info* out, uasset_error* error) {
+uasset_status
+uasset_scalar_property_snapshot_get_info(const uasset_scalar_property_snapshot* snapshot,
+                                         uasset_scalar_property_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -219,9 +223,9 @@ uasset_status uasset_scalar_property_snapshot_get_info(const uasset_scalar_prope
 }
 
 uasset_status uasset_package_set_export_scalar(uasset_package* package,
-                                       const uasset_scalar_property_snapshot* snapshot,
-                                       const uasset_scalar_property_value* replacement,
-                                       uasset_error* error) {
+                                               const uasset_scalar_property_snapshot* snapshot,
+                                               const uasset_scalar_property_value* replacement,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -254,14 +258,14 @@ uasset_status uasset_package_set_export_scalar(uasset_package* package,
             }
             switch (current.info.value.kind) {
             case UASSET_SCALAR_PROPERTY_NUMERIC:
-                return uasset_package_set_numeric_property(package, &current.range, original.ordinal,
-                                                       &replacement->value.numeric, error);
+                return uasset_package_set_numeric_property(
+                    package, &current.range, original.ordinal, &replacement->value.numeric, error);
             case UASSET_SCALAR_PROPERTY_BOOL:
                 return uasset_package_set_bool_property(package, &current.range, original.ordinal,
-                                                    replacement->value.boolean, error);
+                                                        replacement->value.boolean, error);
             case UASSET_SCALAR_PROPERTY_NAME:
                 return uasset_package_set_name_property(package, &current.range, original.ordinal,
-                                                    replacement->value.name, error);
+                                                        replacement->value.name, error);
             default:
                 return tagged_error(error, UASSET_ERROR_INTERNAL, "Unknown scalar dispatch family",
                                     GSection);

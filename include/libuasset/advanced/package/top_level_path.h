@@ -33,11 +33,9 @@ typedef struct uasset_top_level_path_value {
  * No guessed defaults, legacy/native flattened encoding, or dependencies
  * are applied. The package and its payload are unchanged. On failure out
  * is untouched. error may be NULL. */
-UASSET_API uasset_status uasset_package_get_top_level_asset_path_property(uasset_package* package,
-                                                              const uasset_tagged_stream_range* outer,
-                                                              uint32_t ordinal,
-                                                              uasset_top_level_path_value* out,
-                                                              uasset_error* error);
+UASSET_API uasset_status uasset_package_get_top_level_asset_path_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    uasset_top_level_path_value* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -101,15 +101,16 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     }
 
     uasset_frame_rate_value rate = {0};
-    CHECK(uasset_package_get_frame_rate_property(fixture.package, &fixture.range, 0U, &rate, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_frame_rate_property(fixture.package, &fixture.range, 0U, &rate,
+                                                 NULL) == UASSET_OK);
     CHECK(rate.present == (UASSET_FRAME_RATE_NUMERATOR | UASSET_FRAME_RATE_DENOMINATOR));
     CHECK(rate.numerator == 30U && rate.denominator == 1U);
 
     uasset_qualified_frame_time_value qualified = {0};
     CHECK(uasset_package_get_qualified_frame_time_property(fixture.package, &fixture.range, 1U,
-                                                       &qualified, NULL) == UASSET_OK);
-    CHECK(qualified.present == (UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE));
+                                                           &qualified, NULL) == UASSET_OK);
+    CHECK(qualified.present ==
+          (UASSET_QUALIFIED_FRAME_TIME_TIME | UASSET_QUALIFIED_FRAME_TIME_RATE));
     CHECK(qualified.time.present == (UASSET_FRAME_TIME_FRAME_NUMBER | UASSET_FRAME_TIME_SUB_FRAME));
     CHECK(qualified.time.frame_number == -42);
     CHECK(qualified.time.sub_frame_bits == 0x3e800000U);
@@ -119,11 +120,11 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     uasset_timecode_value sentinel;
     memset(&sentinel, 0xcd, sizeof(sentinel));
     uasset_timecode_value unchanged = sentinel;
-    CHECK(uasset_package_get_timecode_property(fixture.package, &fixture.range, 0U, &sentinel, NULL) ==
-          UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_get_timecode_property(fixture.package, &fixture.range, 0U, &sentinel,
+                                               NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(!memcmp(&sentinel, &unchanged, sizeof(sentinel)));
-    CHECK(uasset_package_get_frame_rate_property(fixture.package, &fixture.range, 2U, &rate, NULL) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_frame_rate_property(fixture.package, &fixture.range, 2U, &rate,
+                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     pv_release(&fixture);
 }
 
@@ -159,10 +160,10 @@ static void test_timecode(void) {
     }
 
     uasset_timecode_value timecode = {0};
-    CHECK(uasset_package_get_timecode_property(fixture.package, &fixture.range, 0U, &timecode, NULL) ==
-          UASSET_OK);
-    CHECK(timecode.present ==
-          (UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES | UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME));
+    CHECK(uasset_package_get_timecode_property(fixture.package, &fixture.range, 0U, &timecode,
+                                               NULL) == UASSET_OK);
+    CHECK(timecode.present == (UASSET_TIMECODE_HOURS | UASSET_TIMECODE_MINUTES |
+                               UASSET_TIMECODE_FRAMES | UASSET_TIMECODE_DROP_FRAME));
     CHECK(timecode.hours == 1 && timecode.minutes == 2 && timecode.seconds == 0 &&
           timecode.frames == 24 && timecode.drop_frame == 1U);
     CHECK(timecode.reserved[0] == 0U && timecode.reserved[1] == 0U && timecode.reserved[2] == 0U);

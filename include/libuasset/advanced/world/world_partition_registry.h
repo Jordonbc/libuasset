@@ -79,12 +79,13 @@ typedef struct uasset_actor_registry_match_info {
  * @return UASSET_OK, or UASSET_ERROR_INVALID_ARGUMENT/UASSET_ERROR_INTERNAL.
  */
 UASSET_API uasset_status uasset_package_discover_actor_registry_metadata(
-    const uasset_package* package, uasset_actor_registry_discovery** out_discovery, uasset_error* error);
+    const uasset_package* package, uasset_actor_registry_discovery** out_discovery,
+    uasset_error* error);
 
 /** Copies discovery summary counts. Out is unchanged on error. */
-UASSET_API uasset_status uasset_actor_registry_discovery_get_info(const uasset_actor_registry_discovery* discovery,
-                                                      uasset_actor_registry_discovery_info* out_info,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_actor_registry_discovery_get_info(
+    const uasset_actor_registry_discovery* discovery,
+    uasset_actor_registry_discovery_info* out_info, uasset_error* error);
 
 /** Returns the number of exposed matches (valid plus error entries), or 0 for NULL. */
 UASSET_API uint32_t
@@ -106,12 +107,10 @@ uasset_actor_registry_discovery_match_count(const uasset_actor_registry_discover
  * metadata error; only invalid arguments/allocation fail with unchanged
  * outputs. error may be NULL.
  */
-UASSET_API uasset_status uasset_actor_registry_discovery_get_match(const uasset_actor_registry_discovery* discovery,
-                                                       uint32_t match_index,
-                                                       uasset_actor_registry_match_info* out_info,
-                                                       uasset_string* out_class_path,
-                                                       uasset_actor_metadata** out_metadata,
-                                                       uasset_error* out_match_error, uasset_error* error);
+UASSET_API uasset_status uasset_actor_registry_discovery_get_match(
+    const uasset_actor_registry_discovery* discovery, uint32_t match_index,
+    uasset_actor_registry_match_info* out_info, uasset_string* out_class_path,
+    uasset_actor_metadata** out_metadata, uasset_error* out_match_error, uasset_error* error);
 
 /** Releases a discovery snapshot. NULL is accepted. */
 UASSET_API void uasset_actor_registry_discovery_release(uasset_actor_registry_discovery* discovery);

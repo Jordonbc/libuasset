@@ -7,13 +7,13 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_internal.h"
 #include "core/error.h"
 #include "core/versioning.h"
 #include "package/package.h"
 #include "package/package_sections.h"
 #include "package/package_summary.h"
-#include "property/values_internal.h"
 
 namespace {
 
@@ -99,12 +99,12 @@ void test_structural_layer() {
     uasset_validation_layer_info structural{};
     uasset_validation_layer_info semantic{};
     uasset_validation_layer_info compatibility{};
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL, &structural,
-                                          nullptr) == UASSET_OK);
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA, &semantic,
-                                          nullptr) == UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                              &structural, nullptr) == UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                              &semantic, nullptr) == UASSET_OK);
     CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                          &compatibility, nullptr) == UASSET_OK);
+                                              &compatibility, nullptr) == UASSET_OK);
     CHECK(structural.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
     CHECK(structural.finding_count >= 1U);
     CHECK(semantic.finding_count == 0U &&
@@ -117,7 +117,8 @@ void test_structural_layer() {
         std::memset(&info, 0x5A, sizeof(info));
         uasset_string message{};
         CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
-        if (info.layer == UASSET_VALIDATION_LAYER_STRUCTURAL && info.severity == UASSET_SEVERITY_ERROR &&
+        if (info.layer == UASSET_VALIDATION_LAYER_STRUCTURAL &&
+            info.severity == UASSET_SEVERITY_ERROR &&
             std::string(info.category) == "malformed-structure" &&
             std::string(message.data, message.length).find("overlaps the package header") !=
                 std::string::npos) {
@@ -146,12 +147,13 @@ void test_semantic_layer() {
         uasset_validation_layer_info structural{};
         uasset_validation_layer_info semantic{};
         uasset_validation_layer_info compatibility{};
-        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL, &structural,
-                                              nullptr) == UASSET_OK);
+        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                                  &structural, nullptr) == UASSET_OK);
         CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                              &semantic, nullptr) == UASSET_OK);
-        CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                              &compatibility, nullptr) == UASSET_OK);
+                                                  &semantic, nullptr) == UASSET_OK);
+        CHECK(uasset_validation_report_layer_info(report,
+                                                  UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
+                                                  &compatibility, nullptr) == UASSET_OK);
         CHECK(structural.finding_count == 0U);
         CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_WARNING));
         CHECK(semantic.finding_count >= 1U);
@@ -192,7 +194,8 @@ void test_semantic_layer() {
         for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
             uasset_validation_finding_info info;
             uasset_string message{};
-            CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) ==
+                  UASSET_OK);
             if (info.layer == UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA &&
                 std::string(message.data, message.length).find("contains no object or root") !=
                     std::string::npos) {
@@ -215,12 +218,12 @@ void check_compatibility_case(uasset_package& handle, const char* expected_categ
     uasset_validation_layer_info structural{};
     uasset_validation_layer_info semantic{};
     uasset_validation_layer_info compatibility{};
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL, &structural,
-                                          nullptr) == UASSET_OK);
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA, &semantic,
-                                          nullptr) == UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL,
+                                              &structural, nullptr) == UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                              &semantic, nullptr) == UASSET_OK);
     CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                          &compatibility, nullptr) == UASSET_OK);
+                                              &compatibility, nullptr) == UASSET_OK);
     CHECK(structural.finding_count == 0U &&
           structural.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_PASS));
     CHECK(semantic.finding_count == 0U &&
@@ -234,7 +237,8 @@ void check_compatibility_case(uasset_package& handle, const char* expected_categ
         uasset_string message{};
         CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
         if (info.layer == UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE &&
-            info.severity == UASSET_SEVERITY_ERROR && std::string(info.category) == expected_category) {
+            info.severity == UASSET_SEVERITY_ERROR &&
+            std::string(info.category) == expected_category) {
             found = true;
         }
         uasset_string_release(&message);
@@ -265,7 +269,7 @@ void test_compatibility_layer() {
 }
 
 uasset_validation_report* make_report_with_mode(uasset_package& handle, std::uint8_t mode, bool& ok,
-                                            const uasset_property_value* value = nullptr) {
+                                                const uasset_property_value* value = nullptr) {
     uasset_validation_report_options options;
     uasset_validation_report_options_init(&options);
     options.validation_mode = mode;
@@ -291,9 +295,11 @@ void test_semantic_validation_modes() {
         CHECK(lenient_ok);
         if (lenient != nullptr) {
             uasset_validation_layer_info semantic{};
-            CHECK(uasset_validation_report_layer_info(lenient, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                                  &semantic, nullptr) == UASSET_OK);
-            CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_WARNING));
+            CHECK(uasset_validation_report_layer_info(lenient,
+                                                      UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                                      &semantic, nullptr) == UASSET_OK);
+            CHECK(semantic.outcome ==
+                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_WARNING));
             uasset_validation_finding_info info{};
             uasset_string message{};
             CHECK(uasset_validation_report_get(lenient, 0U, &info, &message, nullptr) == UASSET_OK);
@@ -308,8 +314,9 @@ void test_semantic_validation_modes() {
         CHECK(strict_ok);
         if (strict != nullptr) {
             uasset_validation_layer_info semantic{};
-            CHECK(uasset_validation_report_layer_info(strict, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                                  &semantic, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_layer_info(strict,
+                                                      UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                                      &semantic, nullptr) == UASSET_OK);
             CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
             uasset_validation_finding_info info{};
             uasset_string message{};
@@ -330,13 +337,15 @@ void test_semantic_validation_modes() {
 
         bool suppress_ok = false;
         uasset_validation_report* suppressed = make_report_with_mode(
-            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS), suppress_ok);
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS),
+            suppress_ok);
         CHECK(suppress_ok);
         if (suppressed != nullptr) {
             CHECK(uasset_validation_report_count(suppressed) == 0U);
             uasset_validation_layer_info semantic{};
-            CHECK(uasset_validation_report_layer_info(suppressed, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                                  &semantic, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_layer_info(suppressed,
+                                                      UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                                      &semantic, nullptr) == UASSET_OK);
             CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_PASS));
             CHECK(semantic.finding_count == 0U);
             uasset_validation_report_release(suppressed);
@@ -356,10 +365,12 @@ void test_semantic_validation_modes() {
         CHECK(strict_ok);
         if (strict != nullptr) {
             bool found_error = false;
-            for (std::uint32_t index = 0U; index < uasset_validation_report_count(strict); ++index) {
+            for (std::uint32_t index = 0U; index < uasset_validation_report_count(strict);
+                 ++index) {
                 uasset_validation_finding_info info{};
                 uasset_string message{};
-                CHECK(uasset_validation_report_get(strict, index, &info, &message, nullptr) == UASSET_OK);
+                CHECK(uasset_validation_report_get(strict, index, &info, &message, nullptr) ==
+                      UASSET_OK);
                 if (info.layer == UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA &&
                     info.severity == UASSET_SEVERITY_ERROR &&
                     std::string(message.data, message.length).find("contains no object or root") !=
@@ -375,15 +386,17 @@ void test_semantic_validation_modes() {
             }
             CHECK(found_error);
             uasset_validation_layer_info semantic{};
-            CHECK(uasset_validation_report_layer_info(strict, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                                  &semantic, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_layer_info(strict,
+                                                      UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
+                                                      &semantic, nullptr) == UASSET_OK);
             CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
             uasset_validation_report_release(strict);
         }
 
         bool suppress_ok = false;
         uasset_validation_report* suppressed = make_report_with_mode(
-            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS), suppress_ok);
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS),
+            suppress_ok);
         CHECK(suppress_ok);
         if (suppressed != nullptr) {
             CHECK(uasset_validation_report_count(suppressed) == 0U);
@@ -421,8 +434,8 @@ void test_semantic_validation_modes() {
         }
         bool suppress_ok = false;
         uasset_validation_report* suppressed = make_report_with_mode(
-            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS), suppress_ok,
-            &value);
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS),
+            suppress_ok, &value);
         CHECK(suppress_ok);
         if (suppressed != nullptr) {
             CHECK(uasset_validation_report_count(suppressed) == 0U);
@@ -445,8 +458,9 @@ void test_semantic_validation_modes() {
                 continue;
             }
             uasset_validation_layer_info compatibility{};
-            CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                                  &compatibility, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_layer_info(report,
+                                                      UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
+                                                      &compatibility, nullptr) == UASSET_OK);
             CHECK(compatibility.finding_count == 1U);
             CHECK(compatibility.outcome ==
                   static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_WARNING));
@@ -463,8 +477,9 @@ void test_semantic_validation_modes() {
 void test_data_resource_offset_validation_policy() {
     constexpr std::uint64_t kDataResourceFieldOffset = 304U;
     constexpr std::uint64_t kSummaryEndOffset = 308U;
-    for (std::uint8_t mode : {static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT),
-                              static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS)}) {
+    for (std::uint8_t mode :
+         {static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT),
+          static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS)}) {
         uasset_package handle{};
         init_valid_package(handle);
         handle.package.summary.data_resource_offset = 0;
@@ -475,9 +490,11 @@ void test_data_resource_offset_validation_policy() {
         if (report != nullptr) {
             CHECK(uasset_validation_report_count(report) == 0U);
             uasset_validation_layer_info compatibility{};
-            CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                                  &compatibility, nullptr) == UASSET_OK);
-            CHECK(compatibility.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_PASS));
+            CHECK(uasset_validation_report_layer_info(report,
+                                                      UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
+                                                      &compatibility, nullptr) == UASSET_OK);
+            CHECK(compatibility.outcome ==
+                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_PASS));
             CHECK(compatibility.finding_count == 0U);
             uasset_validation_report_release(report);
         }
@@ -488,14 +505,16 @@ void test_data_resource_offset_validation_policy() {
         handle.package.summary.data_resource_offset = 0;
         handle.package.summary.summary_end_offset = kSummaryEndOffset;
         bool ok = false;
-        uasset_validation_report* report =
-            make_report_with_mode(handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT), ok);
+        uasset_validation_report* report = make_report_with_mode(
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT), ok);
         CHECK(ok);
         if (report != nullptr) {
             uasset_validation_layer_info compatibility{};
-            CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
-                                                  &compatibility, nullptr) == UASSET_OK);
-            CHECK(compatibility.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
+            CHECK(uasset_validation_report_layer_info(report,
+                                                      UASSET_VALIDATION_LAYER_COMPATIBILITY_SCOPE,
+                                                      &compatibility, nullptr) == UASSET_OK);
+            CHECK(compatibility.outcome ==
+                  static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
             CHECK(compatibility.finding_count == 1U);
             uasset_validation_finding_info info{};
             uasset_string message{};
@@ -519,8 +538,8 @@ void test_data_resource_offset_validation_policy() {
         init_valid_package(handle);
         handle.package.summary.data_resource_offset = -1;
         bool ok = false;
-        uasset_validation_report* report =
-            make_report_with_mode(handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT), ok);
+        uasset_validation_report* report = make_report_with_mode(
+            handle, static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT), ok);
         CHECK(ok);
         if (report != nullptr) {
             CHECK(uasset_validation_report_count(report) == 0U);
@@ -539,22 +558,22 @@ void test_report_validation_mode_options() {
     uasset_validation_report* report = nullptr;
     uasset_error error{};
     options.validation_mode = 99U;
-    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &options, &report, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &options, &report,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == nullptr && error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::string(error.category) == "invalid-argument");
 
     options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_LENIENT);
     options.reserved2[1] = 1U;
-    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &options, &report, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &options, &report,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == nullptr);
 
     uasset_validation_report_options partial;
     uasset_validation_report_options_init(&partial);
     partial.struct_size = static_cast<std::uint32_t>(sizeof(uasset_validation_report_options) - 1U);
-    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &partial, &report, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers_with_options(&handle, nullptr, &partial, &report,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == nullptr);
 }
 
@@ -562,9 +581,11 @@ void test_invalid_arguments() {
     uasset_package handle{};
     init_valid_package(handle);
     uasset_validation_report* report = nullptr;
-    CHECK(uasset_package_validate_layers(nullptr, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers(nullptr, &report, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == nullptr);
-    CHECK(uasset_package_validate_layers(&handle, nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_validate_layers(&handle, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 
     bool ok = false;
     report = make_report(handle, ok);
@@ -589,8 +610,9 @@ void test_invalid_arguments() {
     message.data = nullptr;
     message.length = 7U;
     const uasset_string before_message = message;
-    CHECK(uasset_validation_report_get(report, uasset_validation_report_count(report), &finding_info,
-                                   &message, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_validation_report_get(report, uasset_validation_report_count(report),
+                                       &finding_info, &message,
+                                       nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&finding_info, &before_finding, sizeof(finding_info)) == 0);
     CHECK(message.data == before_message.data && message.length == before_message.length);
     CHECK(uasset_validation_report_get(nullptr, 0U, &finding_info, &message, nullptr) ==

@@ -26,7 +26,8 @@ uint32_t uasset_package_depends_export_count(uasset_package* package) {
                : static_cast<uint32_t>(package->package.depends_map.export_dependencies.size());
 }
 
-uint32_t uasset_package_depends_count(uasset_package* package, uint32_t export_index, uasset_error* error) {
+uint32_t uasset_package_depends_count(uasset_package* package, uint32_t export_index,
+                                      uasset_error* error) {
     uint32_t count = 0U;
     const uasset_status status = guard_c_api_operation(
         error, GSection, "Unexpected dependency count query failure", [&]() -> uasset_status {
@@ -77,7 +78,8 @@ uint32_t uasset_package_soft_package_reference_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_soft_package_reference(uasset_package* package, uint32_t index,
-                                                        uasset_name_ref* out_name, uasset_error* error) {
+                                                        uasset_name_ref* out_name,
+                                                        uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected soft package reference query failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
@@ -103,8 +105,8 @@ uint32_t uasset_package_soft_object_path_count(uasset_package* package) {
                : static_cast<uint32_t>(package->package.soft_object_paths.entries.size());
 }
 
-uasset_status uasset_package_get_soft_object_path(uasset_package* package, uint32_t index, uasset_string* out_path,
-                                                  uasset_error* error) {
+uasset_status uasset_package_get_soft_object_path(uasset_package* package, uint32_t index,
+                                                  uasset_string* out_path, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected soft object path query failure", [&]() -> uasset_status {
             if (package == nullptr || out_path == nullptr) {
@@ -117,7 +119,7 @@ uasset_status uasset_package_get_soft_object_path(uasset_package* package, uint3
                                          ErrorCategory::invalid_argument,
                                          "Soft object path index is out of range");
             }
-            const std::string path = format_soft_object_path(
+            const std::string path = libuasset::format_soft_object_path(
                 package->package, package->package.soft_object_paths.entries[index]);
             return make_uasset_string(path, out_path, error);
         });

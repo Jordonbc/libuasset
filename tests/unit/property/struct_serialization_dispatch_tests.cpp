@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/struct_serialization.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/struct_serialization.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -178,7 +178,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK) {
             return Fixture{};
         }
     }
@@ -207,7 +208,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4_version);
@@ -221,10 +222,10 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
 }
 
 uasset_status classify(const Fixture& fixture, std::uint32_t ordinal, std::uint8_t caller_immutable,
-                   uasset_struct_serialization_info& out, uasset_error& error) {
+                       uasset_struct_serialization_info& out, uasset_error& error) {
     std::memset(&error, 0, sizeof(error));
     return uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, ordinal,
-                                               caller_immutable, &out, &error);
+                                                   caller_immutable, &out, &error);
 }
 
 std::vector<std::uint8_t> value_bytes(std::size_t count, std::uint8_t seed) {
@@ -346,8 +347,8 @@ void test_modern_classification(bool swapped) {
     std::memset(&info, 0, sizeof(info));
     info.mode = GInvalidModeSentinel;
     info.struct_size = GInvalidSizeSentinel;
-    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U, &info,
-                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U,
+                                                  &info, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(info.mode == GInvalidModeSentinel && info.struct_size == GInvalidSizeSentinel);
     CHECK(classify(fixture, 11U, 0U, info, error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(classify(fixture, 12U, 0U, info, error) == UASSET_ERROR_INVALID_ARGUMENT);
@@ -358,16 +359,18 @@ void test_modern_classification(bool swapped) {
     unchanged.mode = GInvalidModeSentinel;
     unchanged.struct_size = GInvalidSizeSentinel;
     CHECK(uasset_package_classify_struct_property(nullptr, &fixture.range, 0U, 0U, &unchanged,
-                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged.mode == GInvalidModeSentinel && unchanged.struct_size == GInvalidSizeSentinel);
     CHECK(uasset_package_classify_struct_property(fixture.owner.get(), nullptr, 0U, 0U, &unchanged,
-                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 0U, 0U, nullptr,
-                                              &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &fixture.range, 0U, 0U,
+                                                  nullptr,
+                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_tagged_stream_range invalid_range = fixture.range;
     invalid_range.export_index = 99U;
     CHECK(uasset_package_classify_struct_property(fixture.owner.get(), &invalid_range, 0U, 0U,
-                                              &unchanged, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                  &unchanged,
+                                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged.mode == GInvalidModeSentinel);
 }
 

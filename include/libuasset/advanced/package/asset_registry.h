@@ -23,11 +23,9 @@ extern "C" {
  * expose stored words. On failure out_used_in_game is unchanged. error may be
  * NULL.
  */
-UASSET_API uasset_status uasset_package_get_asset_registry_effective_used_in_game(const uasset_package* package,
-                                                                      uasset_asset_registry_bitset kind,
-                                                                      uint32_t entry_index,
-                                                                      uint8_t* out_used_in_game,
-                                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_effective_used_in_game(
+    const uasset_package* package, uasset_asset_registry_bitset kind, uint32_t entry_index,
+    uint8_t* out_used_in_game, uasset_error* error);
 
 #ifdef __cplusplus
 }

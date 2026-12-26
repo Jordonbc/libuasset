@@ -113,17 +113,17 @@ typedef struct uasset_world_ownership_report uasset_world_ownership_report;
  * layouts are not guessed. Release success with
  * uasset_world_ownership_report_release.
  */
-UASSET_API uasset_status uasset_package_validate_world_ownership(const uasset_package* package,
-                                                     uasset_world_ownership_report** out_report,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_world_ownership(
+    const uasset_package* package, uasset_world_ownership_report** out_report, uasset_error* error);
 
 /** Returns the number of findings, or 0 for NULL report. */
-UASSET_API uint32_t uasset_world_ownership_report_finding_count(const uasset_world_ownership_report* report);
+UASSET_API uint32_t
+uasset_world_ownership_report_finding_count(const uasset_world_ownership_report* report);
 
 /** Copies the package-level validation summary. */
-UASSET_API uasset_status uasset_world_ownership_report_get_summary(const uasset_world_ownership_report* report,
-                                                       uasset_world_ownership_summary* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status
+uasset_world_ownership_report_get_summary(const uasset_world_ownership_report* report,
+                                          uasset_world_ownership_summary* out, uasset_error* error);
 
 /**
  * Copies one finding and its owned technical detail text.
@@ -131,10 +131,9 @@ UASSET_API uasset_status uasset_world_ownership_report_get_summary(const uasset_
  * out_info and out_detail are required. out_detail is released with
  * uasset_string_release on success. Outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_world_ownership_report_get_finding(const uasset_world_ownership_report* report,
-                                                       uint32_t index,
-                                                       uasset_world_ownership_finding_info* out_info,
-                                                       uasset_string* out_detail, uasset_error* error);
+UASSET_API uasset_status uasset_world_ownership_report_get_finding(
+    const uasset_world_ownership_report* report, uint32_t index,
+    uasset_world_ownership_finding_info* out_info, uasset_string* out_detail, uasset_error* error);
 
 /** Releases a world ownership validation report. NULL is accepted. */
 UASSET_API void uasset_world_ownership_report_release(uasset_world_ownership_report* report);

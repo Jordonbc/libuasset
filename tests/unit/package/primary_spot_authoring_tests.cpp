@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/offset_table.h>
 
 #include <algorithm>
@@ -101,12 +101,12 @@ PackageHandle create(bool swapped, bool all_optional = false) {
     object.class_index = -2;
     object.object_name.index = kAsset;
     object.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(package.get(), &object, kPayload.data(), kPayload.size(), &index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(package.get(), &object, kPayload.data(), kPayload.size(),
+                                    &index, nullptr) == UASSET_OK);
     if (all_optional) {
         object.object_name.index = kObject;
         CHECK(uasset_package_add_export(package.get(), &object, kSecondPayload.data(),
-                                    kSecondPayload.size(), &index, nullptr) == UASSET_OK);
+                                        kSecondPayload.size(), &index, nullptr) == UASSET_OK);
         libuasset::SoftObjectPath path;
         path.package_name.index = kCore;
         path.asset_name.index = kAsset;
@@ -126,7 +126,8 @@ Bytes save(uasset_package* package) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
     uasset_error error{};
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     BufferHandle guard(data, uasset_buffer_release);
     CHECK(status == UASSET_OK && data != nullptr && size > kPackedPosition + sizeof(std::uint32_t));
     if (status != UASSET_OK || data == nullptr) {
@@ -154,7 +155,8 @@ uasset_section_info section(uasset_package* package, std::string_view requested)
     for (std::uint32_t index = 0; index < uasset_package_section_count(package); ++index) {
         uasset_string label{};
         uasset_section_info info{};
-        const uasset_status status = uasset_package_get_section(package, index, &label, &info, nullptr);
+        const uasset_status status =
+            uasset_package_get_section(package, index, &label, &info, nullptr);
         const bool match = status == UASSET_OK && label.data != nullptr &&
                            std::string_view(label.data, label.length) == requested;
         uasset_string_release(&label);
@@ -261,7 +263,8 @@ void compare(bool swapped, bool all_optional) {
         CHECK(word(row.subspan(kOffsetLow), swapped) == offset &&
               word(row.subspan(kSizeLow), swapped) == size);
         uasset_offset_table_row_info info{};
-        CHECK(uasset_package_get_offset_table_row(loaded.get(), actual, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_get_offset_table_row(loaded.get(), actual, &info, nullptr) ==
+              UASSET_OK);
         CHECK(std::ranges::equal(info.fourcc, expected.tag) && info.reserved_field == 0 &&
               info.offset == offset && info.size == size);
         ++actual;
@@ -286,7 +289,8 @@ Bytes read(const char* path) {
 
 /** Public enablement fails early; the writer also rejects invalid state without output. */
 void check_refusals(const char* path) {
-    CHECK(uasset_package_set_primary_offset_table(nullptr, 1, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_primary_offset_table(nullptr, 1, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     PackageHandle fresh = create(false);
     CHECK(fresh != nullptr);
     if (!fresh) {

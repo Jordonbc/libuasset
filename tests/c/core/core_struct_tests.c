@@ -95,7 +95,8 @@ static void test_vector(const struct sample* s, uint8_t swapped) {
         memcpy(before, &value, sizeof(value));
         CHECK(uasset_core_struct_decode(s->value.kind, swapped, wire + 1, size, &value, &error) ==
               UASSET_ERROR_MALFORMED_PROPERTY);
-        CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY && !strcmp(error.section, "core-struct"));
+        CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY &&
+              !strcmp(error.section, "core-struct"));
         CHECK(!memcmp(before, &value, sizeof(value)));
         memcpy(initial, encoded, sizeof(encoded));
         CHECK(uasset_core_struct_encode(&s->value, swapped, encoded + 1, size, &error) ==
@@ -110,7 +111,8 @@ static void invalid_args(void) {
     uasset_core_struct_value value = {UASSET_CORE_DATETIME, {.ticks = -9}};
     CHECK(uasset_core_struct_wire_size(UINT32_MAX) == 0);
     CHECK(uasset_core_struct_wire_size(0) == 0);
-    CHECK(uasset_core_struct_decode(UINT32_MAX, 0, wire, 8, &value, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_core_struct_decode(UINT32_MAX, 0, wire, 8, &value, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_core_struct_decode(UASSET_CORE_TIMESPAN, 2, wire, 8, &value, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_core_struct_decode(UASSET_CORE_TIMESPAN, 0, NULL, 8, &value, NULL) ==

@@ -68,8 +68,8 @@ inline uasset_status table_unavailable_error(uasset_error* error, const char* ta
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
 inline uasset_status section_ready(const uasset_package_inspection* inspection,
-                               uasset_inspection_section_flags section, const char* table_name,
-                               uasset_error* error) {
+                                   uasset_inspection_section_flags section, const char* table_name,
+                                   uasset_error* error) {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -132,15 +132,16 @@ inspection_strings(std::initializer_list<std::pair<const std::string*, uasset_st
  */
 template <typename Operation>
 uasset_status guarded_inspection_operation(uasset_error* error, Operation operation,
-                                       const char* unexpected) noexcept {
+                                           const char* unexpected) noexcept {
     try {
         return operation();
     } catch (const std::bad_alloc&) {
         return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed",
                                                kInspectionSection);
     } catch (const std::length_error&) {
-        return c_api_detail::set_bounded_error(
-            error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", kInspectionSection);
+        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                                               "Operation exceeded supported bounds",
+                                               kInspectionSection);
     } catch (...) {
         return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, unexpected,
                                                kInspectionSection);

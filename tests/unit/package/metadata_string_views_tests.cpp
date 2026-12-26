@@ -97,7 +97,7 @@ void check_import_type_resource_views(uasset_package* package, uasset_error& err
     CHECK(class_view.ansi == class_name_view.ansi);
     uasset_fstring_view class_package_name_view{};
     CHECK(uasset_package_get_name_view(package, kNameEnginePackageIndex, &class_package_name_view,
-                                   &error) == UASSET_OK);
+                                       &error) == UASSET_OK);
     CHECK(class_package_view.ansi == class_package_name_view.ansi);
 }
 
@@ -109,7 +109,8 @@ void check_extra_dependency_views(uasset_package* package, uasset_error& error) 
     CHECK(view_is_ansi(name_view, kExtraDependencyNameText));
     CHECK(flags == kExpectedExtraDependencyFlags);
     uasset_fstring_view name_table_view{};
-    CHECK(uasset_package_get_name_view(package, kNameDepPkgIndex, &name_table_view, &error) == UASSET_OK);
+    CHECK(uasset_package_get_name_view(package, kNameDepPkgIndex, &name_table_view, &error) ==
+          UASSET_OK);
     CHECK(name_view.ansi == name_table_view.ansi);
 }
 
@@ -117,9 +118,9 @@ void check_loc_metadata_views(uasset_package* package, uasset_error& error) {
     uasset_loc_metadata_value_info info{};
     uasset_fstring_view key_view{};
     uasset_fstring_view string_view{};
-    CHECK(uasset_package_get_gatherable_text_metadata_views(package, kGatherableTextIndex, 0U,
-                                                        UASSET_LOC_METADATA_SOURCE, nullptr, 0U, &info,
-                                                        &key_view, &string_view, &error) == UASSET_OK);
+    CHECK(uasset_package_get_gatherable_text_metadata_views(
+              package, kGatherableTextIndex, 0U, UASSET_LOC_METADATA_SOURCE, nullptr, 0U, &info,
+              &key_view, &string_view, &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_OBJECT));
     CHECK(info.entry_count == kRootMetadataEntryCount);
@@ -186,15 +187,15 @@ void check_loc_metadata_views(uasset_package* package, uasset_error& error) {
     CHECK(view_is_ansi(string_view, kMetadataNumberValueText));
 
     CHECK(uasset_package_get_gatherable_text_metadata_views(
-              package, kGatherableTextIndex, 0U, UASSET_LOC_METADATA_CONTEXT_INFO, flag_path, 1U, &info,
-              &key_view, &string_view, &error) == UASSET_OK);
+              package, kGatherableTextIndex, 0U, UASSET_LOC_METADATA_CONTEXT_INFO, flag_path, 1U,
+              &info, &key_view, &string_view, &error) == UASSET_OK);
     CHECK(info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_STRING));
     CHECK(view_is_ansi(key_view, kContextInfoKey));
     CHECK(view_is_ansi(string_view, kContextInfoValue));
 
     CHECK(uasset_package_get_gatherable_text_metadata_views(
-              package, kGatherableTextIndex, 0U, UASSET_LOC_METADATA_CONTEXT_KEY, flag_path, 1U, &info,
-              &key_view, &string_view, &error) == UASSET_OK);
+              package, kGatherableTextIndex, 0U, UASSET_LOC_METADATA_CONTEXT_KEY, flag_path, 1U,
+              &info, &key_view, &string_view, &error) == UASSET_OK);
     CHECK(info.type == static_cast<std::int32_t>(UASSET_LOC_METADATA_KIND_BOOL));
     CHECK(info.bool_value != 0U);
     CHECK(view_is_ansi(key_view, kContextKeyKey));
@@ -205,8 +206,9 @@ void check_custom_version_views(uasset_package* package, uasset_error& error) {
     uasset_custom_version_info info{};
     uasset_fstring_view friendly_view{};
     uasset_fstring_view registered_view{};
-    CHECK(uasset_package_get_custom_version_views(package, kCustomVersionIndex, &info, &friendly_view,
-                                              &registered_view, &error) == UASSET_OK);
+    CHECK(uasset_package_get_custom_version_views(package, kCustomVersionIndex, &info,
+                                                  &friendly_view, &registered_view,
+                                                  &error) == UASSET_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.version == kExpectedCustomVersionValue);
     CHECK(info.has_friendly_name == 0U);
@@ -218,15 +220,15 @@ void check_custom_version_views(uasset_package* package, uasset_error& error) {
     uasset_fstring_view second_friendly{};
     uasset_fstring_view second_registered{};
     CHECK(uasset_package_get_custom_version_views(package, kCustomVersionIndex, &second_info,
-                                              &second_friendly, &second_registered,
-                                              &error) == UASSET_OK);
+                                                  &second_friendly, &second_registered,
+                                                  &error) == UASSET_OK);
     CHECK(second_registered.ansi == registered_view.ansi);
 }
 
 void check_engine_version_views(uasset_package* package, uasset_error& error) {
     const uasset_engine_version_kind kinds[kSavedViewKindCount] = {
-        UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE, UASSET_ENGINE_VERSION_RAW_SAVED,
-        UASSET_ENGINE_VERSION_RAW_COMPATIBLE};
+        UASSET_ENGINE_VERSION_SAVED, UASSET_ENGINE_VERSION_COMPATIBLE,
+        UASSET_ENGINE_VERSION_RAW_SAVED, UASSET_ENGINE_VERSION_RAW_COMPATIBLE};
     for (std::size_t index = 0U; index < kSavedViewKindCount; ++index) {
         uasset_engine_version_info info{};
         uasset_string branch{};
@@ -245,23 +247,24 @@ void check_engine_version_views(uasset_package* package, uasset_error& error) {
     }
 
     uasset_fstring_view saved_view{};
-    CHECK(uasset_package_get_engine_version_branch_view(package, UASSET_ENGINE_VERSION_SAVED, &saved_view,
-                                                    &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version_branch_view(package, UASSET_ENGINE_VERSION_SAVED,
+                                                        &saved_view, &error) == UASSET_OK);
     CHECK(view_is_ansi(saved_view, kSavedBranchName));
     uasset_fstring_view saved_again{};
-    CHECK(uasset_package_get_engine_version_branch_view(package, UASSET_ENGINE_VERSION_SAVED, &saved_again,
-                                                    &error) == UASSET_OK);
+    CHECK(uasset_package_get_engine_version_branch_view(package, UASSET_ENGINE_VERSION_SAVED,
+                                                        &saved_again, &error) == UASSET_OK);
     CHECK(saved_view.ansi == saved_again.ansi);
 
     uasset_fstring_view compatible_view{};
     CHECK(uasset_package_get_engine_version_branch_view(package, UASSET_ENGINE_VERSION_COMPATIBLE,
-                                                    &compatible_view, &error) == UASSET_OK);
+                                                        &compatible_view, &error) == UASSET_OK);
     CHECK(view_is_ansi(compatible_view, kCompatibleBranchName));
 }
 
 void check_package(const std::vector<std::uint8_t>& bytes) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "package open failed: " << error.message << "\n";

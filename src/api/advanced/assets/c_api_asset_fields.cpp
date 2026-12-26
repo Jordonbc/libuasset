@@ -21,10 +21,11 @@ constexpr const char* GSection = "asset-fields";
 
 } // namespace
 
-uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                             uint8_t has_saved_cached_data_gate,
-                                             uasset_material_instance_prefix_info* out,
-                                             size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data,
+                                                     size_t size,
+                                                     uint8_t has_saved_cached_data_gate,
+                                                     uasset_material_instance_prefix_info* out,
+                                                     size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -59,11 +60,12 @@ uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint
         GSection, "Unexpected material instance prefix decode failure");
 }
 
-uasset_status uasset_package_find_asset_tagged_property(const uasset_package* package, uint32_t export_index,
-                                                const char* property_name, uint8_t* out_present,
-                                                uint32_t* out_ordinal,
-                                                uasset_tagged_property_info* out_info,
-                                                uasset_error* error) {
+uasset_status uasset_package_find_asset_tagged_property(const uasset_package* package,
+                                                        uint32_t export_index,
+                                                        const char* property_name,
+                                                        uint8_t* out_present, uint32_t* out_ordinal,
+                                                        uasset_tagged_property_info* out_info,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

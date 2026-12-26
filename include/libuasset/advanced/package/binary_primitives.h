@@ -30,9 +30,11 @@ extern "C" {
  * @param error Optional error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                          uasset_engine_version_info* out_info, uasset_string* out_branch,
-                                          size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_engine_version_decode(uint8_t swapped, const uint8_t* data,
+                                                      size_t size,
+                                                      uasset_engine_version_info* out_info,
+                                                      uasset_string* out_branch,
+                                                      size_t* out_consumed, uasset_error* error);
 
 /**
  * Decodes one packed unsigned integer accepted by the 32-bit reader.
@@ -52,8 +54,9 @@ UASSET_API uasset_status uasset_engine_version_decode(uint8_t swapped, const uin
  * @param error Optional error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size, uint32_t* out_value,
-                                      size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t size,
+                                                  uint32_t* out_value, size_t* out_consumed,
+                                                  uasset_error* error);
 
 /**
  * Decodes one packed unsigned integer accepted by the 64-bit reader.
@@ -70,8 +73,9 @@ UASSET_API uasset_status uasset_packed_u32_decode(const uint8_t* data, size_t si
  * @param error Optional error output.
  * @return UASSET_OK or an argument/malformed-structure error.
  */
-UASSET_API uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_value,
-                                      size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_packed_u64_decode(const uint8_t* data, size_t size,
+                                                  uint64_t* out_value, size_t* out_consumed,
+                                                  uasset_error* error);
 
 /** Legacy custom-version container wire formats. */
 typedef enum uasset_custom_version_wire_format {
@@ -140,7 +144,8 @@ typedef struct uasset_package_version_layout {
  *         UASSET_ERROR_UNSUPPORTED_VERSION for an invalid stored legacy version.
  */
 UASSET_API uasset_status uasset_package_get_version_layout(const uasset_package* package,
-                                               uasset_package_version_layout* out, uasset_error* error);
+                                                           uasset_package_version_layout* out,
+                                                           uasset_error* error);
 
 #ifdef __cplusplus
 }

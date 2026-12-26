@@ -17,60 +17,53 @@
 ## Public API layers
 - Keep the public C ABI C11-compatible and internals C++23. Support Linux and Windows,
   static and shared builds, and never expose third-party types.
-- The simple API is exactly `include/libuasset/libuasset.h`. It must stay self-contained
-  (only standard C headers), expose the complete ordinary semantic package workflow
-  without requiring raw table or payload APIs, and remain at most 800 physical lines
-  including documentation, comments and whitespace. Do not add another simple header,
-  hide documentation in transitive includes, compress formatting, or reduce
-  documentation quality to stay within this limit.
+- `include/libuasset/libuasset.h` is the sole simple API: self-contained (only
+  standard C headers), <=800 physical lines including comments/whitespace, full
+  ordinary semantic workflow without raw table/payload APIs. No second simple
+  header, transitive documentation hiding, formatting compression or quality cuts.
 - All specialist and low-level APIs live under `include/libuasset/advanced/<domain>/`,
   where domains are `package`, `property`, `schema`, `objects`, `blueprint`, `world`,
   `assets` and `validation`. Each public header is self-contained, includes
   `<libuasset/libuasset.h>` directly, and uses `UASSET_API` declarations with `uasset_*` names.
-- Review public declarations for necessity. Keep format details, implementation types,
-  internal helpers and Unreal wire concepts out of the simple API. Both public layers
-  translate into the same private C++ implementation; never duplicate codec or package
-  behaviour in C ABI adapters.
-- Pre-release API/ABI breaks are allowed for concrete engineering benefits. Update tests,
-  docs and CLI callers directly; do not add compatibility aliases, wrappers or duplicate
-  APIs. Keep `UASSET_ABI_VERSION` and `UASSET_PACKAGE_INFO_VERSION` at 1; only the maintainer may
-  authorise library version changes.
+- Review declarations for necessity: no format details, implementation types,
+  internal helpers or Unreal wire concepts in the simple API. Both public layers
+  call one private C++ implementation; never duplicate codec/package behaviour.
+- Pre-release API/ABI breaks need concrete engineering benefit; update tests, docs
+  and CLI callers directly, with no compatibility aliases or duplicate APIs. Only
+  the maintainer may change `UASSET_ABI_VERSION`/`UASSET_PACKAGE_INFO_VERSION` (1).
 
 ## Private implementation and naming
 - Layout: `src/api/simple/` (simple C API adapters), `src/api/advanced/<domain>/`
   (advanced C API adapters), `src/api/common/` (shared C ABI conversion/error helpers),
   `src/core/` and `src/format/` (shared primitives and binary format), and
   `src/{package,property,schema,objects,blueprint,world,assets,validation}/` (private C++).
-- Dependency direction is public API adapter -> private domain -> `core`/`format`.
-  `src/api/common/` contains shared C-boundary error/tagged helpers; private domains
-  may include it only for public callback/error bridging and never include
-  `src/api/simple/` or `src/api/advanced/` implementation headers. Cross-domain
-  dependencies use declared private headers, never ad-hoc duplicate logic. Own headers
-  alongside their implementation; no `.hpp` files; public headers are installed from
-  `include/libuasset/` and private headers never enter the install tree.
-- Use `auto` only for lambdas. Name numeric constants and prefix globals with `G`.
-  Use Doxygen without `@brief`. Use snake_case files, `uasset_*` C symbols,
-  `libuasset::` PascalCase C++ types and `c_api_detail` only for C boundary helpers.
-- Name files, symbols, targets and tests by technical purpose. Keep agent names, task IDs,
-  phases and filler suffixes out of permanent work. Organise implementation files by
-  responsibility rather than arbitrary line targets; consolidate artificial fragments,
-  redundant interfaces and trivial wrappers instead of adding another abstraction layer.
-- Keep `IMPLEMENTATION_STATUS.md` current, below 500 lines and at most 3,500 words.
-  Architecture decisions and subsystem boundaries are documented in `docs/ARCHITECTURE.md`.
+- Direction: public API adapter -> private domain -> `core`/`format`. Private
+  domains may include `src/api/common/` only for callback/error bridging, never
+  `src/api/simple/` or `src/api/advanced/` headers; cross-domain dependencies use
+  declared private headers. Own headers beside implementations, no `.hpp`; install
+  only `include/libuasset/`, never private headers.
+- Use `auto` only for lambdas; name numeric constants; prefix globals with `G`.
+  Doxygen without `@brief`. snake_case files, `uasset_*` C symbols, `libuasset::`
+  PascalCase C++ types, `c_api_detail` only for C boundary helpers.
+- Name by technical purpose; no agent names, task IDs, phases or filler suffixes.
+  Organise by responsibility, not line targets; consolidate fragments, redundant
+  interfaces and trivial wrappers instead of adding abstraction layers.
+- Keep `IMPLEMENTATION_STATUS.md` current (<500 lines, <=3,500 words) as a measured
+  snapshot: recorded verification checkpoints, ongoing work and totals from verified
+  recounts only. Architecture lives in the `Architecture`, `Implemented capabilities`
+  and `Layout` sections of `README.md`; keep its seams and `third_party/README.md`
+  dependency snapshot current. Do not create `docs/ARCHITECTURE.md`.
 
 ## Build and verification
 - Build only via the root `justfile`. `just build` excludes tests; `just build-all`
   compiles them; `just test` builds and runs normal tests. Append `-r` for Release.
 - Only final libraries and the statically linked CLI belong in `bin/{debug,release}/`.
   Keep tests, intermediates and verification outputs in `build/`.
-- Use `just verify shared`, `just verify clang`, `just verify extended`,
-`just verify install`,
-  `just sanitize [asan|ubsan|both] [default|gcc|clang]` and `just format` as needed.
-  `just verify install` runs the managed local install-consumer check under
-`build/install-consumer/`; never install system-wide and always use an explicit
-local prefix. `just clean-verify` removes the managed verification/install-consumer
-dirs; `just build-size` reports storage. All cleanup recipes require explicit user
-approval.
+- Use `just verify shared|clang|extended|install`,
+  `just sanitize [asan|ubsan|both] [default|gcc|clang]` and `just format`.
+  `just verify install` uses a local prefix under `build/install-consumer/`;
+  never install system-wide. Cleanup recipes require explicit user approval;
+  `just clean-verify` removes verification dirs, `just build-size` reports storage.
 - After `just build-all`, use `./build/debug/libuasset-tests --list` or pass a test
   name. Use CTest for fixture-dependent cases. Direct execution honours `RC_PARAMS`;
   presets override it.
@@ -86,12 +79,11 @@ approval.
   cases `extended`. Keep fixtures and test dependencies out of production targets.
 
 ## Dependencies
-- Prefer maintained, licence-compatible upstream algorithms behind private wrappers.
-  Never expose third-party types in the ABI, modify upstream sources or vendor trees.
-- Integrate in `third_party/<name>/CMakeLists.txt`. Prefer compatible system packages,
-  then commit-pinned FetchContent. Always pin revision-sensitive algorithms such as
-  CityHash. Preserve offline builds with populated dependencies. Disable upstream
-  extras and avoid leaking flags or include paths to consumers.
-- Verify Unreal-specific semantics with independent known-answer vectors. Record pins,
-  licences, exceptions and justification for unavoidable custom algorithms in
-  `third_party/README.md`.
+- Prefer maintained, licence-compatible upstream algorithms behind private wrappers;
+  never expose third-party types in the ABI, modify upstream sources or vendor trees.
+  Integrate in `third_party/<name>/CMakeLists.txt`, preferring compatible system
+  packages then commit-pinned FetchContent; always pin revision-sensitive algorithms
+  such as CityHash. Preserve offline builds with populated dependencies, disable
+  upstream extras and avoid leaking flags or include paths. Verify Unreal semantics
+  with independent known-answer vectors; record pins, licences, exceptions and
+  custom-algorithm justification in `third_party/README.md`.

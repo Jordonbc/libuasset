@@ -59,42 +59,43 @@ typedef struct uasset_world_composition_tile uasset_world_composition_tile;
  * are preserved through owned outputs; LOD package names are stored as raw
  * FName references. Older gate layouts with other fields are not guessed.
  */
-UASSET_API uasset_status uasset_world_composition_tile_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                  uint32_t flags,
-                                                  uasset_world_composition_tile** out_tile,
-                                                  size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tile_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint32_t flags,
+    uasset_world_composition_tile** out_tile, size_t* out_consumed, uasset_error* error);
 
 /** Copies the decoded PackageName FName reference. */
-UASSET_API uasset_status uasset_world_composition_tile_package_name(const uasset_world_composition_tile* tile,
-                                                        uasset_name_ref* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tile_package_name(
+    const uasset_world_composition_tile* tile, uasset_name_ref* out_name, uasset_error* error);
 
 /** Copies numeric FWorldTileInfo fields. */
-UASSET_API uasset_status uasset_world_composition_tile_info(const uasset_world_composition_tile* tile,
-                                                uasset_world_tile_info_data* out, uasset_error* error);
+UASSET_API uasset_status
+uasset_world_composition_tile_info(const uasset_world_composition_tile* tile,
+                                   uasset_world_tile_info_data* out, uasset_error* error);
 
 /**
  * Copies one decoded FWorldTileLodInfo entry into the shared metadata view.
  * Out unchanged on error.
  */
-UASSET_API uasset_status uasset_world_composition_tile_get_lod_info(const uasset_world_composition_tile* tile,
-                                                        uint32_t index, uasset_world_tile_lod_info* out,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tile_get_lod_info(
+    const uasset_world_composition_tile* tile, uint32_t index, uasset_world_tile_lod_info* out,
+    uasset_error* error);
 
 /** Copies the layer name string as UTF-8. */
-UASSET_API uasset_status uasset_world_composition_tile_layer_name(const uasset_world_composition_tile* tile,
-                                                      uasset_string* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tile_layer_name(
+    const uasset_world_composition_tile* tile, uasset_string* out_name, uasset_error* error);
 
 /** Copies the parent tile package name string as UTF-8 (empty when absent). */
-UASSET_API uasset_status uasset_world_composition_tile_parent_name(const uasset_world_composition_tile* tile,
-                                                       uasset_string* out_name, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tile_parent_name(
+    const uasset_world_composition_tile* tile, uasset_string* out_name, uasset_error* error);
 
 /** Returns the number of LOD package name FName references (0 for NULL). */
-UASSET_API uint32_t uasset_world_composition_tile_lod_name_count(const uasset_world_composition_tile* tile);
+UASSET_API uint32_t
+uasset_world_composition_tile_lod_name_count(const uasset_world_composition_tile* tile);
 
 /** Copies one LOD package name FName reference. */
-UASSET_API uasset_status uasset_world_composition_tile_lod_name(const uasset_world_composition_tile* tile,
-                                                    uint32_t index, uasset_name_ref* out_name,
-                                                    uasset_error* error);
+UASSET_API uasset_status
+uasset_world_composition_tile_lod_name(const uasset_world_composition_tile* tile, uint32_t index,
+                                       uasset_name_ref* out_name, uasset_error* error);
 
 /** Releases a decoded FWorldCompositionTile. NULL is accepted. */
 UASSET_API void uasset_world_composition_tile_release(uasset_world_composition_tile* tile);
@@ -114,13 +115,13 @@ typedef struct uasset_world_composition_tiles uasset_world_composition_tiles;
  * persisted array. Outputs are unchanged on failure. Release success with
  * `uasset_world_composition_tiles_release`.
  */
-UASSET_API uasset_status uasset_world_composition_tiles_decode(uint8_t swapped, const uint8_t* data,
-                                                   size_t size, uint32_t flags,
-                                                   uasset_world_composition_tiles** out_tiles,
-                                                   size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tiles_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint32_t flags,
+    uasset_world_composition_tiles** out_tiles, size_t* out_consumed, uasset_error* error);
 
 /** Returns the decoded tile count (0 for NULL). */
-UASSET_API uint32_t uasset_world_composition_tiles_count(const uasset_world_composition_tiles* tiles);
+UASSET_API uint32_t
+uasset_world_composition_tiles_count(const uasset_world_composition_tiles* tiles);
 
 /**
  * Copies one decoded tile into a standalone handle.
@@ -128,10 +129,9 @@ UASSET_API uint32_t uasset_world_composition_tiles_count(const uasset_world_comp
  * The returned handle is owned by the caller and released with
  * `uasset_world_composition_tile_release`. Outputs are unchanged on error.
  */
-UASSET_API uasset_status uasset_world_composition_tiles_get_tile(const uasset_world_composition_tiles* tiles,
-                                                     uint32_t index,
-                                                     uasset_world_composition_tile** out_tile,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_world_composition_tiles_get_tile(
+    const uasset_world_composition_tiles* tiles, uint32_t index,
+    uasset_world_composition_tile** out_tile, uasset_error* error);
 
 /** Releases a decoded tile array. NULL is accepted. */
 UASSET_API void uasset_world_composition_tiles_release(uasset_world_composition_tiles* tiles);
@@ -150,9 +150,8 @@ UASSET_API void uasset_world_composition_tiles_release(uasset_world_composition_
  * produces an empty owned tile list. Output remains unchanged on error. Release
  * success with `uasset_world_composition_tiles_release`.
  */
-UASSET_API uasset_status uasset_package_decode_world_composition_tiles(const uasset_package* package,
-                                                           uasset_world_composition_tiles** out_tiles,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_world_composition_tiles(
+    const uasset_package* package, uasset_world_composition_tiles** out_tiles, uasset_error* error);
 
 #ifdef __cplusplus
 }

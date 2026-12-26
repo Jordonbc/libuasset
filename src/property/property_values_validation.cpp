@@ -14,15 +14,15 @@ constexpr std::uint64_t GFnvPrime = 1099511628211ULL;
 
 /** True when a node is synthetic framing that does not consume logical value depth. */
 bool synthetic_depth_node(const DecodedValueNode& node) noexcept {
-    if (node.kind == UASSET_VALUE_MAP_PAIR) {
+    if (node.kind == GValueKindMapPair) {
         return true;
     }
     switch (node.role) {
-    case UASSET_VALUE_ROLE_OVERRIDE_REPLACED:
-    case UASSET_VALUE_ROLE_OVERRIDE_REMOVED:
-    case UASSET_VALUE_ROLE_OVERRIDE_MODIFIED:
-    case UASSET_VALUE_ROLE_OVERRIDE_SHADOWED:
-    case UASSET_VALUE_ROLE_OVERRIDE_ADDED:
+    case GValueRoleOverrideReplaced:
+    case GValueRoleOverrideRemoved:
+    case GValueRoleOverrideModified:
+    case GValueRoleOverrideShadowed:
+    case GValueRoleOverrideAdded:
         return true;
     default:
         return false;
@@ -73,28 +73,28 @@ bool spans_equal(const DecodedPropertyValue& document, const ValueTextSpan& left
 }
 
 /** Compares two numeric union values exactly (including IEEE bits). */
-bool numeric_equal(const uasset_numeric_value& left, const uasset_numeric_value& right) noexcept {
+bool numeric_equal(const NumericValue& left, const NumericValue& right) noexcept {
     if (left.kind != right.kind) {
         return false;
     }
     switch (left.kind) {
-    case UASSET_NUMERIC_INT8:
+    case NumericKind::int8:
         return left.value.i8 == right.value.i8;
-    case UASSET_NUMERIC_INT16:
+    case NumericKind::int16:
         return left.value.i16 == right.value.i16;
-    case UASSET_NUMERIC_INT32:
+    case NumericKind::int32:
         return left.value.i32 == right.value.i32;
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int64:
         return left.value.i64 == right.value.i64;
-    case UASSET_NUMERIC_UINT16:
+    case NumericKind::uint16:
         return left.value.u16 == right.value.u16;
-    case UASSET_NUMERIC_UINT32:
+    case NumericKind::uint32:
         return left.value.u32 == right.value.u32;
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint64:
         return left.value.u64 == right.value.u64;
-    case UASSET_NUMERIC_FLOAT:
+    case NumericKind::float32:
         return std::memcmp(&left.value.f32, &right.value.f32, sizeof(float)) == 0;
-    case UASSET_NUMERIC_DOUBLE:
+    case NumericKind::float64:
         return std::memcmp(&left.value.f64, &right.value.f64, sizeof(double)) == 0;
     default:
         return false;
@@ -139,30 +139,30 @@ bool node_equal_bounded(const DecodedPropertyValue& document, std::uint32_t left
     if (left.kind != right.kind || left.child_count != right.child_count) {
         return false;
     }
-    if (left.kind != UASSET_VALUE_STRUCT && left.kind != UASSET_VALUE_ARRAY && left.kind != UASSET_VALUE_SET &&
-        left.kind != UASSET_VALUE_MAP && left.kind != UASSET_VALUE_MAP_PAIR &&
-        left.kind != UASSET_VALUE_OPTIONAL) {
+    if (left.kind != GValueKindStruct && left.kind != GValueKindArray &&
+        left.kind != GValueKindSet && left.kind != GValueKindMap &&
+        left.kind != GValueKindMapPair && left.kind != GValueKindOptional) {
         switch (left.kind) {
-        case UASSET_VALUE_BOOL:
+        case GValueKindBool:
             return left.boolean == right.boolean;
-        case UASSET_VALUE_UINT8:
+        case GValueKindUint8:
             return left.byte_value == right.byte_value;
-        case UASSET_VALUE_INT8:
-        case UASSET_VALUE_INT16:
-        case UASSET_VALUE_INT32:
-        case UASSET_VALUE_INT64:
-        case UASSET_VALUE_UINT16:
-        case UASSET_VALUE_UINT32:
-        case UASSET_VALUE_UINT64:
-        case UASSET_VALUE_FLOAT:
-        case UASSET_VALUE_DOUBLE:
+        case GValueKindInt8:
+        case GValueKindInt16:
+        case GValueKindInt32:
+        case GValueKindInt64:
+        case GValueKindUint16:
+        case GValueKindUint32:
+        case GValueKindUint64:
+        case GValueKindFloat:
+        case GValueKindDouble:
             return numeric_equal(left.numeric, right.numeric);
-        case UASSET_VALUE_FSTRING:
-        case UASSET_VALUE_UTF8_STRING:
-        case UASSET_VALUE_ANSI_STRING:
+        case GValueKindFstring:
+        case GValueKindUtf8String:
+        case GValueKindAnsiString:
             return spans_equal(document, left.string_text, right.string_text);
-        case UASSET_VALUE_NAME:
-        case UASSET_VALUE_ENUM:
+        case GValueKindName:
+        case GValueKindEnum:
             if (left.has_name_ref || right.has_name_ref) {
                 return left.has_name_ref && right.has_name_ref &&
                        left.name_ref.index == right.name_ref.index &&
@@ -182,7 +182,7 @@ bool node_equal_bounded(const DecodedPropertyValue& document, std::uint32_t left
     std::uint32_t left_child = left.first_child;
     std::uint32_t right_child = right.first_child;
     for (std::uint32_t index = 0; index < left.child_count; ++index) {
-        if (left_child == UASSET_VALUE_NO_INDEX || right_child == UASSET_VALUE_NO_INDEX) {
+        if (left_child == GValueNoIndex || right_child == GValueNoIndex) {
             return false;
         }
         if (!node_equal_bounded(document, left_child, right_child,
@@ -223,36 +223,36 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
     hash_word(hash, node.has_name_ref);
     hash_word(hash, static_cast<std::uint64_t>(node.name_ref.index));
     hash_word(hash, static_cast<std::uint64_t>(node.name_ref.number));
-    hash_word(hash, node.numeric.kind);
+    hash_word(hash, numeric_kind_id(node.numeric.kind));
     switch (node.numeric.kind) {
-    case UASSET_NUMERIC_INT8:
+    case NumericKind::int8:
         hash_word(hash, static_cast<std::uint8_t>(node.numeric.value.i8));
         break;
-    case UASSET_NUMERIC_INT16:
+    case NumericKind::int16:
         hash_word(hash, static_cast<std::uint16_t>(node.numeric.value.i16));
         break;
-    case UASSET_NUMERIC_INT32:
+    case NumericKind::int32:
         hash_word(hash, static_cast<std::uint32_t>(node.numeric.value.i32));
         break;
-    case UASSET_NUMERIC_INT64:
+    case NumericKind::int64:
         hash_word(hash, static_cast<std::uint64_t>(node.numeric.value.i64));
         break;
-    case UASSET_NUMERIC_UINT16:
+    case NumericKind::uint16:
         hash_word(hash, node.numeric.value.u16);
         break;
-    case UASSET_NUMERIC_UINT32:
+    case NumericKind::uint32:
         hash_word(hash, node.numeric.value.u32);
         break;
-    case UASSET_NUMERIC_UINT64:
+    case NumericKind::uint64:
         hash_word(hash, node.numeric.value.u64);
         break;
-    case UASSET_NUMERIC_FLOAT: {
+    case NumericKind::float32: {
         std::uint32_t bits = 0U;
         std::memcpy(&bits, &node.numeric.value.f32, sizeof(bits));
         hash_word(hash, bits);
         break;
     }
-    case UASSET_NUMERIC_DOUBLE: {
+    case NumericKind::float64: {
         std::uint64_t bits = 0U;
         std::memcpy(&bits, &node.numeric.value.f64, sizeof(bits));
         hash_word(hash, bits);
@@ -263,8 +263,8 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
     }
     hash_span(hash, document, node.name_text);
     hash_span(hash, document, node.string_text);
-    if ((node.kind == UASSET_VALUE_STRUCT || node.kind == UASSET_VALUE_MAP_PAIR ||
-         node.kind == UASSET_VALUE_UNKNOWN) &&
+    if ((node.kind == GValueKindStruct || node.kind == GValueKindMapPair ||
+         node.kind == GValueKindUnknown) &&
         node.child_count == 0U) {
         if (node.value_offset <= document.value_bytes.size() &&
             node.value_size <= document.value_bytes.size() - node.value_offset) {
@@ -272,13 +272,13 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
                       static_cast<std::size_t>(node.value_size));
         }
     }
-    if (node.kind != UASSET_VALUE_STRUCT && node.kind != UASSET_VALUE_ARRAY && node.kind != UASSET_VALUE_SET &&
-        node.kind != UASSET_VALUE_MAP && node.kind != UASSET_VALUE_MAP_PAIR &&
-        node.kind != UASSET_VALUE_OPTIONAL) {
+    if (node.kind != GValueKindStruct && node.kind != GValueKindArray &&
+        node.kind != GValueKindSet && node.kind != GValueKindMap &&
+        node.kind != GValueKindMapPair && node.kind != GValueKindOptional) {
         return hash;
     }
     std::uint32_t child = node.first_child;
-    while (child != UASSET_VALUE_NO_INDEX) {
+    while (child != GValueNoIndex) {
         const DecodedValueNode& child_node = document.nodes[child];
         hash_word(hash, node_hash_bounded(document, child,
                                           synthetic_depth_node(child_node) ? depth : depth + 1U,
@@ -306,11 +306,11 @@ void validate_map(DecodeState& state, std::uint32_t map_index) {
     const DecodedPropertyValue& document = state.doc;
     std::vector<std::uint32_t> keys;
     std::uint32_t child = document.nodes[map_index].first_child;
-    while (child != UASSET_VALUE_NO_INDEX) {
+    while (child != GValueNoIndex) {
         const DecodedValueNode& node = document.nodes[child];
-        if (node.role == UASSET_VALUE_ROLE_MAP_REMOVAL) {
+        if (node.role == GValueRoleMapRemoval) {
             keys.push_back(child);
-        } else if (node.role == UASSET_VALUE_ROLE_MAP_ENTRY && node.first_child != UASSET_VALUE_NO_INDEX) {
+        } else if (node.role == GValueRoleMapEntry && node.first_child != GValueNoIndex) {
             keys.push_back(node.first_child);
         }
         child = node.next_sibling;
@@ -342,12 +342,12 @@ void validate_set(DecodeState& state, std::uint32_t set_index) {
     std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> buckets;
     std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> removal_buckets;
     std::uint32_t child = document.nodes[set_index].first_child;
-    while (child != UASSET_VALUE_NO_INDEX) {
+    while (child != GValueNoIndex) {
         const DecodedValueNode& node = document.nodes[child];
         std::unordered_map<std::uint64_t, std::vector<std::uint32_t>>* table = nullptr;
-        if (node.role == UASSET_VALUE_ROLE_SET_ELEMENT) {
+        if (node.role == GValueRoleSetElement) {
             table = &buckets;
-        } else if (node.role == UASSET_VALUE_ROLE_SET_REMOVAL) {
+        } else if (node.role == GValueRoleSetRemoval) {
             table = &removal_buckets;
         }
         if (table != nullptr) {
@@ -376,7 +376,7 @@ void validate_struct_fields(DecodeState& state, std::uint32_t struct_index) {
     const DecodedPropertyValue& document = state.doc;
     std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> buckets;
     std::uint32_t child = document.nodes[struct_index].first_child;
-    while (child != UASSET_VALUE_NO_INDEX) {
+    while (child != GValueNoIndex) {
         const DecodedValueNode& node = document.nodes[child];
         if (node.has_property_name) {
             std::uint64_t hash = GFnvOffset;
@@ -416,15 +416,15 @@ void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t 
     }
     --remaining_nodes;
     const DecodedValueNode& node = state.doc.nodes[node_index];
-    if (node.kind == UASSET_VALUE_MAP) {
+    if (node.kind == GValueKindMap) {
         validate_map(state, node_index);
-    } else if (node.kind == UASSET_VALUE_SET) {
+    } else if (node.kind == GValueKindSet) {
         validate_set(state, node_index);
-    } else if (node.kind == UASSET_VALUE_STRUCT) {
+    } else if (node.kind == GValueKindStruct) {
         validate_struct_fields(state, node_index);
     }
     std::uint32_t child = node.first_child;
-    while (child != UASSET_VALUE_NO_INDEX) {
+    while (child != GValueNoIndex) {
         const DecodedValueNode& child_node = state.doc.nodes[child];
         const std::uint32_t next = child_node.next_sibling;
         validate_subtree(state, child, synthetic_depth_node(child_node) ? depth : depth + 1U,

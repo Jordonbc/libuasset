@@ -1,9 +1,9 @@
 #include <algorithm>
-#include <libuasset/advanced/package/name_table.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <utility>
 #include <vector>
 
@@ -144,8 +144,10 @@ void test_c_abi_legacy_tag_encoding() {
             continue;
         }
         uint32_t index = 0U;
-        CHECK(uasset_package_add_name(package, "Value", &index, nullptr) == UASSET_OK && index == 1U);
-        CHECK(uasset_package_add_name(package, "IntProperty", &index, nullptr) == UASSET_OK && index == 2U);
+        CHECK(uasset_package_add_name(package, "Value", &index, nullptr) == UASSET_OK &&
+              index == 1U);
+        CHECK(uasset_package_add_name(package, "IntProperty", &index, nullptr) == UASSET_OK &&
+              index == 2U);
         package->package.summary.versions.ue4 = 522;
         package->package.summary.versions.ue5 = 1010;
         package->package.byte_swapped = swapped;
@@ -166,8 +168,8 @@ void test_c_abi_legacy_tag_encoding() {
         expected.push_back(0U);
         std::uint8_t* encoded = nullptr;
         size_t size = 0U;
-        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size, nullptr) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size,
+                                                 nullptr) == UASSET_OK &&
               size == expected.size() && encoded != nullptr &&
               std::equal(expected.begin(), expected.end(), encoded));
         uasset_buffer_release(encoded);
@@ -176,11 +178,11 @@ void test_c_abi_legacy_tag_encoding() {
 
         descriptor.has_extensions = 1U;
         descriptor.extension_mask = 0U;
-        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         package->package.summary.versions.ue5 = 1011;
-        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size, nullptr) ==
-                  UASSET_OK &&
+        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size,
+                                                 nullptr) == UASSET_OK &&
               size == expected.size() + 1U && encoded != nullptr && encoded[size - 1U] == 0U);
         uasset_buffer_release(encoded);
         encoded = nullptr;
@@ -189,12 +191,12 @@ void test_c_abi_legacy_tag_encoding() {
         descriptor.has_extensions = 0U;
         descriptor.extension_mask = 0U;
         descriptor.skipped_serialize = 1U;
-        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         descriptor.skipped_serialize = 0U;
         descriptor.binary_or_native_serialize = 1U;
-        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_property_tag(package, &descriptor, 4U, &encoded, &size,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_release(package);
     }
 }

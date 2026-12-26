@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "property/values_internal.h"
+#include "api/advanced/property/c_api_values_internal.h"
 #include "support/allocation/allocation_failure_support.h"
 #include "support/allocation/allocation_sweep_case.h"
 #include "support/package/golden_packages.h"
@@ -38,7 +38,8 @@ bool open_fixture_value(const std::vector<std::uint8_t>& bytes, uasset_package*&
         return false;
     }
     uasset_error decode_error{};
-    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &decode_error) == UASSET_OK);
+    CHECK(uasset_package_decode_export_property_value(package, 0U, 0U, &value, &decode_error) ==
+          UASSET_OK);
     CHECK(value != nullptr);
     if (value == nullptr) {
         return false;
@@ -76,8 +77,8 @@ void sweep_property_value_text_getters(const uasset_property_value* value) {
     sweep_package_case<OneString>(
         "uasset_property_value_get_sub_path", value,
         [](const void* context, OneString& o, uasset_error* e) {
-            return uasset_property_value_get_sub_path(static_cast<const uasset_property_value*>(context),
-                                                  0U, &o.value, e);
+            return uasset_property_value_get_sub_path(
+                static_cast<const uasset_property_value*>(context), 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
@@ -99,8 +100,8 @@ void sweep_property_value_diagnostics(const uasset_property_value* value) {
     sweep_package_case<DiagnosticOutputs>(
         "uasset_property_value_get_diagnostic", value,
         [](const void* context, DiagnosticOutputs& o, uasset_error* e) {
-            return uasset_property_value_get_diagnostic(static_cast<const uasset_property_value*>(context),
-                                                    0U, &o.severity, &o.message, e);
+            return uasset_property_value_get_diagnostic(
+                static_cast<const uasset_property_value*>(context), 0U, &o.severity, &o.message, e);
         },
         [](const DiagnosticOutputs& o, const SweepResult& r) { verify_string(o.message, r); },
         [](DiagnosticOutputs& o) { uasset_string_release(&o.message); });

@@ -46,7 +46,8 @@ void test_validation_sweeps(uasset_package* package, const uasset_blueprint_form
     sweep_case<ValidationOutputs>(
         "uasset_blueprint_validate_package_graphs",
         [package, &format](ValidationOutputs& o, uasset_error* e) {
-            return uasset_blueprint_validate_package_graphs(package, &format, nullptr, &o.report, e);
+            return uasset_blueprint_validate_package_graphs(package, &format, nullptr, &o.report,
+                                                            e);
         },
         [](const ValidationOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -114,7 +115,7 @@ void test_animation_sweeps(uasset_package* package, const uasset_blueprint_forma
         "uasset_animation_blueprint_get_target_skeleton",
         [package, anim_object](TargetSkeletonOutputs& o, uasset_error* e) {
             return uasset_animation_blueprint_get_target_skeleton(package, anim_object, &o.present,
-                                                              &o.ref, &o.path, e);
+                                                                  &o.ref, &o.path, e);
         },
         [](const TargetSkeletonOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -127,7 +128,8 @@ void test_animation_sweeps(uasset_package* package, const uasset_blueprint_forma
     sweep_case<AnimationInfoOutputs>(
         "uasset_animation_blueprint_read",
         [package, anim_export, &format](AnimationInfoOutputs& o, uasset_error* e) {
-            return uasset_animation_blueprint_read(package, anim_export, &format, nullptr, &o.info, e);
+            return uasset_animation_blueprint_read(package, anim_export, &format, nullptr, &o.info,
+                                                   e);
         },
         [](const AnimationInfoOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -153,7 +155,7 @@ int main() {
     uasset_error error{};
     uasset_blueprint_object* anim_object = nullptr;
     CHECK(uasset_blueprint_decode_object(package, fixture.anim_export, &fixture.format, nullptr,
-                                     &anim_object, &error) == UASSET_OK);
+                                         &anim_object, &error) == UASSET_OK);
     CHECK(anim_object != nullptr);
     if (anim_object != nullptr) {
         test_animation_sweeps(package, fixture.format, anim_object, fixture.anim_export);

@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/fstring.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <algorithm>
@@ -222,7 +222,7 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
         export_info.script_serialization_end_offset = body.script_end;
     }
     if (uasset_package_add_export(package.get(), &export_info, body.bytes.data(), body.bytes.size(),
-                              &index, nullptr) != UASSET_OK) {
+                                  &index, nullptr) != UASSET_OK) {
         return {};
     }
     if (include_other_export) {
@@ -231,7 +231,7 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 0;
         if (uasset_package_add_export(package.get(), &export_info, other_payload.data(),
-                                  other_payload.size(), &index, nullptr) != UASSET_OK) {
+                                      other_payload.size(), &index, nullptr) != UASSET_OK) {
             return {};
         }
     }
@@ -240,14 +240,15 @@ Bytes fixture(const FixtureOptions& options, bool include_other_export = false) 
 
 StringHandle new_ansi(std::string_view bytes) {
     const uasset_fstring_view view{UASSET_FSTRING_ANSI, bytes.size(),
-                               reinterpret_cast<const std::uint8_t*>(bytes.data()), nullptr};
+                                   reinterpret_cast<const std::uint8_t*>(bytes.data()), nullptr};
     uasset_fstring_value* value = nullptr;
     CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
     return StringHandle(value, uasset_fstring_release);
 }
 
 StringHandle new_wide() {
-    const uasset_fstring_view view{UASSET_FSTRING_UTF16, kWideCaption.size(), nullptr, kWideCaption.data()};
+    const uasset_fstring_view view{UASSET_FSTRING_UTF16, kWideCaption.size(), nullptr,
+                                   kWideCaption.data()};
     uasset_fstring_value* value = nullptr;
     CHECK(uasset_fstring_create(&view, &value, nullptr) == UASSET_OK);
     return StringHandle(value, uasset_fstring_release);
@@ -290,8 +291,9 @@ void exercise(const FixtureOptions& options, const char* destination) {
     CHECK(get_frame(package.get(), old));
     const StringHandle wide = new_wide();
     uasset_error error{};
-    CHECK(uasset_package_set_fstring_property(package.get(), &old.stream, kCaptionOrdinal, wide.get(),
-                                          &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_fstring_property(package.get(), &old.stream, kCaptionOrdinal,
+                                              wide.get(),
+                                              &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(save(package.get()) == original);
     const uasset_status growth = uasset_package_resize_fstring_property(
         package.get(), kExport, kCaptionOrdinal, wide.get(), &error);
@@ -367,13 +369,13 @@ void check_failed_writer_rolls_back(const char* destination) {
     CHECK(get_frame(package.get(), frame));
     const StringHandle fixed = new_ansi(kFixedCaption);
     CHECK(uasset_package_set_fstring_property(package.get(), &frame.stream, kCaptionOrdinal,
-                                          fixed.get(), nullptr) == UASSET_OK);
+                                              fixed.get(), nullptr) == UASSET_OK);
     const Bytes before = save(package.get());
     CHECK(uasset_package_write_file(package.get(), destination, nullptr, nullptr) == UASSET_OK);
     const StringHandle wide = new_wide();
     uasset_error error{};
-    CHECK(uasset_package_resize_fstring_property(package.get(), kExport, kCaptionOrdinal, wide.get(),
-                                             &error) == UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_package_resize_fstring_property(package.get(), kExport, kCaptionOrdinal,
+                                                 wide.get(), &error) == UASSET_ERROR_PRESERVATION);
     CHECK(save(package.get()) == before);
     CHECK(read_file(destination) == before);
 }
@@ -386,8 +388,8 @@ void check_other_pending_opaque_export(const char* destination) {
     }
     constexpr std::uint32_t other_export = 1;
     constexpr std::array<std::uint8_t, 4> pending{0xe1U, 0xe2U, 0xe3U, 0xe4U};
-    CHECK(uasset_package_set_export_payload(package.get(), other_export, pending.data(), pending.size(),
-                                        0, 0, nullptr) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package.get(), other_export, pending.data(),
+                                            pending.size(), 0, 0, nullptr) == UASSET_OK);
     const Bytes before = save(package.get());
     CHECK(uasset_package_write_file(package.get(), destination, nullptr, nullptr) == UASSET_OK);
     const StringHandle wide = new_wide();
@@ -404,7 +406,7 @@ void check_other_pending_opaque_export(const char* destination) {
     const std::uint8_t* retained = nullptr;
     std::size_t retained_size = 0;
     CHECK(uasset_package_get_export_payload(package.get(), other_export, &retained, &retained_size,
-                                        nullptr) == UASSET_OK);
+                                            nullptr) == UASSET_OK);
     CHECK(retained != nullptr && std::ranges::equal(std::span(retained, retained_size), pending));
 }
 

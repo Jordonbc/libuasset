@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_semantics.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_semantics.h>
 
 #include <cstdint>
 #include <cstring>
@@ -25,16 +25,16 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 
 /** Resolves the export class path and requires one exact supported class. */
 uasset_status require_export_class(const uasset_package* package, std::uint32_t export_index,
-                               const char* expected_path, uasset_error* error) {
+                                   const char* expected_path, uasset_error* error) {
     uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    uasset_status status =
-        uasset_package_get_export(const_cast<uasset_package*>(package), export_index, &entry, error);
+    uasset_status status = uasset_package_get_export(const_cast<uasset_package*>(package),
+                                                     export_index, &entry, error);
     if (status != UASSET_OK)
         return status;
     OwnedUassetString resolved;
-    status = uasset_package_resolve_reference(const_cast<uasset_package*>(package), entry.class_index,
-                                          resolved.out(), error);
+    status = uasset_package_resolve_reference(const_cast<uasset_package*>(package),
+                                              entry.class_index, resolved.out(), error);
     if (status != UASSET_OK)
         return status;
     const uasset_string& resolved_value = resolved.value();
@@ -52,13 +52,15 @@ uasset_status require_export_class(const uasset_package* package, std::uint32_t 
 } // namespace
 
 uasset_status uasset_package_classify_world_partition(const uasset_package* package,
-                                              std::uint32_t level_export_index,
-                                              uasset_world_partition_status* out, uasset_error* error) {
+                                                      std::uint32_t level_export_index,
+                                                      uasset_world_partition_status* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             uasset_status status =
                 require_export_class(package, level_export_index, GLevelClassPath, error);
             if (status != UASSET_OK)
@@ -94,8 +96,9 @@ uasset_status uasset_package_classify_world_partition(const uasset_package* pack
             if (has_partition != 0U) {
                 uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
                 std::int32_t resolved_index = -1;
-                status = uasset_package_classify_reference(
-                    const_cast<uasset_package*>(package), partition_ref, &kind, &resolved_index, error);
+                status =
+                    uasset_package_classify_reference(const_cast<uasset_package*>(package),
+                                                      partition_ref, &kind, &resolved_index, error);
                 if (status != UASSET_OK)
                     return status;
                 if (kind == UASSET_REFERENCE_INVALID)

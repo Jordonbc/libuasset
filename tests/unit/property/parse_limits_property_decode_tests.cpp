@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "property/property_container_layout.h"
 #include "property/property_values_detail.h"
 #include "support/property/property_value_semantics_fixture.h"
@@ -53,7 +54,7 @@ void test_limits_defaults_and_node_budget() {
         CHECK(decoded.has_value());
         if (decoded) {
             CHECK(decoded->nodes.size() == 3U);
-            CHECK(decoded->nodes[0].kind == UASSET_VALUE_ARRAY &&
+            CHECK(decoded->nodes[0].kind == libuasset::GValueKindArray &&
                   decoded->nodes[0].element_count == 2U);
         }
 
@@ -369,8 +370,8 @@ void populate_synthetic_map_chain(libuasset::DecodedPropertyValue& document, std
     document.nodes.reserve(pairs + 5U);
     for (std::size_t index = 0U; index < pairs; ++index) {
         libuasset::DecodedValueNode node;
-        node.kind = UASSET_VALUE_MAP_PAIR;
-        node.role = UASSET_VALUE_ROLE_MAP_ENTRY;
+        node.kind = libuasset::GValueKindMapPair;
+        node.role = libuasset::GValueRoleMapEntry;
         node.first_child = static_cast<std::uint32_t>(index + 1U);
         node.child_count = 1U;
         document.nodes.push_back(node);
@@ -381,29 +382,29 @@ void populate_synthetic_map_chain(libuasset::DecodedPropertyValue& document, std
     const std::uint32_t first_key = map_index + 3U;
     const std::uint32_t second_key = map_index + 4U;
     libuasset::DecodedValueNode map_node;
-    map_node.kind = UASSET_VALUE_MAP;
-    map_node.role = UASSET_VALUE_ROLE_ROOT;
+    map_node.kind = libuasset::GValueKindMap;
+    map_node.role = libuasset::GValueRoleRoot;
     map_node.first_child = first_pair;
     map_node.child_count = 2U;
     document.nodes.push_back(map_node);
     libuasset::DecodedValueNode pair1;
-    pair1.kind = UASSET_VALUE_MAP_PAIR;
-    pair1.role = UASSET_VALUE_ROLE_MAP_ENTRY;
+    pair1.kind = libuasset::GValueKindMapPair;
+    pair1.role = libuasset::GValueRoleMapEntry;
     pair1.first_child = first_key;
     pair1.next_sibling = second_pair;
     pair1.child_count = 1U;
     document.nodes.push_back(pair1);
     libuasset::DecodedValueNode pair2;
-    pair2.kind = UASSET_VALUE_MAP_PAIR;
-    pair2.role = UASSET_VALUE_ROLE_MAP_ENTRY;
+    pair2.kind = libuasset::GValueKindMapPair;
+    pair2.role = libuasset::GValueRoleMapEntry;
     pair2.first_child = second_key;
     pair2.child_count = 1U;
     document.nodes.push_back(pair2);
     for (std::size_t count = 0U; count < 2U; ++count) {
         libuasset::DecodedValueNode key;
-        key.kind = UASSET_VALUE_INT32;
-        key.role = UASSET_VALUE_ROLE_MAP_KEY;
-        key.numeric.kind = UASSET_NUMERIC_INT32;
+        key.kind = libuasset::GValueKindInt32;
+        key.role = libuasset::GValueRoleMapKey;
+        key.numeric.kind = libuasset::NumericKind::int32;
         key.numeric.value.i32 = 7;
         document.nodes.push_back(key);
     }
@@ -445,13 +446,13 @@ void test_schema_type_descriptor_limits() {
     leaf.struct_size = sizeof(leaf);
     leaf.type_name = "IntProperty";
     libuasset::ValueResult<libuasset::PropertyTypeSpec> parsed =
-        libuasset::value_detail::parse_value_type_descriptor(&root, limits);
+        libuasset::c_api_detail::parse_public_value_type_descriptor(&root, limits);
     CHECK(!parsed.has_value());
     if (!parsed) {
         CHECK(parsed.error().category == libuasset::ErrorCategory::invalid_argument);
     }
     limits.max_nesting_depth = 2U;
-    parsed = libuasset::value_detail::parse_value_type_descriptor(&root, limits);
+    parsed = libuasset::c_api_detail::parse_public_value_type_descriptor(&root, limits);
     CHECK(parsed.has_value());
 
     uasset_value_type_desc enum_path{};
@@ -471,11 +472,11 @@ void test_schema_type_descriptor_limits() {
     limits.max_nesting_depth = libuasset::GDefaultMaxNestingDepth;
     limits.max_type_tree_nodes = libuasset::GDefaultMaxTypeTreeNodes;
     limits.max_value_nodes = 1U;
-    parsed = libuasset::value_detail::parse_value_type_descriptor(&enum_root, limits);
+    parsed = libuasset::c_api_detail::parse_public_value_type_descriptor(&enum_root, limits);
     CHECK(parsed.has_value());
     limits.max_value_nodes = libuasset::GDefaultMaxValueNodes;
     limits.max_type_tree_nodes = 2U;
-    parsed = libuasset::value_detail::parse_value_type_descriptor(&enum_root, limits);
+    parsed = libuasset::c_api_detail::parse_public_value_type_descriptor(&enum_root, limits);
     CHECK(!parsed.has_value());
     if (!parsed) {
         CHECK(parsed.error().category == libuasset::ErrorCategory::invalid_argument);

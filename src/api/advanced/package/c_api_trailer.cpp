@@ -39,7 +39,7 @@ std::uint64_t read_header_u64(const std::uint8_t* at) noexcept {
 
 /** Reports a fixed view error without allocating across the C boundary. */
 uasset_status trailer_view_error(uasset_error* error, libuasset::ErrorCategory category,
-                             std::string_view message) {
+                                 std::string_view message) {
     const uasset_status status = libuasset::c_api_detail::status_from_category(category);
     return libuasset::c_api_detail::set_bounded_error(error, status, message, "trailer-payload");
 }
@@ -56,8 +56,8 @@ constexpr std::uint32_t kTrailerVersionOne = 1U;
 constexpr std::uint32_t kTrailerVersionTwo = 2U;
 
 /** Builds a bounded error status for authored trailer validation failures. */
-uasset_status trailer_input_error(uasset_error* error, uasset_status status, libuasset::ErrorCategory category,
-                              std::string_view message) {
+uasset_status trailer_input_error(uasset_error* error, uasset_status status,
+                                  libuasset::ErrorCategory category, std::string_view message) {
     return libuasset::c_api_detail::make_error_status(error, status, category, std::string(message),
                                                       "trailer");
 }
@@ -65,10 +65,11 @@ uasset_status trailer_input_error(uasset_error* error, uasset_status status, lib
 } // namespace
 
 uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32_t version,
-                                          const uasset_trailer_payload_input* payloads, uint32_t count,
-                                          uasset_error* error) {
+                                                  const uasset_trailer_payload_input* payloads,
+                                                  uint32_t count, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected authored trailer construction failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected authored trailer construction failure",
+        [&]() -> uasset_status {
             using libuasset::ErrorCategory;
             if (package == nullptr || (payloads == nullptr && count != 0U)) {
                 return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -198,9 +199,9 @@ uasset_status uasset_package_clear_trailer(uasset_package* package, uasset_error
         });
 }
 
-uasset_status uasset_package_get_trailer_local_payload(const uasset_package* package, uint32_t index,
-                                               const uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error) {
+uasset_status uasset_package_get_trailer_local_payload(const uasset_package* package,
+                                                       uint32_t index, const uint8_t** out_data,
+                                                       size_t* out_size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected local trailer payload read failure", [&]() -> uasset_status {
             if (out_data != nullptr) {
@@ -241,11 +242,11 @@ uasset_status uasset_package_get_trailer_local_payload(const uasset_package* pac
         });
 }
 
-uasset_status uasset_package_validate_trailer_local_uncompressed_header(const uasset_package* package,
-                                                                std::uint32_t index,
-                                                                uasset_error* error) {
+uasset_status uasset_package_validate_trailer_local_uncompressed_header(
+    const uasset_package* package, std::uint32_t index, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected local trailer header validation failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected local trailer header validation failure",
+        [&]() -> uasset_status {
             const std::uint8_t* data = nullptr;
             std::size_t size = 0U;
             const uasset_status status =

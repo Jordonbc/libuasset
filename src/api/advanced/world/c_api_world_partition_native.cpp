@@ -50,11 +50,10 @@ libuasset::Status validate_ref(const libuasset::Package& package, std::int32_t i
 
 } // namespace
 
-uasset_status uasset_package_decode_world_partition_native(const uasset_package* package, const uint8_t* data,
-                                                   size_t size, uint32_t archive_mode,
-                                                   uint8_t include_streaming_policy_on_cook_gate,
-                                                   uasset_wp_native_state** out_state,
-                                                   size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_package_decode_world_partition_native(
+    const uasset_package* package, const uint8_t* data, size_t size, uint32_t archive_mode,
+    uint8_t include_streaming_policy_on_cook_gate, uasset_wp_native_state** out_state,
+    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -152,7 +151,8 @@ uasset_status uasset_package_decode_world_partition_native(const uasset_package*
             }
             decoded.info.native_end_offset = reader.position();
             const size_t consumed = static_cast<size_t>(reader.position());
-            std::unique_ptr<uasset_wp_native_state> handle = std::make_unique<uasset_wp_native_state>();
+            std::unique_ptr<uasset_wp_native_state> handle =
+                std::make_unique<uasset_wp_native_state>();
             handle->info = decoded.info;
             handle->generated_names = std::move(decoded.generated_names);
             *out_consumed = consumed;
@@ -234,8 +234,8 @@ uasset_status uasset_package_decode_world_partition_native_export(
         GSection, "Unexpected UWorldPartition native export decode failure");
 }
 
-uasset_status uasset_wp_native_state_get_info(const uasset_wp_native_state* state, uasset_wp_native_info* out,
-                                      uasset_error* error) {
+uasset_status uasset_wp_native_state_get_info(const uasset_wp_native_state* state,
+                                              uasset_wp_native_info* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -251,8 +251,9 @@ uasset_status uasset_wp_native_state_get_info(const uasset_wp_native_state* stat
 }
 
 uasset_status uasset_wp_native_state_get_generated_package_name(const uasset_wp_native_state* state,
-                                                        uint32_t index, uasset_string* out_name,
-                                                        uasset_error* error) {
+                                                                uint32_t index,
+                                                                uasset_string* out_name,
+                                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

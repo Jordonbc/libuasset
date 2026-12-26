@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/transform.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/transform.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -245,8 +245,8 @@ bad:
 static void payload_equals(uasset_package* p, const struct fixture* f) {
     const uint8_t* bytes = NULL;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK && bytes != NULL &&
-          size == f->size && !memcmp(bytes, f->payload, size));
+    CHECK(uasset_package_get_export_payload(p, 0, &bytes, &size, NULL) == UASSET_OK &&
+          bytes != NULL && size == f->size && !memcmp(bytes, f->payload, size));
 }
 
 /** Reordered named members, exact raw float bits and a precise safe write. */
@@ -259,7 +259,8 @@ static void full_double_edit(void) {
     uasset_export_info exp = {0};
     CHECK(uasset_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == UASSET_OK);
     CHECK(v.kind == UASSET_TAGGED_TRANSFORM);
-    CHECK(v.present == (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION | UASSET_TRANSFORM_SCALE3D));
+    CHECK(v.present ==
+          (UASSET_TRANSFORM_ROTATION | UASSET_TRANSFORM_TRANSLATION | UASSET_TRANSFORM_SCALE3D));
     CHECK(v.rotation.kind == UASSET_FLOAT_STRUCT_QUAT &&
           v.rotation.component_width == UASSET_FLOAT_STRUCT_BINARY64 &&
           v.rotation.component_bits[0] == UINT64_C(0x8000000000000000) &&
@@ -270,13 +271,14 @@ static void full_double_edit(void) {
 
     uasset_float_struct_value changed = v.translation;
     changed.component_width = UASSET_FLOAT_STRUCT_BINARY32;
-    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION, &changed,
-                                                 NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION,
+                                                     &changed,
+                                                     NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     payload_equals(p, &f);
     changed.component_width = UASSET_FLOAT_STRUCT_BINARY64;
     changed.component_bits[0] = UINT64_C(0xc010000000000000);
-    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION, &changed,
-                                                 NULL) == UASSET_OK);
+    CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION,
+                                                     &changed, NULL) == UASSET_OK);
     memcpy(f.payload + f.translation, GNewX, sizeof(GNewX));
     uint8_t* saved = NULL;
     size_t saved_size = 0;
@@ -305,12 +307,12 @@ static void absent_and_float(void) {
     memset(&v, 0xcc, sizeof(v));
     CHECK(uasset_package_get_tagged_transform(p, &absent.range, 1, &v, NULL) == UASSET_OK &&
           v.present == UASSET_TRANSFORM_ROTATION && v.translation.kind == 0 && v.scale3d.kind == 0);
-    CHECK(uasset_package_set_tagged_transform_member(p, &absent.range, 1, UASSET_TRANSFORM_TRANSLATION,
-                                                 &v.rotation,
-                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_tagged_transform_member(p, &absent.range, 1,
+                                                     UASSET_TRANSFORM_TRANSLATION, &v.rotation,
+                                                     NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(uasset_package_set_tagged_transform_member(p, &absent.range, 1, UASSET_TRANSFORM_SCALE3D,
-                                                 &v.rotation,
-                                                 NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                     &v.rotation,
+                                                     NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     payload_equals(p, &absent);
     uasset_package_release(p);
 
@@ -334,13 +336,14 @@ static void rejected(enum scenario scenario, uasset_status expected) {
     if (!p)
         return;
     uasset_tagged_transform_value v, before;
-    uasset_float_struct_value replacement = {UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY64, {0}};
+    uasset_float_struct_value replacement = {
+        UASSET_FLOAT_STRUCT_VECTOR, UASSET_FLOAT_STRUCT_BINARY64, {0}};
     memset(&v, 0x41, sizeof(v));
     memcpy(&before, &v, sizeof(v));
     CHECK(uasset_package_get_tagged_transform(p, &f.range, 1, &v, NULL) == expected);
     CHECK(!memcmp(&v, &before, sizeof(v)));
     CHECK(uasset_package_set_tagged_transform_member(p, &f.range, 1, UASSET_TRANSFORM_TRANSLATION,
-                                                 &replacement, NULL) == expected);
+                                                     &replacement, NULL) == expected);
     payload_equals(p, &f);
     uasset_package_release(p);
 }

@@ -41,8 +41,9 @@ void classify_strip_flags(std::uint8_t global_flags, std::uint8_t& editor_only,
 } // namespace
 
 uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                       uint8_t has_nav_collision_ref,
-                                       uasset_static_mesh_native_info* out, uasset_error* error) {
+                                               uint8_t has_nav_collision_ref,
+                                               uasset_static_mesh_native_info* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -84,13 +85,15 @@ uasset_status uasset_static_mesh_native_decode(uint8_t swapped, const uint8_t* d
         GSection, "Unexpected static mesh native decode failure");
 }
 
-uasset_status uasset_static_mesh_native_validate_uncooked(const uasset_static_mesh_native_info* info,
-                                                  uasset_error* error) {
+uasset_status
+uasset_static_mesh_native_validate_uncooked(const uasset_static_mesh_native_info* info,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (info == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Info is required", GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Info is required",
+                                    GSection);
             }
             if (info->opaque_tail_offset != info->prefix_size ||
                 (info->has_opaque_tail != 0U) != (info->opaque_tail_size != 0U)) {
@@ -107,10 +110,11 @@ uasset_status uasset_static_mesh_native_validate_uncooked(const uasset_static_me
         GSection, "Unexpected static mesh uncooked validation failure");
 }
 
-uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* package, uint32_t export_index,
-                                                uint8_t has_nav_collision_ref,
-                                                uasset_static_mesh_export_inspection* out,
-                                                uasset_error* error) {
+uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uint8_t has_nav_collision_ref,
+                                                        uasset_static_mesh_export_inspection* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -164,9 +168,9 @@ uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* pa
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
             uasset_static_mesh_native_info native;
             std::memset(&native, 0, sizeof(native));
-            const uasset_status decode_status =
-                uasset_static_mesh_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
-                                             tail.size(), has_nav_collision_ref, &native, error);
+            const uasset_status decode_status = uasset_static_mesh_native_decode(
+                source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), has_nav_collision_ref,
+                &native, error);
             if (decode_status != UASSET_OK) {
                 return decode_status;
             }

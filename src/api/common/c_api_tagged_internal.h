@@ -21,14 +21,14 @@ struct ParsedTaggedExport {
 };
 
 /** Translates the public tagged range into the private parser range at the C boundary. */
-inline libuasset::PropertyStreamRange translate_tagged_range(
-const uasset_tagged_stream_range& range) noexcept {
-libuasset::PropertyStreamRange translated{};
-translated.offset = range.offset;
-translated.length = range.length;
-translated.export_index = range.export_index;
-translated.class_stream = range.class_stream;
-return translated;
+inline libuasset::PropertyStreamRange
+translate_tagged_range(const uasset_tagged_stream_range& range) noexcept {
+    libuasset::PropertyStreamRange translated{};
+    translated.offset = range.offset;
+    translated.length = range.length;
+    translated.export_index = range.export_index;
+    translated.class_stream = range.class_stream;
+    return translated;
 }
 
 /** Shared range/framing validation for discovery and typed property access. */
@@ -38,18 +38,19 @@ ValueResult<ParsedTaggedExport> parse_tagged_export(const Package& package,
 /** Build a snapshot from an already validated and terminated parse. Call
  * inside guard_tagged_operation, and commit caller outputs only on success. */
 uasset_status snapshot_tagged_properties(const TaggedPropertyStream& stream, std::uint64_t base,
-                                     uasset_tagged_property_list** out_list, uasset_error* error);
+                                         uasset_tagged_property_list** out_list,
+                                         uasset_error* error);
 
 /** Report an error without allocating when returning through the C ABI. */
 uasset_status tagged_error(uasset_error* error, uasset_status code, const char* description,
-                       const char* section = "tagged-property") noexcept;
+                           const char* section = "tagged-property") noexcept;
 
 /** Converts and applies one fixed-leaf replacement through the shared container seam. */
 uasset_status set_fixed_container_leaf(uasset_package* package,
-const uasset_tagged_stream_range* range,
-std::uint32_t ordinal, std::uint32_t node_index,
-const uasset_fixed_container_leaf* replacement, uasset_error* error,
-libuasset::ContainerLeafMode mode);
+                                       const uasset_tagged_stream_range* range,
+                                       std::uint32_t ordinal, std::uint32_t node_index,
+                                       const uasset_fixed_container_leaf* replacement,
+                                       uasset_error* error, libuasset::ContainerLeafMode mode);
 
 /** Translate any operation failure that can't cross a C boundary. */
 template <typename Operation>

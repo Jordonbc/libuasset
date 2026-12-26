@@ -1,8 +1,8 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/alignment_inspection.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/advanced/world/world_composition.h>
 #include <libuasset/advanced/world/world_ownership_validation.h>
@@ -61,10 +61,10 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_error_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
-          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
-          error.no_output == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.path[0] == '\0' && error.limit[0] == '\0' && error.offset == 0U &&
+          error.has_offset == 0U && error.no_output == 0U);
 }
 
 void check_structured_failure(const uasset_error& error, uasset_status expected) {
@@ -82,7 +82,8 @@ void test_name_table_invariants() {
     uasset_error error{};
     uasset_name_table_diagnostics_info diagnostics{};
     set_stale_error(error);
-    CHECK(uasset_package_get_name_table_diagnostics(package.get(), &diagnostics, &error) == UASSET_OK);
+    CHECK(uasset_package_get_name_table_diagnostics(package.get(), &diagnostics, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(diagnostics.struct_size == sizeof(diagnostics));
 
@@ -98,8 +99,8 @@ void test_name_table_invariants() {
     std::memset(&entry, kStaleByte, sizeof(entry));
     const uasset_name_table_entry_diagnostics_info sentinel = entry;
     set_stale_error(error);
-    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), entry_count, &entry, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_name_table_entry_diagnostics(package.get(), entry_count, &entry,
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&entry, &sentinel, sizeof(entry)) == 0);
 
@@ -151,7 +152,8 @@ void test_alignment_invariants() {
         CHECK(span_count > 0U);
         if (span_count > 0U) {
             set_stale_error(error);
-            CHECK(uasset_package_get_alignment_span(source_package.get(), 0U, &span, &error) == UASSET_OK);
+            CHECK(uasset_package_get_alignment_span(source_package.get(), 0U, &span, &error) ==
+                  UASSET_OK);
             check_error_cleared(error);
             CHECK(span.struct_size == sizeof(span));
         }
@@ -203,8 +205,8 @@ void test_validation_report_invariants() {
 
     uasset_validation_layer_info layer{};
     set_stale_error(error);
-    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL, &layer, &error) ==
-          UASSET_OK);
+    CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_STRUCTURAL, &layer,
+                                              &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(layer.struct_size == sizeof(layer));
 
@@ -237,7 +239,7 @@ void test_world_composition_invariants() {
     size_t consumed = 0U;
     set_stale_error(error);
     CHECK(uasset_world_composition_tiles_decode(0U, empty_array, sizeof(empty_array), 0U, &tiles,
-                                            &consumed, &error) == UASSET_OK);
+                                                &consumed, &error) == UASSET_OK);
     check_error_cleared(error);
     CHECK(tiles != nullptr);
     CHECK(consumed == sizeof(empty_array));
@@ -258,9 +260,9 @@ void test_world_composition_invariants() {
         reinterpret_cast<uasset_world_composition_tiles*>(kSentinelPointer);
     size_t rejected_consumed = kSentinelU64;
     set_stale_error(error);
-    CHECK(uasset_world_composition_tiles_decode(0U, truncated, sizeof(truncated), 0U, &rejected_tiles,
-                                            &rejected_consumed,
-                                            &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_world_composition_tiles_decode(0U, truncated, sizeof(truncated), 0U,
+                                                &rejected_tiles, &rejected_consumed,
+                                                &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     check_structured_failure(error, UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(rejected_tiles == reinterpret_cast<uasset_world_composition_tiles*>(kSentinelPointer) &&
           rejected_consumed == kSentinelU64);
@@ -271,8 +273,8 @@ void test_world_composition_invariants() {
     size_t rejected_tile_consumed = kSentinelU64;
     set_stale_error(error);
     CHECK(uasset_world_composition_tile_decode(0U, truncated_tile, sizeof(truncated_tile), 3U,
-                                           &rejected_tile, &rejected_tile_consumed,
-                                           &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                               &rejected_tile, &rejected_tile_consumed,
+                                               &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     check_structured_failure(error, UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(rejected_tile == reinterpret_cast<uasset_world_composition_tile*>(kSentinelPointer) &&
           rejected_tile_consumed == kSentinelU64);
@@ -282,10 +284,11 @@ void test_world_composition_invariants() {
     size_t invalid_flag_consumed = kSentinelU64;
     set_stale_error(error);
     CHECK(uasset_world_composition_tiles_decode(0U, empty_array, sizeof(empty_array), 4U,
-                                            &invalid_flag_tiles, &invalid_flag_consumed,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                &invalid_flag_tiles, &invalid_flag_consumed,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(invalid_flag_tiles == reinterpret_cast<uasset_world_composition_tiles*>(kSentinelPointer) &&
+    CHECK(invalid_flag_tiles ==
+              reinterpret_cast<uasset_world_composition_tiles*>(kSentinelPointer) &&
           invalid_flag_consumed == kSentinelU64);
 
     uasset_name_ref name{};
@@ -310,7 +313,7 @@ void test_world_composition_invariants() {
             reinterpret_cast<uasset_world_composition_tiles*>(0x1234U);
         set_stale_error(error);
         CHECK(uasset_package_decode_world_composition_tiles(empty_package.get(), &package_tiles,
-                                                        &error) != UASSET_OK);
+                                                            &error) != UASSET_OK);
         CHECK(package_tiles == reinterpret_cast<uasset_world_composition_tiles*>(0x1234U));
         CHECK(error.code != UASSET_OK && error.severity == UASSET_SEVERITY_ERROR &&
               error.category[0] != '\0' && error.message[0] != '\0' && error.section[0] != '\0');
@@ -363,7 +366,8 @@ void test_world_ownership_invariants() {
     uasset_world_ownership_finding_info finding{};
     uasset_string detail{};
     set_stale_error(error);
-    CHECK(uasset_world_ownership_report_get_finding(report, 0U, &finding, &detail, &error) == UASSET_OK);
+    CHECK(uasset_world_ownership_report_get_finding(report, 0U, &finding, &detail, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(finding.struct_size == sizeof(finding));
     CHECK(detail.data != nullptr && detail.length > 0U);
@@ -374,7 +378,7 @@ void test_world_ownership_invariants() {
     uasset_string sentinel_detail{reinterpret_cast<char*>(0x1234U), 5U};
     set_stale_error(error);
     CHECK(uasset_world_ownership_report_get_finding(report, UINT32_MAX, &finding, &sentinel_detail,
-                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&finding, &sentinel_finding, sizeof(finding)) == 0);
     CHECK(sentinel_detail.data == reinterpret_cast<char*>(0x1234U) && sentinel_detail.length == 5U);
@@ -382,8 +386,8 @@ void test_world_ownership_invariants() {
     std::memset(&finding, kStaleByte, sizeof(finding));
     const uasset_world_ownership_finding_info sentinel_finding_null_info = finding;
     set_stale_error(error);
-    CHECK(uasset_world_ownership_report_get_finding(report, 0U, nullptr, &sentinel_detail, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_world_ownership_report_get_finding(report, 0U, nullptr, &sentinel_detail,
+                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_detail.data == reinterpret_cast<char*>(0x1234U) && sentinel_detail.length == 5U);
 
@@ -469,7 +473,7 @@ PackageOwner make_object_payload_package() {
     entry.script_serialization_end_offset = kObjectPayloadScriptSize;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     return package;
 }
 
@@ -523,11 +527,12 @@ void test_object_payload_invariants() {
     uasset_object_payload* sentinel_payload = reinterpret_cast<uasset_object_payload*>(0x1234U);
     uasset_object_payload* rejected_payload = sentinel_payload;
     set_stale_error(error);
-    CHECK(uasset_package_decode_object_payload(package.get(), UINT32_MAX, &rejected_payload, &error) !=
-          UASSET_OK);
+    CHECK(uasset_package_decode_object_payload(package.get(), UINT32_MAX, &rejected_payload,
+                                               &error) != UASSET_OK);
     CHECK(rejected_payload == sentinel_payload);
-    CHECK(error.code != UASSET_OK && error.severity == UASSET_SEVERITY_ERROR && error.category[0] != '\0' &&
-          error.message[0] != '\0' && error.section[0] != '\0' && error.no_output == 1U);
+    CHECK(error.code != UASSET_OK && error.severity == UASSET_SEVERITY_ERROR &&
+          error.category[0] != '\0' && error.message[0] != '\0' && error.section[0] != '\0' &&
+          error.no_output == 1U);
     uasset_object_payload_release(payload);
 }
 

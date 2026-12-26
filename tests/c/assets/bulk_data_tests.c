@@ -82,8 +82,8 @@ static void test_bulk_record_vectors(void) {
     uasset_bulk_record_info extended_info;
     memset(&extended_info, 0, sizeof(extended_info));
     consumed = 0U;
-    CHECK(uasset_bulk_record_decode(0U, extended, sizeof(extended), &extended_info, &consumed, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_bulk_record_decode(0U, extended, sizeof(extended), &extended_info, &consumed,
+                                    NULL) == UASSET_OK);
     CHECK(consumed == sizeof(extended) && extended_info.element_count == 2 &&
           extended_info.size_on_disk == 100 && extended_info.offset == 0x100000000LL);
     CHECK(extended_info.has_bad_data_version == 1U && extended_info.bad_data_version == 0x1234U);
@@ -102,17 +102,18 @@ static void test_bulk_record_vectors(void) {
         le32(one, placement_flags[i]);
         uasset_bulk_record_info placed;
         memset(&placed, 0, sizeof(placed));
-        CHECK(uasset_bulk_record_decode(0U, one, sizeof(one), &placed, &consumed, NULL) == UASSET_OK);
+        CHECK(uasset_bulk_record_decode(0U, one, sizeof(one), &placed, &consumed, NULL) ==
+              UASSET_OK);
         CHECK(placed.placement == placement_expected[i]);
     }
 
     uint8_t compressed[20] = {0};
-    le32(compressed,
-         UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB | 0x80000000U);
+    le32(compressed, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD |
+                         UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB | 0x80000000U);
     uasset_bulk_record_info compressed_info;
     memset(&compressed_info, 0, sizeof(compressed_info));
     CHECK(uasset_bulk_record_decode(0U, compressed, sizeof(compressed), &compressed_info, &consumed,
-                                NULL) == UASSET_OK);
+                                    NULL) == UASSET_OK);
     CHECK(compressed_info.is_compressed == 1U && compressed_info.has_unknown_flags == 1U);
     CHECK(uasset_bulk_record_validate_payload_support(&compressed_info, NULL) ==
           UASSET_ERROR_UNSUPPORTED_COMPRESSION);
@@ -173,7 +174,8 @@ static void test_editor_bulk(void) {
     uasset_editor_bulk_data_info info;
     memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
-    CHECK(uasset_editor_bulk_data_decode(0U, record, sizeof(record), &info, &consumed, NULL) == UASSET_OK);
+    CHECK(uasset_editor_bulk_data_decode(0U, record, sizeof(record), &info, &consumed, NULL) ==
+          UASSET_OK);
     CHECK(consumed == 56U && info.struct_size == sizeof(info) && info.flags == 0U);
     CHECK(info.bulk_data_id_words[0] == 1U && info.bulk_data_id_words[3] == 4U);
     CHECK(info.payload_content_id[0] == 0U && info.payload_content_id[19] == 19U);
@@ -196,7 +198,7 @@ static void test_editor_bulk(void) {
     memset(&info, 0, sizeof(info));
     consumed = 0U;
     CHECK(uasset_editor_bulk_data_decode(0U, virtualized, sizeof(virtualized), &info, &consumed,
-                                     NULL) == UASSET_OK);
+                                         NULL) == UASSET_OK);
     CHECK(consumed == 48U && info.has_offset_in_file == 0U &&
           info.is_transient_flags_present == 1U && info.bulk_data_id_words[0] == 0x11111111U);
     CHECK(info.is_virtualized == 1U && info.stored_in_package_trailer == 1U &&
@@ -205,17 +207,19 @@ static void test_editor_bulk(void) {
     uint8_t all_editor_flags[48] = {0};
     const uint32_t all_flags =
         UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED | UASSET_EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE |
-        UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE | UASSET_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED |
+        UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
+        UASSET_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED |
         UASSET_EDITOR_BULK_FLAG_DISABLE_PAYLOAD_COMPRESSION |
-        UASSET_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED | UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED |
-        UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF | UASSET_EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN |
+        UASSET_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED |
+        UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED | UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF |
+        UASSET_EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN |
         UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_COOKED |
         UASSET_EDITOR_BULK_FLAG_WAS_DETACHED;
     le32(all_editor_flags, all_flags);
     le64(all_editor_flags + 40U, 5U);
     memset(&info, 0, sizeof(info));
     CHECK(uasset_editor_bulk_data_decode(0U, all_editor_flags, sizeof(all_editor_flags), &info,
-                                     &consumed, NULL) == UASSET_OK);
+                                         &consumed, NULL) == UASSET_OK);
     CHECK(info.is_virtualized == 1U && info.has_payload_sidecar_file == 1U &&
           info.references_legacy_file == 1U && info.legacy_file_is_compressed == 1U &&
           info.disable_payload_compression == 1U && info.legacy_key_was_guid_derived == 1U &&
@@ -319,8 +323,9 @@ static void test_compressed_framing(void) {
     uasset_bulk_compressed_framing_info info;
     memset(&info, 0x5A, sizeof(info));
     CHECK(uasset_bulk_compressed_framing_decode(0U, v1, sizeof(v1), &info, NULL) == UASSET_OK);
-    CHECK(info.struct_size == sizeof(info) && info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1 &&
-          info.chunk_size == 65536 && info.has_compressor_name == 0U);
+    CHECK(info.struct_size == sizeof(info) &&
+          info.format == UASSET_BULK_COMPRESSED_FORMAT_LEGACY_V1 && info.chunk_size == 65536 &&
+          info.has_compressor_name == 0U);
     CHECK(info.summary_compressed_size == 0 && info.summary_uncompressed_size == 0);
     CHECK(info.opaque_tail_offset == v1_header_size &&
           info.opaque_tail_size == sizeof(v1) - v1_header_size);
@@ -380,7 +385,7 @@ static void test_compressed_framing(void) {
     uasset_bulk_compressed_framing_info unchanged = sentinel;
     uint8_t short_header[15] = {0};
     CHECK(uasset_bulk_compressed_framing_decode(0U, short_header, sizeof(short_header), &sentinel,
-                                            NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE &&
           memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
     uint8_t bad_tag[16] = {0};
     le64(bad_tag, 0x12345678ULL);
@@ -390,24 +395,26 @@ static void test_compressed_framing(void) {
           memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
     uint8_t zero_chunk[16] = {0};
     le64(zero_chunk, package_tag);
-    CHECK(uasset_bulk_compressed_framing_decode(0U, zero_chunk, sizeof(zero_chunk), &sentinel, NULL) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_bulk_compressed_framing_decode(0U, zero_chunk, sizeof(zero_chunk), &sentinel,
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     uint8_t v2_short_name[20] = {0};
     le64(v2_short_name, archive_v2_tag);
     le64(v2_short_name + 8, 65536ULL);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2_short_name, sizeof(v2_short_name), &sentinel,
-                                            NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     uint8_t v2_short_summary[32] = {0};
     le64(v2_short_summary, archive_v2_tag);
     le64(v2_short_summary + 8, 65536ULL);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v2_short_summary, sizeof(v2_short_summary),
-                                            &sentinel, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                &sentinel,
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     uint8_t v2_negative_summary[40] = {0};
     le64(v2_negative_summary, archive_v2_tag);
     le64(v2_negative_summary + 8, 65536ULL);
     le64(v2_negative_summary + 24, (uint64_t)-1);
-    CHECK(uasset_bulk_compressed_framing_decode(0U, v2_negative_summary, sizeof(v2_negative_summary),
-                                            &sentinel, NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_bulk_compressed_framing_decode(0U, v2_negative_summary,
+                                                sizeof(v2_negative_summary), &sentinel,
+                                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(uasset_bulk_compressed_framing_decode(0U, v1, sizeof(v1), NULL, NULL) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_bulk_compressed_framing_decode(0U, NULL, sizeof(v1), &info, NULL) ==
@@ -435,7 +442,7 @@ static void test_runtime_only_flags(void) {
             memset(&info, 0, sizeof(info));
             size_t consumed = 0U;
             CHECK(uasset_bulk_record_decode(endian != 0U ? 1U : 0U, bytes, sizeof(bytes), &info,
-                                        &consumed, NULL) == UASSET_OK);
+                                            &consumed, NULL) == UASSET_OK);
             CHECK(consumed == sizeof(bytes) && info.flags == flags && info.is_compressed == 0U &&
                   info.has_unknown_flags == 1U);
             uasset_error error;
@@ -464,7 +471,7 @@ static void test_runtime_only_flags(void) {
     memset(&truncated_info, 0, sizeof(truncated_info));
     size_t consumed = 0U;
     CHECK(uasset_bulk_record_decode(0U, truncated, sizeof(truncated), &truncated_info, &consumed,
-                                NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                    NULL) == UASSET_ERROR_MALFORMED_STRUCTURE);
 }
 
 int main(int argc, char** argv) {

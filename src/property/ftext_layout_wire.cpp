@@ -46,8 +46,8 @@ ValueResult<BaseLayout> parse_base_layout(const Package& package, std::span<cons
     }
     if (reader.remaining() != 0)
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-            "Base FText does not exactly consume the tagged value",
-            GBaseSection, reader.position()));
+                                          "Base FText does not exactly consume the tagged value",
+                                          GBaseSection, reader.position()));
     return layout;
 }
 
@@ -69,11 +69,10 @@ ValueResult<NoneLayout> parse_none_layout(const Package& package, std::span<cons
             return std::unexpected(status.error());
         if (marker != GNoString && marker != GPresentString)
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                "FText invariant string marker must be 0 or 1",
-                GNoneSection));
+                                              "FText invariant string marker must be 0 or 1",
+                                              GNoneSection));
         if (marker == GPresentString) {
-            const ValueResult<StringPosition> part =
-                read_string_position(reader, package.limits);
+            const ValueResult<StringPosition> part = read_string_position(reader, package.limits);
             if (!part)
                 return std::unexpected(part.error());
             result.invariant_string = *part;
@@ -81,8 +80,8 @@ ValueResult<NoneLayout> parse_none_layout(const Package& package, std::span<cons
     }
     if (reader.remaining() != 0)
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-            "None FText does not consume the full tagged value",
-            GNoneSection, reader.position()));
+                                          "None FText does not consume the full tagged value",
+                                          GNoneSection, reader.position()));
     return result;
 }
 
@@ -103,8 +102,8 @@ ValueResult<TableLayout> parse_table_layout(const Package& package, std::span<co
         return std::unexpected(key.error());
     if (reader.remaining() != 0)
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-            "StringTableEntry does not consume the full tagged value",
-            GTableSection, reader.position()));
+                                          "StringTableEntry does not consume the full tagged value",
+                                          GTableSection, reader.position()));
     return TableLayout{*flags, *id, *key};
 }
 

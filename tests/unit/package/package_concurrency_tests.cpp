@@ -1,8 +1,8 @@
 #include <atomic>
-#include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <cstdint>
 #include <iostream>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <string>
 #include <thread>
 #include <vector>
@@ -59,7 +59,7 @@ void test_concurrent_independent_package_operations() {
                 uasset_write_options write_options{};
                 uasset_write_options_init(&write_options);
                 if (uasset_package_write_memory(package, &write_options, &output, &output_size,
-                                            &error) != UASSET_OK ||
+                                                &error) != UASSET_OK ||
                     output_size != bytes.size()) {
                     failures.fetch_add(1);
                 }
@@ -79,7 +79,8 @@ void test_concurrent_independent_package_operations() {
 void test_concurrent_read_only_queries_on_same_handle() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;

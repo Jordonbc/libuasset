@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_serialization.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_serialization.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -19,8 +19,8 @@ void test_invalid_world_composition_tile_allocation_safe() {
                 uint8_t* sentinel = reinterpret_cast<uint8_t*>(&GOutputSentinel);
                 size_t sentinel_size = 13U;
                 const uasset_status status = uasset_world_composition_tile_encode(
-                    0U, 4U, uasset_name_ref{1, 0}, &info, nullptr, nullptr, nullptr, 0U, nullptr, 0U,
-                    &sentinel, &sentinel_size, nullptr);
+                    0U, 4U, uasset_name_ref{1, 0}, &info, nullptr, nullptr, nullptr, 0U, nullptr,
+                    0U, &sentinel, &sentinel_size, nullptr);
                 allocation_test::check(status == UASSET_ERROR_UNSUPPORTED_OPERATION &&
                                            sentinel ==
                                                reinterpret_cast<uint8_t*>(&GOutputSentinel) &&
@@ -38,7 +38,8 @@ void test_invalid_world_composition_tile_string_allocation_safe() {
     view.units = sizeof layer_text - 1U;
     view.ansi = layer_text;
     uasset_fstring_value* layer = nullptr;
-    allocation_test::check(uasset_fstring_create(&view, &layer, nullptr) == UASSET_OK && layer != nullptr,
+    allocation_test::check(uasset_fstring_create(&view, &layer, nullptr) == UASSET_OK &&
+                               layer != nullptr,
                            "layer FString creation", __LINE__);
     if (layer == nullptr) {
         return;

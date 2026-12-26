@@ -215,7 +215,8 @@ void test_public_report_api(void) {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -229,8 +230,8 @@ void test_public_report_api(void) {
     uasset_string message;
     std::memset(&section, 0, sizeof(section));
     std::memset(&message, 0, sizeof(message));
-    CHECK(uasset_semantic_validation_report_get(report, 0U, &severity, &section, &message, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_semantic_validation_report_get(report, 0U, &severity, &section, &message,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_semantic_validation_report_count(nullptr) == 0U);
     uasset_semantic_validation_report_release(nullptr);
     uasset_semantic_validation_report_release(report);
@@ -243,11 +244,14 @@ void test_public_report_api(void) {
     uasset_package handle;
     handle.package = std::move(mutated);
     uasset_semantic_validation_report* warning_report = nullptr;
-    CHECK(uasset_package_validate_semantic_consistency(&handle, &warning_report, &error) == UASSET_OK);
-    CHECK(warning_report != nullptr && uasset_semantic_validation_report_count(warning_report) >= 1U);
-    if (warning_report != nullptr && uasset_semantic_validation_report_count(warning_report) >= 1U) {
-        CHECK(uasset_semantic_validation_report_get(warning_report, 0U, &severity, &section, &message,
-                                                &error) == UASSET_OK);
+    CHECK(uasset_package_validate_semantic_consistency(&handle, &warning_report, &error) ==
+          UASSET_OK);
+    CHECK(warning_report != nullptr &&
+          uasset_semantic_validation_report_count(warning_report) >= 1U);
+    if (warning_report != nullptr &&
+        uasset_semantic_validation_report_count(warning_report) >= 1U) {
+        CHECK(uasset_semantic_validation_report_get(warning_report, 0U, &severity, &section,
+                                                    &message, &error) == UASSET_OK);
         CHECK(severity == UASSET_SEVERITY_WARNING && section.length != 0U && message.length != 0U);
         uasset_string_release(&section);
         uasset_string_release(&message);

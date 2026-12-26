@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -115,8 +115,8 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK ||
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK ||
         export_index != 0U) {
         return PackageOwner(nullptr, uasset_package_release);
     }
@@ -245,7 +245,7 @@ void test_frame(const FrameCase& frame, bool swapped) {
         std::memset(&boundary_info, 0x5A, sizeof(boundary_info));
         uint8_t found = 0U;
         CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundary_info, &found,
-                                                            nullptr) == UASSET_OK);
+                                                                nullptr) == UASSET_OK);
         CHECK(found == 1U && boundary_info.struct_size == sizeof(boundary_info) &&
               boundary_info.family == frame.family &&
               boundary_info.payload_size == payload.size() &&
@@ -374,14 +374,14 @@ void test_malformed_boundaries(bool swapped) {
         uasset_object_payload_info info;
         std::memset(&info, 0x5A, sizeof(info));
         uint8_t found = 1U;
-        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &info, &found, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &info, &found,
+                                                                nullptr) == UASSET_OK);
         CHECK(found == 0U && info.struct_size == sizeof(info) && info.family == 0U &&
               info.payload_size == 0U);
-        CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 1U, &info, &found, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_object_graph_get_export_payload_boundaries(nullptr, 0U, &info, &found, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(
+                  graph, 1U, &info, &found, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_object_graph_get_export_payload_boundaries(
+                  nullptr, 0U, &info, &found, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_object_graph_release(graph);
     }
 }

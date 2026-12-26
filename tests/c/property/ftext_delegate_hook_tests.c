@@ -42,7 +42,8 @@ static void base_text(uint8_t* out, size_t* at, const char* source) {
 }
 
 static uasset_status key_callback(void* user_data, const uint8_t* data, size_t available,
-                              size_t* consumed, uasset_string* out_key_text, uasset_error* error) {
+                                  size_t* consumed, uasset_string* out_key_text,
+                                  uasset_error* error) {
     int* calls = (int*)user_data;
     (void)error;
     ++*calls;
@@ -63,8 +64,8 @@ static uasset_status key_callback(void* user_data, const uint8_t* data, size_t a
 }
 
 static uasset_status payload_callback(void* user_data, const uint8_t* data, size_t available,
-                                  uasset_delegate_payload_value* out_value, size_t* consumed,
-                                  uasset_error* error) {
+                                      uasset_delegate_payload_value* out_value, size_t* consumed,
+                                      uasset_error* error) {
     int* calls = (int*)user_data;
     (void)error;
     ++*calls;
@@ -122,8 +123,8 @@ static void test_named_format_hook(void) {
     gates.named_format_hook = &hook;
     uasset_property_value* decoded = NULL;
     size_t consumed = 0;
-    CHECK(uasset_package_decode_ftext_value(package, value, at, &gates, &decoded, &consumed, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_ftext_value(package, value, at, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_OK &&
           decoded != NULL && consumed == at);
     CHECK(calls == 1);
     if (decoded != NULL) {
@@ -146,8 +147,8 @@ static void test_named_format_hook(void) {
         decoded = NULL;
     }
     gates.named_format_hook = NULL;
-    CHECK(uasset_package_decode_ftext_value(package, value, at, &gates, &decoded, &consumed, NULL) ==
-              UASSET_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(uasset_package_decode_ftext_value(package, value, at, &gates, &decoded, &consumed,
+                                            NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == NULL);
     uasset_package_release(package);
 }
@@ -181,8 +182,8 @@ static void test_delegate_payload_hook(void) {
     uasset_script_delegate_value out;
     memset(&out, 0, sizeof(out));
     size_t consumed = 0;
-    CHECK(uasset_package_decode_script_delegate(package, record, at, &hook, &out, &consumed, NULL) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_script_delegate(package, record, at, &hook, &out, &consumed,
+                                                NULL) == UASSET_OK &&
           consumed == at);
     CHECK(calls == 1 && out.has_payload == 1U && out.payload_schema_kind == 9U &&
           out.payload_scalar == 0x0102030405060708ULL && out.payload_text.data != NULL &&
@@ -192,7 +193,7 @@ static void test_delegate_payload_hook(void) {
     uasset_script_delegate_value unchanged;
     unchanged.struct_size = 42U;
     CHECK(uasset_package_decode_script_delegate(package, record, at, NULL, &unchanged, &consumed,
-                                            NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                NULL) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           unchanged.struct_size == 42U);
     uasset_package_release(package);
 }

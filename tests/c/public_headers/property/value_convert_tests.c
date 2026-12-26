@@ -1,7 +1,7 @@
 #include <libuasset/advanced/property/value_convert.h>
 
 static uasset_status unused_resolver(void* user_data, const char* enum_path,
-                                 const uasset_enum_schema** out_schema, uasset_error* error) {
+                                     const uasset_enum_schema** out_schema, uasset_error* error) {
     (void)user_data;
     (void)enum_path;
     (void)out_schema;
@@ -21,7 +21,8 @@ int main(void) {
         NULL, NULL, 0U, &destination, &options, NULL, NULL);
     return info.struct_size == 0U && destination.struct_size == 0U &&
                    options.enum_resolver == unused_resolver &&
-                   status == UASSET_ERROR_INVALID_ARGUMENT && decode_status == UASSET_ERROR_INVALID_ARGUMENT
+                   status == UASSET_ERROR_INVALID_ARGUMENT &&
+                   decode_status == UASSET_ERROR_INVALID_ARGUMENT
                ? 0
                : 1;
 }

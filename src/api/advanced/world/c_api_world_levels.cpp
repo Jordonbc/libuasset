@@ -58,9 +58,9 @@ libuasset::Status validate_reference(const libuasset::Package& package, std::int
 
 } // namespace
 
-uasset_status uasset_package_decode_world_native(const uasset_package* package, uint32_t export_index,
-                                         uint32_t archive_mode, uasset_world_native** out,
-                                         uasset_error* error) {
+uasset_status uasset_package_decode_world_native(const uasset_package* package,
+                                                 uint32_t export_index, uint32_t archive_mode,
+                                                 uasset_world_native** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -207,7 +207,7 @@ uint32_t uasset_world_native_level_count(const uasset_world_native* native) {
 }
 
 uasset_status uasset_world_native_get_level_ref(const uasset_world_native* native, uint32_t index,
-                                        int32_t* out_ref, uasset_error* error) {
+                                                int32_t* out_ref, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -226,7 +226,7 @@ int32_t uasset_world_native_current_level(const uasset_world_native* native) {
 }
 
 uasset_status uasset_world_native_get_url(const uasset_world_native* native, uasset_string* out_url,
-                                  uasset_error* error) {
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -248,8 +248,9 @@ void uasset_world_native_release(uasset_world_native* native) {
 }
 
 uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                        uint8_t legacy_trans_array, uasset_level_actors_info* out,
-                                        size_t* out_consumed, uasset_error* error) {
+                                                uint8_t legacy_trans_array,
+                                                uasset_level_actors_info* out, size_t* out_consumed,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -298,7 +299,7 @@ uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* 
 }
 
 uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size, uint8_t swapped,
-                                    uint32_t index, int32_t* out_ref, uasset_error* error) {
+                                            uint32_t index, int32_t* out_ref, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -336,8 +337,8 @@ uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size, ui
 }
 
 uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                        uint32_t* out_guid_words, size_t* out_consumed,
-                                        uasset_error* error) {
+                                                uint32_t* out_guid_words, size_t* out_consumed,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -365,9 +366,9 @@ uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* 
         GSection, "Unexpected actor instance GUID decode failure");
 }
 
-uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                              uint32_t* out_guid_words, size_t* out_consumed,
-                                              uasset_error* error) {
+uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* data,
+                                                      size_t size, uint32_t* out_guid_words,
+                                                      size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -394,8 +395,9 @@ uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uin
 }
 
 uasset_status uasset_level_instance_id_hash(const uint8_t* container_id, size_t container_size,
-                                    const uint8_t* actor_fname_bytes, size_t actor_fname_size,
-                                    uint64_t* out_hash, uasset_error* error) {
+                                            const uint8_t* actor_fname_bytes,
+                                            size_t actor_fname_size, uint64_t* out_hash,
+                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -416,8 +418,10 @@ uasset_status uasset_level_instance_id_hash(const uint8_t* container_id, size_t 
         GSection, "Unexpected level instance hash failure");
 }
 
-uasset_status uasset_package_get_world_setting_custom_version(const uasset_package* package, uint8_t* out_found,
-                                                      int32_t* out_version, uasset_error* error) {
+uasset_status uasset_package_get_world_setting_custom_version(const uasset_package* package,
+                                                              uint8_t* out_found,
+                                                              int32_t* out_version,
+                                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

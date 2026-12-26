@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/export_prefix.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -184,7 +184,8 @@ Fixture make_fixture(bool swapped, std::int32_t version) {
     }
     for (std::uint32_t index = 0U; index < N_COUNT; ++index) {
         std::uint32_t added = 0U;
-        CHECK(uasset_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_add_name(fixture.owner.get(), GNames[index], &added, nullptr) ==
+                  UASSET_OK &&
               added == index);
     }
     fixture.unknown_class_index =
@@ -210,8 +211,8 @@ std::uint32_t add_export(uasset_package* package, std::int32_t class_index, cons
     entry.script_serialization_start_offset = start;
     entry.script_serialization_end_offset = end;
     std::uint32_t index = 0U;
-    CHECK(uasset_package_add_export(package, &entry, payload.data(), payload.size(), &index, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(package, &entry, payload.data(), payload.size(), &index,
+                                    nullptr) == UASSET_OK);
     return index;
 }
 
@@ -306,7 +307,7 @@ void test_legacy_frames() {
             uasset_export_prefix_info info;
             std::memset(&info, GCanary, sizeof(info));
             CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info,
-                                                           nullptr) == UASSET_OK);
+                                                               nullptr) == UASSET_OK);
             CHECK(info.struct_size == sizeof(info) &&
                   info.framing == UASSET_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT);
             CHECK(info.class_index == fixture.exact_object_class_index && info.tag_count == 1U &&
@@ -331,7 +332,7 @@ void expect_rejected(const Fixture& fixture, std::uint32_t export_index, uasset_
     std::memset(&info, GCanary, sizeof(info));
     const uasset_export_prefix_info before = info;
     CHECK(uasset_package_detect_export_property_prefix(fixture.owner.get(), export_index, &info,
-                                                   nullptr) == expected);
+                                                       nullptr) == expected);
     CHECK(std::memcmp(&info, &before, sizeof(info)) == 0);
 }
 

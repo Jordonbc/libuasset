@@ -89,9 +89,9 @@ std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> befo
         return {};
     }
     const std::vector<std::uint8_t> replacement(replacement_size, kEditedByte);
-    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0,
-                                        static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(
+              package.get(), kFirstExport, replacement.data(), replacement.size(), 0,
+              static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
     std::uint8_t* output = nullptr;
     std::size_t length = 0;
     const uasset_status status =
@@ -134,7 +134,8 @@ std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> befo
     }
     for (std::uint32_t index : {kFirstExport, kSecondExport, kLastExport}) {
         uasset_export_info original{}, edited{};
-        CHECK(uasset_package_get_export(original_package.get(), index, &original, &error) == UASSET_OK);
+        CHECK(uasset_package_get_export(original_package.get(), index, &original, &error) ==
+              UASSET_OK);
         CHECK(uasset_package_get_export(reopened.get(), index, &edited, &error) == UASSET_OK);
         CHECK(original.serial_offset == edited.serial_offset);
         CHECK(edited.serial_size ==
@@ -167,9 +168,9 @@ void check_resize_refused(std::span<const std::uint8_t> before, const char* path
         return;
     }
     const std::vector<std::uint8_t> replacement(replacement_size, kEditedByte);
-    CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0,
-                                        static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(
+              package.get(), kFirstExport, replacement.data(), replacement.size(), 0,
+              static_cast<std::int64_t>(kScriptEnd), &error) == UASSET_OK);
     uasset_write_options options;
     uasset_write_options_init(&options);
     options.verify_after_write = 0;
@@ -185,7 +186,8 @@ void check_resize_refused(std::span<const std::uint8_t> before, const char* path
         file.put(static_cast<char>(kSentinelByte));
         CHECK(static_cast<bool>(file));
     }
-    CHECK(uasset_package_write_file(package.get(), path, &options, &error) == UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_package_write_file(package.get(), path, &options, &error) ==
+          UASSET_ERROR_PRESERVATION);
     {
         std::ifstream file(path, std::ios::binary);
         CHECK(file.get() == kSentinelByte);

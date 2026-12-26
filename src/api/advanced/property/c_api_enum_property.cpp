@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/enum_property.h>
 
 #include <algorithm>
 #include <array>
@@ -12,9 +12,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
+#include "api/common/c_api_numeric_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "core/numeric_types.h"
 #include "core/parse_limits.h"
+#include "property/numeric_scalar_codec.h"
 #include "schema/enum_schema.h"
 
 using namespace libuasset;
@@ -33,13 +36,40 @@ uasset_name_ref public_name(const NameRef& name) noexcept {
     return uasset_name_ref{name.index, name.number};
 }
 
+uint32_t public_enum_resolution(EnumResolution resolution) noexcept {
+    switch (resolution) {
+    case EnumResolution::member:
+        return UASSET_ENUM_RESOLUTION_MEMBER;
+    case EnumResolution::bitfield:
+        return UASSET_ENUM_RESOLUTION_BITFIELD;
+    case EnumResolution::none:
+        return UASSET_ENUM_RESOLUTION_NONE;
+    case EnumResolution::fallback:
+        return UASSET_ENUM_RESOLUTION_FALLBACK;
+    }
+    return UASSET_ENUM_RESOLUTION_FALLBACK;
+}
+
+uint32_t public_enum_warning(EnumConversionWarning warning) noexcept {
+    switch (warning) {
+    case EnumConversionWarning::none:
+        return UASSET_ENUM_CONVERSION_WARNING_NONE;
+    case EnumConversionWarning::invalid_non_flag_maximum:
+        return UASSET_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM;
+    case EnumConversionWarning::invalid_flag_zero:
+        return UASSET_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO;
+    }
+    return UASSET_ENUM_CONVERSION_WARNING_NONE;
+}
+
 bool integral_leaf(const TypeNameNode& type) {
     if (type.name.number != 0 || !type.children.empty())
         return false;
     if (type.name_text == "ByteProperty")
         return true;
     const NumericType* numeric = numeric_type(type.name_text);
-    return numeric && numeric->kind != UASSET_NUMERIC_FLOAT && numeric->kind != UASSET_NUMERIC_DOUBLE;
+    return numeric && numeric->kind != NumericKind::float32 &&
+           numeric->kind != NumericKind::float64;
 }
 
 /** Stored enum descriptor identity and serialized type-tree names. */
@@ -146,7 +176,7 @@ ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_ran
 }
 
 uasset_status patch(Package& package, uint32_t export_index, const Field& field,
-                std::span<const uint8_t> bytes, uasset_error* error) {
+                    std::span<const uint8_t> bytes, uasset_error* error) {
     if (std::equal(bytes.begin(), bytes.end(), field.raw().begin()))
         return UASSET_OK;
     std::vector<uint8_t> replacement(field.payload.begin(), field.payload.end());
@@ -160,7 +190,8 @@ uasset_status patch(Package& package, uint32_t export_index, const Field& field,
 }
 } // namespace
 
-uasset_status uasset_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out, uasset_error* error) {
+uasset_status uasset_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -177,7 +208,8 @@ uasset_status uasset_byte_value_decode(const uint8_t* data, size_t size, uint8_t
         kSection);
 }
 
-uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size, uasset_error* error) {
+uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size,
+                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -192,22 +224,25 @@ uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size,
 }
 
 uasset_status uasset_enum_value_decode(uasset_package* package, const uint8_t* data, size_t size,
-                               uasset_name_ref* out, uasset_error* error) {
+                                       uasset_name_ref* out, uasset_error* error) {
     return uasset_package_decode_name_value(package, data, size, out, error);
 }
 
-uasset_status uasset_enum_value_encode(uasset_package* package, uasset_name_ref value, uint8_t* out, size_t size,
-                               uasset_error* error) {
+uasset_status uasset_enum_value_encode(uasset_package* package, uasset_name_ref value, uint8_t* out,
+                                       size_t size, uasset_error* error) {
     return uasset_package_encode_name_value(package, value, out, size, error);
 }
 
-uasset_status uasset_package_get_byte_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uint8_t* out, uasset_error* error) {
+uasset_status uasset_package_get_byte_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uint8_t* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const auto field = locate(package->package, *range, ordinal, false);
             if (!field)
                 return set_error(error, field.error());
@@ -217,8 +252,10 @@ uasset_status uasset_package_get_byte_property(uasset_package* package, const ua
         kSection);
 }
 
-uasset_status uasset_package_set_byte_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uint8_t value, uasset_error* error) {
+uasset_status uasset_package_set_byte_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uint8_t value,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -232,20 +269,22 @@ uasset_status uasset_package_set_byte_property(uasset_package* package, const ua
         kSection);
 }
 
-uasset_status uasset_package_get_enum_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uasset_stored_enum_value* out,
-                                       uasset_error* error) {
+uasset_status uasset_package_get_enum_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_stored_enum_value* out,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const auto field = locate(package->package, *range, ordinal, true);
             if (!field)
                 return set_error(error, field.error());
             uasset_name_ref name{};
             const auto status = uasset_package_decode_name_value(package, field->raw().data(),
-                                                             field->size, &name, error);
+                                                                 field->size, &name, error);
             if (status != UASSET_OK)
                 return status;
             uasset_stored_enum_value result{};
@@ -261,9 +300,10 @@ uasset_status uasset_package_get_enum_property(uasset_package* package, const ua
         kSection);
 }
 
-uasset_status uasset_package_set_enum_property(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uasset_stored_enum_value value,
-                                       uasset_error* error) {
+uasset_status uasset_package_set_enum_property(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_stored_enum_value value,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -277,12 +317,12 @@ uasset_status uasset_package_set_enum_property(uasset_package* package, const ua
                               "Replacement enum descriptor does not match");
             uasset_name_ref stored{};
             const auto decoded = uasset_package_decode_name_value(package, field->raw().data(),
-                                                              field->size, &stored, error);
+                                                                  field->size, &stored, error);
             if (decoded != UASSET_OK)
                 return decoded;
             std::array<uint8_t, kEnumNameWidth> bytes{};
-            const auto encoded = uasset_package_encode_name_value(package, value.entry, bytes.data(),
-                                                              bytes.size(), error);
+            const auto encoded = uasset_package_encode_name_value(
+                package, value.entry, bytes.data(), bytes.size(), error);
             if (encoded != UASSET_OK)
                 return encoded;
             return patch(package->package, range->export_index, *field, bytes, error);
@@ -357,17 +397,17 @@ ValueResult<NumericEnumField> locate_numeric_enum_field(const Package& package,
         field.stored_unsigned = true;
     } else {
         const NumericType* numeric = numeric_type(tag.root_type_name);
-        if (numeric == nullptr || numeric->kind == UASSET_NUMERIC_FLOAT ||
-            numeric->kind == UASSET_NUMERIC_DOUBLE) {
+        if (numeric == nullptr || numeric->kind == NumericKind::float32 ||
+            numeric->kind == NumericKind::float64) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                               "Stored tag is not an integer numeric property",
                                               kSection));
         }
         field.width = static_cast<uint32_t>(numeric->width);
-        field.numeric_kind = numeric->kind;
-        field.stored_unsigned = numeric->kind == UASSET_NUMERIC_UINT16 ||
-                                numeric->kind == UASSET_NUMERIC_UINT32 ||
-                                numeric->kind == UASSET_NUMERIC_UINT64;
+        field.numeric_kind = numeric_kind_id(numeric->kind);
+        field.stored_unsigned = numeric->kind == NumericKind::uint16 ||
+                                numeric->kind == NumericKind::uint32 ||
+                                numeric->kind == NumericKind::uint64;
     }
     if (tag.value_size != field.width) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
@@ -387,46 +427,48 @@ ValueResult<NumericEnumField> locate_numeric_enum_field(const Package& package,
 
 /** Decodes preserved stored numeric bytes into raw bits and signed interpretation. */
 uasset_status decode_stored_numeric(const Package& package, const NumericEnumField& field,
-                                uint64_t& out_bits, int64_t& out_value, uasset_error* error) {
+                                    uint64_t& out_bits, int64_t& out_value, uasset_error* error) {
     const uint8_t* raw = field.payload.data() + field.value_offset;
     if (field.numeric_kind == 0U) {
         out_bits = raw[0];
         out_value = static_cast<int64_t>(raw[0]);
         return UASSET_OK;
     }
-    uasset_numeric_value value{};
-    const uasset_status decoded = uasset_numeric_decode(field.numeric_kind, package.byte_swapped ? 1U : 0U,
-                                                raw, field.width, &value, error);
-    if (decoded != UASSET_OK) {
-        return decoded;
+    const NumericType* type = numeric_type_from_public(field.numeric_kind);
+    const ValueResult<NumericValue> value =
+        type == nullptr ? std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                                     "Unsupported stored numeric kind", kSection))
+                        : decode_numeric_scalar(*type, package.byte_swapped, {raw, field.width});
+    if (!value) {
+        return set_error(error, value.error());
     }
-    switch (field.numeric_kind) {
-    case UASSET_NUMERIC_INT8:
-        out_value = value.value.i8;
-        out_bits = static_cast<uint8_t>(value.value.i8);
+    switch (value->kind) {
+    case NumericKind::int8:
+        out_value = value->value.i8;
+        out_bits = static_cast<uint8_t>(value->value.i8);
         break;
-    case UASSET_NUMERIC_INT16:
-        out_value = value.value.i16;
-        out_bits = static_cast<uint16_t>(value.value.i16);
+    case NumericKind::int16:
+        out_value = value->value.i16;
+        out_bits = static_cast<uint16_t>(value->value.i16);
         break;
-    case UASSET_NUMERIC_INT32:
-        out_value = value.value.i32;
-        out_bits = static_cast<uint32_t>(value.value.i32);
+    case NumericKind::int32:
+        out_value = value->value.i32;
+        out_bits = static_cast<uint32_t>(value->value.i32);
         break;
-    case UASSET_NUMERIC_INT64:
-        out_value = value.value.i64;
-        out_bits = static_cast<uint64_t>(value.value.i64);
+    case NumericKind::int64:
+        out_value = value->value.i64;
+        out_bits = static_cast<uint64_t>(value->value.i64);
         break;
-    case UASSET_NUMERIC_UINT16:
-        out_bits = value.value.u16;
+    case NumericKind::uint16:
+        out_bits = value->value.u16;
         out_value = static_cast<int64_t>(out_bits);
         break;
-    case UASSET_NUMERIC_UINT32:
-        out_bits = value.value.u32;
+    case NumericKind::uint32:
+        out_bits = value->value.u32;
         out_value = static_cast<int64_t>(out_bits);
         break;
-    case UASSET_NUMERIC_UINT64:
-        out_bits = value.value.u64;
+    case NumericKind::uint64:
+        out_bits = value->value.u64;
         std::memcpy(&out_value, &out_bits, sizeof(out_value));
         break;
     default:
@@ -438,15 +480,19 @@ uasset_status decode_stored_numeric(const Package& package, const NumericEnumFie
 } // namespace
 
 uasset_status uasset_enum_resolve_name(const char* entry_name, const uasset_enum_schema* schema,
-                               uasset_enum_resolved_value* out, uasset_error* error) {
+                                       uasset_enum_resolved_value* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (entry_name == nullptr || schema == nullptr || out == nullptr)
                 return invalid_argument(error, "Enum entry name, schema and output are required");
             const ParseLimits limits{};
+            const ValueResult<EnumSchemaDefinition> definition =
+                adapt_enum_schema(*schema, limits, kSection);
+            if (!definition)
+                return set_error(error, definition.error());
             EnumSchemaIndex index;
-            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            const Status validated = build_enum_schema_index(*definition, limits, index, kSection);
             if (!validated)
                 return set_error(error, validated.error());
             std::size_t length = 0U;
@@ -455,20 +501,22 @@ uasset_status uasset_enum_resolve_name(const char* entry_name, const uasset_enum
             if (length == 0U)
                 return invalid_argument(error, "Enum entry name must not be empty");
             const std::string_view text(entry_name, length);
+            EnumResolvedValue resolved;
+            resolve_enum_text(text, text == GEnumNoneEntryName, index, resolved);
             uasset_enum_resolved_value result{};
-            resolve_enum_text(text, text == GEnumNoneEntryName, index, result);
+            result.struct_size = static_cast<uint32_t>(sizeof(result));
+            result.resolution = public_enum_resolution(resolved.resolution);
+            result.value = resolved.value;
             *out = result;
             return UASSET_OK;
         },
         kSection, "Unexpected enum name resolution error");
 }
 
-uasset_status uasset_package_get_enum_property_resolved(uasset_package* package,
-                                                const uasset_tagged_stream_range* range,
-                                                uint32_t ordinal, const uasset_enum_schema* schema,
-                                                uasset_stored_enum_value* out_raw,
-                                                uasset_enum_resolved_value* out_resolved,
-                                                uasset_error* error) {
+uasset_status uasset_package_get_enum_property_resolved(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    const uasset_enum_schema* schema, uasset_stored_enum_value* out_raw,
+    uasset_enum_resolved_value* out_resolved, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -477,8 +525,12 @@ uasset_status uasset_package_get_enum_property_resolved(uasset_package* package,
                 return invalid_argument(
                     error, "Package, range, schema and resolution outputs are required");
             const ParseLimits limits = package->package.limits;
+            const ValueResult<EnumSchemaDefinition> definition =
+                adapt_enum_schema(*schema, limits, kSection);
+            if (!definition)
+                return set_error(error, definition.error());
             EnumSchemaIndex index;
-            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            const Status validated = build_enum_schema_index(*definition, limits, index, kSection);
             if (!validated)
                 return set_error(error, validated.error());
             uasset_stored_enum_value raw{};
@@ -500,10 +552,14 @@ uasset_status uasset_package_get_enum_property_resolved(uasset_package* package,
                                         "Stored enum entry name exceeds supported length",
                                         kSection);
             }
-            uasset_enum_resolved_value resolved_value{};
+            EnumResolvedValue resolved_value;
             resolve_enum_text(text, is_none, index, resolved_value);
+            uasset_enum_resolved_value public_resolved{};
+            public_resolved.struct_size = static_cast<uint32_t>(sizeof(public_resolved));
+            public_resolved.resolution = public_enum_resolution(resolved_value.resolution);
+            public_resolved.value = resolved_value.value;
             *out_raw = raw;
-            *out_resolved = resolved_value;
+            *out_resolved = public_resolved;
             return UASSET_OK;
         },
         kSection, "Unexpected enum property resolution error");
@@ -522,8 +578,13 @@ uasset_status uasset_package_get_numeric_enum_property_converted(
                     error, "Package, range, schema and conversion outputs are required");
             }
             const ParseLimits limits = package->package.limits;
+            const ValueResult<EnumSchemaDefinition> definition =
+                adapt_enum_schema(*schema, limits, kSection);
+            if (!definition) {
+                return set_error(error, definition.error());
+            }
             EnumSchemaIndex index;
-            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            const Status validated = build_enum_schema_index(*definition, limits, index, kSection);
             if (!validated) {
                 return set_error(error, validated.error());
             }
@@ -544,7 +605,7 @@ uasset_status uasset_package_get_numeric_enum_property_converted(
                 return decoded;
             }
             const bool stored_negative = !field->stored_unsigned && stored_value < 0;
-            const uasset_enum_numeric_conversion_result result = convert_numeric_value(
+            const EnumNumericConversionResult result = convert_numeric_value(
                 index, raw_bits, stored_value, field->stored_unsigned, stored_negative);
             uasset_numeric_enum_raw_value raw{};
             raw.struct_size = static_cast<uint32_t>(sizeof(raw));
@@ -554,8 +615,14 @@ uasset_status uasset_package_get_numeric_enum_property_converted(
             raw.raw_bits = raw_bits;
             raw.stored_value = stored_value;
             std::memcpy(raw.raw_bytes, field->payload.data() + field->value_offset, field->width);
+            uasset_enum_numeric_conversion_result public_result{};
+            public_result.struct_size = static_cast<uint32_t>(sizeof(public_result));
+            public_result.resolution = public_enum_resolution(result.resolution);
+            public_result.warning = public_enum_warning(result.warning);
+            public_result.destination_width = result.destination_width;
+            public_result.value = result.value;
             *out_raw = raw;
-            *out_result = result;
+            *out_result = public_result;
             return UASSET_OK;
         },
         kSection, "Unexpected numeric enum conversion error");

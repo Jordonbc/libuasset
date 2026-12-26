@@ -148,11 +148,10 @@ struct uasset_tagged_struct_field {
  *
  * On success release *out_data with uasset_buffer_release. On failure both
  * outputs are untouched. error may be NULL. */
-UASSET_API uasset_status uasset_package_encode_tagged_struct_value(const uasset_package* package,
-                                                       uasset_name_ref term_none,
-                                                       const uasset_tagged_struct_field* fields,
-                                                       size_t field_count, uint8_t** out_data,
-                                                       size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_encode_tagged_struct_value(
+    const uasset_package* package, uasset_name_ref term_none,
+    const uasset_tagged_struct_field* fields, size_t field_count, uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 #ifdef __cplusplus
 }

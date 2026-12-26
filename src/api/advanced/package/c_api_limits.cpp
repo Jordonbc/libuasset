@@ -9,9 +9,9 @@
 #include <stdexcept>
 
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_parse_limits_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "core/parse_limits.h"
-#include "core/public_parse_limits.h"
 #include "package/package.h"
 
 namespace {
@@ -22,6 +22,7 @@ using libuasset::ParseLimits;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_open_options;
+using libuasset::c_api_detail::parse_public_parse_limits;
 using libuasset::c_api_detail::path_from_utf8;
 using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
@@ -39,15 +40,16 @@ uasset_package* allocate_handle(ValueResult<libuasset::Package> loaded, uasset_e
         handle->package = std::move(*loaded);
         return handle.release();
     } catch (const std::bad_alloc&) {
-        set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
+        set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate package handle",
+                          GSection);
         return nullptr;
     } catch (const std::length_error&) {
         set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
                           GSection);
         return nullptr;
     } catch (...) {
-        set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package handle allocation failure",
-                          GSection);
+        set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                          "Unexpected package handle allocation failure", GSection);
         return nullptr;
     }
 }
@@ -74,8 +76,9 @@ void uasset_parse_limits_init(uasset_parse_limits* limits) {
 }
 
 uasset_package* uasset_package_open_memory_with_limits(const uint8_t* data, size_t size,
-                                               const uasset_open_options* options,
-                                               const uasset_parse_limits* limits, uasset_error* error) try {
+                                                       const uasset_open_options* options,
+                                                       const uasset_parse_limits* limits,
+                                                       uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -93,7 +96,7 @@ uasset_package* uasset_package_open_memory_with_limits(const uint8_t* data, size
         return nullptr;
     }
     ParseLimits parsed;
-    if (!libuasset::parse_public_parse_limits(limits, parsed)) {
+    if (!parse_public_parse_limits(limits, parsed)) {
         make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                           "uasset_parse_limits is malformed or out of range", GSection);
         return nullptr;
@@ -111,15 +114,19 @@ uasset_package* uasset_package_open_memory_with_limits(const uint8_t* data, size
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                      GSection);
     return nullptr;
 } catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected memory package load failure", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected memory package load failure",
+                      GSection);
     return nullptr;
 }
 
-uasset_package* uasset_package_open_file_with_limits(const char* path_utf8, const uasset_open_options* options,
-                                             const uasset_parse_limits* limits, uasset_error* error) try {
+uasset_package* uasset_package_open_file_with_limits(const char* path_utf8,
+                                                     const uasset_open_options* options,
+                                                     const uasset_parse_limits* limits,
+                                                     uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
     }
@@ -137,7 +144,7 @@ uasset_package* uasset_package_open_file_with_limits(const char* path_utf8, cons
         return nullptr;
     }
     ParseLimits parsed;
-    if (!libuasset::parse_public_parse_limits(limits, parsed)) {
+    if (!parse_public_parse_limits(limits, parsed)) {
         make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                           "uasset_parse_limits is malformed or out of range", GSection);
         return nullptr;
@@ -151,9 +158,11 @@ uasset_package* uasset_package_open_file_with_limits(const char* path_utf8, cons
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                      GSection);
     return nullptr;
 } catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected file package load failure", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected file package load failure",
+                      GSection);
     return nullptr;
 }

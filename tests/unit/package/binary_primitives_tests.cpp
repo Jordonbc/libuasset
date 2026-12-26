@@ -99,8 +99,8 @@ void test_engine_version_decode_both_endian() {
         branch.length = 123U;
         std::size_t consumed = 77U;
         uasset_error error = {};
-        CHECK(uasset_engine_version_decode(order, input.data(), input.size(), &info, &branch, &consumed,
-                                       &error) == UASSET_OK);
+        CHECK(uasset_engine_version_decode(order, input.data(), input.size(), &info, &branch,
+                                           &consumed, &error) == UASSET_OK);
         CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
         CHECK(info.present == 1U);
         CHECK(info.major == GEngineMajor && info.minor == GEngineMinor &&
@@ -122,8 +122,8 @@ void test_engine_version_decode_both_endian() {
         std::memset(&info, 0, sizeof(info));
         branch = uasset_string{};
         consumed = 0U;
-        CHECK(uasset_engine_version_decode(order, plain.data(), plain.size(), &info, &branch, &consumed,
-                                       nullptr) == UASSET_OK);
+        CHECK(uasset_engine_version_decode(order, plain.data(), plain.size(), &info, &branch,
+                                           &consumed, nullptr) == UASSET_OK);
         CHECK(info.major == GEngineMajor && info.minor == GEngineMinor && info.patch == 0U);
         CHECK(info.is_licensee_build == 0U);
         CHECK(info.changelist == GChangelistNumber);
@@ -146,8 +146,9 @@ void test_engine_version_decode_both_endian() {
             bad_branch.length = 9U;
             const uasset_string before_branch = bad_branch;
             std::size_t bad_consumed = 55U;
-            CHECK(uasset_engine_version_decode(order, bad.data(), bad.size(), &bad_info, &bad_branch,
-                                           &bad_consumed, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+            CHECK(uasset_engine_version_decode(order, bad.data(), bad.size(), &bad_info,
+                                               &bad_branch, &bad_consumed,
+                                               nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
             CHECK(std::memcmp(&bad_info, &before_info, sizeof(bad_info)) == 0);
             CHECK(bad_branch.data == before_branch.data &&
                   bad_branch.length == before_branch.length);
@@ -207,12 +208,12 @@ void test_packed_integer_decode() {
         const std::vector<std::uint8_t> max_u32 = {0xFFU, 0xFFU, 0xFFU, 0xFFU, 0x1EU};
         std::uint32_t value32 = 0U;
         std::size_t consumed = 0U;
-        CHECK(uasset_packed_u32_decode(max_u32.data(), max_u32.size(), &value32, &consumed, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_packed_u32_decode(max_u32.data(), max_u32.size(), &value32, &consumed,
+                                       nullptr) == UASSET_OK);
         CHECK(value32 == 0xFFFFFFFFU && consumed == max_u32.size());
         std::uint64_t value64 = 0U;
-        CHECK(uasset_packed_u64_decode(max_u32.data(), max_u32.size(), &value64, &consumed, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_packed_u64_decode(max_u32.data(), max_u32.size(), &value64, &consumed,
+                                       nullptr) == UASSET_OK);
         CHECK(value64 == 0xFFFFFFFFULL && consumed == max_u32.size());
     }
     {
@@ -220,8 +221,8 @@ void test_packed_integer_decode() {
                                                    0xFFU, 0xFFU, 0xFFU, 0xFFU, 0x02U};
         std::uint64_t value64 = 0U;
         std::size_t consumed = 0U;
-        CHECK(uasset_packed_u64_decode(max_u64.data(), max_u64.size(), &value64, &consumed, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_packed_u64_decode(max_u64.data(), max_u64.size(), &value64, &consumed,
+                                       nullptr) == UASSET_OK);
         CHECK(value64 == 0xFFFFFFFFFFFFFFFFULL && consumed == max_u64.size());
     }
     {
@@ -231,12 +232,12 @@ void test_packed_integer_decode() {
         widened[9] = 0x00U;
         std::uint32_t value32 = 0U;
         std::size_t consumed = 0U;
-        CHECK(uasset_packed_u32_decode(widened.data(), widened.size(), &value32, &consumed, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_packed_u32_decode(widened.data(), widened.size(), &value32, &consumed,
+                                       nullptr) == UASSET_OK);
         CHECK(value32 == 1U && consumed == 10U);
         std::uint64_t value64 = 0U;
-        CHECK(uasset_packed_u64_decode(widened.data(), widened.size(), &value64, &consumed, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_packed_u64_decode(widened.data(), widened.size(), &value64, &consumed,
+                                       nullptr) == UASSET_OK);
         CHECK(value64 == 1U && consumed == 10U);
     }
     {
@@ -246,12 +247,12 @@ void test_packed_integer_decode() {
         std::uint64_t value64 = 0U;
         std::size_t consumed = 0U;
         CHECK(uasset_packed_u64_decode(high_bit.data(), high_bit.size(), &value64, &consumed,
-                                   nullptr) == UASSET_OK);
+                                       nullptr) == UASSET_OK);
         CHECK(value64 == 0x8000000000000000ULL && consumed == 10U);
         std::uint32_t value32 = 0xDEADBEEFU;
         consumed = 33U;
         CHECK(uasset_packed_u32_decode(high_bit.data(), high_bit.size(), &value32, &consumed,
-                                   nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                       nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(value32 == 0xDEADBEEFU && consumed == 33U);
     }
     {
@@ -276,13 +277,13 @@ void test_packed_integer_decode() {
         for (const std::vector<std::uint8_t>& bad : {overlong, overflow}) {
             std::uint32_t value32 = 0x12345678U;
             std::size_t consumed32 = 22U;
-            CHECK(uasset_packed_u32_decode(bad.data(), bad.size(), &value32, &consumed32, nullptr) ==
-                  UASSET_ERROR_MALFORMED_STRUCTURE);
+            CHECK(uasset_packed_u32_decode(bad.data(), bad.size(), &value32, &consumed32,
+                                           nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
             CHECK(value32 == 0x12345678U && consumed32 == 22U);
             std::uint64_t value64 = 0x123456789ABCDEF0ULL;
             std::size_t consumed64 = 23U;
-            CHECK(uasset_packed_u64_decode(bad.data(), bad.size(), &value64, &consumed64, nullptr) ==
-                  UASSET_ERROR_MALFORMED_STRUCTURE);
+            CHECK(uasset_packed_u64_decode(bad.data(), bad.size(), &value64, &consumed64,
+                                           nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
             CHECK(value64 == 0x123456789ABCDEF0ULL && consumed64 == 23U);
         }
     }

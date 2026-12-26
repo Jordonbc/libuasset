@@ -133,9 +133,10 @@ uint32_t uasset_package_gatherable_text_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_gatherable_text_entry(uasset_package* package, uint32_t index,
-                                               uasset_gatherable_text_info* out_info,
-                                               uasset_string* out_namespace,
-                                               uasset_string* out_source_string, uasset_error* error) {
+                                                       uasset_gatherable_text_info* out_info,
+                                                       uasset_string* out_namespace,
+                                                       uasset_string* out_source_string,
+                                                       uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected gatherable text entry read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_namespace == nullptr ||
@@ -169,12 +170,10 @@ uasset_status uasset_package_get_gatherable_text_entry(uasset_package* package, 
         });
 }
 
-uasset_status uasset_package_get_gatherable_text_context(uasset_package* package, uint32_t entry_index,
-                                                 uint32_t context_index,
-                                                 uasset_gatherable_text_context_info* out_info,
-                                                 uasset_string* out_key_name,
-                                                 uasset_string* out_site_description,
-                                                 uasset_string* out_dev_notes, uasset_error* error) {
+uasset_status uasset_package_get_gatherable_text_context(
+    uasset_package* package, uint32_t entry_index, uint32_t context_index,
+    uasset_gatherable_text_context_info* out_info, uasset_string* out_key_name,
+    uasset_string* out_site_description, uasset_string* out_dev_notes, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected gatherable text context read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_key_name == nullptr ||
@@ -211,10 +210,11 @@ uasset_status uasset_package_get_gatherable_text_context(uasset_package* package
             const std::string site_description = context.site_description.to_utf8();
             const std::string dev_notes =
                 context.has_dev_notes ? context.dev_notes.to_utf8() : std::string();
-            const uasset_status status = make_uasset_strings({{&key_name, out_key_name},
-                                                      {&site_description, out_site_description},
-                                                      {&dev_notes, out_dev_notes}},
-                                                     error);
+            const uasset_status status =
+                make_uasset_strings({{&key_name, out_key_name},
+                                     {&site_description, out_site_description},
+                                     {&dev_notes, out_dev_notes}},
+                                    error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -229,12 +229,14 @@ uint32_t uasset_package_import_type_hierarchy_count(uasset_package* package) {
                : static_cast<uint32_t>(package->package.import_type_hierarchies.entries.size());
 }
 
-uasset_status uasset_package_get_import_type_hierarchy_entry(uasset_package* package, uint32_t index,
-                                                     int32_t* out_package_index,
-                                                     uint32_t* out_super_type_count,
-                                                     uasset_error* error) {
+uasset_status uasset_package_get_import_type_hierarchy_entry(uasset_package* package,
+                                                             uint32_t index,
+                                                             int32_t* out_package_index,
+                                                             uint32_t* out_super_type_count,
+                                                             uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected import type hierarchy entry read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected import type hierarchy entry read failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_package_index == nullptr ||
                 out_super_type_count == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -254,11 +256,10 @@ uasset_status uasset_package_get_import_type_hierarchy_entry(uasset_package* pac
         });
 }
 
-uasset_status uasset_package_get_import_type_resource(uasset_package* package, uint32_t entry_index,
-                                              uint32_t resource_index, uasset_string* out_type_name,
-                                              uasset_string* out_package_name,
-                                              uasset_string* out_class_name,
-                                              uasset_string* out_class_package_name, uasset_error* error) {
+uasset_status uasset_package_get_import_type_resource(
+    uasset_package* package, uint32_t entry_index, uint32_t resource_index,
+    uasset_string* out_type_name, uasset_string* out_package_name, uasset_string* out_class_name,
+    uasset_string* out_class_package_name, uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected import type resource read failure", [&]() -> uasset_status {
             if (package == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
@@ -304,10 +305,10 @@ uasset_status uasset_package_get_import_type_resource(uasset_package* package, u
                 return status_from_category(status.error().category);
             }
             return make_uasset_strings({{&type_name, out_type_name},
-                                    {&package_name, out_package_name},
-                                    {&class_name, out_class_name},
-                                    {&class_package_name, out_class_package_name}},
-                                   error);
+                                        {&package_name, out_package_name},
+                                        {&class_name, out_class_name},
+                                        {&class_package_name, out_class_package_name}},
+                                       error);
         });
 }
 
@@ -317,7 +318,8 @@ uint32_t uasset_package_offset_table_row_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_offset_table_row(uasset_package* package, uint32_t index,
-                                          uasset_offset_table_row_info* out_info, uasset_error* error) {
+                                                  uasset_offset_table_row_info* out_info,
+                                                  uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected offset table row read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -352,7 +354,8 @@ uint32_t uasset_package_offset_table_range_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_offset_table_range(uasset_package* package, uint32_t index,
-                                            uasset_offset_table_range_info* out_info, uasset_error* error) {
+                                                    uasset_offset_table_range_info* out_info,
+                                                    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected offset table range read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -383,9 +386,11 @@ uint32_t uasset_package_offset_table_nested_offset_count(uasset_package* package
 }
 
 uasset_status uasset_package_get_offset_table_nested_offset(uasset_package* package, uint32_t index,
-                                                    uint64_t* out_offset, uasset_error* error) {
+                                                            uint64_t* out_offset,
+                                                            uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected offset table nested offset read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected offset table nested offset read failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_offset == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
@@ -408,7 +413,8 @@ uint32_t uasset_package_preload_dependency_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_preload_dependency(uasset_package* package, uint32_t index,
-                                            int32_t* out_package_index, uasset_error* error) {
+                                                    int32_t* out_package_index,
+                                                    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected preload dependency read failure", [&]() -> uasset_status {
             if (package == nullptr || out_package_index == nullptr) {
@@ -427,7 +433,7 @@ uasset_status uasset_package_get_preload_dependency(uasset_package* package, uin
 }
 
 uint32_t uasset_package_asset_registry_bitset_word_count(uasset_package* package,
-                                                     uasset_asset_registry_bitset kind) {
+                                                         uasset_asset_registry_bitset kind) {
     if (package == nullptr) {
         return 0U;
     }
@@ -440,11 +446,12 @@ uint32_t uasset_package_asset_registry_bitset_word_count(uasset_package* package
 }
 
 uasset_status uasset_package_get_asset_registry_bitset_word(uasset_package* package,
-                                                    uasset_asset_registry_bitset kind,
-                                                    uint32_t word_index, uint32_t* out_word,
-                                                    uasset_error* error) {
+                                                            uasset_asset_registry_bitset kind,
+                                                            uint32_t word_index, uint32_t* out_word,
+                                                            uasset_error* error) {
     return guard_c_api_operation(
-        error, GSection, "Unexpected asset registry bitset word read failure", [&]() -> uasset_status {
+        error, GSection, "Unexpected asset registry bitset word read failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_word == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
@@ -467,12 +474,11 @@ uasset_status uasset_package_get_asset_registry_bitset_word(uasset_package* pack
         });
 }
 
-uasset_status uasset_package_get_gatherable_text_metadata(uasset_package* package, uint32_t text_index,
-                                                  uint32_t context_index, uasset_loc_metadata_slot slot,
-                                                  const uint32_t* path, uint32_t path_length,
-                                                  uasset_loc_metadata_value_info* out_info,
-                                                  uasset_string* out_key, uasset_string* out_string,
-                                                  uasset_error* error) {
+uasset_status uasset_package_get_gatherable_text_metadata(
+    uasset_package* package, uint32_t text_index, uint32_t context_index,
+    uasset_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
+    uasset_loc_metadata_value_info* out_info, uasset_string* out_key, uasset_string* out_string,
+    uasset_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected localization metadata read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_key == nullptr ||
@@ -547,7 +553,8 @@ uasset_status uasset_package_get_gatherable_text_metadata(uasset_package* packag
                     if (entry.type == kLocMetadataTypeObject) {
                         if (!entry.object_value) {
                             return make_error_status(
-                                error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                error, UASSET_ERROR_INVALID_ARGUMENT,
+                                ErrorCategory::invalid_argument,
                                 "Localization metadata path traverses an empty object");
                         }
                         object = entry.object_value.get();

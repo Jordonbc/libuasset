@@ -24,7 +24,7 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
-using libuasset::c_api_detail::stock_struct_identity;
+using libuasset::property_detail::stock_struct_identity;
 using libuasset::c_api_detail::tagged_error;
 
 /** Error section for struct serialization classification. */
@@ -298,8 +298,8 @@ Status extract_identity(const Package& package, const TaggedPropertyTag& tag,
 
 /** Fills classification metadata and commits output only after success. */
 uasset_status classify_impl(const Package& package, const uasset_tagged_stream_range& range,
-                        std::uint32_t property_ordinal, bool caller_immutable,
-                        uasset_struct_serialization_info* out, uasset_error* error) {
+                            std::uint32_t property_ordinal, bool caller_immutable,
+                            uasset_struct_serialization_info* out, uasset_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed) {
         return set_error(error, parsed.error());
@@ -387,10 +387,11 @@ uasset_status classify_impl(const Package& package, const uasset_tagged_stream_r
 } // namespace
 
 uasset_status uasset_package_classify_struct_property(const uasset_package* package,
-                                              const uasset_tagged_stream_range* range,
-                                              uint32_t property_ordinal,
-                                              uint8_t caller_declares_immutable_schema,
-                                              uasset_struct_serialization_info* out, uasset_error* error) {
+                                                      const uasset_tagged_stream_range* range,
+                                                      uint32_t property_ordinal,
+                                                      uint8_t caller_declares_immutable_schema,
+                                                      uasset_struct_serialization_info* out,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

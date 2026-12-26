@@ -108,7 +108,8 @@ BulkRecordInfo internal_record(const uasset_bulk_record_info& source) noexcept {
 } // namespace
 
 uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                uasset_bulk_record_info* out, size_t* out_consumed, uasset_error* error) {
+                                        uasset_bulk_record_info* out, size_t* out_consumed,
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -149,7 +150,7 @@ uasset_status uasset_bulk_record_decode(uint8_t swapped, const uint8_t* data, si
 }
 
 uasset_status uasset_bulk_record_validate_payload_support(const uasset_bulk_record_info* record,
-                                                  uasset_error* error) {
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -171,8 +172,8 @@ uasset_status uasset_bulk_record_validate_payload_support(const uasset_bulk_reco
 }
 
 uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uasset_editor_bulk_data_info* out, size_t* out_consumed,
-                                     uasset_error* error) {
+                                             uasset_editor_bulk_data_info* out,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -212,8 +213,9 @@ uasset_status uasset_editor_bulk_data_decode(uint8_t swapped, const uint8_t* dat
 }
 
 uasset_status uasset_package_resolve_bulk_payload_offset(const uasset_package* package,
-                                                 const uasset_bulk_record_info* record,
-                                                 uint64_t* out_file_offset, uasset_error* error) {
+                                                         const uasset_bulk_record_info* record,
+                                                         uint64_t* out_file_offset,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -243,8 +245,8 @@ uasset_status uasset_package_resolve_bulk_payload_offset(const uasset_package* p
         GSection, "Unexpected bulk payload offset resolution failure");
 }
 
-uasset_status uasset_package_replace_bulk_region(uasset_package* package, const uint8_t* data, size_t size,
-                                         uasset_error* error) {
+uasset_status uasset_package_replace_bulk_region(uasset_package* package, const uint8_t* data,
+                                                 size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -265,7 +267,8 @@ uasset_status uasset_package_replace_bulk_region(uasset_package* package, const 
 }
 
 uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags, uint32_t placement,
-                                                  uint32_t* out_flags, uasset_error* error) {
+                                                          uint32_t* out_flags,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -293,10 +296,11 @@ uasset_status uasset_bulk_record_normalize_uncooked_flags(uint32_t stored_flags,
         GSection, "Unexpected bulk flag normalization failure");
 }
 
-uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_record_info* record, uint8_t swapped,
-                                         uint32_t placement, const uint8_t* payload,
-                                         size_t payload_size, uint8_t* out, size_t out_capacity,
-                                         size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_record_info* record,
+                                                 uint8_t swapped, uint32_t placement,
+                                                 const uint8_t* payload, size_t payload_size,
+                                                 uint8_t* out, size_t out_capacity,
+                                                 size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -333,8 +337,9 @@ uasset_status uasset_bulk_record_encode_uncooked(const uasset_bulk_record_info* 
         GSection, "Unexpected uncooked bulk record encode failure");
 }
 
-uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record, uint8_t swapped, uint8_t* out,
-                                size_t out_capacity, size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record, uint8_t swapped,
+                                        uint8_t* out, size_t out_capacity, size_t* out_consumed,
+                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -360,8 +365,10 @@ uasset_status uasset_bulk_record_encode(const uasset_bulk_record_info* record, u
         GSection, "Unexpected bulk record encode failure");
 }
 
-uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uasset_bulk_compressed_framing_info* out, uasset_error* error) {
+uasset_status uasset_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data,
+                                                    size_t size,
+                                                    uasset_bulk_compressed_framing_info* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

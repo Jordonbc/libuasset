@@ -1,8 +1,8 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/name_types.h>
 #include "support/blueprint/blueprint_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -195,55 +195,56 @@ void test_collections(bool swapped) {
     }
 
     std::uint32_t count = 0U;
-    CHECK(uasset_blueprint_object_text_collection_count(object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING,
-                                                    &count, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_text_collection_count(
+              object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, &count, &error) == UASSET_OK &&
           count == kTextCount);
     uasset_name_ref name{};
     std::uint8_t has_name = 0U;
     uasset_string text{};
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING,
-                                                        0U, &name, &has_name, &text,
-                                                        &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, 0U, &name, &has_name, &text,
+              &error) == UASSET_OK);
     CHECK(has_name == 1U && name.index == static_cast<std::int32_t>(names.cat_a));
     CHECK(text_is(&text, "CatA"));
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING,
-                                                        1U, &name, &has_name, &text,
-                                                        &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, 1U, &name, &has_name, &text,
+              &error) == UASSET_OK);
     CHECK(has_name == 1U && text_is(&text, "CatB"));
 
-    CHECK(uasset_blueprint_object_text_collection_count(object, UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES,
-                                                    &count, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_text_collection_count(
+              object, UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, &count, &error) == UASSET_OK &&
           count == kTextCount);
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object,
-                                                        UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 0U,
-                                                        &name, &has_name, &text, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 0U, &name, &has_name, &text,
+              &error) == UASSET_OK);
     CHECK(has_name == 0U && text_is(&text, "NS1"));
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object,
-                                                        UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 1U,
-                                                        &name, &has_name, &text, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, UASSET_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 1U, &name, &has_name, &text,
+              &error) == UASSET_OK);
     CHECK(has_name == 0U && text_is(&text, "NS3"));
 
-    CHECK(uasset_blueprint_object_text_collection_count(object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES,
-                                                    &count, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_text_collection_count(
+              object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES, &count, &error) == UASSET_OK &&
           count == kTextCount);
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES,
-                                                        1U, &name, &has_name, &text,
-                                                        &error) == UASSET_OK);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES, 1U, &name, &has_name, &text,
+              &error) == UASSET_OK);
     CHECK(has_name == 0U && text_is(&text, "HiddenB"));
 
     CHECK(uasset_blueprint_object_name_int_map_count(
-              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, &count, &error) == UASSET_OK &&
+              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, &count, &error) ==
+              UASSET_OK &&
           count == kMapCount);
     uasset_name_ref key{};
     std::int32_t map_value = 0;
     CHECK(uasset_blueprint_object_get_name_int_map_entry(
-              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &key, &text, &map_value,
-              &error) == UASSET_OK);
+              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &key, &text,
+              &map_value, &error) == UASSET_OK);
     CHECK(key.index == static_cast<std::int32_t>(names.comp_a) && map_value == kMapValueA &&
           text_is(&text, "CompA"));
     CHECK(uasset_blueprint_object_get_name_int_map_entry(
-              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 1U, &key, &text, &map_value,
-              &error) == UASSET_OK);
+              object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 1U, &key, &text,
+              &map_value, &error) == UASSET_OK);
     CHECK(key.index == static_cast<std::int32_t>(names.comp_b) && map_value == kMapValueB &&
           text_is(&text, "CompB"));
 
@@ -260,24 +261,25 @@ void test_collections(bool swapped) {
     sentinel_name.index = 123;
     sentinel_name.number = 4;
     uasset_name_ref unchanged_name = sentinel_name;
-    CHECK(uasset_blueprint_object_get_text_collection_entry(object, kInvalidField, 0U, &sentinel_name,
-                                                        &sentinel_has_name, &sentinel_text,
-                                                        &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_object_get_text_collection_entry(
+              object, kInvalidField, 0U, &sentinel_name, &sentinel_has_name, &sentinel_text,
+              &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(sentinel_name.index == unchanged_name.index &&
           sentinel_name.number == unchanged_name.number && sentinel_has_name == 9U &&
           sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
     CHECK(uasset_blueprint_object_get_text_collection_entry(
-              object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, 99U, &sentinel_name, &sentinel_has_name,
-              &sentinel_text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+              object, UASSET_BLUEPRINT_FIELD_CATEGORY_SORTING, 99U, &sentinel_name,
+              &sentinel_has_name, &sentinel_text, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
-    CHECK(uasset_blueprint_object_name_int_map_count(object, kInvalidField, &count, &error) == UASSET_OK &&
+    CHECK(uasset_blueprint_object_name_int_map_count(object, kInvalidField, &count, &error) ==
+              UASSET_OK &&
           count == 0U);
     std::int32_t sentinel_value = 55;
     CHECK(uasset_blueprint_object_get_name_int_map_entry(object, kInvalidField, 0U, &sentinel_name,
-                                                     &sentinel_text, &sentinel_value,
-                                                     &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                         &sentinel_text, &sentinel_value, &error) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(sentinel_value == 55 && sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
 

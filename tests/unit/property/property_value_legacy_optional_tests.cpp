@@ -142,8 +142,8 @@ void test_legacy_optional_plain_byte() {
     CHECK(pv_child(&fixture, 0U, &value) == UASSET_OK && value != nullptr);
     uasset_value_node_info info{};
     CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
-          info.child_count == 1U);
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL &&
+          (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
     CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_UINT8 && info.byte_value == kPlainByteValue &&
           info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE && info.value_size == 1U);
@@ -167,7 +167,8 @@ void expect_preserved_unset(const std::vector<std::uint8_t>& stream, bool enum_g
     }
     uasset_value_node_info info{};
     CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_OPTIONAL && (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
+    CHECK(info.kind == UASSET_VALUE_OPTIONAL &&
+          (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
           (info.flags & UASSET_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
     CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.role == UASSET_VALUE_ROLE_OPTIONAL_VALUE &&
@@ -201,7 +202,8 @@ void test_legacy_optional_enums_and_byte_backed_enum() {
             uasset_value_node_info info{};
             CHECK(uasset_property_value_get_node(value, 0U, &info, nullptr) == UASSET_OK);
             CHECK(info.kind == UASSET_VALUE_OPTIONAL &&
-                  (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
+                  (info.flags & UASSET_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+                  info.child_count == 1U);
             CHECK(uasset_property_value_get_node(value, 1U, &info, nullptr) == UASSET_OK);
             CHECK(info.kind == UASSET_VALUE_ENUM && info.has_name_ref &&
                   info.name_ref.index == (int32_t)N_RUNNING &&
@@ -240,8 +242,8 @@ void test_legacy_optional_node_budget_propagates() {
     CHECK(status == UASSET_ERROR_UNSUPPORTED_OPERATION && value == nullptr);
     CHECK(std::string(error.limit) == "max_value_nodes");
     fixture.package->package.limits.max_value_nodes = 2U;
-    CHECK(uasset_package_decode_property_value(fixture.package, &fixture.range, 0U, &value, nullptr) ==
-              UASSET_OK &&
+    CHECK(uasset_package_decode_property_value(fixture.package, &fixture.range, 0U, &value,
+                                               nullptr) == UASSET_OK &&
           value != nullptr);
     uasset_property_value_release(value);
     pv_release(&fixture);

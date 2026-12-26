@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_actor_members.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/world_actor_members.h>
 
 #include <cstdint>
 #include <cstring>
@@ -66,7 +66,8 @@ constexpr std::uint32_t GMaxActorMemberElements = 1U << 20;
 
 using PropertyListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
+using PropertyValueOwner =
+    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Owns a tagged-property list for the duration of one export read. */
 PropertyListOwner own_property_list(uasset_tagged_property_list* list) noexcept {
@@ -85,8 +86,8 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 
 /** Finds one unique top-level reflected field by exact resolved name. */
 uasset_status find_named_field(const Package& package, const uasset_tagged_property_list* list,
-                           const char* wanted, bool& found, std::uint32_t& ordinal,
-                           uasset_tagged_property_info& out, uasset_error* error) {
+                               const char* wanted, bool& found, std::uint32_t& ordinal,
+                               uasset_tagged_property_info& out, uasset_error* error) {
     found = false;
     ordinal = 0U;
     std::memset(&out, 0, sizeof(out));
@@ -94,7 +95,8 @@ uasset_status find_named_field(const Package& package, const uasset_tagged_prope
     for (std::uint32_t index = 0U; index < count; ++index) {
         uasset_tagged_property_info candidate;
         std::memset(&candidate, 0, sizeof(candidate));
-        const uasset_status status = uasset_tagged_property_list_get(list, index, &candidate, error);
+        const uasset_status status =
+            uasset_tagged_property_list_get(list, index, &candidate, error);
         if (status != UASSET_OK) {
             return status;
         }
@@ -122,8 +124,9 @@ uasset_status find_named_field(const Package& package, const uasset_tagged_prope
 }
 
 /** Validates that a selected field tag is a reflected ArrayProperty. */
-uasset_status validate_array_field_tag(const Package& package, const uasset_tagged_property_info& tag,
-                                   bool& skipped, uasset_error* error) {
+uasset_status validate_array_field_tag(const Package& package,
+                                       const uasset_tagged_property_info& tag, bool& skipped,
+                                       uasset_error* error) {
     skipped = false;
     if (tag.has_unknown_flags != 0U || tag.binary_or_native_serialize != 0U) {
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -150,13 +153,15 @@ uasset_status validate_array_field_tag(const Package& package, const uasset_tagg
 }
 
 /** Finds one named array field and validates its property tag. */
-uasset_status find_validated_array_field(const Package& package, const uasset_tagged_property_list* list,
-                                     const char* wanted, bool& found, bool& skipped,
-                                     std::uint32_t& ordinal, uasset_tagged_property_info& out,
-                                     uasset_error* error) {
+uasset_status find_validated_array_field(const Package& package,
+                                         const uasset_tagged_property_list* list,
+                                         const char* wanted, bool& found, bool& skipped,
+                                         std::uint32_t& ordinal, uasset_tagged_property_info& out,
+                                         uasset_error* error) {
     found = false;
     skipped = false;
-    const uasset_status lookup = find_named_field(package, list, wanted, found, ordinal, out, error);
+    const uasset_status lookup =
+        find_named_field(package, list, wanted, found, ordinal, out, error);
     if (lookup != UASSET_OK || !found) {
         return lookup;
     }
@@ -164,11 +169,12 @@ uasset_status find_validated_array_field(const Package& package, const uasset_ta
 }
 
 /** Checks that a stored package index is classified by the package tables. */
-uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref, uasset_error* error) {
+uasset_status validate_package_reference(const uasset_package* package, std::int32_t ref,
+                                         uasset_error* error) {
     uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    const uasset_status status = uasset_package_classify_reference(const_cast<uasset_package*>(package), ref,
-                                                           &kind, &resolved_index, error);
+    const uasset_status status = uasset_package_classify_reference(
+        const_cast<uasset_package*>(package), ref, &kind, &resolved_index, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -180,9 +186,10 @@ uasset_status validate_package_reference(const uasset_package* package, std::int
 }
 
 /** Opens the root value node of one decoded field. */
-uasset_status decode_root_value(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                            std::uint32_t ordinal, PropertyValueOwner& value,
-                            uasset_value_node_info& root, uasset_error* error) {
+uasset_status decode_root_value(const uasset_package* package,
+                                const uasset_tagged_stream_range& stream, std::uint32_t ordinal,
+                                PropertyValueOwner& value, uasset_value_node_info& root,
+                                uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -212,9 +219,9 @@ uasset_status decode_root_value(const uasset_package* package, const uasset_tagg
 
 /** Reads one array element node and checks its framing against the root count. */
 uasset_status read_array_element(const uasset_property_value* raw, std::uint32_t node_count,
-                             const uasset_value_node_info& root, std::uint64_t collected,
-                             std::size_t max_entries, std::uint32_t& child_index,
-                             uasset_value_node_info& child, uasset_error* error) {
+                                 const uasset_value_node_info& root, std::uint64_t collected,
+                                 std::size_t max_entries, std::uint32_t& child_index,
+                                 uasset_value_node_info& child, uasset_error* error) {
     if (collected >= root.element_count || collected >= max_entries || child_index >= node_count) {
         return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                     "Actor member array framing is inconsistent");
@@ -233,10 +240,10 @@ uasset_status read_array_element(const uasset_property_value* raw, std::uint32_t
 
 /** Decodes one ArrayProperty of ordinary object references in stored order. */
 uasset_status decode_object_reference_array_value(const uasset_package* package,
-                                              const uasset_tagged_stream_range& stream,
-                                              std::uint32_t ordinal,
-                                              std::vector<std::int32_t>& out_refs,
-                                              uasset_error* error) {
+                                                  const uasset_tagged_stream_range& stream,
+                                                  std::uint32_t ordinal,
+                                                  std::vector<std::int32_t>& out_refs,
+                                                  uasset_error* error) {
     out_refs.clear();
     PropertyValueOwner value = own_property_value(nullptr);
     uasset_value_node_info root;
@@ -279,9 +286,10 @@ uasset_status decode_object_reference_array_value(const uasset_package* package,
 }
 
 /** Decodes one ArrayProperty of FName values in stored order. */
-uasset_status decode_name_array_value(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                                  std::uint32_t ordinal, std::vector<NameRef>& out_names,
-                                  uasset_error* error) {
+uasset_status decode_name_array_value(const uasset_package* package,
+                                      const uasset_tagged_stream_range& stream,
+                                      std::uint32_t ordinal, std::vector<NameRef>& out_names,
+                                      uasset_error* error) {
     out_names.clear();
     PropertyValueOwner value = own_property_value(nullptr);
     uasset_value_node_info root;
@@ -321,7 +329,7 @@ uasset_status decode_name_array_value(const uasset_package* package, const uasse
 
 /** Reads the rendered reference path of one soft object reference node. */
 uasset_status read_soft_path_text(const uasset_property_value* value, std::uint32_t node_index,
-                              std::string& out_path, uasset_error* error) {
+                                  std::string& out_path, uasset_error* error) {
     OwnedUassetString text;
     const uasset_status status =
         uasset_property_value_get_reference_path(value, node_index, text.out(), error);
@@ -339,10 +347,11 @@ uasset_status read_soft_path_text(const uasset_property_value* value, std::uint3
 
 /** Decodes one ArrayProperty of soft object references in stored order. */
 uasset_status decode_soft_object_array_value(const uasset_package* package,
-                                         const uasset_tagged_stream_range& stream,
-                                         std::uint32_t ordinal,
-                                         std::vector<uasset_actor_soft_path_info>& out_paths,
-                                         std::vector<std::string>& out_rendered, uasset_error* error) {
+                                             const uasset_tagged_stream_range& stream,
+                                             std::uint32_t ordinal,
+                                             std::vector<uasset_actor_soft_path_info>& out_paths,
+                                             std::vector<std::string>& out_rendered,
+                                             uasset_error* error) {
     out_paths.clear();
     out_rendered.clear();
     PropertyValueOwner value = own_property_value(nullptr);
@@ -400,14 +409,14 @@ uasset_status decode_soft_object_array_value(const uasset_package* package,
 
 /** Opens reflected top-level properties for one export. */
 uasset_status open_export_properties(const uasset_package* package, std::uint32_t export_index,
-                                 uasset_object_property_frame& frame, PropertyListOwner& list,
-                                 uasset_error* error) {
+                                     uasset_object_property_frame& frame, PropertyListOwner& list,
+                                     uasset_error* error) {
     if (export_index >= package->package.exports.entries().size()) {
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
     }
     uasset_tagged_property_list* raw = nullptr;
-    const uasset_status status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                               export_index, &frame, &raw, error);
+    const uasset_status status = uasset_package_read_export_properties(
+        const_cast<uasset_package*>(package), export_index, &frame, &raw, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -420,16 +429,17 @@ uasset_status open_export_properties(const uasset_package* package, std::uint32_
 }
 
 /** Decodes one actor member object-reference array field into a handle. */
-uasset_status decode_actor_object_field(const uasset_package* package, const uasset_tagged_property_list* list,
-                                    const uasset_tagged_stream_range& stream, const char* field_name,
-                                    uint8_t& out_has, std::vector<std::int32_t>& out_refs,
-                                    uasset_error* error) {
+uasset_status decode_actor_object_field(const uasset_package* package,
+                                        const uasset_tagged_property_list* list,
+                                        const uasset_tagged_stream_range& stream,
+                                        const char* field_name, uint8_t& out_has,
+                                        std::vector<std::int32_t>& out_refs, uasset_error* error) {
     bool found = false;
     bool skipped = false;
     std::uint32_t ordinal = 0U;
     uasset_tagged_property_info field;
     uasset_status status = find_validated_array_field(package->package, list, field_name, found,
-                                                  skipped, ordinal, field, error);
+                                                      skipped, ordinal, field, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -445,18 +455,22 @@ uasset_status decode_actor_object_field(const uasset_package* package, const uas
 
 } // namespace
 
-uasset_status uasset_package_decode_actor_member_arrays(const uasset_package* package, uint32_t export_index,
-                                                uasset_actor_member_arrays** out, uasset_error* error) {
+uasset_status uasset_package_decode_actor_member_arrays(const uasset_package* package,
+                                                        uint32_t export_index,
+                                                        uasset_actor_member_arrays** out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
             PropertyListOwner list = own_property_list(nullptr);
-            uasset_status status = open_export_properties(package, export_index, frame, list, error);
+            uasset_status status =
+                open_export_properties(package, export_index, frame, list, error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -534,7 +548,8 @@ uasset_status uasset_package_decode_actor_member_arrays(const uasset_package* pa
 }
 
 uasset_status uasset_actor_member_arrays_get_info(const uasset_actor_member_arrays* arrays,
-                                          uasset_actor_member_arrays_info* out, uasset_error* error) {
+                                                  uasset_actor_member_arrays_info* out,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -549,8 +564,9 @@ uasset_status uasset_actor_member_arrays_get_info(const uasset_actor_member_arra
         GSection, "Unexpected actor member arrays info read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_child(const uasset_actor_member_arrays* arrays, uint32_t index,
-                                           int32_t* out_ref, uasset_error* error) {
+uasset_status uasset_actor_member_arrays_get_child(const uasset_actor_member_arrays* arrays,
+                                                   uint32_t index, int32_t* out_ref,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -564,9 +580,10 @@ uasset_status uasset_actor_member_arrays_get_child(const uasset_actor_member_arr
         GSection, "Unexpected actor Children reference read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_instance_component(const uasset_actor_member_arrays* arrays,
-                                                        uint32_t index, int32_t* out_ref,
-                                                        uasset_error* error) {
+uasset_status
+uasset_actor_member_arrays_get_instance_component(const uasset_actor_member_arrays* arrays,
+                                                  uint32_t index, int32_t* out_ref,
+                                                  uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -581,8 +598,10 @@ uasset_status uasset_actor_member_arrays_get_instance_component(const uasset_act
         GSection, "Unexpected InstanceComponents reference read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_blueprint_created_component(
-    const uasset_actor_member_arrays* arrays, uint32_t index, int32_t* out_ref, uasset_error* error) {
+uasset_status
+uasset_actor_member_arrays_get_blueprint_created_component(const uasset_actor_member_arrays* arrays,
+                                                           uint32_t index, int32_t* out_ref,
+                                                           uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -597,8 +616,9 @@ uasset_status uasset_actor_member_arrays_get_blueprint_created_component(
         GSection, "Unexpected BlueprintCreatedComponents reference read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_layer(const uasset_actor_member_arrays* arrays, uint32_t index,
-                                           uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_actor_member_arrays_get_layer(const uasset_actor_member_arrays* arrays,
+                                                   uint32_t index, uasset_name_ref* out_name,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -613,10 +633,9 @@ uasset_status uasset_actor_member_arrays_get_layer(const uasset_actor_member_arr
         GSection, "Unexpected actor Layers reference read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_data_layer_asset_info(const uasset_actor_member_arrays* arrays,
-                                                           uint32_t index,
-                                                           uasset_actor_soft_path_info* out,
-                                                           uasset_error* error) {
+uasset_status uasset_actor_member_arrays_get_data_layer_asset_info(
+    const uasset_actor_member_arrays* arrays, uint32_t index, uasset_actor_soft_path_info* out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -631,9 +650,10 @@ uasset_status uasset_actor_member_arrays_get_data_layer_asset_info(const uasset_
         GSection, "Unexpected DataLayerAssets soft path info read failure");
 }
 
-uasset_status uasset_actor_member_arrays_get_data_layer_asset_path(const uasset_actor_member_arrays* arrays,
-                                                           uint32_t index, uasset_string* out_path,
-                                                           uasset_error* error) {
+uasset_status
+uasset_actor_member_arrays_get_data_layer_asset_path(const uasset_actor_member_arrays* arrays,
+                                                     uint32_t index, uasset_string* out_path,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -651,20 +671,21 @@ void uasset_actor_member_arrays_release(uasset_actor_member_arrays* arrays) {
     delete arrays;
 }
 
-uasset_status uasset_package_decode_actor_component_member_arrays(const uasset_package* package,
-                                                          uint32_t export_index,
-                                                          uasset_actor_component_member_arrays** out,
-                                                          uasset_error* error) {
+uasset_status uasset_package_decode_actor_component_member_arrays(
+    const uasset_package* package, uint32_t export_index,
+    uasset_actor_component_member_arrays** out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
             PropertyListOwner list = own_property_list(nullptr);
-            uasset_status status = open_export_properties(package, export_index, frame, list, error);
+            uasset_status status =
+                open_export_properties(package, export_index, frame, list, error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -700,9 +721,10 @@ uasset_status uasset_package_decode_actor_component_member_arrays(const uasset_p
         GSection, "Unexpected actor component member arrays decode failure");
 }
 
-uasset_status uasset_actor_component_member_arrays_get_info(const uasset_actor_component_member_arrays* arrays,
-                                                    uasset_actor_component_member_arrays_info* out,
-                                                    uasset_error* error) {
+uasset_status
+uasset_actor_component_member_arrays_get_info(const uasset_actor_component_member_arrays* arrays,
+                                              uasset_actor_component_member_arrays_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -717,10 +739,9 @@ uasset_status uasset_actor_component_member_arrays_get_info(const uasset_actor_c
         GSection, "Unexpected actor component member arrays info read failure");
 }
 
-uasset_status
-uasset_actor_component_member_arrays_get_asset_user_data(const uasset_actor_component_member_arrays* arrays,
-                                                     uint32_t index, int32_t* out_ref,
-                                                     uasset_error* error) {
+uasset_status uasset_actor_component_member_arrays_get_asset_user_data(
+    const uasset_actor_component_member_arrays* arrays, uint32_t index, int32_t* out_ref,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

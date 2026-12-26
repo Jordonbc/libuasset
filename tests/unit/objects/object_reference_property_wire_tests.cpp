@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/object_reference_property.h>
 
 #include <algorithm>
@@ -96,11 +96,16 @@ struct ReferenceCase {
 };
 
 constexpr ReferenceCase GSamples[]{
-    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 0, UASSET_REFERENCE_NULL, -1, -2, UASSET_REFERENCE_IMPORT, 1},
-    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 2, UASSET_REFERENCE_EXPORT, 1, 0, UASSET_REFERENCE_NULL, -1},
-    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, -2, UASSET_REFERENCE_IMPORT, 1, 2, UASSET_REFERENCE_EXPORT, 1},
-    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, 0, UASSET_REFERENCE_NULL, -1, -2, UASSET_REFERENCE_IMPORT, 1},
-    {GLazyType, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, UASSET_REFERENCE_EXPORT, 1, 0, UASSET_REFERENCE_NULL, -1},
+    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 0, UASSET_REFERENCE_NULL, -1, -2,
+     UASSET_REFERENCE_IMPORT, 1},
+    {GHardType, UASSET_OBJECT_REF_PROPERTY_HARD, 2, UASSET_REFERENCE_EXPORT, 1, 0,
+     UASSET_REFERENCE_NULL, -1},
+    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, -2, UASSET_REFERENCE_IMPORT, 1, 2,
+     UASSET_REFERENCE_EXPORT, 1},
+    {GWeakType, UASSET_OBJECT_REF_PROPERTY_WEAK, 0, UASSET_REFERENCE_NULL, -1, -2,
+     UASSET_REFERENCE_IMPORT, 1},
+    {GLazyType, UASSET_OBJECT_REF_PROPERTY_LAZY, 2, UASSET_REFERENCE_EXPORT, 1, 0,
+     UASSET_REFERENCE_NULL, -1},
 };
 
 /** Confirm writer boundary and unchanged other bytes for each declared package version. */
@@ -132,37 +137,40 @@ void verify(const ReferenceCase& t, int32_t version, bool swapped, bool modern, 
     const uasset_status actual =
         uasset_package_get_object_ref_property(p.get(), &range, 0, &value, nullptr);
     if (accepted) {
-        CHECK(actual == UASSET_OK && value.property_kind == t.kind && value.package_index == t.before &&
-              value.reference_kind == t.before_kind && value.table_index == t.before_index);
+        CHECK(actual == UASSET_OK && value.property_kind == t.kind &&
+              value.package_index == t.before && value.reference_kind == t.before_kind &&
+              value.table_index == t.before_index);
         uasset_tagged_stream_range truncated = range;
         --truncated.length;
         CHECK(uasset_package_get_object_ref_property(p.get(), &truncated, 0, &value, nullptr) !=
                   UASSET_OK &&
               value.package_index == t.before);
         CHECK(uasset_package_set_object_ref_property(p.get(), &truncated, 0, t.kind, t.after,
-                                                 nullptr) != UASSET_OK);
-        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
-              UASSET_OK);
+                                                     nullptr) != UASSET_OK);
+        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after,
+                                                     nullptr) == UASSET_OK);
         std::vector<uint8_t> raw;
         word(raw, static_cast<uint32_t>(t.after), swapped);
         std::copy(raw.begin(), raw.end(), bytes.begin() + static_cast<ptrdiff_t>(value_start));
     } else {
         CHECK(actual == UASSET_ERROR_UNSUPPORTED_VERSION && value.property_kind == 999 &&
               value.package_index == -999 && value.table_index == -888);
-        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after, nullptr) ==
-              UASSET_ERROR_UNSUPPORTED_VERSION);
+        CHECK(uasset_package_set_object_ref_property(p.get(), &range, 0, t.kind, t.after,
+                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
     }
 
     uint8_t* file = nullptr;
     size_t size = 0;
     CHECK(uasset_package_write_memory(p.get(), nullptr, &file, &size, nullptr) == UASSET_OK);
-    Owner reopened(uasset_package_open_memory(file, size, nullptr, nullptr), uasset_package_release);
+    Owner reopened(uasset_package_open_memory(file, size, nullptr, nullptr),
+                   uasset_package_release);
     uasset_buffer_release(file);
     CHECK(reopened);
     if (!reopened)
         return;
     const uint8_t* payload = nullptr;
-    CHECK(uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) ==
+              UASSET_OK &&
           payload && size == bytes.size() && std::equal(bytes.begin(), bytes.end(), payload));
     if (accepted) {
         value = {};

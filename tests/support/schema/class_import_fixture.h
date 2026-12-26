@@ -21,7 +21,8 @@
  * @return UASSET_OK when both imports were added, otherwise the failing status.
  */
 static inline uasset_status uasset_test_add_object_class_import(uasset_package* package,
-                                                        int32_t* out_class_index, uasset_error* error) {
+                                                                int32_t* out_class_index,
+                                                                uasset_error* error) {
     const char* names[4] = {"/Script/CoreUObject", "Package", "Class", "Object"};
     uint32_t name_indices[4] = {0U, 0U, 0U, 0U};
     for (uint32_t position = 0U; position < 4U; ++position) {
@@ -38,7 +39,8 @@ static inline uasset_status uasset_test_add_object_class_import(uasset_package* 
     package_import.class_name.index = (int32_t)name_indices[1];
     package_import.object_name.index = (int32_t)name_indices[0];
     uint32_t import_index = 0U;
-    uasset_status status = uasset_package_add_import(package, &package_import, &import_index, error);
+    uasset_status status =
+        uasset_package_add_import(package, &package_import, &import_index, error);
     if (status != UASSET_OK) {
         return status;
     }

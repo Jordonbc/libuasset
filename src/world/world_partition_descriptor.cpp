@@ -176,7 +176,7 @@ Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>&
     return {};
 }
 
-Status validate_world_partition_gate_versions(const uasset_world_partition_versions& versions,
+Status validate_world_partition_gate_versions(const WorldPartitionVersions& versions,
                                               bool require_descriptor_streams) {
     struct GateStream {
         const char* name;
@@ -186,23 +186,23 @@ Status validate_world_partition_gate_versions(const uasset_world_partition_versi
         std::int32_t maximum;
     };
     const GateStream streams[] = {
-        {"FFortniteMainBranchObjectVersion", versions.has_fortnite_main != 0U,
-         &versions.fortnite_main, true, GFortniteMainMaxGate},
-        {"FFortniteSeasonBranchObjectVersion", versions.has_fortnite_season != 0U,
+        {"FFortniteMainBranchObjectVersion", versions.has_fortnite_main, &versions.fortnite_main,
+         true, GFortniteMainMaxGate},
+        {"FFortniteSeasonBranchObjectVersion", versions.has_fortnite_season,
          &versions.fortnite_season, true, GFortniteSeasonMaxGate},
-        {"FUE5ReleaseStreamObjectVersion", versions.has_ue5_release != 0U, &versions.ue5_release,
-         true, GUe5ReleaseMaxGate},
-        {"FUE5MainStreamObjectVersion", versions.has_ue5_main != 0U, &versions.ue5_main, true,
+        {"FUE5ReleaseStreamObjectVersion", versions.has_ue5_release, &versions.ue5_release, true,
+         GUe5ReleaseMaxGate},
+        {"FUE5MainStreamObjectVersion", versions.has_ue5_main, &versions.ue5_main, true,
          GUe5MainMaxGate},
-        {"FUE5SpecialProjectStreamObjectVersion", versions.has_ue5_special != 0U,
-         &versions.ue5_special, false, 0},
-        {"FFortniteReleaseBranchCustomObjectVersion", versions.has_fortnite_release != 0U,
+        {"FUE5SpecialProjectStreamObjectVersion", versions.has_ue5_special, &versions.ue5_special,
+         false, 0},
+        {"FFortniteReleaseBranchCustomObjectVersion", versions.has_fortnite_release,
          &versions.fortnite_release, false, 0},
-        {"FReleaseObjectVersion", versions.has_release != 0U, &versions.release, false, 0},
-        {"FEditorObjectVersion", versions.has_editor != 0U, &versions.editor, false, 0},
-        {"FBlueprintsObjectVersion", versions.has_blueprints != 0U, &versions.blueprints, false, 0},
-        {"FCoreObjectVersion", versions.has_core != 0U, &versions.core, false, 0},
-        {"WorldSettingVer", versions.has_world_setting != 0U, &versions.world_setting, false, 0},
+        {"FReleaseObjectVersion", versions.has_release, &versions.release, false, 0},
+        {"FEditorObjectVersion", versions.has_editor, &versions.editor, false, 0},
+        {"FBlueprintsObjectVersion", versions.has_blueprints, &versions.blueprints, false, 0},
+        {"FCoreObjectVersion", versions.has_core, &versions.core, false, 0},
+        {"WorldSettingVer", versions.has_world_setting, &versions.world_setting, false, 0},
     };
     for (const GateStream& stream : streams) {
         if (!stream.present) {

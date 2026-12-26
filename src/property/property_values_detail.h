@@ -3,14 +3,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "package/package.h"
 #include "property/property_values.h"
-#include <libuasset/advanced/property/values.h>
+#include "schema/enum_schema.h"
 
-struct uasset_value_type_desc;
-
-namespace libuasset::c_api_detail {
+namespace libuasset::property_detail {
 class StrictTaggedStructProof;
 }
 namespace libuasset::value_detail {
@@ -52,7 +51,7 @@ struct DecodeState {
     /** Aggregate string payload bytes materialized. */
     std::size_t string_bytes = 0;
     /** Optional private write provenance; normal public decoding leaves it null. */
-    c_api_detail::StrictTaggedStructProof* strict_struct_proof = nullptr;
+    property_detail::StrictTaggedStructProof* strict_struct_proof = nullptr;
     /** Optional caller enum schema resolver propagated to nested values. */
     EnumSchemaResolver enum_resolver;
     /** True when enum resolution failed with a schema error that must propagate. */
@@ -84,10 +83,10 @@ struct DecodeState {
     /**
      * Creates a detached node; caller attaches it after successful decoding.
      *
-     * @param parent Parent node index or UASSET_VALUE_NO_INDEX.
-     * @param kind Public uasset_value_kind value.
-     * @param role Public uasset_value_role value.
-     * @param flags Public uasset_value_node_flag bit mask.
+     * @param parent Parent node index or GValueNoIndex.
+     * @param kind Private GValueKind value.
+     * @param role Private GValueRole value.
+     * @param flags Private GValueFlag bit mask.
      * @return New node index or budget error.
      */
     ValueResult<std::uint32_t> create_node(std::uint32_t parent, std::uint32_t kind,
@@ -136,14 +135,24 @@ struct DecodeState {
     Error unsupported(const char* message, std::uint64_t offset) const;
 };
 
+/** One C-neutral caller-supplied property type descriptor node. */
+struct ValueTypeDescriptor {
+    /** Non-empty UTF-8 property type name. */
+    std::string_view type_name;
+    /** True when the type came from a legacy type tree. */
+    bool legacy = false;
+    /** Child descriptors in serialized type-tree order. */
+    std::vector<ValueTypeDescriptor> children;
+};
+
 /**
- * Parses a caller-supplied public type descriptor into an internal type tree.
+ * Parses a C-neutral caller-supplied type descriptor into an internal type tree.
  *
  * Bounds depth, node count, child count and type-name length; invalid
  * descriptors return invalid_argument.
  */
 ValueResult<PropertyTypeSpec>
-parse_value_type_descriptor(const ::uasset_value_type_desc* descriptor,
+parse_value_type_descriptor(const ValueTypeDescriptor& descriptor,
                             const ParseLimits& limits = ParseLimits{});
 
 /** Extracts the struct name from a StructProperty type descriptor. */
@@ -305,7 +314,7 @@ decode_container_value(DecodeState& state, BinaryReader& reader, std::uint64_t b
  * Conversion updates node kinds/values and appends owned text; exact wire bytes
  * are never changed. Lossy or normalized conversions append warning
  * diagnostics. Nodes whose stored type differs from the destination type are
- * marked with UASSET_VALUE_FLAG_CONVERTED. Unsupported conversions return
+ * marked with GValueFlagConverted. Unsupported conversions return
  * schema_unresolved/unsupported_operation without modifying the output snapshot
  * contract handled by the caller.
  */
@@ -317,6 +326,6 @@ Status convert_decoded_value(const Package& package, DecodedPropertyValue& docum
 /** The ordinary canonical decoder with a private same-extent provenance observer. */
 ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_proof(
     const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
-    const ParseLimits& limits, c_api_detail::StrictTaggedStructProof& observer);
+    const ParseLimits& limits, property_detail::StrictTaggedStructProof& observer);
 
 } // namespace libuasset::value_detail

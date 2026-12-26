@@ -110,7 +110,7 @@ StructVariant classify_struct_variant(std::string_view name) noexcept {
 Status widen_struct_components(ConvertContext const& context, std::uint32_t node_index,
                                bool& any_changed) {
     DecodedValueNode& node = context.document.nodes[node_index];
-    if (node.kind == UASSET_VALUE_FLOAT) {
+    if (node.kind == GValueKindFloat) {
         const float value = node.numeric.value.f32;
         if (std::isnan(value)) {
             return std::unexpected(
@@ -118,14 +118,14 @@ Status widen_struct_components(ConvertContext const& context, std::uint32_t node
                            "NaN component cannot be widened by LWC variant conversion",
                            GConvertSection, node.value_offset));
         }
-        node.numeric.kind = UASSET_NUMERIC_DOUBLE;
+        node.numeric.kind = NumericKind::float64;
         node.numeric.value.f64 = static_cast<double>(value);
-        node.kind = UASSET_VALUE_DOUBLE;
-        node.flags |= UASSET_VALUE_FLAG_CONVERTED;
+        node.kind = GValueKindDouble;
+        node.flags |= GValueFlagConverted;
         any_changed = true;
-    } else if (node.kind == UASSET_VALUE_STRUCT) {
+    } else if (node.kind == GValueKindStruct) {
         std::uint32_t child = node.first_child;
-        while (child != UASSET_VALUE_NO_INDEX) {
+        while (child != GValueNoIndex) {
             const std::uint32_t next = context.document.nodes[child].next_sibling;
             const Status status = widen_struct_components(context, child, any_changed);
             if (!status) {
@@ -173,7 +173,7 @@ Status convert_struct(ConvertContext const& context, std::uint32_t node_index,
     }
     if (source.precision == StructPrecision::single && target.precision == StructPrecision::wide) {
         DecodedValueNode& node = context.document.nodes[node_index];
-        if (node.kind != UASSET_VALUE_STRUCT) {
+        if (node.kind != GValueKindStruct) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                               "Core struct variant node is not a decoded struct",
                                               GConvertSection, node.value_offset));
@@ -188,7 +188,7 @@ Status convert_struct(ConvertContext const& context, std::uint32_t node_index,
                                               "Failed to record struct identity text",
                                               GConvertSection));
         }
-        node.flags |= UASSET_VALUE_FLAG_CONVERTED;
+        node.flags |= GValueFlagConverted;
         (void)any;
         changed = true;
         return {};

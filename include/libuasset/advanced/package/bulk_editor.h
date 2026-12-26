@@ -75,10 +75,11 @@ typedef struct uasset_editor_bulk_placement_info {
  * self-contained inline layout from the additional-data layout. Trailing
  * payload bytes are never consumed here. On failure outputs are unchanged.
  */
-UASSET_API uasset_status uasset_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
-                                         uint64_t stream_position_after_record,
-                                         uasset_editor_bulk_placement_info* out, size_t* out_consumed,
-                                         uasset_error* error);
+UASSET_API uasset_status uasset_editor_bulk_classify(uint8_t swapped, const uint8_t* data,
+                                                     size_t size,
+                                                     uint64_t stream_position_after_record,
+                                                     uasset_editor_bulk_placement_info* out,
+                                                     size_t* out_consumed, uasset_error* error);
 
 /** Resolution outcome for a persisted FEditorBulkData record. */
 typedef enum uasset_editor_bulk_resolution {
@@ -188,11 +189,10 @@ typedef struct uasset_editor_bulk_validation_info {
  *         records, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_COMPRESSION,
  *         UASSET_ERROR_HASH_MISMATCH, or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_package_validate_editor_bulk_data(const uasset_package* package, uint8_t swapped,
-                                                      const uint8_t* data, size_t size,
-                                                      uint64_t stream_position_after_record,
-                                                      uasset_editor_bulk_validation_info* out,
-                                                      size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_editor_bulk_data(
+    const uasset_package* package, uint8_t swapped, const uint8_t* data, size_t size,
+    uint64_t stream_position_after_record, uasset_editor_bulk_validation_info* out,
+    size_t* out_consumed, uasset_error* error);
 
 /**
  * Validates placement/form support for one generic FBulkData record.
@@ -210,8 +210,8 @@ UASSET_API uasset_status uasset_package_validate_editor_bulk_data(const uasset_p
  * Inline and end-of-package forms are supported by this check; use
  * uasset_package_validate_bulk_record for package-range resolution.
  */
-UASSET_API uasset_status uasset_bulk_record_validate_placement_support(const uasset_bulk_record_info* record,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_bulk_record_validate_placement_support(
+    const uasset_bulk_record_info* record, uasset_error* error);
 
 /**
  * Derives converted FEditorBulkData flags from a legacy FBulkData record.
@@ -223,10 +223,9 @@ UASSET_API uasset_status uasset_bulk_record_validate_placement_support(const uas
  * algorithms are not specified by the format documents; callers preserve or
  * supply them separately.
  */
-UASSET_API uasset_status uasset_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
-                                                        uint8_t legacy_key_was_guid_derived,
-                                                        uint32_t* out_editor_flags,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_editor_bulk_legacy_conversion_flags(
+    uint32_t legacy_bulk_flags, uint8_t legacy_key_was_guid_derived, uint32_t* out_editor_flags,
+    uasset_error* error);
 
 /**
  * Validates a decoded FBulkData record and resolves its payload file span.
@@ -240,11 +239,10 @@ UASSET_API uasset_status uasset_editor_bulk_legacy_conversion_flags(uint32_t leg
  * workspace-domain forms are rejected as unsupported rather than treated as
  * raw inline/file payloads. On failure outputs are unchanged.
  */
-UASSET_API uasset_status uasset_package_validate_bulk_record(const uasset_package* package, uint32_t export_index,
-                                                 const uasset_bulk_record_info* record,
-                                                 uint64_t record_offset,
-                                                 uint64_t* out_payload_file_offset,
-                                                 uint64_t* out_payload_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_validate_bulk_record(
+    const uasset_package* package, uint32_t export_index, const uasset_bulk_record_info* record,
+    uint64_t record_offset, uint64_t* out_payload_file_offset, uint64_t* out_payload_size,
+    uasset_error* error);
 
 /**
  * Borrows the raw payload bytes of one validated local FBulkData record.
@@ -269,10 +267,9 @@ UASSET_API uasset_status uasset_package_validate_bulk_record(const uasset_packag
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, UASSET_ERROR_UNSUPPORTED_* or
  *         UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_package_get_bulk_payload(const uasset_package* package, uint32_t export_index,
-                                             const uasset_bulk_record_info* record,
-                                             uint64_t record_offset, const uint8_t** out_data,
-                                             size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_bulk_payload(
+    const uasset_package* package, uint32_t export_index, const uasset_bulk_record_info* record,
+    uint64_t record_offset, const uint8_t** out_data, size_t* out_size, uasset_error* error);
 
 /**
  * Computes the persisted PayloadContentId FIoHash for caller-provided bytes.
@@ -282,7 +279,8 @@ UASSET_API uasset_status uasset_package_get_bulk_payload(const uasset_package* p
  * when size is zero. out_content_id is unchanged on failure. error may be NULL.
  */
 UASSET_API uasset_status uasset_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
-                                                   uint8_t out_content_id[20], uasset_error* error);
+                                                               uint8_t out_content_id[20],
+                                                               uasset_error* error);
 
 /**
  * Encodes one persistent FEditorBulkData fixed prefix.
@@ -300,9 +298,10 @@ UASSET_API uasset_status uasset_editor_bulk_payload_content_id(const uint8_t* da
  * @param error Optional structured error output.
  * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT or UASSET_ERROR_MALFORMED_STRUCTURE.
  */
-UASSET_API uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info* info, uint8_t swapped,
-                                            uint8_t* out, size_t out_capacity, size_t* out_consumed,
-                                            uasset_error* error);
+UASSET_API uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info* info,
+                                                        uint8_t swapped, uint8_t* out,
+                                                        size_t out_capacity, size_t* out_consumed,
+                                                        uasset_error* error);
 
 #ifdef __cplusplus
 }

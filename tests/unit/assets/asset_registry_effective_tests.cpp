@@ -336,7 +336,8 @@ void test_package(std::int32_t ue4, bool swapped, DependencyMode mode, bool regi
     const std::vector<std::uint8_t> bytes = build_package(ue4, swapped, mode, registry_missing);
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::fprintf(stderr, "open failed ue4=%d swapped=%d missing=%d: %s\n", ue4, swapped ? 1 : 0,
@@ -350,11 +351,13 @@ void test_package(std::int32_t ue4, bool swapped, DependencyMode mode, bool regi
     const bool present = !registry_missing && mode == DependencyMode::present_record;
     uint8_t used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(
-              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) == UASSET_OK);
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &used, &error) ==
+          UASSET_OK);
     CHECK(used == (present ? 0U : 1U));
     used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(
-              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) == UASSET_OK);
+              package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &used, &error) ==
+          UASSET_OK);
     CHECK(used == 1U);
     used = 9U;
     CHECK(uasset_package_get_asset_registry_effective_used_in_game(
@@ -374,8 +377,8 @@ void test_package(std::int32_t ue4, bool swapped, DependencyMode mode, bool regi
         CHECK(uasset_package_asset_registry_bitset_word_count(
                   package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 1U);
         CHECK(uasset_package_get_asset_registry_bitset_word(
-                  package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
-              UASSET_OK);
+                  package, UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word,
+                  &error) == UASSET_OK);
         CHECK(word == 0U);
     } else {
         CHECK(uasset_package_asset_registry_bitset_word_count(
@@ -415,7 +418,8 @@ void test_rejected(std::int32_t ue4, bool swapped, DependencyMode mode) {
     const std::vector<std::uint8_t> bytes = build_package(ue4, swapped, mode, false);
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     uasset_package_release(package);

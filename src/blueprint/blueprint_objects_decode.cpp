@@ -85,10 +85,10 @@ decode_variable_array(const Package& package, std::span<const std::uint8_t> byte
 
 /** Decodes an optional variable collection reflected tag. */
 Status decode_collection(const Package& package, const BlueprintFormat& format,
-                         blueprint_reflected::ReflectedObject& reflected, std::uint32_t field_id,
-                         VariableCollection& out) {
+                         blueprint_reflected::ReflectedObject& reflected,
+                         blueprint_reflected::ReflectedField field, VariableCollection& out) {
     blueprint_reflected::ReflectedTag* record =
-        blueprint_reflected::find_tag_mutable(reflected, field_id);
+        blueprint_reflected::find_tag_mutable(reflected, field);
     if (record == nullptr) {
         return {};
     }
@@ -109,7 +109,7 @@ Status decode_collection(const Package& package, const BlueprintFormat& format,
         return std::unexpected(decoded.error());
     }
     out.entries = std::move(*decoded);
-    record->decode_state = UASSET_BLUEPRINT_TAG_CUSTOM;
+    record->state = blueprint_reflected::ReflectedTagState::custom;
     record->document = DecodedPropertyValue{};
     return {};
 }
@@ -122,10 +122,10 @@ bool numeric_float(const DecodedPropertyValue& document, std::uint32_t node_inde
         return false;
     }
     switch (node->numeric.kind) {
-    case UASSET_NUMERIC_FLOAT:
+    case NumericKind::float32:
         out = node->numeric.value.f32;
         return true;
-    case UASSET_NUMERIC_DOUBLE:
+    case NumericKind::float64:
         out = static_cast<float>(node->numeric.value.f64);
         return true;
     default:
@@ -138,12 +138,12 @@ void extract_anim_groups(const DecodedPropertyValue& document,
                          std::vector<AnimGroupEntry>& out_groups) {
     using namespace blueprint_value;
     const DecodedValueNode* root = node_at(document, 0U);
-    if (root == nullptr || root->kind != UASSET_VALUE_ARRAY) {
+    if (root == nullptr || root->kind != GValueKindArray) {
         return;
     }
     for (const std::uint32_t element_index : child_nodes(document, 0U)) {
         const DecodedValueNode* element = node_at(document, element_index);
-        if (element == nullptr || element->kind != UASSET_VALUE_STRUCT) {
+        if (element == nullptr || element->kind != GValueKindStruct) {
             continue;
         }
         AnimGroupEntry entry;
@@ -153,7 +153,7 @@ void extract_anim_groups(const DecodedPropertyValue& document,
                 continue;
             }
             const std::string field_name = text_from_span(document, field->property_name_text);
-            if (field_name == "Name" && field->kind == UASSET_VALUE_NAME) {
+            if (field_name == "Name" && field->kind == GValueKindName) {
                 const ValueResult<NameRef> name = node_to_name(document, field_index);
                 const ValueResult<std::string> text = node_to_string(document, field_index);
                 if (name && text) {
@@ -161,7 +161,7 @@ void extract_anim_groups(const DecodedPropertyValue& document,
                     entry.name_text = *text;
                     entry.has_name = true;
                 }
-            } else if (field_name == "Color" && field->kind == UASSET_VALUE_STRUCT) {
+            } else if (field_name == "Color" && field->kind == GValueKindStruct) {
                 float components[4] = {0.0F, 0.0F, 0.0F, 0.0F};
                 bool complete = true;
                 for (const std::uint32_t component_index : child_nodes(document, field_index)) {
@@ -205,13 +205,13 @@ void extract_display_names(const DecodedPropertyValue& document,
                            std::vector<DisplayNameEntry>& out_entries) {
     using namespace blueprint_value;
     const DecodedValueNode* root = node_at(document, 0U);
-    if (root == nullptr || root->kind != UASSET_VALUE_MAP) {
+    if (root == nullptr || root->kind != GValueKindMap) {
         return;
     }
     for (const std::uint32_t pair_index : child_nodes(document, 0U)) {
         const DecodedValueNode* pair = node_at(document, pair_index);
-        if (pair == nullptr || pair->kind != UASSET_VALUE_MAP_PAIR ||
-            pair->role != UASSET_VALUE_ROLE_MAP_ENTRY) {
+        if (pair == nullptr || pair->kind != GValueKindMapPair ||
+            pair->role != GValueRoleMapEntry) {
             continue;
         }
         const std::vector<std::uint32_t> parts = child_nodes(document, pair_index);
@@ -411,25 +411,26 @@ Status read_tail_ref(const Package& package, BinaryReader& reader, std::uint64_t
 
 /** Returns true for UBlueprintGeneratedClass-derived object kinds. */
 bool is_generated_class_kind(std::uint32_t kind) {
-    return kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
-           kind == UASSET_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
-           kind == UASSET_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
+    return kind == blueprint_reflected::object_kind::blueprint_generated_class ||
+           kind == blueprint_reflected::object_kind::anim_bp_generated_class ||
+           kind == blueprint_reflected::object_kind::widget_bp_generated_class;
 }
 
 /** Returns true for UBlueprintCore-derived object kinds carrying legacy core fields. */
 bool has_blueprint_core_native_tail(std::uint32_t kind) {
-    return kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT || kind == UASSET_BLUEPRINT_OBJECT_BLUEPRINT_CORE ||
-           kind == UASSET_BLUEPRINT_OBJECT_ANIM_BLUEPRINT ||
-           kind == UASSET_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT ||
-           kind == UASSET_BLUEPRINT_OBJECT_INTERFACE_BLUEPRINT ||
-           kind == UASSET_BLUEPRINT_OBJECT_FUNCTION_LIBRARY;
+    return kind == blueprint_reflected::object_kind::blueprint ||
+           kind == blueprint_reflected::object_kind::blueprint_core ||
+           kind == blueprint_reflected::object_kind::anim_blueprint ||
+           kind == blueprint_reflected::object_kind::widget_blueprint ||
+           kind == blueprint_reflected::object_kind::interface_blueprint ||
+           kind == blueprint_reflected::object_kind::function_library;
 }
 
 /** Parses documented legacy UBlueprintCore native fields from trailing bytes. */
 Status parse_legacy_core_tail(const Package& package, const BlueprintFormat& format,
                               const ObjectGateContext& context, DecodedObject& decoded) {
     if (!has_blueprint_core_native_tail(decoded.reflected.kind) ||
-        decoded.reflected.frame.is_class_default_object != 0U) {
+        decoded.reflected.frame.is_class_default_object) {
         return {};
     }
     const std::span<const std::uint8_t> tail(decoded.reflected.trailing_bytes);
@@ -479,7 +480,7 @@ Status parse_legacy_core_tail(const Package& package, const BlueprintFormat& for
 Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& format,
                              const ObjectGateContext& context, DecodedObject& decoded) {
     if (!is_generated_class_kind(decoded.reflected.kind) ||
-        decoded.reflected.frame.is_class_default_object == 0U) {
+        !decoded.reflected.frame.is_class_default_object) {
         return {};
     }
     const std::span<const std::uint8_t> tail(decoded.reflected.trailing_bytes);
@@ -537,17 +538,17 @@ Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& form
 /** Applies the UUserDefinedStruct default-instance Data gate/boundary. */
 Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateContext& context,
                                 DecodedObject& decoded) {
-    if (decoded.reflected.kind != UASSET_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT) {
+    if (decoded.reflected.kind != blueprint_reflected::object_kind::user_defined_struct) {
         return {};
     }
     blueprint_reflected::ReflectedTag* data = blueprint_reflected::find_tag_mutable(
-        decoded.reflected, UASSET_BLUEPRINT_FIELD_USER_STRUCT_DATA);
+        decoded.reflected, blueprint_reflected::ReflectedField::user_struct_data);
     if (data == nullptr) {
         return {};
     }
     decoded.has_user_struct_data = true;
     decoded.user_struct_data_offset =
-        decoded.reflected.frame.stream.offset + data->tag.value_offset;
+        decoded.reflected.frame.stream_offset + data->tag.value_offset;
     decoded.user_struct_data_size = data->tag.value_size;
     constexpr std::int32_t kUserStructDefaultInstanceFrameworkVersion = 32;
     const bool gate =
@@ -557,7 +558,7 @@ Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateC
     decoded.user_struct_data_gate_satisfied = gate;
     decoded.user_struct_data_skipped = !gate;
     if (!gate) {
-        data->decode_state = UASSET_BLUEPRINT_TAG_SKIPPED;
+        data->state = blueprint_reflected::ReflectedTagState::skipped;
         data->document = DecodedPropertyValue{};
         return {};
     }
@@ -567,9 +568,9 @@ Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateC
                        "UUserDefinedStruct Data default-instance field is not StructProperty",
                        GSection, decoded.user_struct_data_offset));
     }
-    decoded.user_struct_data_decoded = data->decode_state == UASSET_BLUEPRINT_TAG_DECODED &&
-                                       !data->document.nodes.empty() &&
-                                       data->document.nodes[0].kind != UASSET_VALUE_UNKNOWN;
+    decoded.user_struct_data_decoded =
+        data->state == blueprint_reflected::ReflectedTagState::decoded &&
+        !data->document.nodes.empty() && data->document.nodes[0].kind != GValueKindUnknown;
     return {};
 }
 
@@ -577,13 +578,13 @@ Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateC
 std::uint32_t infer_blueprint_variant(const Package& package,
                                       const blueprint_reflected::ReflectedObject& reflected,
                                       std::uint32_t base_kind) {
-    if (base_kind != UASSET_BLUEPRINT_OBJECT_BLUEPRINT &&
-        base_kind != UASSET_BLUEPRINT_OBJECT_BLUEPRINT_CORE) {
+    if (base_kind != blueprint_reflected::object_kind::blueprint &&
+        base_kind != blueprint_reflected::object_kind::blueprint_core) {
         return base_kind;
     }
     const blueprint_reflected::ReflectedTag* parent =
-        blueprint_reflected::find_tag(reflected, UASSET_BLUEPRINT_FIELD_PARENT_CLASS);
-    if (parent == nullptr || parent->decode_state != UASSET_BLUEPRINT_TAG_DECODED ||
+        blueprint_reflected::find_tag(reflected, blueprint_reflected::ReflectedField::parent_class);
+    if (parent == nullptr || parent->state != blueprint_reflected::ReflectedTagState::decoded ||
         parent->document.nodes.empty()) {
         return base_kind;
     }
@@ -597,10 +598,10 @@ std::uint32_t infer_blueprint_variant(const Package& package,
         return base_kind;
     }
     if (package_ascii_name_equal(*path, GInterfacePath)) {
-        return UASSET_BLUEPRINT_OBJECT_INTERFACE_BLUEPRINT;
+        return blueprint_reflected::object_kind::interface_blueprint;
     }
     if (package_ascii_name_equal(*path, GFunctionLibraryPath)) {
-        return UASSET_BLUEPRINT_OBJECT_FUNCTION_LIBRARY;
+        return blueprint_reflected::object_kind::function_library;
     }
     return base_kind;
 }
@@ -609,7 +610,7 @@ std::uint32_t infer_blueprint_variant(const Package& package,
 
 ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
                                                    std::uint32_t export_index,
-                                                   const uasset_object_property_frame& frame,
+                                                   const blueprint_reflected::ReflectedFrame& frame,
                                                    const BlueprintFormat& format,
                                                    const ObjectGateContext& context) {
     if (export_index >= package.exports.entries().size()) {
@@ -619,7 +620,7 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
     const ExportEntry& entry = package.exports.entries()[export_index];
     const std::uint32_t base_kind =
         blueprint_reflected::classify_object_path(package, entry.class_index);
-    if (base_kind == UASSET_BLUEPRINT_OBJECT_UNKNOWN) {
+    if (base_kind == blueprint_reflected::object_kind::unknown) {
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
                        "Export class path is not a supported Blueprint-family object", GSection));
@@ -651,36 +652,40 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
     }
 
     Status status = decode_collection(package, format, decoded.reflected,
-                                      UASSET_BLUEPRINT_FIELD_NEW_VARIABLES, decoded.new_variables);
+                                      blueprint_reflected::ReflectedField::new_variables,
+                                      decoded.new_variables);
     if (!status) {
         return std::unexpected(status.error());
     }
     status = decode_collection(package, format, decoded.reflected,
-                               UASSET_BLUEPRINT_FIELD_GENERATED_VARIABLES, decoded.generated_variables);
+                               blueprint_reflected::ReflectedField::generated_variables,
+                               decoded.generated_variables);
     if (!status) {
         return std::unexpected(status.error());
     }
     if (blueprint_reflected::ReflectedTag* widget_map = blueprint_reflected::find_tag_mutable(
-            decoded.reflected, UASSET_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP);
-        widget_map != nullptr && widget_map->decode_state == UASSET_BLUEPRINT_TAG_DECODED) {
+            decoded.reflected,
+            blueprint_reflected::ReflectedField::widget_variable_name_to_guid_map);
+        widget_map != nullptr &&
+        widget_map->state == blueprint_reflected::ReflectedTagState::decoded) {
         const Status extracted = blueprint_reflected::extract_guid_map(
             widget_map->document, decoded.widget_variable_guids);
         if (!extracted) {
             return std::unexpected(extracted.error());
         }
     }
-    if (const blueprint_reflected::ReflectedTag* groups =
-            blueprint_reflected::find_tag(decoded.reflected, UASSET_BLUEPRINT_FIELD_GROUPS);
-        groups != nullptr && groups->decode_state == UASSET_BLUEPRINT_TAG_DECODED) {
+    if (const blueprint_reflected::ReflectedTag* groups = blueprint_reflected::find_tag(
+            decoded.reflected, blueprint_reflected::ReflectedField::groups);
+        groups != nullptr && groups->state == blueprint_reflected::ReflectedTagState::decoded) {
         extract_anim_groups(groups->document, decoded.anim_groups);
     }
-    if (const blueprint_reflected::ReflectedTag* names =
-            blueprint_reflected::find_tag(decoded.reflected, UASSET_BLUEPRINT_FIELD_DISPLAY_NAME_MAP);
-        names != nullptr && names->decode_state == UASSET_BLUEPRINT_TAG_DECODED) {
+    if (const blueprint_reflected::ReflectedTag* names = blueprint_reflected::find_tag(
+            decoded.reflected, blueprint_reflected::ReflectedField::display_name_map);
+        names != nullptr && names->state == blueprint_reflected::ReflectedTagState::decoded) {
         extract_display_names(names->document, decoded.display_names);
     }
     if (blueprint_reflected::ReflectedTag* ids = blueprint_reflected::find_tag_mutable(
-            decoded.reflected, UASSET_BLUEPRINT_FIELD_PROPERTY_IDS);
+            decoded.reflected, blueprint_reflected::ReflectedField::property_ids);
         ids != nullptr) {
         const std::uint64_t end = ids->tag.value_offset + ids->tag.value_size;
         if (end > decoded.reflected.stream_bytes.size() ||
@@ -697,7 +702,7 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
         if (!decoded_ids) {
             return std::unexpected(decoded_ids.error());
         }
-        ids->decode_state = UASSET_BLUEPRINT_TAG_CUSTOM;
+        ids->state = blueprint_reflected::ReflectedTagState::custom;
         ids->document = DecodedPropertyValue{};
     }
     decoded.reflected.kind =

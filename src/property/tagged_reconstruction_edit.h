@@ -14,7 +14,7 @@
 namespace libuasset {
 
 /** Private proven shape of one exact same-extent nested struct body. */
-using TaggedStructShape = c_api_detail::KnownTaggedStructShape;
+using TaggedStructShape = property_detail::KnownTaggedStructShape;
 
 /** Proved complete ordinary UObject export payload and its authoritative script. */
 struct TaggedReconstructionFrame {

@@ -94,7 +94,8 @@ void test_skeletal_asset_opaque_preservation_both_endian() {
 
             uasset_asset_export_inspection info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == UASSET_OK);
+            CHECK(uasset_package_inspect_asset_export(package.get(), 0U, &info, nullptr) ==
+                  UASSET_OK);
             CHECK(info.family == expected_family && info.has_property_frame == 1U);
             CHECK(info.native_tail_offset == native_tail_offset);
             CHECK(info.has_opaque_native_block == 1U &&

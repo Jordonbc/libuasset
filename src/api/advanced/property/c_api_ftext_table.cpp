@@ -1,8 +1,8 @@
-#include <libuasset/advanced/property/ftext.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/ftext.h>
 
-#include "api/common/c_api_tagged_internal.h"
 #include "api/advanced/property/ftext_history_wire.h"
+#include "api/common/c_api_tagged_internal.h"
 #include "property/ftext_layout_wire.h"
 
 using namespace libuasset;
@@ -21,9 +21,10 @@ namespace {
 constexpr const char* GSection = "ftext-string-table";
 } // namespace
 
-uasset_status uasset_package_get_ftext_table(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, uasset_ftext_table_value** out,
-    uasset_error* error) {
+uasset_status uasset_package_get_ftext_table(uasset_package* package,
+                                             const uasset_tagged_stream_range* range,
+                                             uint32_t ordinal, uasset_ftext_table_value** out,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -52,8 +53,8 @@ uasset_status uasset_package_get_ftext_table(uasset_package* package, const uass
         GSection);
 }
 
-uasset_status uasset_ftext_table_get_view(const uasset_ftext_table_value* value, uasset_ftext_table_view* out,
-    uasset_error* error) {
+uasset_status uasset_ftext_table_get_view(const uasset_ftext_table_value* value,
+                                          uasset_ftext_table_view* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -70,9 +71,10 @@ void uasset_ftext_table_release(uasset_ftext_table_value* value) {
     delete value;
 }
 
-uasset_status uasset_package_set_ftext_table_key(uasset_package* package, const uasset_tagged_stream_range* range,
-    uint32_t ordinal, const uasset_fstring_value* key,
-    uasset_error* error) {
+uasset_status uasset_package_set_ftext_table_key(uasset_package* package,
+                                                 const uasset_tagged_stream_range* range,
+                                                 uint32_t ordinal, const uasset_fstring_value* key,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -83,7 +85,8 @@ uasset_status uasset_package_set_ftext_table_key(uasset_package* package, const 
                 locate(package->package, translate_tagged_range(*range), ordinal, false, GSection);
             if (!field)
                 return set_error(error, field.error());
-            const ValueResult<TableLayout> table = parse_table_layout(package->package, field->wire());
+            const ValueResult<TableLayout> table =
+                parse_table_layout(package->package, field->wire());
             if (!table)
                 return set_error(error, table.error());
             return replace_field(package->package, range->export_index, *field, table->key, key,

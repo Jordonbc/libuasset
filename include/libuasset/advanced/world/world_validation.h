@@ -72,12 +72,13 @@ typedef struct uasset_level_instance_validation_report uasset_level_instance_val
  * Release success with uasset_level_instance_validation_report_release.
  */
 UASSET_API uasset_status uasset_package_validate_level_instance_guids(
-    const uasset_package* package, uasset_level_instance_validation_report** out_report, uasset_error* error);
+    const uasset_package* package, uasset_level_instance_validation_report** out_report,
+    uasset_error* error);
 
 /** Copies the fixed validation summary. */
 UASSET_API uasset_status uasset_level_instance_validation_report_get_summary(
-    const uasset_level_instance_validation_report* report, uasset_level_instance_validation_summary* out,
-    uasset_error* error);
+    const uasset_level_instance_validation_report* report,
+    uasset_level_instance_validation_summary* out, uasset_error* error);
 
 /** Returns the number of findings (0 for NULL report). */
 UASSET_API uint32_t uasset_level_instance_validation_report_finding_count(

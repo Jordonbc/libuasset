@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/values.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/values.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -211,7 +211,7 @@ Fixture make_fixture(const Bytes& stream, bool swapped, std::int32_t ue5_version
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &export_index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.byte_swapped = swapped;
@@ -225,10 +225,12 @@ Fixture make_fixture(const Bytes& stream, bool swapped, std::int32_t ue5_version
 
 uasset_status decode_property(const Fixture& fixture, uasset_property_value** out) {
     *out = nullptr;
-    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out,
+                                                nullptr);
 }
 
-bool get_node(const uasset_property_value* value, std::uint32_t index, uasset_value_node_info& info) {
+bool get_node(const uasset_property_value* value, std::uint32_t index,
+              uasset_value_node_info& info) {
     std::memset(&info, 0, sizeof(info));
     return uasset_property_value_get_node(value, index, &info, nullptr) == UASSET_OK;
 }

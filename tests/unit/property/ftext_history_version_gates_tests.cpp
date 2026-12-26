@@ -134,15 +134,16 @@ bool find_child(const uasset_property_value* value, std::uint32_t parent, const 
 
 /** Decodes one FText buffer directly with explicit gates. */
 uasset_status decode_direct(const PackageOwner& owner, const std::vector<std::uint8_t>& bytes,
-                        const uasset_ftext_decode_gates& gates, uasset_property_value** out,
-                        std::size_t* consumed) {
+                            const uasset_ftext_decode_gates& gates, uasset_property_value** out,
+                            std::size_t* consumed) {
     return uasset_package_decode_ftext_value(owner.get(), bytes.data(), bytes.size(), &gates, out,
-                                         consumed, nullptr);
+                                             consumed, nullptr);
 }
 
 /** Decodes the first property of a fixture with exact Size consumption. */
 uasset_status decode_property(const Fixture& fixture, uasset_property_value** out) {
-    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
+    return uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out,
+                                                nullptr);
 }
 
 /** Checks the UTF-16 legacy source-only payload at UE4 367. */
@@ -165,7 +166,8 @@ void verify_pre_history_layout(bool swapped) {
         uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
         CHECK(uasset_property_value_get_node(value, 0U, &root, nullptr) == UASSET_OK);
-        CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history == 0U && root.child_count == 1U);
+        CHECK(root.kind == UASSET_VALUE_TEXT && root.has_text_history == 0U &&
+              root.child_count == 1U);
         std::uint32_t source_index = UASSET_VALUE_NO_INDEX;
         uasset_value_node_info source_info{};
         CHECK(find_child(value, 0U, "SourceStringToImplantIntoHistory", source_index, source_info));
@@ -200,7 +202,8 @@ void verify_pre_history_layout(bool swapped) {
     std::vector<std::uint8_t> truncated = source_only;
     truncated.pop_back();
     gates.legacy_namespace_key = UASSET_FTEXT_GATE_ABSENT;
-    const uasset_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
+    const uasset_status truncated_status =
+        decode_direct(package, truncated, gates, &value, &consumed);
     CHECK(status_is_malformed(truncated_status) && value == nullptr);
 }
 
@@ -247,8 +250,8 @@ void verify_history_layout(bool swapped) {
     uasset_ftext_decode_gates gates = make_gates();
     uasset_property_value* value = nullptr;
     std::size_t consumed = 0U;
-    CHECK(decode_direct(package, modern, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
-          consumed == modern.size());
+    CHECK(decode_direct(package, modern, gates, &value, &consumed) == UASSET_OK &&
+          value != nullptr && consumed == modern.size());
     if (value != nullptr) {
         uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
@@ -287,7 +290,8 @@ void verify_history_layout(bool swapped) {
 
     std::vector<std::uint8_t> truncated = modern;
     truncated.pop_back();
-    const uasset_status truncated_status = decode_direct(package, truncated, gates, &value, &consumed);
+    const uasset_status truncated_status =
+        decode_direct(package, truncated, gates, &value, &consumed);
     CHECK(status_is_malformed(truncated_status) && value == nullptr);
 }
 
@@ -329,8 +333,8 @@ void verify_date_timezone_layout(bool swapped) {
     uasset_property_value* value = nullptr;
     std::size_t consumed = 0U;
 
-    CHECK(decode_direct(pre, without_zone, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
-          consumed == without_zone.size());
+    CHECK(decode_direct(pre, without_zone, gates, &value, &consumed) == UASSET_OK &&
+          value != nullptr && consumed == without_zone.size());
     if (value != nullptr) {
         uasset_value_node_info root{};
         root.struct_size = static_cast<std::uint32_t>(sizeof(root));
@@ -352,7 +356,8 @@ void verify_date_timezone_layout(bool swapped) {
         value = nullptr;
     }
 
-    CHECK(decode_direct(at, without_zone, gates, &value, &consumed) != UASSET_OK && value == nullptr);
+    CHECK(decode_direct(at, without_zone, gates, &value, &consumed) != UASSET_OK &&
+          value == nullptr);
 
     CHECK(decode_direct(at, with_zone, gates, &value, &consumed) == UASSET_OK && value != nullptr &&
           consumed == with_zone.size());

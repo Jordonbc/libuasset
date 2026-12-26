@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_ASSETS_DATA_TABLE_INSPECTION_H
 #define LIBUASSET_ADVANCED_ASSETS_DATA_TABLE_INSPECTION_H
 
-#include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -196,32 +196,33 @@ typedef struct uasset_data_table_row_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument, structure or schema error.
  */
-UASSET_API uasset_status uasset_package_inspect_data_table(const uasset_package* package, uint32_t export_index,
-                                               uasset_data_table_inspection** out_report,
-                                               uasset_error* error);
+UASSET_API uasset_status
+uasset_package_inspect_data_table(const uasset_package* package, uint32_t export_index,
+                                  uasset_data_table_inspection** out_report, uasset_error* error);
 
 /** Copies the DataTable inspection summary. out is unchanged on error. */
-UASSET_API uasset_status uasset_data_table_inspection_get_info(const uasset_data_table_inspection* report,
-                                                   uasset_data_table_inspection_info* out,
-                                                   uasset_error* error);
+UASSET_API uasset_status
+uasset_data_table_inspection_get_info(const uasset_data_table_inspection* report,
+                                      uasset_data_table_inspection_info* out, uasset_error* error);
 
 /** Returns the number of top-level properties, or 0 for NULL. */
-UASSET_API uint32_t uasset_data_table_inspection_property_count(const uasset_data_table_inspection* report);
+UASSET_API uint32_t
+uasset_data_table_inspection_property_count(const uasset_data_table_inspection* report);
 
 /** Copies one top-level property's metadata. out is unchanged on error. */
-UASSET_API uasset_status uasset_data_table_inspection_get_property(const uasset_data_table_inspection* report,
-                                                       uint32_t index,
-                                                       uasset_data_table_property_info* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property(
+    const uasset_data_table_inspection* report, uint32_t index,
+    uasset_data_table_property_info* out, uasset_error* error);
 
 /** Copies one property's resolved stored name text. */
-UASSET_API uasset_status uasset_data_table_inspection_get_property_name(const uasset_data_table_inspection* report,
-                                                            uint32_t index, uasset_string* out,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property_name(
+    const uasset_data_table_inspection* report, uint32_t index, uasset_string* out,
+    uasset_error* error);
 
 /** Copies one property's resolved stored root type text. */
 UASSET_API uasset_status uasset_data_table_inspection_get_property_type_name(
-    const uasset_data_table_inspection* report, uint32_t index, uasset_string* out, uasset_error* error);
+    const uasset_data_table_inspection* report, uint32_t index, uasset_string* out,
+    uasset_error* error);
 
 /**
  * Borrows the exact stored value bytes copied for one property.
@@ -241,23 +242,23 @@ UASSET_API uasset_status uasset_data_table_inspection_get_property_raw_value(
  * snapshot with UASSET_VALUE_UNKNOWN preserving exact bytes. Release success with
  * uasset_property_value_release. out_value is unchanged on failure.
  */
-UASSET_API uasset_status uasset_data_table_inspection_get_property_value(const uasset_data_table_inspection* report,
-                                                             uint32_t index,
-                                                             uasset_property_value** out_value,
-                                                             uasset_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_property_value(
+    const uasset_data_table_inspection* report, uint32_t index, uasset_property_value** out_value,
+    uasset_error* error);
 
 /** Returns the number of decoded row framing entries, or 0 when unavailable. */
-UASSET_API uint32_t uasset_data_table_inspection_row_count(const uasset_data_table_inspection* report);
+UASSET_API uint32_t
+uasset_data_table_inspection_row_count(const uasset_data_table_inspection* report);
 
 /** Copies one row name and raw byte-range metadata. out is unchanged on error. */
-UASSET_API uasset_status uasset_data_table_inspection_get_row(const uasset_data_table_inspection* report,
-                                                  uint32_t index, uasset_data_table_row_info* out,
-                                                  uasset_error* error);
+UASSET_API uasset_status
+uasset_data_table_inspection_get_row(const uasset_data_table_inspection* report, uint32_t index,
+                                     uasset_data_table_row_info* out, uasset_error* error);
 
 /** Copies one row's resolved name text. */
-UASSET_API uasset_status uasset_data_table_inspection_get_row_name(const uasset_data_table_inspection* report,
-                                                       uint32_t index, uasset_string* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status
+uasset_data_table_inspection_get_row_name(const uasset_data_table_inspection* report,
+                                          uint32_t index, uasset_string* out, uasset_error* error);
 
 /**
  * Borrows exact raw row bytes (8-byte row FName plus tagged row stream).
@@ -265,10 +266,9 @@ UASSET_API uasset_status uasset_data_table_inspection_get_row_name(const uasset_
  * The pointer references the report's retained Data section copy and is valid
  * until report release. Outputs are unchanged on invalid arguments.
  */
-UASSET_API uasset_status uasset_data_table_inspection_get_row_raw_bytes(const uasset_data_table_inspection* report,
-                                                            uint32_t index,
-                                                            const uint8_t** out_data,
-                                                            size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_data_table_inspection_get_row_raw_bytes(
+    const uasset_data_table_inspection* report, uint32_t index, const uint8_t** out_data,
+    size_t* out_size, uasset_error* error);
 
 /**
  * Borrows exact custom Data section bytes including the NumRows int32 header.

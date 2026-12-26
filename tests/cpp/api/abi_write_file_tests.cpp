@@ -77,7 +77,8 @@ bool create_package(uasset_package** out_package, uasset_error* error) {
                                      "Object", "TestAsset",           "TestProp"};
     std::uint32_t name_indexes[kNameCount] = {0};
     for (std::uint32_t index = 0; index < kNameCount; ++index) {
-        if (uasset_package_add_name(package, names[index], &name_indexes[index], error) != UASSET_OK) {
+        if (uasset_package_add_name(package, names[index], &name_indexes[index], error) !=
+            UASSET_OK) {
             uasset_package_release(package);
             return false;
         }
@@ -117,8 +118,8 @@ bool create_package(uasset_package** out_package, uasset_error* error) {
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 1;
         std::uint32_t export_index = 0;
-        if (uasset_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
-                                  error) != UASSET_OK ||
+        if (uasset_package_add_export(package, &export_info, payload, sizeof(payload),
+                                      &export_index, error) != UASSET_OK ||
             export_index != index) {
             uasset_package_release(package);
             return false;
@@ -162,7 +163,8 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
         return;
     }
 
-    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) == UASSET_OK);
+    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) ==
+          UASSET_OK);
     CHECK(error.code == UASSET_OK);
 
     const std::vector<std::uint8_t> sentinel_bytes = read_file_bytes(sentinel);
@@ -178,9 +180,10 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
 
     /* A second write with different payload content atomically replaces the file. */
     const std::uint8_t modified_payload[1] = {0x7EU};
-    CHECK(uasset_package_set_export_payload(package, 0U, modified_payload, sizeof(modified_payload), 0,
-                                        1, &error) == UASSET_OK);
-    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) == UASSET_OK);
+    CHECK(uasset_package_set_export_payload(package, 0U, modified_payload, sizeof(modified_payload),
+                                            0, 1, &error) == UASSET_OK);
+    CHECK(uasset_package_write_file(package, destination.string().c_str(), nullptr, &error) ==
+          UASSET_OK);
     CHECK(error.code == UASSET_OK);
     const std::vector<std::uint8_t> expected_second = serialize_to_memory(package, &error);
     const std::vector<std::uint8_t> written_second = read_file_bytes(destination);
@@ -209,8 +212,8 @@ void test_failed_writes_leave_no_unique_temp_files(const std::filesystem::path& 
     const std::filesystem::path missing_destination = missing_directory / "out.uasset";
     std::error_code remove_error;
     std::filesystem::remove_all(missing_directory, remove_error);
-    CHECK(uasset_package_write_file(package, missing_destination.string().c_str(), nullptr, &error) ==
-          UASSET_ERROR_IO);
+    CHECK(uasset_package_write_file(package, missing_destination.string().c_str(), nullptr,
+                                    &error) == UASSET_ERROR_IO);
     CHECK(error.code == UASSET_ERROR_IO);
     CHECK(error.message[0] != '\0');
     CHECK(!std::filesystem::exists(missing_destination));

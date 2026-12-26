@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -153,19 +153,20 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     package->package.byte_swapped = swapped;
     return package;
 }
 
-std::vector<std::uint8_t> encode_ok(const uasset_package* package, const uasset_native_object* object,
+std::vector<std::uint8_t> encode_ok(const uasset_package* package,
+                                    const uasset_native_object* object,
                                     const std::uint8_t* script = nullptr,
                                     std::size_t script_size = 0U) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
     uasset_error error{};
     CHECK(uasset_package_encode_native_object_payload(package, object, script, script_size, &data,
-                                                  &size, &error) == UASSET_OK);
+                                                      &size, &error) == UASSET_OK);
     std::vector<std::uint8_t> result;
     if (data != nullptr)
         result.assign(data, data + size);
@@ -175,7 +176,8 @@ std::vector<std::uint8_t> encode_ok(const uasset_package* package, const uasset_
 
 bool decode_ok(uasset_package* package, uasset_native_object** out) {
     *out = nullptr;
-    return uasset_package_decode_native_object(package, 0U, out, nullptr) == UASSET_OK && *out != nullptr;
+    return uasset_package_decode_native_object(package, 0U, out, nullptr) == UASSET_OK &&
+           *out != nullptr;
 }
 
 void test_struct_roundtrip(bool swapped) {
@@ -209,8 +211,8 @@ void test_struct_roundtrip(bool swapped) {
     std::size_t unchanged_size = 77U;
     const std::uint8_t bad_script[1] = {0xFFU};
     CHECK(uasset_package_encode_native_object_payload(package.get(), object, bad_script, 1U,
-                                                  &unchanged_data, &unchanged_size,
-                                                  &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                      &unchanged_data, &unchanged_size,
+                                                      &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged_data == nullptr && unchanged_size == 77U);
     uasset_native_object_release(object);
 }
@@ -403,7 +405,8 @@ void test_exact_uclass_roundtrip(bool swapped) {
         return;
     const std::uint8_t* stored = nullptr;
     std::size_t stored_size = 99U;
-    CHECK(uasset_native_object_get_script_stream(object, &stored, &stored_size, nullptr) == UASSET_OK);
+    CHECK(uasset_native_object_get_script_stream(object, &stored, &stored_size, nullptr) ==
+          UASSET_OK);
     CHECK(stored == nullptr && stored_size == 0U);
     CHECK(encode_ok(package.get(), object) == payload);
     uasset_native_object_release(object);

@@ -173,7 +173,8 @@ static void test_stream_and_raw(void) {
     uasset_write_callbacks write_callbacks = {sizeof(write_callbacks), &writer, writer_write};
     uasset_write_options write_options = {0};
     uasset_write_options_init(&write_options);
-    CHECK(uasset_package_write_stream(package, &write_callbacks, &write_options, NULL) == UASSET_OK);
+    CHECK(uasset_package_write_stream(package, &write_callbacks, &write_options, NULL) ==
+          UASSET_OK);
     CHECK(writer.calls == 1U && writer.size == size && memcmp(output, bytes, size) == 0);
     uasset_package_release(package);
 
@@ -182,7 +183,8 @@ static void test_stream_and_raw(void) {
           UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package* created = uasset_package_create(NULL);
     CHECK(created != NULL);
-    CHECK(uasset_package_write_stream(created, &write_callbacks, &write_options, NULL) == UASSET_ERROR_IO &&
+    CHECK(uasset_package_write_stream(created, &write_callbacks, &write_options, NULL) ==
+              UASSET_ERROR_IO &&
           writer.calls == 1U && writer.size == 0U);
     const uint8_t* empty = (const uint8_t*)1;
     size_t empty_size = 99U;
@@ -211,7 +213,8 @@ static void test_stream_and_raw(void) {
     uasset_error error = {0};
     CHECK(uasset_package_open_memory_with_limits(bytes, size, NULL, &small, &error) == NULL);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
-    uasset_package* reopened = uasset_package_open_memory_with_limits(bytes, size, NULL, &limits, NULL);
+    uasset_package* reopened =
+        uasset_package_open_memory_with_limits(bytes, size, NULL, &limits, NULL);
     CHECK(reopened != NULL);
     uasset_package_release(reopened);
     uasset_parse_limits bad = limits;

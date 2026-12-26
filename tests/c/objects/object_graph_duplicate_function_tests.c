@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -104,14 +104,14 @@ static int test_duplicate_function(void) {
         entry.first_export_dependency = -1;
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = (int64_t)script_end;
-        if (uasset_package_add_export(package, &entry, payload.bytes, payload.pos, &index, &error) !=
-                UASSET_OK ||
+        if (uasset_package_add_export(package, &entry, payload.bytes, payload.pos, &index,
+                                      &error) != UASSET_OK ||
             index != 0U) {
             goto fail;
         }
     }
-    if (uasset_package_build_object_graph(package, &ordinary, &error) != UASSET_OK || ordinary == NULL ||
-        uasset_object_graph_edge_count(ordinary) != 2U ||
+    if (uasset_package_build_object_graph(package, &ordinary, &error) != UASSET_OK ||
+        ordinary == NULL || uasset_object_graph_edge_count(ordinary) != 2U ||
         count_native_field(ordinary, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT, -2) !=
             0U) {
         goto fail;
@@ -122,8 +122,8 @@ static int test_duplicate_function(void) {
     if (uasset_package_build_object_graph_with_options(package, &options, &duplicate, &error) !=
             UASSET_OK ||
         duplicate == NULL || uasset_object_graph_edge_count(duplicate) != 3U ||
-        count_native_field(duplicate, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT, -2) !=
-            1U) {
+        count_native_field(duplicate, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+                           -2) != 1U) {
         goto fail;
     }
     options.duplicate_archive = 3U;

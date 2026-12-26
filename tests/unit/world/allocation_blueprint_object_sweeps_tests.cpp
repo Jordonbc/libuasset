@@ -1,7 +1,7 @@
 #include <libuasset/advanced/blueprint/blueprint.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
 #include <libuasset/advanced/blueprint/blueprint_variants.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstring>
@@ -167,8 +167,8 @@ void test_decode_object_sweep(uasset_package* package, const uasset_blueprint_fo
     sweep_case<ObjectPointerOutputs>(
         "uasset_blueprint_decode_object",
         [package, &format, export_index](ObjectPointerOutputs& o, uasset_error* e) {
-            return uasset_blueprint_decode_object(package, export_index, &format, nullptr, &o.object,
-                                              e);
+            return uasset_blueprint_decode_object(package, export_index, &format, nullptr,
+                                                  &o.object, e);
         },
         [](const ObjectPointerOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -243,8 +243,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<BytesOutputs>(
         "uasset_blueprint_object_get_user_struct_data_value",
         [struct_object](BytesOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_user_struct_data_value(struct_object, &o.data, &o.size,
-                                                                  e);
+            return uasset_blueprint_object_get_user_struct_data_value(struct_object, &o.data,
+                                                                      &o.size, e);
         },
         [](const BytesOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -256,8 +256,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<RefOutputs>(
         "uasset_blueprint_object_get_ref",
         [object](RefOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_ref(object, UASSET_BLUEPRINT_FIELD_PARENT_CLASS, &o.ref,
-                                               &o.present, e);
+            return uasset_blueprint_object_get_ref(object, UASSET_BLUEPRINT_FIELD_PARENT_CLASS,
+                                                   &o.ref, &o.present, e);
         },
         [](const RefOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -269,8 +269,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     sweep_case<RefArrayCountOutputs>(
         "uasset_blueprint_object_ref_array_count",
         [object](RefArrayCountOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_ref_array_count(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
-                                                       &o.count, e);
+            return uasset_blueprint_object_ref_array_count(
+                object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, &o.count, e);
         },
         [](const RefArrayCountOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -282,16 +282,16 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     sweep_case<RefArrayGetOutputs>(
         "uasset_blueprint_object_ref_array_get",
         [object](RefArrayGetOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_ref_array_get(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 0U,
-                                                     &o.ref, e);
+            return uasset_blueprint_object_ref_array_get(
+                object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 0U, &o.ref, e);
         },
         [](const RefArrayGetOutputs&, const SweepResult&) {}, [](RefArrayGetOutputs&) {});
 
     sweep_case<StringOutputs>(
         "uasset_blueprint_object_get_string",
         [object](StringOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_string(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,
-                                                  &o.value, e);
+            return uasset_blueprint_object_get_string(
+                object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME, &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { uasset_string_release(&o.value); });
@@ -299,8 +299,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<IntOutputs>(
         "uasset_blueprint_object_get_i64",
         [object](IntOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_i64(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
-                                               &o.value, &o.present, e);
+            return uasset_blueprint_object_get_i64(
+                object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION, &o.value, &o.present, e);
         },
         [](const IntOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -312,8 +312,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<UInt64Outputs>(
         "uasset_blueprint_object_get_u64",
         [object](UInt64Outputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_u64(object, UASSET_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES,
-                                               &o.value, &o.present, e);
+            return uasset_blueprint_object_get_u64(
+                object, UASSET_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES, &o.value, &o.present, e);
         },
         [](const UInt64Outputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -325,8 +325,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<ByteOutputs>(
         "uasset_blueprint_object_get_u8",
         [object](ByteOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_u8(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_TYPE, &o.value,
-                                              &o.present, e);
+            return uasset_blueprint_object_get_u8(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_TYPE,
+                                                  &o.value, &o.present, e);
         },
         [](const ByteOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -338,8 +338,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<BoolOutputs>(
         "uasset_blueprint_object_get_bool",
         [object](BoolOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_bool(object, UASSET_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD,
-                                                &o.value, &o.present, e);
+            return uasset_blueprint_object_get_bool(
+                object, UASSET_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD, &o.value, &o.present, e);
         },
         [](const BoolOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -351,8 +351,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     free_case<GuidOutputs>(
         "uasset_blueprint_object_get_guid",
         [object](GuidOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_guid(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_GUID, o.guid,
-                                                &o.present, e);
+            return uasset_blueprint_object_get_guid(object, UASSET_BLUEPRINT_FIELD_BLUEPRINT_GUID,
+                                                    o.guid, &o.present, e);
         },
         [](const GuidOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -378,7 +378,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
         "uasset_blueprint_object_get_text_collection_entry",
         [object](TextEntryOutputs& o, uasset_error* e) {
             return uasset_blueprint_object_get_text_collection_entry(
-                object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES, 0U, &o.name, &o.has_name, &o.text, e);
+                object, UASSET_BLUEPRINT_FIELD_HIDE_CATEGORIES, 0U, &o.name, &o.has_name, &o.text,
+                e);
         },
         [](const TextEntryOutputs& o, const SweepResult& r) { verify_string(o.text, r); },
         [](TextEntryOutputs& o) { uasset_string_release(&o.text); });
@@ -400,8 +401,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
         "uasset_blueprint_object_get_name_int_map_entry",
         [object](MapEntryOutputs& o, uasset_error* e) {
             return uasset_blueprint_object_get_name_int_map_entry(
-                object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &o.key, &o.key_text,
-                &o.value, e);
+                object, UASSET_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &o.key,
+                &o.key_text, &o.value, e);
         },
         [](const MapEntryOutputs& o, const SweepResult& r) { verify_string(o.key_text, r); },
         [](MapEntryOutputs& o) { uasset_string_release(&o.key_text); });
@@ -409,8 +410,8 @@ void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,
     sweep_case<MapCountOutputs>(
         "uasset_blueprint_object_field_array_count",
         [object](MapCountOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_field_array_count(object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
-                                                         &o.count, e);
+            return uasset_blueprint_object_field_array_count(
+                object, UASSET_BLUEPRINT_FIELD_UBERGRAPH_PAGES, &o.count, e);
         },
         [](const MapCountOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -475,13 +476,14 @@ void test_guid_map_sweeps(const uasset_blueprint_object* object, const std::uint
         [](GuidValidationOutputs&) {});
 }
 
-void test_variable_sweeps(const BlueprintSweepFixture& fixture, const uasset_blueprint_object* object,
+void test_variable_sweeps(const BlueprintSweepFixture& fixture,
+                          const uasset_blueprint_object* object,
                           uasset_blueprint_variable* variable) {
     sweep_case<VariablePointerOutputs>(
         "uasset_blueprint_object_get_variable",
         [object](VariablePointerOutputs& o, uasset_error* e) {
-            return uasset_blueprint_object_get_variable(object, UASSET_BLUEPRINT_FIELD_NEW_VARIABLES, 0U,
-                                                    &o.variable, e);
+            return uasset_blueprint_object_get_variable(
+                object, UASSET_BLUEPRINT_FIELD_NEW_VARIABLES, 0U, &o.variable, e);
         },
         [](const VariablePointerOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -521,8 +523,8 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const uasset_blu
     free_case<StringOutputs>(
         "uasset_blueprint_variable_get_string",
         [variable](StringOutputs& o, uasset_error* e) {
-            return uasset_blueprint_variable_get_string(variable, UASSET_BLUEPRINT_VAR_STRING_FRIENDLY_NAME,
-                                                    &o.value, e);
+            return uasset_blueprint_variable_get_string(
+                variable, UASSET_BLUEPRINT_VAR_STRING_FRIENDLY_NAME, &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { uasset_string_release(&o.value); });
@@ -619,18 +621,21 @@ int main() {
     uasset_blueprint_object* struct_object = nullptr;
     uasset_blueprint_variable* variable = nullptr;
     CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.blueprint_export,
-                                     &fixture.format, nullptr, &blueprint_object, &error) == UASSET_OK);
-    CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.anim_export, &fixture.format,
-                                     nullptr, &anim_object, &error) == UASSET_OK);
-    CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.enum_export, &fixture.format,
-                                     nullptr, &enum_object, &error) == UASSET_OK);
+                                         &fixture.format, nullptr, &blueprint_object,
+                                         &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.anim_export,
+                                         &fixture.format, nullptr, &anim_object,
+                                         &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.enum_export,
+                                         &fixture.format, nullptr, &enum_object,
+                                         &error) == UASSET_OK);
     CHECK(uasset_blueprint_decode_object(fixture.package.package, fixture.struct_export,
-                                     &fixture.format, &fixture.struct_context, &struct_object,
-                                     &error) == UASSET_OK);
+                                         &fixture.format, &fixture.struct_context, &struct_object,
+                                         &error) == UASSET_OK);
     std::size_t variable_consumed = 0U;
     CHECK(uasset_blueprint_decode_variable(fixture.package.package, fixture.variable_bytes.data(),
-                                       fixture.variable_bytes.size(), &fixture.format, &variable,
-                                       &variable_consumed, &error) == UASSET_OK);
+                                           fixture.variable_bytes.size(), &fixture.format,
+                                           &variable, &variable_consumed, &error) == UASSET_OK);
     if (blueprint_object != nullptr && anim_object != nullptr && enum_object != nullptr &&
         struct_object != nullptr && variable != nullptr) {
         test_object_info_and_scalar_sweeps(blueprint_object, struct_object);

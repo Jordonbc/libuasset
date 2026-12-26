@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/data_layers.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/world/data_layers.h>
 
 #include <cstdint>
 #include <cstring>
@@ -9,13 +9,13 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
-#include "api/advanced/world/world_partition_validation_internal.h"
 #include "world/world_partition_validation.h"
 #include <libuasset/advanced/world/level_fields.h>
 #include <libuasset/advanced/world/world_actor_members.h>
@@ -25,6 +25,7 @@
 namespace {
 
 using libuasset::Package;
+using libuasset::package_component_from_path;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::ActorDescriptorRecord;
 using libuasset::c_api_detail::ActorDescriptorScan;
@@ -32,10 +33,10 @@ using libuasset::c_api_detail::class_ref_is_or_derives;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::OwnedUassetString;
-using libuasset::package_component_from_path;
 using libuasset::c_api_detail::resolve_name_text;
 using libuasset::c_api_detail::scan_package_actor_descriptors;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::c_api_detail::translate_world_partition_versions;
 
 constexpr const char* GSection = "data-layer-consistency";
 constexpr const char* GWorldDataLayersClass = "/Script/Engine.WorldDataLayers";
@@ -114,7 +115,8 @@ void add_entry(uasset_world_data_layers_consistency_report& report,
     if (info.unresolved_flags != 0U) {
         ++report.info.unresolved_entry_count;
     }
-    if ((info.unresolved_flags & UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) != 0U) {
+    if ((info.unresolved_flags & UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE) !=
+        0U) {
         ++report.info.external_unresolved_entry_count;
     }
     ConsistencyEntry entry;
@@ -125,8 +127,8 @@ void add_entry(uasset_world_data_layers_consistency_report& report,
 
 /** Decodes one AWorldDataLayers export into observation entries. */
 uasset_status collect_world_data_layers(const uasset_package* package, std::uint32_t export_index,
-                                    uasset_world_data_layers_consistency_report& report,
-                                    uasset_error* error) {
+                                        uasset_world_data_layers_consistency_report& report,
+                                        uasset_error* error) {
     const Package& source = package->package;
     uasset_world_data_layers_fields* raw_fields = nullptr;
     uasset_status status =
@@ -134,7 +136,8 @@ uasset_status collect_world_data_layers(const uasset_package* package, std::uint
     if (status != UASSET_OK) {
         return status;
     }
-    const std::unique_ptr<uasset_world_data_layers_fields, decltype(&uasset_world_data_layers_release)>
+    const std::unique_ptr<uasset_world_data_layers_fields,
+                          decltype(&uasset_world_data_layers_release)>
         fields(raw_fields, &uasset_world_data_layers_release);
     uasset_world_data_layers_info info;
     std::memset(&info, 0, sizeof(info));
@@ -144,8 +147,8 @@ uasset_status collect_world_data_layers(const uasset_package* package, std::uint
     }
     for (std::uint32_t index = 0U; index < info.data_layer_instance_count; ++index) {
         std::int32_t reference = 0;
-        status =
-            uasset_world_data_layers_get_data_layer_instance(fields.get(), index, &reference, error);
+        status = uasset_world_data_layers_get_data_layer_instance(fields.get(), index, &reference,
+                                                                  error);
         if (status != UASSET_OK) {
             return status;
         }
@@ -193,16 +196,16 @@ uasset_status collect_world_data_layers(const uasset_package* package, std::uint
 
 /** Decodes one actor export DataLayerAssets field into observation entries. */
 uasset_status collect_actor_data_layers(const uasset_package* package, std::uint32_t export_index,
-                                    uasset_world_data_layers_consistency_report& report,
-                                    uasset_error* error) {
+                                        uasset_world_data_layers_consistency_report& report,
+                                        uasset_error* error) {
     uasset_actor_member_arrays* raw_arrays = nullptr;
     uasset_status status =
         uasset_package_decode_actor_member_arrays(package, export_index, &raw_arrays, error);
     if (status != UASSET_OK) {
         return status;
     }
-    const std::unique_ptr<uasset_actor_member_arrays, decltype(&uasset_actor_member_arrays_release)> arrays(
-        raw_arrays, &uasset_actor_member_arrays_release);
+    const std::unique_ptr<uasset_actor_member_arrays, decltype(&uasset_actor_member_arrays_release)>
+        arrays(raw_arrays, &uasset_actor_member_arrays_release);
     uasset_actor_member_arrays_info info;
     std::memset(&info, 0, sizeof(info));
     status = uasset_actor_member_arrays_get_info(arrays.get(), &info, error);
@@ -213,14 +216,14 @@ uasset_status collect_actor_data_layers(const uasset_package* package, std::uint
     for (std::uint32_t index = 0U; index < info.data_layer_assets_count; ++index) {
         uasset_actor_soft_path_info path_info;
         std::memset(&path_info, 0, sizeof(path_info));
-        status = uasset_actor_member_arrays_get_data_layer_asset_info(arrays.get(), index, &path_info,
-                                                                  error);
+        status = uasset_actor_member_arrays_get_data_layer_asset_info(arrays.get(), index,
+                                                                      &path_info, error);
         if (status != UASSET_OK) {
             return status;
         }
         OwnedUassetString path_text;
         status = uasset_actor_member_arrays_get_data_layer_asset_path(arrays.get(), index,
-                                                                  path_text.out(), error);
+                                                                      path_text.out(), error);
         if (status != UASSET_OK) {
             return status;
         }
@@ -240,13 +243,15 @@ uasset_status collect_actor_data_layers(const uasset_package* package, std::uint
         entry.soft_package_name = path_info.soft_package_name;
         entry.soft_asset_name = path_info.soft_asset_name;
         entry.has_soft_path_names = path_info.has_soft_path_names;
-        entry.unresolved_flags = UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED;
+        entry.unresolved_flags =
+            UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED;
         if (text.empty()) {
             entry.unresolved_flags |= UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_NO_LOCAL_NAME;
         } else {
             const std::string package_path = package_component_from_path(text);
             if (!libuasset::package_ascii_name_equal(package_path, current_package)) {
-                entry.unresolved_flags |= UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE;
+                entry.unresolved_flags |=
+                    UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE;
             }
         }
         add_entry(report, entry, std::move(text));
@@ -256,8 +261,9 @@ uasset_status collect_actor_data_layers(const uasset_package* package, std::uint
 
 /** Decodes one runtime cell export DataLayers field into observation entries. */
 uasset_status collect_runtime_cell(const uasset_package* package, std::uint32_t export_index,
-                               const uasset_world_partition_versions* versions,
-                               uasset_world_data_layers_consistency_report& report, uasset_error* error) {
+                                   const uasset_world_partition_versions* versions,
+                                   uasset_world_data_layers_consistency_report& report,
+                                   uasset_error* error) {
     std::uint8_t has_fmb = 0U;
     std::int32_t fmb_version = 0;
     if (versions != nullptr && versions->has_fortnite_main != 0U) {
@@ -293,7 +299,8 @@ uasset_status collect_runtime_cell(const uasset_package* package, std::uint32_t 
         entry.soft_path_table_index = -1;
         entry.resolved_export_index = GNoIndex;
         entry.stored_name = name;
-        entry.unresolved_flags = UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED;
+        entry.unresolved_flags =
+            UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_CORRELATION_RULE_UNSPECIFIED;
         add_entry(report, entry, std::move(text));
     }
     return UASSET_OK;
@@ -301,11 +308,17 @@ uasset_status collect_runtime_cell(const uasset_package* package, std::uint32_t 
 
 /** Decodes package-local actor metadata descriptor DataLayers entries. */
 uasset_status collect_actor_descriptors(const uasset_package* package,
-                                    const uasset_world_partition_versions* versions,
-                                    uasset_world_data_layers_consistency_report& report,
-                                    uasset_error* error) {
+                                        const uasset_world_partition_versions* versions,
+                                        uasset_world_data_layers_consistency_report& report,
+                                        uasset_error* error) {
     ActorDescriptorScan scan;
-    uasset_status status = scan_package_actor_descriptors(package, versions, true, scan, error);
+    libuasset::WorldPartitionVersions private_versions;
+    const libuasset::WorldPartitionVersions* effective = nullptr;
+    if (versions != nullptr) {
+        private_versions = translate_world_partition_versions(*versions);
+        effective = &private_versions;
+    }
+    uasset_status status = scan_package_actor_descriptors(package, effective, true, scan, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -314,7 +327,8 @@ uasset_status collect_actor_descriptors(const uasset_package* package,
     for (const ActorDescriptorRecord& record : scan.decoded) {
         ++report.info.descriptor_decoded_count;
         for (std::uint32_t index = 0U; index < record.data_layers.size(); ++index) {
-            const uasset_name_ref name = record.data_layers[index];
+            const uasset_name_ref name{record.data_layers[index].index,
+                                       record.data_layers[index].number};
             std::string text;
             status = resolve_name_text(package, name, text, error);
             if (status != UASSET_OK) {
@@ -351,7 +365,8 @@ uasset_status uasset_package_validate_data_layer_membership_consistency(
             }
             if (versions != nullptr && versions->struct_size != 0U &&
                 versions->struct_size < sizeof(uasset_world_partition_versions)) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Versions struct_size is too small");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Versions struct_size is too small");
             }
             const Package& source = package->package;
             std::unique_ptr<uasset_world_data_layers_consistency_report> report =
@@ -446,7 +461,8 @@ std::uint32_t uasset_world_data_layers_consistency_report_entry_count(
 
 uasset_status uasset_world_data_layers_consistency_report_get_entry(
     const uasset_world_data_layers_consistency_report* report, std::uint32_t index,
-    uasset_data_layer_membership_entry_info* out_info, uasset_string* out_text, uasset_error* error) {
+    uasset_data_layer_membership_entry_info* out_info, uasset_string* out_text,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -457,7 +473,8 @@ uasset_status uasset_world_data_layers_consistency_report_get_entry(
             }
             const ConsistencyEntry& entry = report->entries[index];
             OwnedUassetString local_text;
-            const uasset_status text_status = make_uasset_string(entry.text, local_text.out(), error);
+            const uasset_status text_status =
+                make_uasset_string(entry.text, local_text.out(), error);
             if (text_status != UASSET_OK) {
                 return text_status;
             }

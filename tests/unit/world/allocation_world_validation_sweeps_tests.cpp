@@ -59,20 +59,22 @@ void test_level_instance_report_exact_probes() {
         return;
     }
     CHECK(uasset_level_instance_validation_report_finding_count(report) > 0U);
-    check_zero_alloc("uasset_level_instance_validation_report_get_summary", [report](uasset_error* error) {
-        uasset_level_instance_validation_summary summary{};
-        const uasset_status status =
-            uasset_level_instance_validation_report_get_summary(report, &summary, error);
-        CHECK(status == UASSET_OK);
-        return status;
-    });
-    check_zero_alloc("uasset_level_instance_validation_report_get_finding", [report](uasset_error* error) {
-        uasset_level_instance_guid_finding_info finding{};
-        const uasset_status status =
-            uasset_level_instance_validation_report_get_finding(report, 0U, &finding, error);
-        CHECK(status == UASSET_OK);
-        return status;
-    });
+    check_zero_alloc(
+        "uasset_level_instance_validation_report_get_summary", [report](uasset_error* error) {
+            uasset_level_instance_validation_summary summary{};
+            const uasset_status status =
+                uasset_level_instance_validation_report_get_summary(report, &summary, error);
+            CHECK(status == UASSET_OK);
+            return status;
+        });
+    check_zero_alloc(
+        "uasset_level_instance_validation_report_get_finding", [report](uasset_error* error) {
+            uasset_level_instance_guid_finding_info finding{};
+            const uasset_status status =
+                uasset_level_instance_validation_report_get_finding(report, 0U, &finding, error);
+            CHECK(status == UASSET_OK);
+            return status;
+        });
     uasset_level_instance_validation_report_release(report);
 }
 
@@ -92,7 +94,8 @@ void test_ownership_report_exact_probes() {
     CHECK(uasset_world_ownership_report_finding_count(report) > 0U);
     check_zero_alloc("uasset_world_ownership_report_get_summary", [report](uasset_error* error) {
         uasset_world_ownership_summary summary{};
-        const uasset_status status = uasset_world_ownership_report_get_summary(report, &summary, error);
+        const uasset_status status =
+            uasset_world_ownership_report_get_summary(report, &summary, error);
         CHECK(status == UASSET_OK);
         return status;
     });
@@ -122,19 +125,20 @@ void test_consistency_report_exact_probes() {
         return;
     }
     CHECK(uasset_world_data_layers_consistency_report_entry_count(report) > 0U);
-    check_zero_alloc("uasset_world_data_layers_consistency_report_get_info", [report](uasset_error* error) {
-        uasset_world_data_layers_consistency_info info{};
-        const uasset_status status =
-            uasset_world_data_layers_consistency_report_get_info(report, &info, error);
-        CHECK(status == UASSET_OK);
-        return status;
-    });
+    check_zero_alloc(
+        "uasset_world_data_layers_consistency_report_get_info", [report](uasset_error* error) {
+            uasset_world_data_layers_consistency_info info{};
+            const uasset_status status =
+                uasset_world_data_layers_consistency_report_get_info(report, &info, error);
+            CHECK(status == UASSET_OK);
+            return status;
+        });
     check_zero_alloc(
         "uasset_world_data_layers_consistency_report_get_entry", [report](uasset_error* error) {
             uasset_data_layer_membership_entry_info info{};
             uasset_string text{};
-            const uasset_status status =
-                uasset_world_data_layers_consistency_report_get_entry(report, 0U, &info, &text, error);
+            const uasset_status status = uasset_world_data_layers_consistency_report_get_entry(
+                report, 0U, &info, &text, error);
             CHECK(status == UASSET_OK && text.data != nullptr);
             uasset_string_release(&text);
             return status;
@@ -158,19 +162,21 @@ void test_ofpa_external_report_exact_probes() {
     CHECK(uasset_ofpa_external_package_report_missing_count(report) > 0U);
     check_zero_alloc("uasset_ofpa_external_package_report_get_info", [report](uasset_error* error) {
         uasset_ofpa_external_package_validation_info info{};
-        const uasset_status status = uasset_ofpa_external_package_report_get_info(report, &info, error);
+        const uasset_status status =
+            uasset_ofpa_external_package_report_get_info(report, &info, error);
         CHECK(status == UASSET_OK);
         return status;
     });
-    check_zero_alloc("uasset_ofpa_external_package_report_get_missing", [report](uasset_error* error) {
-        uasset_ofpa_external_package_missing_info info{};
-        uasset_string path{};
-        const uasset_status status =
-            uasset_ofpa_external_package_report_get_missing(report, 0U, &info, &path, error);
-        CHECK(status == UASSET_OK && path.data != nullptr);
-        uasset_string_release(&path);
-        return status;
-    });
+    check_zero_alloc(
+        "uasset_ofpa_external_package_report_get_missing", [report](uasset_error* error) {
+            uasset_ofpa_external_package_missing_info info{};
+            uasset_string path{};
+            const uasset_status status =
+                uasset_ofpa_external_package_report_get_missing(report, 0U, &info, &path, error);
+            CHECK(status == UASSET_OK && path.data != nullptr);
+            uasset_string_release(&path);
+            return status;
+        });
     uasset_ofpa_external_package_report_release(report);
 }
 
@@ -214,7 +220,8 @@ void test_data_layer_membership_consistency_allocation_sweep() {
     sweep_package_case<ConsistencyOutputs>(
         "uasset_package_validate_data_layer_membership_consistency", package.get(),
         [](const uasset_package* p, ConsistencyOutputs& o, uasset_error* e) {
-            return uasset_package_validate_data_layer_membership_consistency(p, nullptr, &o.report, e);
+            return uasset_package_validate_data_layer_membership_consistency(p, nullptr, &o.report,
+                                                                             e);
         },
         [](const ConsistencyOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -292,7 +299,7 @@ void test_ofpa_external_packages_allocation_sweep() {
         "uasset_package_validate_ofpa_external_packages", package.get(),
         [](const uasset_package* p, ExternalPackageOutputs& o, uasset_error* e) {
             return uasset_package_validate_ofpa_external_packages(p, nullptr, missing_package_probe,
-                                                              nullptr, &o.report, e);
+                                                                  nullptr, &o.report, e);
         },
         [](const ExternalPackageOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {

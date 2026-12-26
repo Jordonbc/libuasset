@@ -208,12 +208,13 @@ void build_bulk_record(bool swapped, std::uint32_t flags, std::vector<std::uint8
 void check_bulk_record_rejection(bool swapped) {
     std::vector<std::uint8_t> bytes;
     build_bulk_record(
-        swapped, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB, bytes);
+        swapped, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB,
+        bytes);
     uasset_bulk_record_info record;
     std::memset(&record, 0x5A, sizeof(record));
     std::size_t consumed = 99U;
-    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, bytes.data(), bytes.size(), &record, &consumed,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, bytes.data(), bytes.size(), &record,
+                                    &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == bytes.size());
     CHECK(record.is_compressed == 1U && record.placement == UASSET_BULK_PLACEMENT_INLINE);
 
@@ -234,7 +235,8 @@ void check_bulk_record_rejection(bool swapped) {
     CHECK(uasset_bulk_record_validate_payload_support(&record, &error) ==
           UASSET_ERROR_UNSUPPORTED_COMPRESSION);
 
-    record.flags = UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    record.flags =
+        UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     record.is_compressed = 0U;
     error = uasset_error{};
     CHECK(uasset_bulk_record_validate_placement_support(&record, &error) ==
@@ -250,9 +252,9 @@ void check_bulk_record_rejection(bool swapped) {
         UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_MEMORY_MAPPED_PAYLOAD,
         UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD,
         UASSET_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD};
-    const uasset_status placement_status[] = {UASSET_ERROR_UNSUPPORTED_SEGMENT, UASSET_ERROR_UNSUPPORTED_COOKED,
-                                          UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                          UASSET_ERROR_UNSUPPORTED_OPERATION};
+    const uasset_status placement_status[] = {
+        UASSET_ERROR_UNSUPPORTED_SEGMENT, UASSET_ERROR_UNSUPPORTED_COOKED,
+        UASSET_ERROR_UNSUPPORTED_OPERATION, UASSET_ERROR_UNSUPPORTED_OPERATION};
     for (std::size_t index = 0U; index < 4U; ++index) {
         record.flags = placement_flags[index];
         error = uasset_error{};
@@ -272,7 +274,7 @@ void check_bulk_framing_rejection(bool swapped) {
     std::memset(&info, GUnchangedByte, sizeof(info));
     uasset_error error = {};
     CHECK(uasset_bulk_compressed_framing_decode(swapped ? 1U : 0U, bad_tag.data(), bad_tag.size(),
-                                            &info, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                &info, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "bulk-data");
@@ -286,8 +288,9 @@ void check_bulk_framing_rejection(bool swapped) {
     std::vector<std::uint8_t> truncated;
     append_u64(truncated, 0x9E2A83C1ULL, swapped);
     error = uasset_error{};
-    CHECK(uasset_bulk_compressed_framing_decode(swapped ? 1U : 0U, truncated.data(), truncated.size(),
-                                            &info, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_bulk_compressed_framing_decode(swapped ? 1U : 0U, truncated.data(),
+                                                truncated.size(), &info,
+                                                &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "BulkCompressed.Header");
     CHECK(std::string(error.limit) == "minimum=16");
     CHECK(error.has_offset == 1U && error.offset == 8U);
@@ -300,8 +303,8 @@ void check_compressed_buffer_rejection() {
     std::size_t consumed = 77U;
     uasset_error error = {};
     const std::uint8_t truncated_bytes[4] = {0U, 0U, 0U, 0U};
-    CHECK(uasset_compressed_buffer_decode(truncated_bytes, sizeof(truncated_bytes), &info, &consumed,
-                                      &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_compressed_buffer_decode(truncated_bytes, sizeof(truncated_bytes), &info,
+                                          &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -314,7 +317,7 @@ void check_compressed_buffer_rejection() {
     bad_magic[0] ^= 0xFFU;
     error = uasset_error{};
     CHECK(uasset_compressed_buffer_decode(bad_magic.data(), bad_magic.size(), &info, &consumed,
-                                      &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                          &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.section) == "compressed-buffer");
     CHECK(std::string(error.path) == "CompressedBuffer.Magic");
     CHECK(std::string(error.limit) == "0xB7756362");
@@ -324,7 +327,8 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> unknown_method = build_compressed_header(9U, 0U, 0U, 64U);
     error = uasset_error{};
     CHECK(uasset_compressed_buffer_decode(unknown_method.data(), unknown_method.size(), &info,
-                                      &consumed, &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+                                          &consumed,
+                                          &error) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(std::string(error.category) == "unsupported-compression");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -335,8 +339,8 @@ void check_compressed_buffer_rejection() {
 
     std::vector<std::uint8_t> out_of_bounds = build_compressed_header(0U, 0U, 0U, 63U);
     error = uasset_error{};
-    CHECK(uasset_compressed_buffer_decode(out_of_bounds.data(), out_of_bounds.size(), &info, &consumed,
-                                      &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_compressed_buffer_decode(out_of_bounds.data(), out_of_bounds.size(), &info,
+                                          &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.TotalCompressedSize");
     CHECK(std::string(error.limit) == "minimum=64|maximum=2^48|<=input-size");
     CHECK(error.has_offset == 1U && error.offset == 24U && error.no_output == 1U);
@@ -344,7 +348,7 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> mismatched_none = build_compressed_header(0U, 0U, 2U, 64U);
     error = uasset_error{};
     CHECK(uasset_compressed_buffer_decode(mismatched_none.data(), mismatched_none.size(), &info,
-                                      &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                          &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.TotalCompressedSize");
     CHECK(std::string(error.limit) == "TotalRawSize+64");
     CHECK(error.has_offset == 1U && error.offset == 24U && error.no_output == 1U);
@@ -354,7 +358,7 @@ void check_compressed_buffer_rejection() {
     append_zeros(bad_block_table, 4U);
     error = uasset_error{};
     CHECK(uasset_compressed_buffer_decode(bad_block_table.data(), bad_block_table.size(), &info,
-                                      &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                          &consumed, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.BlockTable");
     CHECK(std::string(error.limit) == "sum(block-sizes)==payload-bytes");
     CHECK(error.has_offset == 1U && error.offset == GCompressedBufferHeaderBytes &&
@@ -364,8 +368,8 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> bad_crc = build_compressed_header(0U, 0U, 0U, 64U);
     bad_crc[GCompressedRawHashOffset] ^= 0xFFU;
     error = uasset_error{};
-    CHECK(uasset_compressed_buffer_decode(bad_crc.data(), bad_crc.size(), &info, &consumed, &error) ==
-          UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_compressed_buffer_decode(bad_crc.data(), bad_crc.size(), &info, &consumed,
+                                          &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.Crc32");
     CHECK(std::string(error.limit) == "crc32==computed");
     CHECK(error.has_offset == 1U && error.offset == GCompressedCrcOffset && error.no_output == 1U);
@@ -376,8 +380,8 @@ void check_compressed_buffer_rejection() {
     std::uint64_t block_size = 99U;
     error = uasset_error{};
     CHECK(uasset_compressed_buffer_get_block(uncompressed.data(), uncompressed.size(), 1U,
-                                         &block_offset, &block_size,
-                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                             &block_offset, &block_size,
+                                             &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::string(error.category) == "invalid-argument");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -409,7 +413,8 @@ void check_trailer_compressed_buffer_rejection() {
     }
     const std::size_t payload_offset = static_cast<std::size_t>(payload_position - bytes.begin());
 
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;

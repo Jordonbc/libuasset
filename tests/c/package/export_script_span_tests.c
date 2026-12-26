@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <stdio.h>
@@ -43,7 +43,8 @@ static size_t export_table_end(uasset_package* package) {
     return 0;
 }
 
-static int payload_is(uasset_package* package, const uint8_t expected[16], int64_t start, int64_t end) {
+static int payload_is(uasset_package* package, const uint8_t expected[16], int64_t start,
+                      int64_t end) {
     const uint8_t* got = NULL;
     size_t size = 0;
     uasset_export_info export_info = {0};
@@ -102,7 +103,7 @@ int main(void) {
         info.script_serialization_start_offset = invalid[i].start;
         info.script_serialization_end_offset = invalid[i].end;
         CHECK(uasset_package_add_export(candidate, &info, original, sizeof(original), &export_index,
-                                    &error) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                        &error) == UASSET_ERROR_INVALID_ARGUMENT &&
               export_index == UINT32_MAX && uasset_package_export_count(candidate) == 0 &&
               strcmp(error.section, "export-table") == 0 &&
               strstr(error.message, invalid[i].expected) != NULL);
@@ -123,14 +124,16 @@ int main(void) {
     CHECK(uasset_package_write_memory(package, NULL, &initial, &initial_size, &error) == UASSET_OK);
 
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-        CHECK(uasset_package_set_export_payload(package, 0, edited, sizeof(edited), invalid[i].start,
-                                            invalid[i].end, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
+        CHECK(uasset_package_set_export_payload(package, 0, edited, sizeof(edited),
+                                                invalid[i].start, invalid[i].end,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT &&
               strstr(error.message, invalid[i].expected) != NULL &&
               payload_is(package, original, 0, SCRIPT_END));
     }
     uint8_t* unchanged = NULL;
     size_t unchanged_size = 0;
-    CHECK(uasset_package_write_memory(package, NULL, &unchanged, &unchanged_size, &error) == UASSET_OK &&
+    CHECK(uasset_package_write_memory(package, NULL, &unchanged, &unchanged_size, &error) ==
+              UASSET_OK &&
           initial && unchanged && initial_size == unchanged_size &&
           memcmp(initial, unchanged, initial_size) == 0);
     uasset_buffer_release(unchanged);
@@ -150,7 +153,8 @@ int main(void) {
             uasset_open_options options;
             uasset_open_options_init(&options);
             options.verify_saved_hash = 0;
-            uasset_package* corrupted = uasset_package_open_memory(initial, initial_size, &options, &error);
+            uasset_package* corrupted =
+                uasset_package_open_memory(initial, initial_size, &options, &error);
             CHECK(!corrupted && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
                   strcmp(error.section, "export-table") == 0 && strstr(error.message, "empty"));
             uasset_package_release(corrupted);
@@ -159,7 +163,7 @@ int main(void) {
     uasset_buffer_release(initial);
 
     CHECK(uasset_package_set_export_payload(package, 0, edited, sizeof(edited), 0, SCRIPT_END,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     uint8_t* new_bytes = NULL;
     size_t new_size = 0;
     CHECK(uasset_package_write_memory(package, NULL, &new_bytes, &new_size, &error) == UASSET_OK);

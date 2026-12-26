@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/bool.h>
 
 #include <algorithm>
@@ -53,7 +53,8 @@ Owner setup(int32_t version, bool swapped, const std::vector<uint8_t>& wire) {
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &index, nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &exp, wire.data(), wire.size(), &index, nullptr) ==
+          UASSET_OK);
     return p;
 }
 
@@ -92,7 +93,8 @@ void roundtrip(int32_t version, bool swapped, bool malformed) {
               UASSET_ERROR_MALFORMED_PROPERTY);
         const uint8_t* after = nullptr;
         size_t actual_n = 0;
-        CHECK(uasset_package_get_export_payload(p.get(), 0, &after, &actual_n, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_get_export_payload(p.get(), 0, &after, &actual_n, nullptr) ==
+                  UASSET_OK &&
               after && actual_n == wire.size() && std::equal(wire.begin(), wire.end(), after));
         return;
     }
@@ -106,11 +108,13 @@ void roundtrip(int32_t version, bool swapped, bool malformed) {
     CHECK(loaded);
     if (!loaded)
         return;
-    CHECK(uasset_package_get_bool_property(loaded.get(), &range, 0, &v, nullptr) == UASSET_OK && v == 0);
+    CHECK(uasset_package_get_bool_property(loaded.get(), &range, 0, &v, nullptr) == UASSET_OK &&
+          v == 0);
     const uint8_t* after = nullptr;
     size_t actual_n = 0;
     wire[field] = 0;
-    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &after, &actual_n, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &after, &actual_n, nullptr) ==
+              UASSET_OK &&
           after && actual_n == wire.size() && std::equal(wire.begin(), wire.end(), after));
 }
 } // namespace

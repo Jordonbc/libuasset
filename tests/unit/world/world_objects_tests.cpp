@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/values.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/values.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 
@@ -159,9 +159,11 @@ void test_world_members_cases() {
             int32_t ref = 0;
             CHECK(uasset_world_members_get_streaming_level(valid, 1U, &ref, nullptr) == UASSET_OK &&
                   ref == 0);
-            CHECK(uasset_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) == UASSET_OK &&
+            CHECK(uasset_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) ==
+                      UASSET_OK &&
                   ref == -1);
-            CHECK(uasset_world_members_get_layer(valid, 0U, &ref, nullptr) == UASSET_OK && ref == -1);
+            CHECK(uasset_world_members_get_layer(valid, 0U, &ref, nullptr) == UASSET_OK &&
+                  ref == -1);
             CHECK(uasset_world_members_get_layer(valid, 1U, &ref, nullptr) ==
                   UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(uasset_world_members_get_streaming_level(valid, 2U, &ref, nullptr) ==
@@ -302,7 +304,8 @@ void test_level_reflected_cases() {
     if (package) {
         uasset_level_reflected_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_decode_level_reflected(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_level_reflected(package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_level_script_actor == 1U && info.level_script_actor_ref == -1 &&
               info.has_world_settings == 1U && info.world_settings_ref == 0 &&
               info.has_world_data_layers == 1U && info.world_data_layers_ref == -1 &&
@@ -329,10 +332,10 @@ void test_level_reflected_cases() {
             const uint8_t* raw = nullptr;
             size_t raw_size = 0U;
             CHECK(uasset_level_reflected_extras_get_nav_data_chunks_raw(extras, &raw, &raw_size,
-                                                                    nullptr) == UASSET_OK &&
+                                                                        nullptr) == UASSET_OK &&
                   raw != nullptr && raw_size > 0U);
-            CHECK(uasset_level_reflected_extras_get_static_navigable_geometry(extras, &raw, &raw_size,
-                                                                          nullptr) == UASSET_OK &&
+            CHECK(uasset_level_reflected_extras_get_static_navigable_geometry(
+                      extras, &raw, &raw_size, nullptr) == UASSET_OK &&
                   raw != nullptr && raw_size == 3U && raw[0] == 1U && raw[2] == 3U);
             uasset_string path = {nullptr, 0U};
             CHECK(uasset_level_reflected_extras_get_world_partition_runtime_cell_path(
@@ -464,7 +467,8 @@ void test_partition_discovery_cases() {
             import.package_name.index = 3;
             import.has_package_name = 1U;
             uint32_t import_index = 0U;
-            CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) == UASSET_OK);
+            CHECK(uasset_package_add_import(package.get(), &import, &import_index, nullptr) ==
+                  UASSET_OK);
             std::vector<uint8_t> level_tags;
             stag_object(level_tags, 5U, 7U, 2);
             std::size_t level_end = 0U;
@@ -480,7 +484,8 @@ void test_partition_discovery_cases() {
             level_export.script_serialization_end_offset = static_cast<int64_t>(level_end);
             uint32_t level_index = 0U;
             CHECK(uasset_package_add_export(package.get(), &level_export, level_payload.data(),
-                                        level_payload.size(), &level_index, nullptr) == UASSET_OK);
+                                            level_payload.size(), &level_index,
+                                            nullptr) == UASSET_OK);
             std::vector<uint8_t> settings_tags;
             stag_object(settings_tags, 6U, 7U, -1);
             std::size_t settings_end = 0U;
@@ -495,16 +500,17 @@ void test_partition_discovery_cases() {
             settings_export.script_serialization_start_offset = 0;
             settings_export.script_serialization_end_offset = static_cast<int64_t>(settings_end);
             uint32_t settings_index = 0U;
-            CHECK(uasset_package_add_export(package.get(), &settings_export, settings_payload.data(),
-                                        settings_payload.size(), &settings_index,
-                                        nullptr) == UASSET_OK);
+            CHECK(uasset_package_add_export(package.get(), &settings_export,
+                                            settings_payload.data(), settings_payload.size(),
+                                            &settings_index, nullptr) == UASSET_OK);
             package->package.byte_swapped = true;
             uint8_t has_settings = 0U, is_local = 0U, has_partition = 0U;
             int32_t settings_ref = 0, partition_ref = 0;
             uint32_t settings_export_index = 0U;
-            CHECK(uasset_package_discover_world_partition(
-                      package.get(), level_index, &has_settings, &settings_ref, &is_local,
-                      &settings_export_index, &has_partition, &partition_ref, nullptr) == UASSET_OK);
+            CHECK(uasset_package_discover_world_partition(package.get(), level_index, &has_settings,
+                                                          &settings_ref, &is_local,
+                                                          &settings_export_index, &has_partition,
+                                                          &partition_ref, nullptr) == UASSET_OK);
             CHECK(has_settings == 1U && settings_ref == 2 && is_local == 1U &&
                   settings_export_index == settings_index && has_partition == 1U &&
                   partition_ref == -1);
@@ -559,9 +565,10 @@ void test_actor_fields_cases() {
                   info.content_bundle_guid_words[3] == 0x34U && info.has_tags == 1U &&
                   info.tag_count == 2U);
             uasset_name_ref tag;
-            CHECK(uasset_actor_fields_get_tag(valid, 1U, &tag, nullptr) == UASSET_OK && tag.index == 4 &&
-                  tag.number == 1);
-            CHECK(uasset_actor_fields_get_tag(valid, 2U, &tag, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_actor_fields_get_tag(valid, 1U, &tag, nullptr) == UASSET_OK &&
+                  tag.index == 4 && tag.number == 1);
+            CHECK(uasset_actor_fields_get_tag(valid, 2U, &tag, nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
     // Absent fields.
@@ -697,7 +704,8 @@ void test_actor_component_cases() {
     if (package) {
         uasset_actor_component_fields_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_creation_method == 1U && info.has_creation_method_name == 1U &&
               info.creation_method_name.index == 3 && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 1U && info.is_editor_only == 1U);
@@ -710,7 +718,8 @@ void test_actor_component_cases() {
     if (empty) {
         uasset_actor_component_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(uasset_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_creation_method == 0U &&
               info.has_creation_method_name == 0U && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 0U && info.is_editor_only == 0U);

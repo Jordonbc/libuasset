@@ -123,8 +123,8 @@ void test_registered_package_mutation_invalidates_cache(bool swapped) {
     if (!owner.context) {
         return;
     }
-    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External",
+                                                     external.get(), &error) == UASSET_OK);
 
     uasset_data_table_row_values* sentinel =
         reinterpret_cast<uasset_data_table_row_values*>(static_cast<std::uintptr_t>(1U));
@@ -153,7 +153,8 @@ void test_registered_package_mutation_invalidates_cache(bool swapped) {
                             {FieldSpec{"ParentField", "IntProperty", 0, false}});
     CHECK(!replacement.empty());
     CHECK(uasset_package_set_export_payload(external.get(), external_export, replacement.data(),
-                                        replacement.size(), 0, GScriptNoneLength, &error) == UASSET_OK);
+                                            replacement.size(), 0, GScriptNoneLength,
+                                            &error) == UASSET_OK);
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
           UASSET_ERROR_SCHEMA_UNRESOLVED);
@@ -164,7 +165,8 @@ void test_registered_package_mutation_invalidates_cache(bool swapped) {
                                                {FieldSpec{"ValueField", "IntProperty", 0, false}});
     CHECK(!restored.empty());
     CHECK(uasset_package_set_export_payload(external.get(), external_export, restored.data(),
-                                        restored.size(), 0, GScriptNoneLength, &error) == UASSET_OK);
+                                            restored.size(), 0, GScriptNoneLength,
+                                            &error) == UASSET_OK);
     output = nullptr;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
     CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
@@ -222,7 +224,7 @@ void test_explicit_package_name_local_export_outer_chain(bool swapped) {
         return;
     }
     CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/External", table.get(),
-                                                 &error) == UASSET_OK);
+                                                     &error) == UASSET_OK);
     uasset_data_table_row_values* output = nullptr;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
     CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
@@ -272,8 +274,8 @@ void test_cross_package_case_insensitive_path_and_name(bool swapped) {
     if (!owner.context) {
         return;
     }
-    CHECK(uasset_external_schema_context_add_package(owner.context, "/GAME/EXTERNAL", external.get(),
-                                                 &error) == UASSET_OK);
+    CHECK(uasset_external_schema_context_add_package(owner.context, "/GAME/EXTERNAL",
+                                                     external.get(), &error) == UASSET_OK);
     uasset_data_table_row_values* output = nullptr;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == UASSET_OK);
     CHECK(output != nullptr && uasset_data_table_row_values_count(output) == 1U);
@@ -319,7 +321,7 @@ void test_cross_package_duplicate_field_identity_status(bool swapped) {
         return;
     }
     CHECK(uasset_external_schema_context_add_package(owner.context, "/Game/Parent", parent.get(),
-                                                 &error) == UASSET_OK);
+                                                     &error) == UASSET_OK);
     const ContextSchemaEnvironment environment(*owner.context);
     const libuasset::StructSchemaResolution resolution = libuasset::resolve_script_struct_schema(
         child->package, static_cast<std::int32_t>(child_export + 1U), &environment);

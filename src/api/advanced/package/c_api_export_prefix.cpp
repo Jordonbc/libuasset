@@ -108,9 +108,9 @@ void fill_common(const Package& package, const ExportEntry& entry, std::uint32_t
 }
 
 /** Builds a modern UE5 >= 1010 frame located by stored script offsets. */
-uasset_status detect_modern(const Package& source, const ExportEntry& entry, std::uint32_t export_index,
-                        std::span<const std::uint8_t> payload, uasset_export_prefix_info& result,
-                        uasset_error* error) {
+uasset_status detect_modern(const Package& source, const ExportEntry& entry,
+                            std::uint32_t export_index, std::span<const std::uint8_t> payload,
+                            uasset_export_prefix_info& result, uasset_error* error) {
     if (entry.class_index == 0 ||
         (entry.class_index < 0 &&
          libuasset::is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
@@ -184,9 +184,9 @@ uasset_status detect_modern(const Package& source, const ExportEntry& entry, std
 
 /** Builds a UE5 1000..1009 exact legacy CoreUObject.Object frame. */
 uasset_status detect_legacy_exact_object(const Package& source, const ExportEntry& entry,
-                                     std::uint32_t export_index,
-                                     std::span<const std::uint8_t> payload,
-                                     uasset_export_prefix_info& result, uasset_error* error) {
+                                         std::uint32_t export_index,
+                                         std::span<const std::uint8_t> payload,
+                                         uasset_export_prefix_info& result, uasset_error* error) {
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
     if (is_cdo || entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset != 0 ||
@@ -235,16 +235,16 @@ uasset_status detect_legacy_exact_object(const Package& source, const ExportEntr
 } // namespace
 
 uasset_status uasset_package_detect_export_property_prefix(const uasset_package* package,
-                                                   std::uint32_t export_index,
-                                                   uasset_export_prefix_info* out_info,
-                                                   uasset_error* error) {
+                                                           std::uint32_t export_index,
+                                                           uasset_export_prefix_info* out_info,
+                                                           uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "Package and prefix info output are required",
-                    GSection);
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package and prefix info output are required", GSection);
             }
             const Package& source = package->package;
             const std::vector<ExportEntry>& exports = source.exports.entries();
@@ -269,8 +269,9 @@ uasset_status uasset_package_detect_export_property_prefix(const uasset_package*
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
-                return libuasset::c_api_detail::tagged_error(
-                    error, UASSET_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable", GSection);
+                return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                                                             "Export payload is unavailable",
+                                                             GSection);
             }
             uasset_export_prefix_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));

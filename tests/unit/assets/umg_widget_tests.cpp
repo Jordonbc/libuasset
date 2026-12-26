@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/umg.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/tagged.h>
 
 #include <cstddef>
@@ -127,7 +127,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
         return fixture;
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) != UASSET_OK)
+        if (uasset_package_add_name(fixture.package.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK)
             return Fixture{};
     }
     uasset_import_info imported;
@@ -163,8 +164,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
-                              nullptr) != UASSET_OK)
+    if (uasset_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(),
+                                  &index, nullptr) != UASSET_OK)
         return Fixture{};
 
     std::vector<std::uint8_t> target_payload(1U, 0U);
@@ -173,7 +174,7 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
     entry.object_name.index = static_cast<std::int32_t>(N_TARGET);
     entry.first_export_dependency = -1;
     if (uasset_package_add_export(fixture.package.get(), &entry, target_payload.data(),
-                              target_payload.size(), &index, nullptr) != UASSET_OK)
+                                  target_payload.size(), &index, nullptr) != UASSET_OK)
         return Fixture{};
     return fixture;
 }
@@ -217,8 +218,8 @@ void test_widget_tree_ref_missing_and_skipped(bool skipped, bool swapped) {
     CHECK(uasset_package_decode_umg_widget_tree_ref(fixture.package.get(), 0U, &info, nullptr) ==
           UASSET_OK);
     CHECK(info.struct_size == sizeof(info) &&
-          info.holder_kind == UASSET_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT && info.has_widget_tree == 0U &&
-          info.widget_tree_ref == 0);
+          info.holder_kind == UASSET_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT &&
+          info.has_widget_tree == 0U && info.widget_tree_ref == 0);
 }
 
 void test_widget_tree_ref_errors(bool swapped) {
@@ -231,14 +232,14 @@ void test_widget_tree_ref_errors(bool swapped) {
         uasset_umg_widget_tree_ref_info info;
         std::memset(&info, 0x5A, sizeof(info));
         CHECK(uasset_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 0U, &info,
-                                                    nullptr) == UASSET_OK);
+                                                        nullptr) == UASSET_OK);
         CHECK(info.has_widget_tree == 0U);
         CHECK(uasset_package_decode_umg_widget_tree_ref(NULL, 0U, &info, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 9U, &info,
-                                                    nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 0U, NULL, nullptr) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 0U, NULL,
+                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 
     std::vector<std::uint8_t> duplicate;
@@ -252,7 +253,8 @@ void test_widget_tree_ref_errors(bool swapped) {
         std::memset(&info, 0x5A, sizeof(info));
         const uasset_umg_widget_tree_ref_info sentinel = info;
         CHECK(uasset_package_decode_umg_widget_tree_ref(dup_fixture.package.get(), 0U, &info,
-                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                        nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
     }
 
@@ -269,7 +271,8 @@ void test_widget_tree_ref_errors(bool swapped) {
         uasset_umg_widget_tree_ref_info info;
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_package_decode_umg_widget_tree_ref(type_fixture.package.get(), 0U, &info,
-                                                    nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                        nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION);
     }
 
     std::vector<std::uint8_t> bad_ref;
@@ -281,7 +284,8 @@ void test_widget_tree_ref_errors(bool swapped) {
         uasset_umg_widget_tree_ref_info info;
         std::memset(&info, 0, sizeof(info));
         CHECK(uasset_package_decode_umg_widget_tree_ref(ref_fixture.package.get(), 0U, &info,
-                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                        nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY);
     }
 }
 
@@ -297,7 +301,8 @@ void test_widget_tree_decode(bool swapped) {
     if (fixture.package == nullptr)
         return;
     uasset_umg_widget_tree* tree = nullptr;
-    CHECK(uasset_package_decode_umg_widget_tree(fixture.package.get(), 0U, &tree, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_umg_widget_tree(fixture.package.get(), 0U, &tree, nullptr) ==
+          UASSET_OK);
     CHECK(tree != nullptr);
     if (tree != nullptr) {
         uasset_umg_widget_tree_info info;
@@ -316,7 +321,8 @@ void test_widget_tree_decode(bool swapped) {
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_umg_widget_tree_get_all_widget(NULL, 0U, &ref, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_umg_widget_tree_get_info(tree, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_umg_widget_tree_get_info(tree, NULL, nullptr) ==
+              UASSET_ERROR_INVALID_ARGUMENT);
         uasset_umg_widget_tree_release(tree);
     }
     uasset_umg_widget_tree_release(NULL);
@@ -329,7 +335,8 @@ void test_widget_tree_decode(bool swapped) {
     CHECK(empty.package != nullptr);
     if (empty.package != nullptr) {
         tree = nullptr;
-        CHECK(uasset_package_decode_umg_widget_tree(empty.package.get(), 0U, &tree, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_umg_widget_tree(empty.package.get(), 0U, &tree, nullptr) ==
+              UASSET_OK);
         CHECK(tree != nullptr);
         if (tree != nullptr) {
             uasset_umg_widget_tree_info info;
@@ -366,7 +373,8 @@ void test_widget_tree_errors(bool swapped) {
     if (wrong_root_fixture.package != nullptr) {
         uasset_umg_widget_tree* tree = nullptr;
         CHECK(uasset_package_decode_umg_widget_tree(wrong_root_fixture.package.get(), 0U, &tree,
-                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+                                                    nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
               tree == nullptr);
     }
 
@@ -379,7 +387,7 @@ void test_widget_tree_errors(bool swapped) {
     if (bad_all_fixture.package != nullptr) {
         uasset_umg_widget_tree* tree = nullptr;
         CHECK(uasset_package_decode_umg_widget_tree(bad_all_fixture.package.get(), 0U, &tree,
-                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               tree == nullptr);
     }
 
@@ -391,7 +399,8 @@ void test_widget_tree_errors(bool swapped) {
     if (wrong_all_fixture.package != nullptr) {
         uasset_umg_widget_tree* tree = nullptr;
         CHECK(uasset_package_decode_umg_widget_tree(wrong_all_fixture.package.get(), 0U, &tree,
-                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+                                                    nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
               tree == nullptr);
     }
 }
@@ -405,7 +414,8 @@ int main() {
                                        is_swapped);
         test_widget_tree_ref_for_class(
             N_WIDGET_BGC, UASSET_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT_GENERATED_CLASS, is_swapped);
-        test_widget_tree_ref_for_class(N_USER_WIDGET, UASSET_UMG_WIDGET_HOLDER_USER_WIDGET, is_swapped);
+        test_widget_tree_ref_for_class(N_USER_WIDGET, UASSET_UMG_WIDGET_HOLDER_USER_WIDGET,
+                                       is_swapped);
         test_widget_tree_ref_missing_and_skipped(false, is_swapped);
         test_widget_tree_ref_missing_and_skipped(true, is_swapped);
         test_widget_tree_ref_errors(is_swapped);

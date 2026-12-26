@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/enum_property.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>
 
@@ -209,7 +209,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, std::uint32_t ue4, std::u
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK) {
             return Fixture{};
         }
     }
@@ -238,7 +239,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, std::uint32_t ue4, std::u
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return Fixture{};
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(ue4);
@@ -294,7 +295,7 @@ void test_native_struct_version_gate() {
     if (tagged.owner != nullptr) {
         uasset_property_value* value = nullptr;
         CHECK(uasset_package_decode_property_value(tagged.owner.get(), &tagged.range, 0U, &value,
-                                               nullptr) == UASSET_OK &&
+                                                   nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             check_vector_fields(value, UASSET_VALUE_FLOAT, false);
@@ -316,7 +317,7 @@ void test_native_struct_version_gate() {
     if (native.owner != nullptr) {
         uasset_property_value* value = nullptr;
         CHECK(uasset_package_decode_property_value(native.owner.get(), &native.range, 0U, &value,
-                                               nullptr) == UASSET_OK &&
+                                                   nullptr) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             check_vector_fields(value, UASSET_VALUE_DOUBLE, true);
@@ -340,8 +341,8 @@ void test_enum_property_version_gate() {
         set_core_version(pre, libuasset::custom_version::kCoreEnumProperties - 1);
         uasset_property_value* value = nullptr;
         uasset_error error{};
-        CHECK(uasset_package_decode_property_value(pre.owner.get(), &pre.range, 0U, &value, &error) ==
-                  UASSET_ERROR_UNSUPPORTED_OPERATION &&
+        CHECK(uasset_package_decode_property_value(pre.owner.get(), &pre.range, 0U, &value,
+                                                   &error) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
               value == nullptr);
         uasset_stored_enum_value stored{};
         CHECK(uasset_package_get_enum_property(pre.owner.get(), &pre.range, 0U, &stored, &error) ==
@@ -355,7 +356,7 @@ void test_enum_property_version_gate() {
         uasset_property_value* value = nullptr;
         uasset_error error{};
         CHECK(uasset_package_decode_property_value(allowed.owner.get(), &allowed.range, 0U, &value,
-                                               &error) == UASSET_OK &&
+                                                   &error) == UASSET_OK &&
               value != nullptr);
         if (value != nullptr) {
             uasset_value_node_info root{};
@@ -367,7 +368,7 @@ void test_enum_property_version_gate() {
         }
         uasset_stored_enum_value stored{};
         CHECK(uasset_package_get_enum_property(allowed.owner.get(), &allowed.range, 0U, &stored,
-                                           &error) == UASSET_OK);
+                                               &error) == UASSET_OK);
         CHECK(stored.kind == UASSET_ENUM_STRONG &&
               stored.entry.index == static_cast<std::int32_t>(N_ENUM_VALUE) &&
               stored.enum_path.index == static_cast<std::int32_t>(N_ENUM_NAME) &&
@@ -380,7 +381,7 @@ void test_enum_property_version_gate() {
         uasset_stored_enum_value stored{};
         uasset_error error{};
         CHECK(uasset_package_get_enum_property(absent.owner.get(), &absent.range, 0U, &stored,
-                                           &error) == UASSET_OK);
+                                               &error) == UASSET_OK);
     }
 }
 

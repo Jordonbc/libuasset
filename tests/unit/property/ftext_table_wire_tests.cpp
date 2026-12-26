@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <algorithm>
@@ -107,8 +107,8 @@ Owner fixture(std::uint32_t ue5, bool swapped, const std::vector<std::uint8_t>& 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index,
+                                    nullptr) == UASSET_OK);
     return p;
 }
 
@@ -124,23 +124,26 @@ void test_legacy_table_edit(std::uint32_t ue5, bool swapped) {
     const uasset_tagged_stream_range range{0, stream_length, 0, 0};
 
     uasset_ftext_table_value* value = nullptr;
-    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK && value);
+    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK &&
+          value);
     if (value != nullptr) {
         uasset_ftext_table_view view{};
-        CHECK(uasset_ftext_table_get_view(value, &view, nullptr) == UASSET_OK && view.flags == GTextFlags &&
+        CHECK(uasset_ftext_table_get_view(value, &view, nullptr) == UASSET_OK &&
+              view.flags == GTextFlags &&
               view.table_id.index == static_cast<std::int32_t>(GTableName) &&
               view.table_id.number == GTableNumber);
         uasset_fstring_view key{};
         CHECK(uasset_fstring_get_view(view.key, &key, nullptr) == UASSET_OK && key.ansi &&
               key.units == 3U && std::memcmp(key.ansi, "old", 3U) == 0);
-        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, view.key, nullptr) == UASSET_OK);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, view.key, nullptr) ==
+              UASSET_OK);
         uasset_ftext_table_release(value);
         value = nullptr;
     }
 
     uasset_fstring_value* shorter = nullptr;
     const uasset_fstring_view shorter_view{UASSET_FSTRING_ANSI, 1U,
-                                       reinterpret_cast<const std::uint8_t*>("x"), nullptr};
+                                           reinterpret_cast<const std::uint8_t*>("x"), nullptr};
     CHECK(uasset_fstring_create(&shorter_view, &shorter, nullptr) == UASSET_OK && shorter);
     if (shorter != nullptr) {
         CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, shorter, nullptr) ==
@@ -155,16 +158,19 @@ void test_legacy_table_edit(std::uint32_t ue5, bool swapped) {
     uasset_fstring_value* changed = nullptr;
     CHECK(uasset_fstring_create(&replacement_view, &changed, nullptr) == UASSET_OK && changed);
     if (changed != nullptr) {
-        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, changed, nullptr) == UASSET_OK);
+        CHECK(uasset_package_set_ftext_table_key(p.get(), &range, 0, changed, nullptr) ==
+              UASSET_OK);
         uasset_fstring_release(changed);
     }
     std::memcpy(expected.data() + key_offset + 4U, replacement.data(), replacement.size());
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0;
-    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) ==
+              UASSET_OK &&
           actual != nullptr && actual_size == expected.size() &&
           std::equal(expected.begin(), expected.end(), actual));
-    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK && value);
+    CHECK(uasset_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == UASSET_OK &&
+          value);
     if (value != nullptr) {
         uasset_ftext_table_view view{};
         CHECK(uasset_ftext_table_get_view(value, &view, nullptr) == UASSET_OK);
@@ -192,7 +198,7 @@ void test_legacy_table_rejections(bool swapped, std::uint8_t history, std::int32
           value == nullptr);
     uasset_ftext_table_release(value);
     const uasset_fstring_view key_view{UASSET_FSTRING_ANSI, 3U,
-                                   reinterpret_cast<const std::uint8_t*>("new"), nullptr};
+                                       reinterpret_cast<const std::uint8_t*>("new"), nullptr};
     uasset_fstring_value* key = nullptr;
     CHECK(uasset_fstring_create(&key_view, &key, nullptr) == UASSET_OK && key);
     if (key != nullptr) {
@@ -202,7 +208,8 @@ void test_legacy_table_rejections(bool swapped, std::uint8_t history, std::int32
     }
     const std::uint8_t* actual = nullptr;
     std::size_t actual_size = 0;
-    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &actual, &actual_size, nullptr) ==
+              UASSET_OK &&
           actual != nullptr && actual_size == payload.size() &&
           std::equal(payload.begin(), payload.end(), actual));
 }

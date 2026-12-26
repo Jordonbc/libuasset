@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/tagged_struct_writer.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/tagged_struct_writer.h>
 
 #include <array>
 #include <cstdio>
@@ -48,7 +48,8 @@ void swapped_at_boundary() {
     constexpr std::array names{"Value", "IntProperty", "None"};
     for (uint32_t i = 0; i < names.size(); ++i) {
         uint32_t index = UINT32_MAX;
-        CHECK(uasset_package_add_name(package.get(), names[i], &index, nullptr) == UASSET_OK && index == i);
+        CHECK(uasset_package_add_name(package.get(), names[i], &index, nullptr) == UASSET_OK &&
+              index == i);
     }
 
     package->package.byte_swapped = true;
@@ -63,8 +64,9 @@ void swapped_at_boundary() {
     uint8_t* data = nullptr;
     size_t size = 0;
     CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == UASSET_OK);
-    auto owned = std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>(data, uasset_buffer_release);
+                                                    nullptr) == UASSET_OK);
+    auto owned =
+        std::unique_ptr<uint8_t, decltype(&uasset_buffer_release)>(data, uasset_buffer_release);
     CHECK(data && size == GSwapped.size() && std::memcmp(data, GSwapped.data(), size) == 0);
     if (data) {
         libuasset::Diagnostics diagnostics;
@@ -82,12 +84,13 @@ void swapped_at_boundary() {
     size = 123;
     --package->package.summary.versions.ue5;
     CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION &&
+                                                    nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION &&
           data == &marker && size == 123);
     ++package->package.summary.versions.ue5;
     package->package.summary.package_flags |= libuasset::package_flags::kUnversionedProperties;
     CHECK(uasset_package_encode_tagged_struct_value(package.get(), GNone, &leaf, 1, &data, &size,
-                                                nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+                                                    nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           data == &marker && size == 123);
 }
 

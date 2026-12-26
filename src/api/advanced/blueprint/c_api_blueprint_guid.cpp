@@ -42,7 +42,8 @@ bool guid_equal(const libuasset::Guid& left, const libuasset::Guid& right) {
 
 } // namespace
 
-uint32_t uasset_blueprint_object_guid_map_count(const uasset_blueprint_object* object, uint32_t map_kind) {
+uint32_t uasset_blueprint_object_guid_map_count(const uasset_blueprint_object* object,
+                                                uint32_t map_kind) {
     if (object == nullptr) {
         return 0U;
     }
@@ -54,8 +55,9 @@ uint32_t uasset_blueprint_object_guid_map_count(const uasset_blueprint_object* o
 }
 
 uasset_status uasset_blueprint_object_get_guid_map_entry(const uasset_blueprint_object* object,
-                                                 uint32_t map_kind, uint32_t index,
-                                                 uasset_blueprint_guid_entry* out, uasset_error* error) {
+                                                         uint32_t map_kind, uint32_t index,
+                                                         uasset_blueprint_guid_entry* out,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -92,15 +94,16 @@ void uasset_blueprint_guid_entry_release(uasset_blueprint_guid_entry* value) {
 }
 
 uasset_status uasset_blueprint_object_find_name_by_guid(const uasset_blueprint_object* object,
-                                                uint32_t map_kind, const uint8_t guid[16],
-                                                uasset_string* out_name, uint8_t* out_found,
-                                                uasset_error* error) {
+                                                        uint32_t map_kind, const uint8_t guid[16],
+                                                        uasset_string* out_name, uint8_t* out_found,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (object == nullptr || guid == nullptr || out_name == nullptr ||
                 out_found == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Object and outputs are required");
             }
             const std::vector<GuidMapEntry>* entries = select_guid_map(object->data, map_kind);
             if (entries == nullptr) {
@@ -126,15 +129,16 @@ uasset_status uasset_blueprint_object_find_name_by_guid(const uasset_blueprint_o
 }
 
 uasset_status uasset_blueprint_object_find_guid_by_name(const uasset_blueprint_object* object,
-                                                uint32_t map_kind, const char* name_utf8,
-                                                uint8_t out_guid[16], uint8_t* out_found,
-                                                uasset_error* error) {
+                                                        uint32_t map_kind, const char* name_utf8,
+                                                        uint8_t out_guid[16], uint8_t* out_found,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (object == nullptr || name_utf8 == nullptr || out_guid == nullptr ||
                 out_found == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Object and outputs are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Object and outputs are required");
             }
             const std::vector<GuidMapEntry>* entries = select_guid_map(object->data, map_kind);
             if (entries == nullptr) {
@@ -154,8 +158,8 @@ uasset_status uasset_blueprint_object_find_guid_by_name(const uasset_blueprint_o
 }
 
 uasset_status uasset_blueprint_object_validate_property_guids(const uasset_blueprint_object* object,
-                                                      uasset_blueprint_guid_validation* out,
-                                                      uasset_error* error) {
+                                                              uasset_blueprint_guid_validation* out,
+                                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

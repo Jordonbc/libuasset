@@ -18,30 +18,31 @@ extern "C" {
  *
  * Outputs are unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_original_bytes(const uasset_package* package, const uint8_t** out_data,
-                                               size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_original_bytes(const uasset_package* package,
+                                                           const uint8_t** out_data,
+                                                           size_t* out_size, uasset_error* error);
 
 /**
-* Returns a borrowed view of an export's raw serialized payload.
-*
-* The pointer is owned by the package and remains valid until release or any
-* modification.
-*/
+ * Returns a borrowed view of an export's raw serialized payload.
+ *
+ * The pointer is owned by the package and remains valid until release or any
+ * modification.
+ */
 UASSET_API uasset_status uasset_package_get_export_payload(uasset_package* package,
-uint32_t export_index,
-const uint8_t** out_data,
-size_t* out_size, uasset_error* error);
+                                                           uint32_t export_index,
+                                                           const uint8_t** out_data,
+                                                           size_t* out_size, uasset_error* error);
 
 /**
-* Replaces an export's payload and script range. Use exactly (0,0) for no
-* script; otherwise the package must store these fields and
-* 0 <= script_start < script_end <= size.
-*/
+ * Replaces an export's payload and script range. Use exactly (0,0) for no
+ * script; otherwise the package must store these fields and
+ * 0 <= script_start < script_end <= size.
+ */
 UASSET_API uasset_status uasset_package_set_export_payload(uasset_package* package,
-uint32_t export_index,
-const uint8_t* data, size_t size,
-int64_t script_start, int64_t script_end,
-uasset_error* error);
+                                                           uint32_t export_index,
+                                                           const uint8_t* data, size_t size,
+                                                           int64_t script_start, int64_t script_end,
+                                                           uasset_error* error);
 
 #ifdef __cplusplus
 }

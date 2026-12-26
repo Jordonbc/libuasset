@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_STRUCT_SERIALIZATION_H
 #define LIBUASSET_ADVANCED_PROPERTY_STRUCT_SERIALIZATION_H
 
-#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -133,8 +133,9 @@ typedef struct uasset_struct_serialization_info {
  * @return UASSET_OK or an argument, malformed or unresolved-schema error.
  */
 UASSET_API uasset_status uasset_package_classify_struct_property(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    uint8_t caller_declares_immutable_schema, uasset_struct_serialization_info* out, uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, uint8_t caller_declares_immutable_schema,
+    uasset_struct_serialization_info* out, uasset_error* error);
 
 #ifdef __cplusplus
 }

@@ -251,12 +251,12 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.unknown_field_count == 1U && ginfo.has_lazy_guid_marker == 1U &&
           ginfo.trailing_size == 0U);
     uint32_t count = 0U;
-    CHECK(uasset_blueprint_graph_ref_array_count(graph, UASSET_BLUEPRINT_FIELD_NODES, &count, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_graph_ref_array_count(graph, UASSET_BLUEPRINT_FIELD_NODES, &count,
+                                                 &error) == UASSET_OK &&
           count == 2U);
     int32_t ref = 0;
-    CHECK(uasset_blueprint_graph_ref_array_get(graph, UASSET_BLUEPRINT_FIELD_NODES, 0U, &ref, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_graph_ref_array_get(graph, UASSET_BLUEPRINT_FIELD_NODES, 0U, &ref,
+                                               &error) == UASSET_OK &&
           ref == pkg.class_ed_graph_node_ref);
     uasset_string text = {0};
     CHECK(uasset_blueprint_graph_get_class_path(graph, &text, &error) == UASSET_OK);
@@ -280,18 +280,18 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.has_enabled_state == 1U && ginfo.enabled_state == 2U);
     CHECK(ginfo.has_error_type == 1U && ginfo.error_type == 3);
     CHECK(ginfo.has_node_guid == 1U && guid_is(ginfo.node_guid, 0xDEU, 0xADU, 0xBEU, 0xEFU));
-    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT, &text, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT, &text,
+                                            &error) == UASSET_OK &&
           string_is(&text, "Node Comment"));
-    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_ERROR_MSG, &text, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_blueprint_graph_get_string(graph, UASSET_BLUEPRINT_FIELD_ERROR_MSG, &text,
+                                            &error) == UASSET_OK &&
           string_is(&text, "Error Text"));
     uasset_blueprint_graph_release(graph);
 
     uasset_blueprint_pin_list* list = NULL;
     uint64_t pins_offset = 0U;
     CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &format, &list, &pins_offset,
-                                             &error) == UASSET_OK);
+                                                 &error) == UASSET_OK);
     CHECK(list != NULL && pins_offset == expected_pins_offset);
     CHECK(uasset_blueprint_pin_list_count(list) == 2U);
     const uasset_blueprint_pin* null_pin = uasset_blueprint_pin_list_get(list, 0U);
@@ -311,22 +311,23 @@ static void test_graph_and_node_reflected(void) {
     list = NULL;
     size_t consumed = 0U;
     CHECK(uasset_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &format,
-                                                 &list, &consumed, &error) == UASSET_OK);
+                                                     &list, &consumed, &error) == UASSET_OK);
     CHECK(list != NULL && consumed == node_payload_size - (size_t)expected_pins_offset);
     uasset_blueprint_pin_list_release(list);
 
     uasset_blueprint_format old_format = make_format(3);
     list = NULL;
     consumed = 777U;
-    CHECK(uasset_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &old_format,
-                                                 &list, &consumed,
-                                                 &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset,
+                                                     &old_format, &list, &consumed,
+                                                     &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(list == NULL && consumed == 777U);
     uasset_blueprint_pin_list* unchanged = (uasset_blueprint_pin_list*)(uintptr_t)0x55U;
     uasset_blueprint_pin_list* sentinel = unchanged;
     pins_offset = 999U;
-    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &old_format, &unchanged, &pins_offset,
-                                             &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 1U, &old_format, &unchanged,
+                                                 &pins_offset,
+                                                 &error) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unchanged == sentinel && pins_offset == 999U);
 
     /* Exact-frame refusal: one extra byte after a complete Pins array. */
@@ -344,7 +345,7 @@ static void test_graph_and_node_reflected(void) {
     unchanged = sentinel;
     pins_offset = 999U;
     CHECK(uasset_blueprint_decode_node_pins_auto(pkg.package, 2U, &format, &unchanged, &pins_offset,
-                                             &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                 &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel && pins_offset == 999U);
 
     blueprint_fixture_release_package(&pkg);

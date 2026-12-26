@@ -46,7 +46,8 @@ int main(void) {
     exp.class_index = -2;
     exp.object_name.index = 5;
     exp.first_export_dependency = -1;
-    REQUIRE(uasset_package_add_export(p, &exp, original, sizeof(original), &index, &e) == UASSET_OK &&
+    REQUIRE(uasset_package_add_export(p, &exp, original, sizeof(original), &index, &e) ==
+                UASSET_OK &&
             index == 0);
     REQUIRE(uasset_package_write_memory(p, NULL, &bytes, &bytes_len, &e) == UASSET_OK);
     uasset_package_release(p);
@@ -56,7 +57,8 @@ int main(void) {
     REQUIRE(p != NULL);
     REQUIRE(uasset_package_get_export_payload(p, 0, &payload, &payload_len, &e) == UASSET_OK &&
             payload_len == sizeof(original) && !memcmp(payload, original, payload_len));
-    REQUIRE(uasset_core_struct_decode(UASSET_CORE_COLOR, 0, payload + 1, 4, &value, &e) == UASSET_OK &&
+    REQUIRE(uasset_core_struct_decode(UASSET_CORE_COLOR, 0, payload + 1, 4, &value, &e) ==
+                UASSET_OK &&
             value.value.packed_color == UINT32_C(0x80210213));
     memcpy(edited, payload, payload_len);
     value.value.packed_color = UINT32_C(0x047f9180);

@@ -1,9 +1,9 @@
 #ifndef LIBUASSET_ADVANCED_SCHEMA_SCHEMA_MATCH_H
 #define LIBUASSET_ADVANCED_SCHEMA_SCHEMA_MATCH_H
 
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -175,11 +175,10 @@ typedef struct uasset_schema_match_struct_map_entry {
  * rejected. On failure *out_report is unchanged.
  * Release success with uasset_schema_match_report_release. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_match_schema_properties(const uasset_package* package,
-                                                    const uasset_schema_list* schema,
-                                                    const uasset_tagged_stream_range* stream,
-                                                    uasset_schema_match_report** out_report,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_match_schema_properties(
+    const uasset_package* package, const uasset_schema_list* schema,
+    const uasset_tagged_stream_range* stream, uasset_schema_match_report** out_report,
+    uasset_error* error);
 
 /**
  * Matches a serialized tagged stream against a decoded schema list, using
@@ -204,7 +203,8 @@ UASSET_API uasset_status uasset_package_match_schema_properties(const uasset_pac
  * uasset_package_match_schema_properties.
  */
 UASSET_API uasset_status uasset_package_match_schema_properties_with_struct_map(
-    const uasset_package* package, const uasset_schema_list* schema, const uasset_tagged_stream_range* stream,
+    const uasset_package* package, const uasset_schema_list* schema,
+    const uasset_tagged_stream_range* stream,
     const uasset_schema_match_struct_map_entry* struct_map, uint32_t struct_map_count,
     uasset_schema_match_report** out_report, uasset_error* error);
 
@@ -212,9 +212,9 @@ UASSET_API uasset_status uasset_package_match_schema_properties_with_struct_map(
 UASSET_API uint32_t uasset_schema_match_report_tag_count(const uasset_schema_match_report* report);
 
 /** Copies one tag match record. out is unchanged on error. */
-UASSET_API uasset_status uasset_schema_match_report_get_tag(const uasset_schema_match_report* report,
-                                                uint32_t ordinal, uasset_schema_match_tag_info* out,
-                                                uasset_error* error);
+UASSET_API uasset_status
+uasset_schema_match_report_get_tag(const uasset_schema_match_report* report, uint32_t ordinal,
+                                   uasset_schema_match_tag_info* out, uasset_error* error);
 
 /**
  * Copies the original stored struct path text for one reported tag.
@@ -226,9 +226,9 @@ UASSET_API uasset_status uasset_schema_match_report_get_tag(const uasset_schema_
  * INVALID_ARGUMENT for an invalid report, ordinal or output. Output is
  * unchanged on error; release success with uasset_string_release.
  */
-UASSET_API uasset_status uasset_schema_match_report_get_tag_struct_path(const uasset_schema_match_report* report,
-                                                            uint32_t ordinal, uasset_string* out,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_schema_match_report_get_tag_struct_path(
+    const uasset_schema_match_report* report, uint32_t ordinal, uasset_string* out,
+    uasset_error* error);
 
 /**
  * Copies the original stored modern struct type-tree GUID child FName text.
@@ -238,16 +238,17 @@ UASSET_API uasset_status uasset_schema_match_report_get_tag_struct_path(const ua
  * unchanged on error; release success with uasset_string_release.
  */
 UASSET_API uasset_status uasset_schema_match_report_get_tag_struct_guid_name(
-    const uasset_schema_match_report* report, uint32_t ordinal, uasset_string* out, uasset_error* error);
+    const uasset_schema_match_report* report, uint32_t ordinal, uasset_string* out,
+    uasset_error* error);
 
 /** Returns the number of top-level schema fields not present in the stream. */
-UASSET_API uint32_t uasset_schema_match_report_omitted_count(const uasset_schema_match_report* report);
+UASSET_API uint32_t
+uasset_schema_match_report_omitted_count(const uasset_schema_match_report* report);
 
 /** Copies one omitted schema property record. out is unchanged on error. */
-UASSET_API uasset_status uasset_schema_match_report_get_omitted(const uasset_schema_match_report* report,
-                                                    uint32_t ordinal,
-                                                    uasset_schema_match_omitted_info* out,
-                                                    uasset_error* error);
+UASSET_API uasset_status
+uasset_schema_match_report_get_omitted(const uasset_schema_match_report* report, uint32_t ordinal,
+                                       uasset_schema_match_omitted_info* out, uasset_error* error);
 
 /** Releases a match report. NULL is accepted. */
 UASSET_API void uasset_schema_match_report_release(uasset_schema_match_report* report);

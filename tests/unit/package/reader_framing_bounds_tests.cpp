@@ -150,8 +150,8 @@ void test_world_partition_generated_name_bounds() {
         std::size_t consumed = GUnchangedNativeConsumed;
         uasset_error error = {};
         const uasset_status status = uasset_package_decode_world_partition_native(
-            package.get(), data.data(), data.size(), UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U, &state,
-            &consumed, &error);
+            package.get(), data.data(), data.size(), UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
+            &state, &consumed, &error);
         CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(state == nullptr && consumed == GUnchangedNativeConsumed);
         CHECK(std::string(error.section) == "wp-native");

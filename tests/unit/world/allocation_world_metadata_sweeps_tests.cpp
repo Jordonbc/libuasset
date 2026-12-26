@@ -74,32 +74,32 @@ void test_ofpa_string_sweeps() {
     sweep_checked_case<OneString>(
         "uasset_ofpa_actor_package_path",
         [](OneString& outputs, uasset_error* error) {
-            return uasset_ofpa_actor_package_path(kActorPath, "/Game/", "Maps/MyMap/", "MyMap", 0U, 0U,
-                                              &outputs.value, error);
+            return uasset_ofpa_actor_package_path(kActorPath, "/Game/", "Maps/MyMap/", "MyMap", 0U,
+                                                  0U, &outputs.value, error);
         },
         [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<OneString>(
         "uasset_ofpa_content_bundle_prefix",
         [](OneString& outputs, uasset_error* error) {
             return uasset_ofpa_content_bundle_prefix("/Game/__ExternalActors__",
-                                                 "11111111-2222-3333-4444-555555555555",
-                                                 "Maps/MyMap", &outputs.value, error);
+                                                     "11111111-2222-3333-4444-555555555555",
+                                                     "Maps/MyMap", &outputs.value, error);
         },
         [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<OneString>(
         "uasset_ofpa_edl_prefix",
         [](OneString& outputs, uasset_error* error) {
             return uasset_ofpa_edl_prefix("/Game/__ExternalActors__",
-                                      "11111111-2222-3333-4444-555555555555", "Maps/MyMap",
-                                      "PersistentLevel", &outputs.value, error);
+                                          "11111111-2222-3333-4444-555555555555", "Maps/MyMap",
+                                          "PersistentLevel", &outputs.value, error);
         },
         [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<ClassifyPathOutputs>(
         "uasset_ofpa_classify_package_path",
         [](ClassifyPathOutputs& outputs, uasset_error* error) {
-            return uasset_ofpa_classify_package_path(kExternalActorsPath, &outputs.kind,
-                                                 &outputs.scheme, &outputs.has_scheme,
-                                                 &outputs.prefix, &outputs.base_filename, error);
+            return uasset_ofpa_classify_package_path(
+                kExternalActorsPath, &outputs.kind, &outputs.scheme, &outputs.has_scheme,
+                &outputs.prefix, &outputs.base_filename, error);
         },
         release_classify_path);
     struct MatchOutput {
@@ -109,7 +109,7 @@ void test_ofpa_string_sweeps() {
         "uasset_ofpa_validate_external_package_name",
         [](MatchOutput& outputs, uasset_error* error) {
             return uasset_ofpa_validate_external_package_name(kExternalActorsPath, kActorPath,
-                                                          &outputs.matches, error);
+                                                              &outputs.matches, error);
         },
         NoopCleanup{});
 }
@@ -118,8 +118,9 @@ void test_world_partition_string_sweeps() {
     sweep_checked_case<OneString>(
         "uasset_world_partition_format_cell_name",
         [](OneString& outputs, uasset_error* error) {
-            return uasset_world_partition_format_cell_name("Map", "MainGrid", 1, 2, 3, 1U, 0xA1B2C3D4U,
-                                                       1U, 0x12345678U, &outputs.value, error);
+            return uasset_world_partition_format_cell_name("Map", "MainGrid", 1, 2, 3, 1U,
+                                                           0xA1B2C3D4U, 1U, 0x12345678U,
+                                                           &outputs.value, error);
         },
         [](OneString& outputs) { uasset_string_release(&outputs.value); });
     sweep_checked_case<Base36Buffer>(
@@ -133,7 +134,7 @@ void test_world_partition_string_sweeps() {
         "uasset_world_partition_spatial_cell_guid",
         [](GuidWords& outputs, uasset_error* error) {
             return uasset_world_partition_spatial_cell_guid("MainGrid", 1, 2, 3, 5U, 7U, 25600,
-                                                        outputs.words, error);
+                                                            outputs.words, error);
         },
         NoopCleanup{});
 }
@@ -143,9 +144,9 @@ void test_descriptor_classification_sweeps() {
     sweep_checked_case<ClassifyDescriptorOutputs>(
         "uasset_world_partition_descriptor_classify",
         [&descriptor](ClassifyDescriptorOutputs& outputs, uasset_error* error) {
-            return uasset_world_partition_descriptor_classify(descriptor, sizeof(descriptor), nullptr,
-                                                          0U, &outputs.opaque_required,
-                                                          &outputs.reason, error);
+            return uasset_world_partition_descriptor_classify(descriptor, sizeof(descriptor),
+                                                              nullptr, 0U, &outputs.opaque_required,
+                                                              &outputs.reason, error);
         },
         release_classify_descriptor);
     struct MetadataOutput {
@@ -165,7 +166,7 @@ void test_descriptor_classification_sweeps() {
             "uasset_actor_metadata_classify_descriptor",
             [metadata](ClassifyDescriptorOutputs& outputs, uasset_error* error) {
                 return uasset_actor_metadata_classify_descriptor(metadata, &outputs.opaque_required,
-                                                             &outputs.reason, error);
+                                                                 &outputs.reason, error);
             },
             release_classify_descriptor);
         uasset_actor_metadata_release(metadata);
@@ -184,7 +185,8 @@ void test_actor_predicate_sweep() {
     sweep_checked_case<MainActorOutput>(
         "uasset_actor_is_main_package_actor",
         [&package](MainActorOutput& outputs, uasset_error* error) {
-            return uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &outputs.is_main, error);
+            return uasset_actor_is_main_package_actor(package.get(), 0U, 1U, &outputs.is_main,
+                                                      error);
         },
         NoopCleanup{});
 }
@@ -218,8 +220,8 @@ void test_scalar_exact_probes() {
         const char* tags[1] = {"DontLoadExternalObjectsTag"};
         uint8_t allow_objects = 1U;
         uint8_t allow_folders = 1U;
-        const uasset_status status =
-            uasset_ofpa_loading_tags_allow_external(tags, 1U, &allow_objects, &allow_folders, error);
+        const uasset_status status = uasset_ofpa_loading_tags_allow_external(
+            tags, 1U, &allow_objects, &allow_folders, error);
         CHECK(status == UASSET_OK);
         CHECK(allow_objects == 0U && allow_folders == 1U);
         return status;
@@ -240,8 +242,8 @@ void test_guid_and_actor_exact_decoders() {
     check_zero_alloc("uasset_actor_instance_guid_decode", [&bytes](uasset_error* error) {
         uint32_t words[8] = {};
         size_t consumed = 0U;
-        const uasset_status status =
-            uasset_actor_instance_guid_decode(0U, bytes.data(), bytes.size(), words, &consumed, error);
+        const uasset_status status = uasset_actor_instance_guid_decode(
+            0U, bytes.data(), bytes.size(), words, &consumed, error);
         CHECK(status == UASSET_OK && consumed == bytes.size());
         CHECK(words[0] == 0x03020100U && words[7] == 0x1F1E1D1CU);
         return status;
@@ -259,8 +261,8 @@ void test_guid_and_actor_exact_decoders() {
     check_zero_alloc("uasset_level_native_actors_decode", [&actors](uasset_error* error) {
         uasset_level_actors_info info{};
         size_t consumed = 0U;
-        const uasset_status status =
-            uasset_level_native_actors_decode(0U, actors, sizeof(actors), 0U, &info, &consumed, error);
+        const uasset_status status = uasset_level_native_actors_decode(0U, actors, sizeof(actors),
+                                                                       0U, &info, &consumed, error);
         CHECK(status == UASSET_OK && consumed == sizeof(actors));
         CHECK(info.actor_count == 2U && info.actors_offset == 4U);
         return status;
@@ -282,14 +284,16 @@ void test_metadata_exact_probes() {
     }
     check_zero_alloc("uasset_actor_metadata_get_version", [metadata](uasset_error* error) {
         uasset_actor_metadata_version version{};
-        const uasset_status status = uasset_actor_metadata_get_version(metadata, 0U, &version, error);
+        const uasset_status status =
+            uasset_actor_metadata_get_version(metadata, 0U, &version, error);
         CHECK(status == UASSET_OK);
         return status;
     });
     check_zero_alloc("uasset_actor_metadata_get_descriptor", [metadata](uasset_error* error) {
         const uint8_t* data = nullptr;
         size_t size = 0U;
-        const uasset_status status = uasset_actor_metadata_get_descriptor(metadata, &data, &size, error);
+        const uasset_status status =
+            uasset_actor_metadata_get_descriptor(metadata, &data, &size, error);
         CHECK(status == UASSET_OK);
         return status;
     });

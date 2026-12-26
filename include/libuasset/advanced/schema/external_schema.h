@@ -55,9 +55,9 @@ typedef struct uasset_external_schema_context_limits {
  * @param error Optional error output.
  * @return UASSET_OK or an allocation/argument status.
  */
-UASSET_API uasset_status uasset_external_schema_context_create(const uasset_external_schema_context_limits* limits,
-                                                   uasset_external_schema_context** out,
-                                                   uasset_error* error);
+UASSET_API uasset_status
+uasset_external_schema_context_create(const uasset_external_schema_context_limits* limits,
+                                      uasset_external_schema_context** out, uasset_error* error);
 
 /**
  * Releases an external schema context. Registered packages are not released.
@@ -82,9 +82,9 @@ UASSET_API void uasset_external_schema_context_release(uasset_external_schema_co
  * @param error Optional error output.
  * @return UASSET_OK or a structured failure status.
  */
-UASSET_API uasset_status uasset_external_schema_context_add_package(uasset_external_schema_context* context,
-                                                        const char* package_path,
-                                                        const uasset_package* package, uasset_error* error);
+UASSET_API uasset_status uasset_external_schema_context_add_package(
+    uasset_external_schema_context* context, const char* package_path,
+    const uasset_package* package, uasset_error* error);
 
 /**
  * Removes a previously registered package by package path.
@@ -97,9 +97,8 @@ UASSET_API uasset_status uasset_external_schema_context_add_package(uasset_exter
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT when absent/invalid.
  */
-UASSET_API uasset_status uasset_external_schema_context_remove_package(uasset_external_schema_context* context,
-                                                           const char* package_path,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_external_schema_context_remove_package(
+    uasset_external_schema_context* context, const char* package_path, uasset_error* error);
 
 /**
  * Removes all registered packages and discards all cached resolutions.
@@ -108,13 +107,14 @@ UASSET_API uasset_status uasset_external_schema_context_remove_package(uasset_ex
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT for a NULL context.
  */
-UASSET_API uasset_status uasset_external_schema_context_clear(uasset_external_schema_context* context,
-                                                  uasset_error* error);
+UASSET_API uasset_status
+uasset_external_schema_context_clear(uasset_external_schema_context* context, uasset_error* error);
 
 /**
  * Returns the number of registered packages, or zero for a NULL context.
  */
-UASSET_API uint32_t uasset_external_schema_context_package_count(const uasset_external_schema_context* context);
+UASSET_API uint32_t
+uasset_external_schema_context_package_count(const uasset_external_schema_context* context);
 
 #ifdef __cplusplus
 }

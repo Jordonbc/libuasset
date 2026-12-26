@@ -29,7 +29,8 @@ using namespace test_fixtures::bulk_data;
 
 void test_public_c_api_with_package(void) {
     const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -42,13 +43,15 @@ void test_public_c_api_with_package(void) {
     record.offset = static_cast<int64_t>(kInsertedBulkSize);
     record.placement = UASSET_BULK_PLACEMENT_END_OF_PACKAGE;
     uint64_t file_offset = 0U;
-    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == UASSET_OK);
+    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) ==
+          UASSET_OK);
     CHECK(file_offset == kF6ExportEndOffset + kInsertedBulkSize);
 
     record.flags |= UASSET_BULK_FLAG_NO_OFFSET_FIX_UP;
     record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
     record.offset = 0;
-    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == UASSET_OK);
+    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) ==
+          UASSET_OK);
     CHECK(file_offset == kF6ExportEndOffset);
 
     record.flags = UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD;
@@ -60,7 +63,8 @@ void test_public_c_api_with_package(void) {
 
 void test_public_c_api_payload_range(void) {
     const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -76,12 +80,14 @@ void test_public_c_api_payload_range(void) {
     record.placement = UASSET_BULK_PLACEMENT_END_OF_PACKAGE;
 
     uint64_t file_offset = 99U;
-    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == UASSET_OK);
+    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) ==
+          UASSET_OK);
     CHECK(file_offset == kF6ExportEndOffset);
 
     record.offset = static_cast<std::int64_t>(kInsertedBulkSize);
     record.size_on_disk = 0;
-    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == UASSET_OK);
+    CHECK(uasset_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) ==
+          UASSET_OK);
     CHECK(file_offset == region_end);
 
     /* Nonzero payload crossing the end tag is rejected. */
@@ -151,11 +157,11 @@ void test_public_c_api_payload_range(void) {
         std::memset(&decoded, 0, sizeof(decoded));
         size_t consumed = 0U;
         CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, wire.data(), wire.size(), &decoded,
-                                    &consumed, nullptr) == UASSET_OK);
+                                        &consumed, nullptr) == UASSET_OK);
         CHECK(consumed == wire.size());
         file_offset = 99U;
-        CHECK(uasset_package_resolve_bulk_payload_offset(package, &decoded, &file_offset, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_package_resolve_bulk_payload_offset(package, &decoded, &file_offset,
+                                                         nullptr) == UASSET_OK);
         CHECK(file_offset == kF6ExportEndOffset);
     }
     uasset_package_release(package);
@@ -163,7 +169,8 @@ void test_public_c_api_payload_range(void) {
 
 void test_public_bulk_payload_view() {
     const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -184,7 +191,8 @@ void test_public_bulk_payload_view() {
     CHECK(view != nullptr && std::memcmp(view, expected, sizeof(expected)) == 0);
     const std::uint8_t* original = nullptr;
     size_t original_size = 0U;
-    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, nullptr) ==
+          UASSET_OK);
     CHECK(original != nullptr && view == original + kF6ExportEndOffset);
 
     record.size_on_disk = 0;
@@ -202,7 +210,8 @@ void test_public_bulk_payload_view() {
               UASSET_ERROR_MALFORMED_STRUCTURE &&
           view == sentinel && view_size == 77U);
     record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
-    record.flags = UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    record.flags =
+        UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     CHECK(uasset_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_COMPRESSION &&
           view == sentinel && view_size == 77U);

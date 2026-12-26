@@ -84,25 +84,29 @@ uasset_bulk_record_info base_record() {
 void test_uncooked_flag_normalization() {
     const std::uint32_t stored =
         UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB |
-        UASSET_BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION | UASSET_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE |
-        UASSET_BULK_FLAG_NO_OFFSET_FIX_UP | UASSET_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD |
-        UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD |
-        UASSET_BULK_FLAG_SINGLE_USE | 0x00100000U;
+        UASSET_BULK_FLAG_FORCE_SINGLE_ELEMENT_SERIALIZATION |
+        UASSET_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE | UASSET_BULK_FLAG_NO_OFFSET_FIX_UP |
+        UASSET_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD | UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD |
+        UASSET_BULK_FLAG_FORCE_NOT_INLINE_PAYLOAD | UASSET_BULK_FLAG_SINGLE_USE | 0x00100000U;
     std::uint32_t flags = 0U;
     CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_INLINE, &flags,
-                                                  nullptr) == UASSET_OK);
-    CHECK(flags == (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | 0x00100000U));
-    CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_END_OF_PACKAGE, &flags,
-                                                  nullptr) == UASSET_OK);
-    CHECK(flags == (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | 0x00100000U));
+                                                      nullptr) == UASSET_OK);
+    CHECK(flags ==
+          (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | 0x00100000U));
+    CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_END_OF_PACKAGE,
+                                                      &flags, nullptr) == UASSET_OK);
+    CHECK(flags ==
+          (UASSET_BULK_FLAG_SINGLE_USE | UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | 0x00100000U));
     std::uint32_t untouched = 0x1234U;
     CHECK(uasset_bulk_record_normalize_uncooked_flags(stored, UASSET_BULK_PLACEMENT_INLINE, nullptr,
-                                                  nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_bulk_record_normalize_uncooked_flags(0x80000000U, UASSET_BULK_PLACEMENT_INLINE, &untouched,
-                                                  nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_bulk_record_normalize_uncooked_flags(0x80000000U, UASSET_BULK_PLACEMENT_INLINE,
+                                                      &untouched,
+                                                      nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(untouched == 0x1234U);
-    CHECK(uasset_bulk_record_normalize_uncooked_flags(0U, UASSET_BULK_PLACEMENT_SEPARATE_FILE, &untouched,
-                                                  nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_bulk_record_normalize_uncooked_flags(0U, UASSET_BULK_PLACEMENT_SEPARATE_FILE,
+                                                      &untouched, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(untouched == 0x1234U);
 }
 
@@ -113,8 +117,8 @@ void test_bulk_record_vectors(bool swapped) {
     record.offset = 40;
     std::array<std::uint8_t, 64> buffer{};
     std::size_t consumed = 0U;
-    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
+                                    &consumed, nullptr) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     put_word(expected, 0U, swapped);
     put_word(expected, 4U, swapped);
@@ -127,8 +131,8 @@ void test_bulk_record_vectors(bool swapped) {
     record.element_count = 7;
     record.size_on_disk = 3000000000LL;
     record.offset = 44;
-    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
+                                    &consumed, nullptr) == UASSET_OK);
     expected.clear();
     put_word(expected, UASSET_BULK_FLAG_SIZE_64BIT, swapped);
     put_u64(expected, 7U, swapped);
@@ -150,8 +154,8 @@ void test_bulk_record_vectors(bool swapped) {
     record.duplicate_flags = 0x55U;
     record.duplicate_size_on_disk = 5;
     record.duplicate_offset = 99;
-    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
+                                    &consumed, nullptr) == UASSET_OK);
     expected.clear();
     put_word(expected, record.flags, swapped);
     put_u64(expected, 9U, swapped);
@@ -167,23 +171,23 @@ void test_bulk_record_vectors(bool swapped) {
     /* Unknown bits survive; malformed/unsupported forms are rejected atomically. */
     record = base_record();
     record.flags = 0x00100000U;
-    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(), &consumed,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
+                                    &consumed, nullptr) == UASSET_OK);
     uasset_bulk_record_info decoded{};
     std::size_t decode_consumed = 0U;
     CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
-                                &decode_consumed, nullptr) == UASSET_OK);
+                                    &decode_consumed, nullptr) == UASSET_OK);
     CHECK(decoded.flags == 0x00100000U && decoded.has_unknown_flags != 0U);
     buffer.fill(0xA5U);
     std::size_t unchanged = 33U;
     record.flags = UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                &unchanged, nullptr) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
+                                    &unchanged, nullptr) == UASSET_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(unchanged == 33U && buffer[0] == 0xA5U);
     record.flags = UASSET_BULK_FLAG_BAD_DATA_VERSION;
     record.has_bad_data_version = 0U;
     CHECK(uasset_bulk_record_encode(&record, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                    &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 33U);
     record = base_record();
     record.size_on_disk = 1;
@@ -202,9 +206,9 @@ void test_uncooked_emission(bool swapped) {
     const std::uint8_t payload[3] = {'a', 'b', 'c'};
     std::array<std::uint8_t, 32> out{};
     std::size_t consumed = 0U;
-    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U, UASSET_BULK_PLACEMENT_INLINE,
-                                         payload, 3U, out.data(), out.size(), &consumed,
-                                         nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U,
+                                             UASSET_BULK_PLACEMENT_INLINE, payload, 3U, out.data(),
+                                             out.size(), &consumed, nullptr) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     put_word(expected, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD, swapped);
     put_word(expected, 2U, swapped);
@@ -219,9 +223,9 @@ void test_uncooked_emission(bool swapped) {
     record.element_count = 0;
     record.offset = 5;
     out.fill(0xA5U);
-    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U, UASSET_BULK_PLACEMENT_INLINE,
-                                         nullptr, 0U, out.data(), out.size(), &consumed,
-                                         nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U,
+                                             UASSET_BULK_PLACEMENT_INLINE, nullptr, 0U, out.data(),
+                                             out.size(), &consumed, nullptr) == UASSET_OK);
     expected.clear();
     put_word(expected, UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD, swapped);
     put_word(expected, 0U, swapped);
@@ -233,9 +237,9 @@ void test_uncooked_emission(bool swapped) {
     /* End-of-package emits only the normalized record. */
     record.size_on_disk = 3;
     record.element_count = 2;
-    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U,
-                                         UASSET_BULK_PLACEMENT_END_OF_PACKAGE, nullptr, 0U, out.data(),
-                                         out.size(), &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_bulk_record_encode_uncooked(
+              &record, swapped ? 1U : 0U, UASSET_BULK_PLACEMENT_END_OF_PACKAGE, nullptr, 0U,
+              out.data(), out.size(), &consumed, nullptr) == UASSET_OK);
     expected.clear();
     put_word(expected, UASSET_BULK_FLAG_PAYLOAD_AT_END_OF_FILE, swapped);
     put_word(expected, 2U, swapped);
@@ -246,17 +250,18 @@ void test_uncooked_emission(bool swapped) {
 
     std::size_t unchanged = 44U;
     out.fill(0xCCU);
-    CHECK(uasset_bulk_record_encode_uncooked(&record, swapped ? 1U : 0U, UASSET_BULK_PLACEMENT_INLINE,
-                                         payload, 2U, out.data(), out.size(), &unchanged,
-                                         nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_bulk_record_encode_uncooked(
+              &record, swapped ? 1U : 0U, UASSET_BULK_PLACEMENT_INLINE, payload, 2U, out.data(),
+              out.size(), &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 44U && out[0] == 0xCCU);
 }
 
 void test_editor_prefix_vectors(bool swapped) {
     uasset_editor_bulk_data_info info{};
     info.struct_size = sizeof(info);
-    info.flags = UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE | UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED |
-                 UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF | UASSET_EDITOR_BULK_FLAG_WAS_DETACHED |
+    info.flags = UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
+                 UASSET_EDITOR_BULK_FLAG_HAS_REGISTERED | UASSET_EDITOR_BULK_FLAG_IS_TORN_OFF |
+                 UASSET_EDITOR_BULK_FLAG_WAS_DETACHED |
                  UASSET_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED;
     info.bulk_data_id_words[0] = 0x11223344U;
     info.bulk_data_id_words[1] = 0x55667788U;
@@ -270,7 +275,7 @@ void test_editor_prefix_vectors(bool swapped) {
     std::array<std::uint8_t, 64> buffer{};
     std::size_t consumed = 0U;
     CHECK(uasset_editor_bulk_data_encode(&info, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                     &consumed, nullptr) == UASSET_OK);
+                                         &consumed, nullptr) == UASSET_OK);
     std::vector<std::uint8_t> expected;
     put_word(expected, UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE, swapped);
     for (std::size_t i = 0U; i < 4U; ++i)
@@ -282,8 +287,8 @@ void test_editor_prefix_vectors(bool swapped) {
           std::memcmp(buffer.data(), expected.data(), expected.size()) == 0);
     uasset_editor_bulk_data_info decoded{};
     std::size_t read = 0U;
-    CHECK(uasset_editor_bulk_data_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded, &read,
-                                     nullptr) == UASSET_OK);
+    CHECK(uasset_editor_bulk_data_decode(swapped ? 1U : 0U, buffer.data(), consumed, &decoded,
+                                         &read, nullptr) == UASSET_OK);
     CHECK(read == expected.size() && decoded.bulk_data_id_words[0] == 0x11223344U &&
           decoded.offset_in_file == 64 && decoded.legacy_key_was_guid_derived == 0U &&
           decoded.has_registered == 0U);
@@ -292,18 +297,19 @@ void test_editor_prefix_vectors(bool swapped) {
     info.flags = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER;
     info.has_offset_in_file = 0U;
     CHECK(uasset_editor_bulk_data_encode(&info, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                     &consumed, nullptr) == UASSET_OK);
+                                         &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == 48U);
     info.has_offset_in_file = 1U;
     std::size_t unchanged = 77U;
     buffer.fill(0xEEU);
     CHECK(uasset_editor_bulk_data_encode(&info, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                     &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                         &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 77U && buffer[0] == 0xEEU);
-    info.flags = UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED;
+    info.flags =
+        UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER | UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED;
     info.has_offset_in_file = 0U;
     CHECK(uasset_editor_bulk_data_encode(&info, swapped ? 1U : 0U, buffer.data(), buffer.size(),
-                                     &unchanged, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                         &unchanged, nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(unchanged == 77U);
 }
 
@@ -338,28 +344,29 @@ void test_content_id_and_compressed_none() {
 
     std::array<std::uint8_t, 96> out{};
     std::size_t consumed = 0U;
-    CHECK(uasset_compressed_buffer_encode_none(abc, 3U, 2U, 7U, 16U, out.data(), out.size(), &consumed,
-                                           nullptr) == UASSET_OK);
+    CHECK(uasset_compressed_buffer_encode_none(abc, 3U, 2U, 7U, 16U, out.data(), out.size(),
+                                               &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == expected.size() &&
           std::memcmp(out.data(), expected.data(), expected.size()) == 0);
     uasset_compressed_buffer_info info{};
     std::size_t decoded = 0U;
-    CHECK(uasset_compressed_buffer_decode(out.data(), consumed, &info, &decoded, nullptr) == UASSET_OK);
+    CHECK(uasset_compressed_buffer_decode(out.data(), consumed, &info, &decoded, nullptr) ==
+          UASSET_OK);
     CHECK(decoded == consumed && info.method == UASSET_COMPRESSED_METHOD_NONE &&
           info.total_raw_size == 3U && info.total_compressed_size == 67U && info.block_count == 0U);
     std::uint8_t matches = 0U;
-    CHECK(uasset_compressed_buffer_verify_raw_hash(out.data(), consumed, &decoded, &matches, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_compressed_buffer_verify_raw_hash(out.data(), consumed, &decoded, &matches,
+                                                   nullptr) == UASSET_OK);
     CHECK(matches == 1U && decoded == consumed);
 
     /* Zero-size None buffer is exactly the 64-byte header. */
     CHECK(uasset_compressed_buffer_encode_none(nullptr, 0U, 0U, 0U, 0U, out.data(), out.size(),
-                                           &consumed, nullptr) == UASSET_OK);
+                                               &consumed, nullptr) == UASSET_OK);
     CHECK(consumed == 64U);
     std::size_t unchanged = 55U;
     out.fill(0xA5U);
     CHECK(uasset_compressed_buffer_encode_none(abc, 3U, 0U, 0U, 0U, out.data(), 66U, &unchanged,
-                                           nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                               nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == 55U && out[0] == 0xA5U);
 }
 

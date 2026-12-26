@@ -25,46 +25,35 @@ constexpr std::uint64_t kInt32Size = 4U;
 
 /** Returns caller-requested named section bits as an unsigned mask. */
 std::uint32_t requested_table_mask() noexcept {
-    return static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_IMPORTS) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_EXPORTS) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_DEPENDS) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_PRELOAD_DEPENDENCIES) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_IMPORT_TYPE_HIERARCHIES) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_PACKAGE_METADATA) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_WORLD_TILE_INFO) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_THUMBNAILS) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_ASSET_REGISTRY) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_OFFSET_TABLE) |
-           static_cast<std::uint32_t>(UASSET_INSPECTION_TRAILER);
+    return kInspectionNames | kInspectionImports | kInspectionExports | kInspectionDepends |
+           kInspectionPreloadDependencies | kInspectionSoftPackageReferences |
+           kInspectionSoftObjectPaths | kInspectionSearchableNames |
+           kInspectionImportTypeHierarchies | kInspectionGatherableText |
+           kInspectionPackageMetadata | kInspectionWorldTileInfo | kInspectionThumbnails |
+           kInspectionAssetRegistry | kInspectionOffsetTable | kInspectionTrailer;
 }
 
 /** Returns true when the named section bit is set in a mask. */
-bool has_section(std::uint32_t mask, uasset_inspection_section_flags section) noexcept {
-    return (mask & static_cast<std::uint32_t>(section)) != 0U;
+bool has_section(std::uint32_t mask, std::uint32_t section) noexcept {
+    return (mask & section) != 0U;
 }
 
 /** Adds prerequisite table bits required to validate selected sections. */
 std::uint32_t resolve_dependencies(std::uint32_t requested) noexcept {
     std::uint32_t effective = requested & requested_table_mask();
-    if (has_section(effective, UASSET_INSPECTION_EXPORTS)) {
-        effective |= static_cast<std::uint32_t>(UASSET_INSPECTION_IMPORTS) |
-                     static_cast<std::uint32_t>(UASSET_INSPECTION_PRELOAD_DEPENDENCIES);
+    if (has_section(effective, kInspectionExports)) {
+        effective |= kInspectionImports | kInspectionPreloadDependencies;
     }
-    if (has_section(effective, UASSET_INSPECTION_PACKAGE_METADATA)) {
-        effective |= static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS);
+    if (has_section(effective, kInspectionPackageMetadata)) {
+        effective |= kInspectionSoftObjectPaths;
     }
-    if (has_section(effective, UASSET_INSPECTION_IMPORTS) ||
-        has_section(effective, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES) ||
-        has_section(effective, UASSET_INSPECTION_SOFT_OBJECT_PATHS) ||
-        has_section(effective, UASSET_INSPECTION_SEARCHABLE_NAMES) ||
-        has_section(effective, UASSET_INSPECTION_IMPORT_TYPE_HIERARCHIES) ||
-        has_section(effective, UASSET_INSPECTION_ASSET_REGISTRY)) {
-        effective |= static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES);
+    if (has_section(effective, kInspectionImports) ||
+        has_section(effective, kInspectionSoftPackageReferences) ||
+        has_section(effective, kInspectionSoftObjectPaths) ||
+        has_section(effective, kInspectionSearchableNames) ||
+        has_section(effective, kInspectionImportTypeHierarchies) ||
+        has_section(effective, kInspectionAssetRegistry)) {
+        effective |= kInspectionNames;
     }
     return effective;
 }
@@ -252,21 +241,21 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     const std::uint64_t header_limit =
         static_cast<std::uint64_t>(package.summary.total_header_size);
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_TRAILER)) {
+    if (has_section(loaded_sections, kInspectionTrailer)) {
         status = read_selected_trailer(package, reader, file_size, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_OFFSET_TABLE)) {
+    if (has_section(loaded_sections, kInspectionOffsetTable)) {
         status = read_selected_offset_table(package, reader, header_limit, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_NAMES)) {
+    if (has_section(loaded_sections, kInspectionNames)) {
         std::uint64_t end_offset = 0U;
         status = package.names.read(reader, package.summary.name_count, package.summary.name_offset,
                                     package.summary.versions, header_limit, limits,
@@ -278,7 +267,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                                           end_offset, package.summary.name_count != 0};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_IMPORTS)) {
+    if (has_section(loaded_sections, kInspectionImports)) {
         std::uint64_t end_offset = 0U;
         status = package.imports.read(reader, package.summary.import_count,
                                       package.summary.import_offset, package.summary.versions,
@@ -292,7 +281,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          package.summary.import_count != 0};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_EXPORTS)) {
+    if (has_section(loaded_sections, kInspectionExports)) {
         std::uint64_t end_offset = 0U;
         status = package.exports.read(reader, package.summary.export_count,
                                       package.summary.export_offset, package.summary.versions,
@@ -310,14 +299,14 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_PRELOAD_DEPENDENCIES)) {
+    if (has_section(loaded_sections, kInspectionPreloadDependencies)) {
         status = read_selected_preload_dependencies(package, reader, header_limit, limits);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES)) {
+    if (has_section(loaded_sections, kInspectionSoftPackageReferences)) {
         std::uint64_t end_offset = 0U;
         status = package.soft_package_references.read(
             reader, package.summary.soft_package_references_count,
@@ -331,7 +320,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          end_offset, package.soft_package_references.present};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_DEPENDS)) {
+    if (has_section(loaded_sections, kInspectionDepends)) {
         std::uint64_t end_offset = 0U;
         status = package.depends_map.read(
             reader, package.summary.export_count, package.summary.depends_offset,
@@ -345,7 +334,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    if (has_section(loaded_sections, UASSET_INSPECTION_SOFT_OBJECT_PATHS)) {
+    if (has_section(loaded_sections, kInspectionSoftObjectPaths)) {
         std::uint64_t end_offset = 0U;
         status = package.soft_object_paths.read(reader, package.summary.soft_object_paths_count,
                                                 package.summary.soft_object_paths_offset, versions,
@@ -359,7 +348,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          end_offset, package.summary.soft_object_paths_count != 0};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_GATHERABLE_TEXT)) {
+    if (has_section(loaded_sections, kInspectionGatherableText)) {
         status = package.gatherable_text.read(reader, package.summary.gatherable_text_data_count,
                                               package.summary.gatherable_text_data_offset, versions,
                                               header_limit, limits, package.diagnostics,
@@ -372,7 +361,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          package.gatherable_text.end_offset, package.gatherable_text.present};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_PACKAGE_METADATA)) {
+    if (has_section(loaded_sections, kInspectionPackageMetadata)) {
         status = package.metadata.read(reader, package.summary.metadata_offset, versions,
                                        package.names, package.soft_object_paths, header_limit,
                                        limits, package.diagnostics);
@@ -384,7 +373,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          package.metadata.end_offset, package.metadata.present};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_SEARCHABLE_NAMES)) {
+    if (has_section(loaded_sections, kInspectionSearchableNames)) {
         status = package.searchable_names.read(
             reader, static_cast<std::uint64_t>(package.summary.searchable_names_offset),
             package.summary.export_count, package.summary.import_count, package.names, header_limit,
@@ -397,7 +386,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          package.searchable_names.end_offset, package.searchable_names.present};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_IMPORT_TYPE_HIERARCHIES)) {
+    if (has_section(loaded_sections, kInspectionImportTypeHierarchies)) {
         status = package.import_type_hierarchies.read(
             reader, package.summary.import_type_hierarchies_offset,
             package.summary.import_type_hierarchies_count, package.summary.export_count,
@@ -410,7 +399,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
             package.import_type_hierarchies.end_offset, package.import_type_hierarchies.present};
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_THUMBNAILS)) {
+    if (has_section(loaded_sections, kInspectionThumbnails)) {
         status = package.thumbnails.read(reader, package.summary.thumbnail_table_offset,
                                          header_limit, limits, package.diagnostics);
         if (!status) {
@@ -426,7 +415,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_ASSET_REGISTRY)) {
+    if (has_section(loaded_sections, kInspectionAssetRegistry)) {
         status = package.asset_registry.read(
             reader, package.summary.asset_registry_data_offset, package.summary.versions,
             package.summary.import_count, package.summary.soft_package_references_count,
@@ -444,7 +433,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
         }
     }
 
-    if (has_section(loaded_sections, UASSET_INSPECTION_WORLD_TILE_INFO) &&
+    if (has_section(loaded_sections, kInspectionWorldTileInfo) &&
         package.summary.versions.ue4_at_least(ue4_version::kWorldLevelInfo) &&
         package.summary.world_tile_info_data_offset != 0) {
         status = package.world_tile_info.read(reader, package.summary.world_tile_info_data_offset,
@@ -459,21 +448,21 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     }
 
     OffsetTableValidationScope offset_scope;
-    offset_scope.name = has_section(loaded_sections, UASSET_INSPECTION_NAMES);
-    offset_scope.soft_object_paths = has_section(loaded_sections, UASSET_INSPECTION_SOFT_OBJECT_PATHS);
-    offset_scope.gatherable_text = has_section(loaded_sections, UASSET_INSPECTION_GATHERABLE_TEXT);
-    offset_scope.imports = has_section(loaded_sections, UASSET_INSPECTION_IMPORTS);
-    offset_scope.exports = has_section(loaded_sections, UASSET_INSPECTION_EXPORTS);
-    offset_scope.depends = has_section(loaded_sections, UASSET_INSPECTION_DEPENDS);
+    offset_scope.name = has_section(loaded_sections, kInspectionNames);
+    offset_scope.soft_object_paths = has_section(loaded_sections, kInspectionSoftObjectPaths);
+    offset_scope.gatherable_text = has_section(loaded_sections, kInspectionGatherableText);
+    offset_scope.imports = has_section(loaded_sections, kInspectionImports);
+    offset_scope.exports = has_section(loaded_sections, kInspectionExports);
+    offset_scope.depends = has_section(loaded_sections, kInspectionDepends);
     offset_scope.soft_package_references =
-        has_section(loaded_sections, UASSET_INSPECTION_SOFT_PACKAGE_REFERENCES);
-    offset_scope.export_payloads = has_section(loaded_sections, UASSET_INSPECTION_EXPORTS);
-    offset_scope.bulk_data = has_section(loaded_sections, UASSET_INSPECTION_EXPORTS);
+        has_section(loaded_sections, kInspectionSoftPackageReferences);
+    offset_scope.export_payloads = has_section(loaded_sections, kInspectionExports);
+    offset_scope.bulk_data = has_section(loaded_sections, kInspectionExports);
     status = validate_header_section_ranges(package, offset_scope);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (has_section(loaded_sections, UASSET_INSPECTION_EXPORTS)) {
+    if (has_section(loaded_sections, kInspectionExports)) {
         status = validate_object_graph(package);
         if (!status) {
             return std::unexpected(status.error());
@@ -486,7 +475,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
         if (!status) {
             return std::unexpected(status.error());
         }
-    } else if (has_section(loaded_sections, UASSET_INSPECTION_IMPORTS)) {
+    } else if (has_section(loaded_sections, kInspectionImports)) {
         status = validate_selected_imports(package);
         if (!status) {
             return std::unexpected(status.error());

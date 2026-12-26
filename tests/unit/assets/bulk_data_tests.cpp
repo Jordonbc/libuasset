@@ -241,7 +241,8 @@ void test_runtime_only_bulk_flags(void) {
     record.struct_size = sizeof(record);
     record.flags = kUsesIoDispatcher;
     uasset_error error{};
-    CHECK(uasset_bulk_record_validate_payload_support(&record, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+    CHECK(uasset_bulk_record_validate_payload_support(&record, &error) ==
+          UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "bulk-data");
     CHECK(std::string(error.path) == "BulkRecord.Flags");

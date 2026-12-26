@@ -7,11 +7,11 @@
 #include <utility>
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
+#include "api/advanced/property/ftext_decode_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
 #include "format/binary_types.h"
-#include "property/ftext_decode_internal.h"
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/ftext.h>
 #include <libuasset/advanced/property/values.h>
@@ -67,12 +67,13 @@ Error public_error(uasset_status status, const uasset_error& error) {
     const char* message = error.message[0] != '\0' ? error.message : "FText decode failed";
     const std::underlying_type_t<uasset_status> status_bits =
         libuasset::c_api_detail::enum_storage_bits(status);
-    return libuasset::make_error(map_status(static_cast<uasset_status>(status_bits)), message, GSection,
-                                 error.offset);
+    return libuasset::make_error(map_status(static_cast<uasset_status>(status_bits)), message,
+                                 GSection, error.offset);
 }
 
 /** Fetches one public value node record. */
-ValueResult<uasset_value_node_info> node_info(const uasset_property_value* value, std::uint32_t index) {
+ValueResult<uasset_value_node_info> node_info(const uasset_property_value* value,
+                                              std::uint32_t index) {
     uasset_value_node_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     uasset_error error{};
@@ -84,8 +85,9 @@ ValueResult<uasset_value_node_info> node_info(const uasset_property_value* value
 }
 
 /** Finds a direct child node by decoded property name. */
-ValueResult<std::optional<std::uint32_t>>
-child_named(const uasset_property_value* value, const uasset_value_node_info& parent, const char* name) {
+ValueResult<std::optional<std::uint32_t>> child_named(const uasset_property_value* value,
+                                                      const uasset_value_node_info& parent,
+                                                      const char* name) {
     std::uint32_t child = parent.first_child;
     const std::uint32_t sentinel = UASSET_VALUE_NO_INDEX;
     std::size_t guard = 0U;
@@ -114,7 +116,8 @@ child_named(const uasset_property_value* value, const uasset_value_node_info& pa
 }
 
 /** Extracts UTF-8 text from a public FString value node. */
-ValueResult<std::string> node_fstring_text(const uasset_property_value* value, std::uint32_t index) {
+ValueResult<std::string> node_fstring_text(const uasset_property_value* value,
+                                           std::uint32_t index) {
     uasset_fstring_value* decoded = nullptr;
     uasset_error error{};
     const uasset_status status = uasset_property_value_get_fstring(value, index, &decoded, &error);
@@ -282,11 +285,12 @@ ValueResult<std::string> materialize_node(const uasset_property_value* value, st
 
 } // namespace
 
-uasset_status uasset_blueprint_pin_text_materialize(const uasset_package* package, const uint8_t* body,
-                                            size_t body_size, const uasset_blueprint_format* format,
-                                            const uasset_blueprint_text_span* span,
-                                            const uasset_ftext_decode_gates* gates, uasset_string* out,
-                                            uasset_error* error) {
+uasset_status uasset_blueprint_pin_text_materialize(const uasset_package* package,
+                                                    const uint8_t* body, size_t body_size,
+                                                    const uasset_blueprint_format* format,
+                                                    const uasset_blueprint_text_span* span,
+                                                    const uasset_ftext_decode_gates* gates,
+                                                    uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -299,7 +303,7 @@ uasset_status uasset_blueprint_pin_text_materialize(const uasset_package* packag
             libuasset::BlueprintFormat parsed_format;
             // Validate shared Blueprint format snapshot through the public parser.
             const ValueResult<libuasset::BlueprintFormat> format_result =
-                libuasset::parse_blueprint_format(*format);
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!format_result) {
                 return set_error(error, format_result.error());
             }
@@ -319,7 +323,7 @@ uasset_status uasset_blueprint_pin_text_materialize(const uasset_package* packag
             size_t consumed = 0U;
             uasset_error text_error{};
             const uasset_status decode_status =
-                libuasset::ftext_detail::decode_ftext_buffer_for_blueprint(
+                libuasset::c_api_detail::decode_ftext_buffer_for_blueprint(
                     package->package, parsed_format.swapped, data, size, gates, nullptr, &decoded,
                     &consumed, &text_error);
             if (decode_status != UASSET_OK) {

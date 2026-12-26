@@ -47,9 +47,9 @@ typedef struct uasset_verse_cell_summary_info {
  * @param error Optional error output.
  * @return UASSET_OK, or UASSET_ERROR_INVALID_ARGUMENT for NULL arguments.
  */
-UASSET_API uasset_status uasset_package_get_verse_cell_summary(const uasset_package* package,
-                                                   uasset_verse_cell_summary_info* out_summary,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_get_verse_cell_summary(
+    const uasset_package* package, uasset_verse_cell_summary_info* out_summary,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

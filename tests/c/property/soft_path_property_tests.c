@@ -1,8 +1,8 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/soft_path.h>
 
@@ -57,7 +57,7 @@ static const char* const GNames[N_COUNT] = {"None",
                                             "AliasSoftRef",
                                             "AssetObjectProperty"};
 static const uasset_custom_version_key GFortniteMain = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
-                                                    0x0deac7d6U};
+                                                        0x0deac7d6U};
 
 /** Manual §08.6 and §01.4.2 layout. The int32 prefix counts the UTF-8 bytes,
  * not characters, and there is no implicit terminal NUL on the wire. */
@@ -110,7 +110,7 @@ static void direct_golden(void) {
           !memcmp(out.sub_path.data, "Part", 4) && out.sub_path.data[4] == 0);
     uasset_string_release(&out.sub_path);
     CHECK(uasset_package_decode_soft_path_value(p, GInlineWithNul, sizeof(GInlineWithNul), &out,
-                                            NULL) == UASSET_OK);
+                                                NULL) == UASSET_OK);
     CHECK(out.sub_path.length == sizeof(GMultibyte) && out.sub_path.data &&
           !memcmp(out.sub_path.data, GMultibyte, sizeof(GMultibyte)) &&
           out.sub_path.data[sizeof(GMultibyte)] == 0);
@@ -158,8 +158,9 @@ static void rejects_malformed(void) {
     for (size_t i = 0; i < sizeof(unsupported) / sizeof(unsupported[0]); ++i) {
         p = package_with_names(unsupported[i]);
         if (p) {
-            CHECK(uasset_package_decode_soft_path_value(p, GInlinePart, sizeof(GInlinePart), &result,
-                                                    NULL) == UASSET_ERROR_UNSUPPORTED_VERSION);
+            CHECK(uasset_package_decode_soft_path_value(p, GInlinePart, sizeof(GInlinePart),
+                                                        &result,
+                                                        NULL) == UASSET_ERROR_UNSUPPORTED_VERSION);
             CHECK(!memcmp(before, &result, sizeof(result)));
             uasset_package_release(p);
         }
@@ -253,38 +254,38 @@ static void tagged_export(void) {
     uasset_string_release(&out.sub_path);
     const uint8_t* actual = NULL;
     size_t actual_size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK && actual &&
-          actual_size == at && !memcmp(actual, wire, at));
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK &&
+          actual && actual_size == at && !memcmp(actual, wire, at));
     const uint8_t edited[4] = {0xc2, 0xa3, 0, 'b'};  /* UTF-8 pound sign, NUL, b. */
     const uint8_t invalid[4] = {0xc0, 0xaf, 0, 'b'}; /* Invalid overlong encoding. */
     const uasset_name_ref target = {N_TARGET_ASSET, 7};
     CHECK(uasset_package_set_soft_path_property_index(p, &frame.stream, 0, 0, NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 1, target, edited,
-                                                   sizeof(edited), NULL) ==
+                                                       sizeof(edited), NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION); /* Native sibling stays untouched. */
     CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 2, target, edited,
-                                                   sizeof(edited), NULL) ==
+                                                       sizeof(edited), NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION); /* Historical alias is read-only. */
     CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 0, target, invalid,
-                                                   sizeof(invalid),
-                                                   NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       sizeof(invalid),
+                                                       NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 0, target, edited,
-                                                   sizeof(edited) - 1,
-                                                   NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 0, (uasset_name_ref){N_NONE, 0},
-                                                   edited, sizeof(edited),
-                                                   NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 0, (uasset_name_ref){N_COUNT, 1},
-                                                   edited, sizeof(edited),
-                                                   NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                       sizeof(edited) - 1,
+                                                       NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_soft_path_property_inline(
+              p, &frame.stream, 0, (uasset_name_ref){N_NONE, 0}, edited, sizeof(edited), NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_soft_path_property_inline(
+              p, &frame.stream, 0, (uasset_name_ref){N_COUNT, 1}, edited, sizeof(edited), NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_set_soft_path_property_inline(
               p, &frame.stream, 0, (uasset_name_ref){N_TARGET_ASSET, -1}, edited, sizeof(edited),
               NULL) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK && actual &&
-          actual_size == at && !memcmp(actual, wire, at));
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK &&
+          actual && actual_size == at && !memcmp(actual, wire, at));
     CHECK(uasset_package_set_soft_path_property_inline(p, &frame.stream, 0, target, edited,
-                                                   sizeof(edited), NULL) == UASSET_OK);
+                                                       sizeof(edited), NULL) == UASSET_OK);
     wire[plain_value + 12] = 7;
     memcpy(wire + plain_value + 20, edited, sizeof(edited));
     bytes = NULL;
@@ -302,8 +303,8 @@ static void tagged_export(void) {
           out.sub_path.length == sizeof(edited) && out.sub_path.data &&
           !memcmp(out.sub_path.data, edited, sizeof(edited)));
     uasset_string_release(&out.sub_path);
-    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK && actual &&
-          actual_size == at && !memcmp(actual, wire, at));
+    CHECK(uasset_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == UASSET_OK &&
+          actual && actual_size == at && !memcmp(actual, wire, at));
     uasset_package_release(p);
 }
 

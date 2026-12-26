@@ -86,7 +86,7 @@ uasset_status uasset_package_prepare_tagged_value_edit(uasset_package* package,
             if (!is_tagged_value_ordinal(*frame, ordinal)) {
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid tagged value ordinal");
             }
-            const ValueResult<std::optional<KnownTaggedStructShape>> supported =
+            const ValueResult<std::optional<TaggedStructShape>> supported =
                 prove_tagged_edit_target(package->package, *frame, ordinal);
             if (!supported) {
                 return set_error(error, supported.error());
@@ -148,7 +148,7 @@ uasset_status uasset_package_apply_tagged_value_edit(uasset_package* package,
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Tagged edit ordinal is stale");
             }
             Package& source = package->package;
-            const ValueResult<std::optional<KnownTaggedStructShape>> supported =
+            const ValueResult<std::optional<TaggedStructShape>> supported =
                 prove_tagged_edit_target(source, *frame, edit->ordinal);
             if (!supported) {
                 return set_error(error, supported.error());

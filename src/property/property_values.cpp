@@ -9,6 +9,7 @@
 #include "core/numeric_types.h"
 #include "format/binary_io.h"
 #include "property/name_property_codec.h"
+#include "property/numeric_scalar_codec.h"
 
 namespace libuasset::value_detail {
 namespace {
@@ -26,7 +27,7 @@ constexpr std::string_view GAssetObjectProperty = "AssetObjectProperty";
 
 /** Maps a known scalar type name to its wire codec information. */
 struct ScalarInfo {
-    uasset_numeric_kind numeric_kind;
+    NumericKind numeric_kind;
     std::uint32_t node_kind;
     std::size_t width;
 };
@@ -38,21 +39,21 @@ const ScalarInfo* scalar_info(std::string_view name) noexcept {
         std::uint32_t node_kind;
     };
     static constexpr NameKind GKinds[] = {
-        {"Int8Property", UASSET_VALUE_INT8},     {"Int16Property", UASSET_VALUE_INT16},
-        {"IntProperty", UASSET_VALUE_INT32},     {"Int64Property", UASSET_VALUE_INT64},
-        {"UInt16Property", UASSET_VALUE_UINT16}, {"UInt32Property", UASSET_VALUE_UINT32},
-        {"UInt64Property", UASSET_VALUE_UINT64}, {"FloatProperty", UASSET_VALUE_FLOAT},
-        {"DoubleProperty", UASSET_VALUE_DOUBLE}};
+        {"Int8Property", GValueKindInt8},     {"Int16Property", GValueKindInt16},
+        {"IntProperty", GValueKindInt32},     {"Int64Property", GValueKindInt64},
+        {"UInt16Property", GValueKindUint16}, {"UInt32Property", GValueKindUint32},
+        {"UInt64Property", GValueKindUint64}, {"FloatProperty", GValueKindFloat},
+        {"DoubleProperty", GValueKindDouble}};
     static constexpr ScalarInfo GTable[] = {
-        {UASSET_NUMERIC_INT8, UASSET_VALUE_INT8, sizeof(std::int8_t)},
-        {UASSET_NUMERIC_INT16, UASSET_VALUE_INT16, sizeof(std::int16_t)},
-        {UASSET_NUMERIC_INT32, UASSET_VALUE_INT32, sizeof(std::int32_t)},
-        {UASSET_NUMERIC_INT64, UASSET_VALUE_INT64, sizeof(std::int64_t)},
-        {UASSET_NUMERIC_UINT16, UASSET_VALUE_UINT16, sizeof(std::uint16_t)},
-        {UASSET_NUMERIC_UINT32, UASSET_VALUE_UINT32, sizeof(std::uint32_t)},
-        {UASSET_NUMERIC_UINT64, UASSET_VALUE_UINT64, sizeof(std::uint64_t)},
-        {UASSET_NUMERIC_FLOAT, UASSET_VALUE_FLOAT, sizeof(float)},
-        {UASSET_NUMERIC_DOUBLE, UASSET_VALUE_DOUBLE, sizeof(double)}};
+        {NumericKind::int8, GValueKindInt8, sizeof(std::int8_t)},
+        {NumericKind::int16, GValueKindInt16, sizeof(std::int16_t)},
+        {NumericKind::int32, GValueKindInt32, sizeof(std::int32_t)},
+        {NumericKind::int64, GValueKindInt64, sizeof(std::int64_t)},
+        {NumericKind::uint16, GValueKindUint16, sizeof(std::uint16_t)},
+        {NumericKind::uint32, GValueKindUint32, sizeof(std::uint32_t)},
+        {NumericKind::uint64, GValueKindUint64, sizeof(std::uint64_t)},
+        {NumericKind::float32, GValueKindFloat, sizeof(float)},
+        {NumericKind::float64, GValueKindDouble, sizeof(double)}};
     for (std::size_t index = 0; index < std::size(GKinds); ++index) {
         if (GKinds[index].name == name) {
             return &GTable[index];
@@ -135,12 +136,16 @@ ValueResult<std::uint32_t> decode_scalar_value(DecodeState& state, BinaryReader&
     if (!created) {
         return std::unexpected(created.error());
     }
-    const uasset_status decoded =
-        uasset_numeric_decode(info.numeric_kind, state.byte_swapped, bytes->data(), bytes->size(),
-                          &state.doc.nodes[*created].numeric, nullptr);
-    if (decoded != UASSET_OK) {
+    const NumericType* numeric = numeric_type(info.numeric_kind);
+    if (numeric == nullptr) {
         return std::unexpected(state.malformed("Invalid scalar property bits", start));
     }
+    const ValueResult<NumericValue> decoded =
+        decode_numeric_scalar(*numeric, state.byte_swapped, *bytes);
+    if (!decoded) {
+        return std::unexpected(state.malformed("Invalid scalar property bits", start));
+    }
+    state.doc.nodes[*created].numeric = *decoded;
     return *created;
 }
 
@@ -241,8 +246,8 @@ void DecodeState::attach_child(std::uint32_t parent_index, std::uint32_t child_i
     DecodedValueNode& parent = doc.nodes[parent_index];
     DecodedValueNode& child = doc.nodes[child_index];
     child.parent_index = parent_index;
-    child.next_sibling = UASSET_VALUE_NO_INDEX;
-    if (parent.last_child == UASSET_VALUE_NO_INDEX) {
+    child.next_sibling = GValueNoIndex;
+    if (parent.last_child == GValueNoIndex) {
         parent.first_child = child_index;
     } else {
         doc.nodes[parent.last_child].next_sibling = child_index;
@@ -323,16 +328,16 @@ Status DecodeState::apply_tag_metadata(std::uint32_t node_index, const TaggedPro
     node.has_external_objects = tag.has_external_objects ? 1U : 0U;
     node.experimental_external_objects = tag.experimental_external_objects ? 1U : 0U;
     if (!tag.modern) {
-        node.flags |= UASSET_VALUE_FLAG_LEGACY_TAG;
+        node.flags |= GValueFlagLegacyTag;
     }
     if (tag.has_unknown_flags) {
-        node.flags |= UASSET_VALUE_FLAG_UNKNOWN_FLAGS;
+        node.flags |= GValueFlagUnknownFlags;
     }
     if (tag.has_binary_or_native_serialize) {
-        node.flags |= UASSET_VALUE_FLAG_BINARY_OR_NATIVE;
+        node.flags |= GValueFlagBinaryOrNative;
     }
     if (tag.skipped_serialize) {
-        node.flags |= UASSET_VALUE_FLAG_SKIPPED;
+        node.flags |= GValueFlagSkipped;
     }
     return set_text(node.type_text, render_property_type(type));
 }
@@ -513,7 +518,7 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
             return std::unexpected(value_error(read.error()));
         }
         const ValueResult<std::uint32_t> created =
-            state.create_node(parent, UASSET_VALUE_BOOL, role, 0);
+            state.create_node(parent, GValueKindBool, role, 0);
         if (!created) {
             return std::unexpected(created.error());
         }
@@ -540,14 +545,14 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_compact_string_value(state, reader, base_offset, UASSET_VALUE_UTF8_STRING,
+        result = decode_compact_string_value(state, reader, base_offset, GValueKindUtf8String,
                                              parent, role);
     } else if (type.name == "AnsiStrProperty") {
         const Status check = require_no_children(type, start);
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_compact_string_value(state, reader, base_offset, UASSET_VALUE_ANSI_STRING,
+        result = decode_compact_string_value(state, reader, base_offset, GValueKindAnsiString,
                                              parent, role);
     } else if (type.name == "TextProperty") {
         const Status check = require_no_children(type, start);
@@ -562,27 +567,27 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
         }
         result = decode_object_reference_value(
             state, reader, base_offset,
-            type.name == GClassProperty ? UASSET_VALUE_CLASS_REF : UASSET_VALUE_OBJECT_REF, parent, role);
+            type.name == GClassProperty ? GValueKindClassRef : GValueKindObjectRef, parent, role);
     } else if (type.name == GInterfaceProperty) {
         const Status check = require_no_children(type, start);
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_object_reference_value(state, reader, base_offset, UASSET_VALUE_INTERFACE_REF,
+        result = decode_object_reference_value(state, reader, base_offset, GValueKindInterfaceRef,
                                                parent, role);
     } else if (type.name == GWeakObjectProperty) {
         const Status check = require_no_children(type, start);
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_object_reference_value(state, reader, base_offset, UASSET_VALUE_WEAK_OBJECT_REF,
+        result = decode_object_reference_value(state, reader, base_offset, GValueKindWeakObjectRef,
                                                parent, role);
     } else if (type.name == GLazyObjectProperty) {
         const Status check = require_no_children(type, start);
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_object_reference_value(state, reader, base_offset, UASSET_VALUE_LAZY_OBJECT_REF,
+        result = decode_object_reference_value(state, reader, base_offset, GValueKindLazyObjectRef,
                                                parent, role);
     } else if (type.name == GSoftObjectProperty || type.name == GSoftClassProperty ||
                type.name == GAssetObjectProperty) {
@@ -591,7 +596,7 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
             return std::unexpected(check.error());
         }
         const std::uint32_t kind =
-            type.name == GSoftClassProperty ? UASSET_VALUE_SOFT_CLASS_REF : UASSET_VALUE_SOFT_OBJECT_REF;
+            type.name == GSoftClassProperty ? GValueKindSoftClassRef : GValueKindSoftObjectRef;
         result = decode_soft_path_value(state, reader, base_offset, kind, parent, role);
     } else if (type.name == "DelegateProperty" || type.name == "MulticastInlineDelegateProperty" ||
                type.name == "MulticastSparseDelegateProperty") {
@@ -654,7 +659,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
                 true, field_offset);
         }
         const ValueResult<std::uint32_t> created =
-            state.create_node(parent, UASSET_VALUE_NONE, role, UASSET_VALUE_FLAG_SKIPPED);
+            state.create_node(parent, GValueKindNone, role, GValueFlagSkipped);
         if (!created) {
             return std::unexpected(created.error());
         }
@@ -663,7 +668,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(metadata.error());
         }
         state.finish_value(*created, field_offset, 0);
-        if (parent != UASSET_VALUE_NO_INDEX) {
+        if (parent != GValueNoIndex) {
             state.attach_child(parent, *created);
         }
         return *created;
@@ -674,7 +679,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(bool_type.error());
         }
         const ValueResult<std::uint32_t> created =
-            state.create_node(parent, UASSET_VALUE_BOOL, role, 0);
+            state.create_node(parent, GValueKindBool, role, 0);
         if (!created) {
             return std::unexpected(created.error());
         }
@@ -684,7 +689,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(metadata.error());
         }
         state.finish_value(*created, field_offset, 0);
-        if (parent != UASSET_VALUE_NO_INDEX) {
+        if (parent != GValueNoIndex) {
             state.attach_child(parent, *created);
         }
         return *created;
@@ -710,7 +715,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
                                   GValueSection, true, field_offset, "property-value",
                                   "unknown-type=" + tag.root_type_name);
         const ValueResult<std::uint32_t> fallback =
-            state.create_node(parent, UASSET_VALUE_UNKNOWN, role, 0);
+            state.create_node(parent, GValueKindUnknown, role, 0);
         if (!fallback) {
             return std::unexpected(fallback.error());
         }
@@ -719,7 +724,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(metadata.error());
         }
         state.finish_value(*fallback, field_offset, field_size);
-        if (parent != UASSET_VALUE_NO_INDEX) {
+        if (parent != GValueNoIndex) {
             state.attach_child(parent, *fallback);
         }
         return *fallback;
@@ -733,7 +738,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
     if (!metadata) {
         return std::unexpected(metadata.error());
     }
-    if (parent != UASSET_VALUE_NO_INDEX) {
+    if (parent != GValueNoIndex) {
         state.attach_child(parent, *decoded);
     }
     return *decoded;
@@ -749,7 +754,7 @@ ValueResult<DecodedPropertyValue> decode_value_impl(const Package& package,
                                                     const TaggedPropertyTag& tag,
                                                     std::span<const std::uint8_t> value_bytes,
                                                     const ParseLimits& limits,
-                                                    c_api_detail::StrictTaggedStructProof* observer,
+                                                    property_detail::StrictTaggedStructProof* observer,
                                                     const EnumSchemaResolver& resolver) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
@@ -772,7 +777,7 @@ ValueResult<DecodedPropertyValue> decode_value_impl(const Package& package,
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
     const ValueResult<std::uint32_t> root =
         value_detail::decode_tagged_field(state, tag, *type, 0U, state.doc.value_bytes.size(),
-                                          UASSET_VALUE_NO_INDEX, UASSET_VALUE_ROLE_ROOT, true, 0U);
+                                          GValueNoIndex, GValueRoleRoot, true, 0U);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -793,7 +798,7 @@ ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_resolver(
 }
 ValueResult<DecodedPropertyValue> value_detail::decode_tagged_property_value_with_proof(
     const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
-    const ParseLimits& limits, c_api_detail::StrictTaggedStructProof& observer) {
+    const ParseLimits& limits, property_detail::StrictTaggedStructProof& observer) {
     return decode_value_impl(package, tag, value_bytes, limits, &observer, EnumSchemaResolver{});
 }
 } // namespace libuasset

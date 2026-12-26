@@ -40,11 +40,11 @@ using libuasset::c_api_blueprint_detail::find_field_tag;
 using libuasset::c_api_blueprint_detail::GraphDeleter;
 using libuasset::c_api_blueprint_detail::GuidEntryGuard;
 using libuasset::c_api_blueprint_detail::load_guid_bytes;
-using libuasset::c_api_blueprint_detail::UassetStringReleaseGuard;
 using libuasset::c_api_blueprint_detail::ObjectDeleter;
 using libuasset::c_api_blueprint_detail::PinListDeleter;
 using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_blueprint_detail::TagInfoGuard;
+using libuasset::c_api_blueprint_detail::UassetStringReleaseGuard;
 using libuasset::c_api_blueprint_detail::VariableDeleter;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
@@ -135,12 +135,14 @@ bool is_zero_guid(const Guid& guid) {
 
 /** Validates the public gate context into internal form. */
 uasset_status parse_context(const uasset_blueprint_object_context* context,
-                        libuasset::blueprint_objects::ObjectGateContext& out, uasset_error* error) {
+                            libuasset::blueprint_objects::ObjectGateContext& out,
+                            uasset_error* error) {
     out = {};
     if (context == nullptr) {
         return UASSET_OK;
     }
-    if (context->struct_size != 0U && context->struct_size < sizeof(uasset_blueprint_object_context)) {
+    if (context->struct_size != 0U &&
+        context->struct_size < sizeof(uasset_blueprint_object_context)) {
         return libuasset::c_api_blueprint_detail::fail(
             error, UASSET_ERROR_INVALID_ARGUMENT,
             "uasset_blueprint_object_context struct_size is too small");
@@ -150,7 +152,8 @@ uasset_status parse_context(const uasset_blueprint_object_context* context,
         context->user_defined_struct_status_up_to_date > 1U ||
         context->user_defined_struct_cdo_or_duplicate > 1U) {
         return libuasset::c_api_blueprint_detail::fail(
-            error, UASSET_ERROR_INVALID_ARGUMENT, "uasset_blueprint_object_context flags must be 0 or 1");
+            error, UASSET_ERROR_INVALID_ARGUMENT,
+            "uasset_blueprint_object_context flags must be 0 or 1");
     }
     out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
     out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
@@ -321,19 +324,20 @@ void validate_tags(const uasset_blueprint_object* object, const std::vector<MapE
             }
             const MapEntryInfo* named = find_by_name(entries, name_index, tag_name);
             if (named != nullptr && named->guid != tag_guid) {
-                diagnostics.add(UASSET_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH, UASSET_SEVERITY_ERROR,
-                                export_index, kNoIndex, 0, static_cast<int32_t>(tag.matched_field),
-                                &tag_guid, &named->guid);
+                diagnostics.add(UASSET_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH,
+                                UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                static_cast<int32_t>(tag.matched_field), &tag_guid, &named->guid);
             }
         }
     }
 }
 
 /** Emits duplicate and alignment diagnostics for blueprint variables. */
-void validate_variables(const uasset_blueprint_object* object, const std::vector<MapEntryInfo>& entries,
-                        const GuidIndex& guid_index, const NameIndex& name_index, bool has_map,
-                        uint32_t export_index, Diagnostics& diagnostics,
-                        std::map<GuidKey, uint32_t>& seen, uint32_t& variable_count) {
+void validate_variables(const uasset_blueprint_object* object,
+                        const std::vector<MapEntryInfo>& entries, const GuidIndex& guid_index,
+                        const NameIndex& name_index, bool has_map, uint32_t export_index,
+                        Diagnostics& diagnostics, std::map<GuidKey, uint32_t>& seen,
+                        uint32_t& variable_count) {
     const uint32_t collections[2] = {UASSET_BLUEPRINT_FIELD_NEW_VARIABLES,
                                      UASSET_BLUEPRINT_FIELD_GENERATED_VARIABLES};
     for (const uint32_t collection : collections) {
@@ -342,7 +346,7 @@ void validate_variables(const uasset_blueprint_object* object, const std::vector
             uasset_blueprint_variable* raw_variable = nullptr;
             uasset_error error{};
             if (uasset_blueprint_object_get_variable(object, collection, index, &raw_variable,
-                                                 &error) != UASSET_OK) {
+                                                     &error) != UASSET_OK) {
                 continue;
             }
             std::unique_ptr<uasset_blueprint_variable, VariableDeleter> variable(raw_variable);
@@ -354,16 +358,18 @@ void validate_variables(const uasset_blueprint_object* object, const std::vector
                 std::string var_name;
                 uasset_string name_text{};
                 UassetStringReleaseGuard name_guard(name_text);
-                if (info.has_var_name != 0U && uasset_blueprint_variable_get_string(
-                                                   variable.get(), UASSET_BLUEPRINT_VAR_STRING_VAR_NAME,
-                                                   &name_text, &error) == UASSET_OK) {
+                if (info.has_var_name != 0U &&
+                    uasset_blueprint_variable_get_string(variable.get(),
+                                                         UASSET_BLUEPRINT_VAR_STRING_VAR_NAME,
+                                                         &name_text, &error) == UASSET_OK) {
                     if (name_text.data != nullptr) {
                         var_name.assign(name_text.data, name_text.length);
                     }
                 }
                 if (is_zero_guid(var_guid)) {
-                    diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_ZERO, UASSET_SEVERITY_ERROR, export_index,
-                                    kNoIndex, 0, static_cast<int32_t>(index), &var_guid, nullptr);
+                    diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_ZERO, UASSET_SEVERITY_ERROR,
+                                    export_index, kNoIndex, 0, static_cast<int32_t>(index),
+                                    &var_guid, nullptr);
                 }
                 const std::map<GuidKey, uint32_t>::const_iterator prior =
                     seen.find(guid_key(var_guid));
@@ -377,19 +383,19 @@ void validate_variables(const uasset_blueprint_object* object, const std::vector
                 if (!entries.empty() || has_map) {
                     const MapEntryInfo* mapped = find_by_guid(entries, guid_index, var_guid);
                     if (mapped == nullptr) {
-                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_UNMAPPED, UASSET_SEVERITY_WARNING,
-                                        export_index, kNoIndex, 0, static_cast<int32_t>(index),
-                                        &var_guid, nullptr);
+                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_UNMAPPED,
+                                        UASSET_SEVERITY_WARNING, export_index, kNoIndex, 0,
+                                        static_cast<int32_t>(index), &var_guid, nullptr);
                     } else if (!var_name.empty() && mapped->name != var_name) {
-                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH, UASSET_SEVERITY_ERROR,
-                                        export_index, kNoIndex, 0, static_cast<int32_t>(index),
-                                        &var_guid, nullptr);
+                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH,
+                                        UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                        static_cast<int32_t>(index), &var_guid, nullptr);
                     }
                     const MapEntryInfo* named = find_by_name(entries, name_index, var_name);
                     if (named != nullptr && named->guid != var_guid) {
-                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH, UASSET_SEVERITY_ERROR,
-                                        export_index, kNoIndex, 0, static_cast<int32_t>(index),
-                                        &var_guid, &named->guid);
+                        diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH,
+                                        UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                        static_cast<int32_t>(index), &var_guid, &named->guid);
                     }
                 }
             }
@@ -416,15 +422,15 @@ void validate_pin_ref(const libuasset::Package& package, const PinRefInfo& ref,
                       const std::vector<int>& node_slot_by_export, uint32_t& ref_count) {
     ++ref_count;
     if (is_zero_guid(ref.pin_guid)) {
-        diagnostics.add(UASSET_BP_VALIDATION_PIN_GUID_ZERO, UASSET_SEVERITY_ERROR, source_export, kNoIndex,
-                        ref.owning_node, static_cast<int32_t>(source_pin_index), &ref.pin_guid,
-                        nullptr);
+        diagnostics.add(UASSET_BP_VALIDATION_PIN_GUID_ZERO, UASSET_SEVERITY_ERROR, source_export,
+                        kNoIndex, ref.owning_node, static_cast<int32_t>(source_pin_index),
+                        &ref.pin_guid, nullptr);
     }
     const std::optional<uint32_t> target_export = local_export_ref(package, ref.owning_node);
     if (!target_export.has_value() || *target_export >= node_slot_by_export.size() ||
         node_slot_by_export[*target_export] < 0) {
-        diagnostics.add(UASSET_BP_VALIDATION_PIN_REF_MISSING_NODE, UASSET_SEVERITY_ERROR, source_export,
-                        target_export.value_or(kNoIndex), ref.owning_node,
+        diagnostics.add(UASSET_BP_VALIDATION_PIN_REF_MISSING_NODE, UASSET_SEVERITY_ERROR,
+                        source_export, target_export.value_or(kNoIndex), ref.owning_node,
                         static_cast<int32_t>(source_pin_index), &ref.pin_guid, nullptr);
         return;
     }
@@ -443,19 +449,20 @@ void validate_pin_ref(const libuasset::Package& package, const PinRefInfo& ref,
 
 } // namespace
 
-uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
-                                               const uasset_blueprint_format* format,
-                                               const uasset_blueprint_object_context* context,
-                                               uasset_blueprint_graph_validation** out,
-                                               uasset_error* error) {
+uasset_status uasset_blueprint_validate_package_graphs(
+    uasset_package* package, const uasset_blueprint_format* format,
+    const uasset_blueprint_object_context* context, uasset_blueprint_graph_validation** out,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || format == nullptr || out == nullptr) {
                 return libuasset::c_api_blueprint_detail::fail(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "Package, format and output are required");
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package, format and output are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -488,8 +495,8 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
                 if (kind == UASSET_BLUEPRINT_OBJECT_ED_GRAPH ||
                     kind == UASSET_BLUEPRINT_OBJECT_ED_GRAPH_NODE) {
                     uasset_blueprint_graph* raw_graph = nullptr;
-                    const uasset_status graph_status =
-                        uasset_blueprint_decode_graph(package, export_index, format, &raw_graph, error);
+                    const uasset_status graph_status = uasset_blueprint_decode_graph(
+                        package, export_index, format, &raw_graph, error);
                     if (graph_status != UASSET_OK) {
                         return graph_status;
                     }
@@ -508,27 +515,27 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
                         record.has_interface_guid = info.has_interface_guid != 0U;
                         record.interface_guid = load_guid_bytes(info.interface_guid);
                         uint32_t ref_count = 0U;
-                        if (uasset_blueprint_graph_ref_array_count(graph.get(),
-                                                               UASSET_BLUEPRINT_FIELD_NODES, &ref_count,
-                                                               error) == UASSET_OK) {
+                        if (uasset_blueprint_graph_ref_array_count(
+                                graph.get(), UASSET_BLUEPRINT_FIELD_NODES, &ref_count, error) ==
+                            UASSET_OK) {
                             for (uint32_t index = 0U; index < ref_count; ++index) {
                                 int32_t ref = 0;
-                                if (uasset_blueprint_graph_ref_array_get(graph.get(),
-                                                                     UASSET_BLUEPRINT_FIELD_NODES,
-                                                                     index, &ref, error) != UASSET_OK) {
+                                if (uasset_blueprint_graph_ref_array_get(
+                                        graph.get(), UASSET_BLUEPRINT_FIELD_NODES, index, &ref,
+                                        error) != UASSET_OK) {
                                     return UASSET_ERROR_INVALID_ARGUMENT;
                                 }
                                 record.node_refs.push_back(ref);
                             }
                         }
-                        if (uasset_blueprint_graph_ref_array_count(graph.get(),
-                                                               UASSET_BLUEPRINT_FIELD_SUBGRAPHS,
-                                                               &ref_count, error) == UASSET_OK) {
+                        if (uasset_blueprint_graph_ref_array_count(
+                                graph.get(), UASSET_BLUEPRINT_FIELD_SUBGRAPHS, &ref_count, error) ==
+                            UASSET_OK) {
                             for (uint32_t index = 0U; index < ref_count; ++index) {
                                 int32_t ref = 0;
-                                if (uasset_blueprint_graph_ref_array_get(graph.get(),
-                                                                     UASSET_BLUEPRINT_FIELD_SUBGRAPHS,
-                                                                     index, &ref, error) != UASSET_OK) {
+                                if (uasset_blueprint_graph_ref_array_get(
+                                        graph.get(), UASSET_BLUEPRINT_FIELD_SUBGRAPHS, index, &ref,
+                                        error) != UASSET_OK) {
                                     return UASSET_ERROR_INVALID_ARGUMENT;
                                 }
                                 record.subgraph_refs.push_back(ref);
@@ -605,10 +612,10 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
                         seen_node_guids.emplace(key, index);
                     if (!inserted.second) {
                         const NodeInfo& earlier = nodes[inserted.first->second];
-                        diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_NODE_GUID, UASSET_SEVERITY_ERROR,
-                                        node.export_index, earlier.export_index, 0,
-                                        static_cast<int32_t>(index), &node.node_guid,
-                                        &earlier.node_guid);
+                        diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_NODE_GUID,
+                                        UASSET_SEVERITY_ERROR, node.export_index,
+                                        earlier.export_index, 0, static_cast<int32_t>(index),
+                                        &node.node_guid, &earlier.node_guid);
                     }
                 }
                 std::map<GuidKey, std::uint32_t> seen_pin_ids;
@@ -630,10 +637,10 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
                         const std::pair<std::map<GuidKey, std::uint32_t>::iterator, bool> inserted =
                             seen_pin_ids.emplace(key, static_cast<std::uint32_t>(pin_index));
                         if (!inserted.second) {
-                            diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_PIN_ID, UASSET_SEVERITY_ERROR,
-                                            node.export_index, kNoIndex, pin.owning_node,
-                                            static_cast<int32_t>(pin_index), &pin.pin_id,
-                                            &node.pins[inserted.first->second].pin_id);
+                            diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_PIN_ID,
+                                            UASSET_SEVERITY_ERROR, node.export_index, kNoIndex,
+                                            pin.owning_node, static_cast<int32_t>(pin_index),
+                                            &pin.pin_id, &node.pins[inserted.first->second].pin_id);
                         }
                     }
                 }
@@ -672,11 +679,13 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
                 for (const int32_t raw_ref : graph.node_refs) {
                     const std::optional<uint32_t> target = local_export_ref(source, raw_ref);
                     if (!target.has_value() || *target >= export_count) {
-                        diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_INVALID, UASSET_SEVERITY_ERROR,
-                                        graph.export_index, kNoIndex, raw_ref, 0, nullptr, nullptr);
+                        diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_INVALID,
+                                        UASSET_SEVERITY_ERROR, graph.export_index, kNoIndex,
+                                        raw_ref, 0, nullptr, nullptr);
                     } else if (node_slot_by_export[*target] < 0) {
-                        diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE, UASSET_SEVERITY_ERROR,
-                                        graph.export_index, *target, raw_ref, 0, nullptr, nullptr);
+                        diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE,
+                                        UASSET_SEVERITY_ERROR, graph.export_index, *target, raw_ref,
+                                        0, nullptr, nullptr);
                     }
                 }
                 for (const int32_t raw_ref : graph.subgraph_refs) {
@@ -722,15 +731,17 @@ uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
         GSection, "Unexpected Blueprint graph validation failure");
 }
 
-uasset_status uasset_blueprint_graph_validation_get_summary(const uasset_blueprint_graph_validation* validation,
-                                                    uasset_blueprint_validation_summary* out,
-                                                    uasset_error* error) {
+uasset_status
+uasset_blueprint_graph_validation_get_summary(const uasset_blueprint_graph_validation* validation,
+                                              uasset_blueprint_validation_summary* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (validation == nullptr || out == nullptr) {
                 return libuasset::c_api_blueprint_detail::fail(
-                    error, UASSET_ERROR_INVALID_ARGUMENT, "Validation report and output are required");
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Validation report and output are required");
             }
             *out = validation->summary;
             return UASSET_OK;
@@ -738,8 +749,8 @@ uasset_status uasset_blueprint_graph_validation_get_summary(const uasset_bluepri
         GSection, "Unexpected Blueprint validation summary failure");
 }
 
-uint32_t
-uasset_blueprint_graph_validation_diagnostic_count(const uasset_blueprint_graph_validation* validation) {
+uint32_t uasset_blueprint_graph_validation_diagnostic_count(
+    const uasset_blueprint_graph_validation* validation) {
     if (validation == nullptr) {
         return 0U;
     }

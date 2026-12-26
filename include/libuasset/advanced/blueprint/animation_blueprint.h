@@ -84,9 +84,9 @@ typedef struct uasset_animation_blueprint_info {
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/internal error.
  */
-UASSET_API uasset_status uasset_animation_blueprint_get_info(const uasset_blueprint_object* object,
-                                                 uasset_animation_blueprint_info* out_info,
-                                                 uasset_error* error);
+UASSET_API uasset_status
+uasset_animation_blueprint_get_info(const uasset_blueprint_object* object,
+                                    uasset_animation_blueprint_info* out_info, uasset_error* error);
 
 /**
  * Decodes one export and returns its typed animation Blueprint summary.
@@ -104,11 +104,10 @@ UASSET_API uasset_status uasset_animation_blueprint_get_info(const uasset_bluepr
  * @param error Optional structured error output.
  * @return UASSET_OK or a decode/argument error.
  */
-UASSET_API uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t export_index,
-                                             const uasset_blueprint_format* format,
-                                             const uasset_blueprint_object_context* context,
-                                             uasset_animation_blueprint_info* out_info,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_animation_blueprint_read(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format,
+    const uasset_blueprint_object_context* context, uasset_animation_blueprint_info* out_info,
+    uasset_error* error);
 
 /**
  * Resolves the TargetSkeleton reference for an animation Blueprint object.
@@ -127,10 +126,9 @@ UASSET_API uasset_status uasset_animation_blueprint_read(uasset_package* package
  * @param error Optional structured error output.
  * @return UASSET_OK or an argument/reference-resolution error.
  */
-UASSET_API uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_package* package,
-                                                            const uasset_blueprint_object* object,
-                                                            uint8_t* out_present, int32_t* out_ref,
-                                                            uasset_string* out_path, uasset_error* error);
+UASSET_API uasset_status uasset_animation_blueprint_get_target_skeleton(
+    const uasset_package* package, const uasset_blueprint_object* object, uint8_t* out_present,
+    int32_t* out_ref, uasset_string* out_path, uasset_error* error);
 
 #ifdef __cplusplus
 }

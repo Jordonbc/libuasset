@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -79,10 +79,10 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_error_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
-          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
-          error.no_output == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.path[0] == '\0' && error.limit[0] == '\0' && error.offset == 0U &&
+          error.has_offset == 0U && error.no_output == 0U);
 }
 
 void check_failure(const uasset_error& error, uasset_status expected) {
@@ -166,7 +166,7 @@ Owner make_soft_path_package() {
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK);
+                                    &export_index, nullptr) == UASSET_OK);
     CHECK(export_index == 0U);
     return package;
 }
@@ -197,7 +197,8 @@ void test_edge_reference_path_invariants() {
     uasset_string_release(&path);
 
     set_stale_error(error);
-    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &path, &error) == UASSET_OK);
+    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &path, &error) ==
+          UASSET_OK);
     check_error_cleared(error);
     CHECK(path.data != nullptr && path.length == std::strlen(kExpectedLegacyPath) &&
           std::memcmp(path.data, kExpectedLegacyPath, path.length) == 0);
@@ -205,15 +206,15 @@ void test_edge_reference_path_invariants() {
 
     uasset_string sentinel{reinterpret_cast<char*>(kSentinelPointer), kSentinelLength};
     set_stale_error(error);
-    CHECK(uasset_object_graph_get_edge_reference_path(graph, kInvalidEdgeIndex, &sentinel, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_edge_reference_path(graph, kInvalidEdgeIndex, &sentinel,
+                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
           sentinel.length == kSentinelLength);
 
     set_stale_error(error);
-    CHECK(uasset_object_graph_get_export_edge_reference_path(graph, 0U, kInvalidOrdinal, &sentinel,
-                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_export_edge_reference_path(
+              graph, 0U, kInvalidOrdinal, &sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_failure(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
           sentinel.length == kSentinelLength);

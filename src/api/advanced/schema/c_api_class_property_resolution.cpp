@@ -11,13 +11,14 @@
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
 
+#include "api/advanced/property/c_api_property_delta_internal.h"
+#include "api/advanced/schema/c_api_schema_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package_tables.h"
 #include "package/package_util.h"
 #include "property/property_delta_internal.h"
-#include "property/property_delta_result.h"
 #include "schema/class_resolution_internal.h"
-#include "api/advanced/schema/c_api_schema_internal.h"
+#include "schema/schema_node_view.h"
 
 namespace {
 
@@ -34,22 +35,24 @@ constexpr std::uint32_t GSavePropertyAllFlags =
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT |
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT |
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT |
-    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED | UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED |
+    UASSET_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL |
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET |
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION |
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::resolve_property_delta_boundary;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::class_resolution_detail::ClassResolutionResult;
 using libuasset::class_resolution_detail::resolve_class_schema;
 using libuasset::property_delta_detail::PropertyDeltaInternalOptions;
-using libuasset::property_delta_detail::resolve_property_delta_internal;
+using libuasset::schema_detail::SchemaNodeView;
 
 /** Builds a structured error for this API with no output committed. */
-uasset_status request_error(uasset_error* error, libuasset::ErrorCategory category, std::string message,
-                        std::string path = {}) {
+uasset_status request_error(uasset_error* error, libuasset::ErrorCategory category,
+                            std::string message, std::string path = {}) {
     libuasset::Error source;
     source.category = category;
     source.message = std::move(message);
@@ -77,7 +80,7 @@ bool collect_fields(const libuasset::ParsedSchemaList& schema, std::vector<std::
             return false;
         }
         ++visited;
-        if (schema.nodes[child].info.kind == static_cast<std::uint32_t>(UASSET_SCHEMA_FIELD)) {
+        if (schema.nodes[child].info.kind == libuasset::GSchemaKindField) {
             out.push_back(child);
         }
         child = schema.nodes[child].info.next_sibling;
@@ -156,8 +159,8 @@ bool schema_nodes_compatible(
     if (left_package == nullptr || right_package == nullptr) {
         return false;
     }
-    const uasset_schema_node_info& left_info = left.nodes[left_index].info;
-    const uasset_schema_node_info& right_info = right.nodes[right_index].info;
+    const libuasset::SchemaNodeDescriptor& left_info = left.nodes[left_index].info;
+    const libuasset::SchemaNodeDescriptor& right_info = right.nodes[right_index].info;
     const std::string left_name =
         resolved_name_text(*left_package, left_info.name.index, left_info.name.number);
     const std::string right_name =
@@ -270,8 +273,8 @@ void build_fields(const std::vector<std::uint32_t>& field_nodes,
                 field.default_value_size = override->default_value_size;
             }
         }
-        if ((field.flags & UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U && include_derived_defaults &&
-            derived_present[index] != 0U) {
+        if ((field.flags & UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U &&
+            include_derived_defaults && derived_present[index] != 0U) {
             field.flags |= UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
             field.default_value = derived_defaults[index].data();
             field.default_value_size = derived_defaults[index].size();
@@ -281,10 +284,9 @@ void build_fields(const std::vector<std::uint32_t>& field_nodes,
 
 } // namespace
 
-uasset_status uasset_package_resolve_class_properties(const uasset_package* package,
-                                              const uasset_class_property_resolution_request* request,
-                                              uasset_property_delta_result** out_result,
-                                              uasset_error* error) {
+uasset_status uasset_package_resolve_class_properties(
+    const uasset_package* package, const uasset_class_property_resolution_request* request,
+    uasset_property_delta_result** out_result, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -347,7 +349,8 @@ uasset_status uasset_package_resolve_class_properties(const uasset_package* pack
                 }
             }
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const uasset_class_property_field_override& override = request->field_overrides[index];
+                const uasset_class_property_field_override& override =
+                    request->field_overrides[index];
                 if (override.struct_size != sizeof(override) ||
                     (override.flags & ~GOverrideAllFlags) != 0U || override.reserved0 != 0U ||
                     (override.save_property_flags & ~GSavePropertyAllFlags) != 0U ||
@@ -418,11 +421,14 @@ uasset_status uasset_package_resolve_class_properties(const uasset_package* pack
             }
             uasset_schema_list local_schema;
             local_schema.nodes = std::move(resolution.schema.nodes);
+            const SchemaNodeView schema_view{local_schema.nodes};
 
             const std::size_t field_count = field_nodes.size();
-            std::vector<const uasset_class_property_field_override*> overrides(field_count, nullptr);
+            std::vector<const uasset_class_property_field_override*> overrides(field_count,
+                                                                               nullptr);
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const uasset_class_property_field_override& override = request->field_overrides[index];
+                const uasset_class_property_field_override& override =
+                    request->field_overrides[index];
                 if (override.field_index >= field_count) {
                     return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Field override index is out of range", GSection);
@@ -464,8 +470,8 @@ uasset_status uasset_package_resolve_class_properties(const uasset_package* pack
                 std::vector<std::optional<std::vector<std::uint8_t>>> source_matched;
                 source_options.matched_tag_bytes = &source_matched;
                 uasset_property_delta_result* source_result = nullptr;
-                const uasset_status source_status = resolve_property_delta_internal(
-                    default_package, default_source->export_index, &local_schema, &source_context,
+                const uasset_status source_status = resolve_property_delta_boundary(
+                    default_package, default_source->export_index, schema_view, &source_context,
                     source_options, &source_result, error);
                 if (source_result != nullptr) {
                     uasset_property_delta_result_release(source_result);
@@ -493,7 +499,7 @@ uasset_status uasset_package_resolve_class_properties(const uasset_package* pack
             target_context.flag_policy = request->flag_policy;
             PropertyDeltaInternalOptions target_options;
             target_options.schema_node_packages = &node_packages;
-            return resolve_property_delta_internal(source, request->export_index, &local_schema,
+            return resolve_property_delta_boundary(source, request->export_index, schema_view,
                                                    &target_context, target_options, out_result,
                                                    error);
         },

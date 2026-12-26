@@ -43,6 +43,7 @@ using libuasset::ValueResult;
 using libuasset::c_api_blueprint_detail::PinListDeleter;
 using libuasset::c_api_blueprint_detail::PinReleaseGuard;
 using libuasset::c_api_blueprint_detail::PinTypeReleaseGuard;
+using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
@@ -59,22 +60,10 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 }
 
 /**
- * Stores FGuid words A, B, C, D as little-endian bytes per word.
- */
-void store_guid_bytes(const Guid& guid, std::uint8_t out[16]) {
-    const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
-    for (std::size_t word = 0; word < 4U; ++word) {
-        for (std::size_t byte = 0; byte < 4U; ++byte) {
-            out[word * 4U + byte] = static_cast<std::uint8_t>((words[word] >> (8U * byte)) & 0xFFU);
-        }
-    }
-}
-
-/**
  * Allocates all owned pin type strings, releasing partial results on failure.
  */
 uasset_status allocate_pin_type_strings(const DecodedBlueprintPinType& decoded,
-                                    uasset_blueprint_pin_type& target, uasset_error* error) {
+                                        uasset_blueprint_pin_type& target, uasset_error* error) {
     PinTypeReleaseGuard guard(target);
     const std::string* const sources[6] = {&decoded.pin_category,
                                            &decoded.pin_category_normalized,
@@ -83,11 +72,11 @@ uasset_status allocate_pin_type_strings(const DecodedBlueprintPinType& decoded,
                                            &decoded.terminal.category_normalized,
                                            &decoded.terminal.sub_category};
     uasset_string* const targets[6] = {&target.pin_category,
-                                   &target.pin_category_normalized,
-                                   &target.pin_sub_category,
-                                   &target.terminal_category,
-                                   &target.terminal_category_normalized,
-                                   &target.terminal_sub_category};
+                                       &target.pin_category_normalized,
+                                       &target.pin_sub_category,
+                                       &target.terminal_category,
+                                       &target.terminal_category_normalized,
+                                       &target.terminal_sub_category};
     for (std::size_t index = 0; index < 6U; ++index) {
         const uasset_status status = make_uasset_string(*sources[index], targets[index], error);
         if (status != UASSET_OK) {
@@ -101,7 +90,8 @@ uasset_status allocate_pin_type_strings(const DecodedBlueprintPinType& decoded,
 /**
  * Copies decoded scalar fields and GUID bytes into an output structure.
  */
-void copy_pin_type_scalars(const DecodedBlueprintPinType& source, uasset_blueprint_pin_type& target) {
+void copy_pin_type_scalars(const DecodedBlueprintPinType& source,
+                           uasset_blueprint_pin_type& target) {
     target.pin_sub_category_object = source.pin_sub_category_object;
     target.has_pin_sub_category_object = source.has_pin_sub_category_object ? 1U : 0U;
     target.container_type = source.container_type;
@@ -129,7 +119,7 @@ void copy_pin_type_scalars(const DecodedBlueprintPinType& source, uasset_bluepri
  */
 void copy_pin_ref(const DecodedBlueprintPinRef& source, uasset_blueprint_pin_ref& target) {
     target.struct_size = static_cast<std::uint32_t>(sizeof(target));
-    target.kind = source.kind;
+    target.kind = static_cast<std::uint32_t>(source.kind);
     target.owning_node = source.owning_node;
     store_guid_bytes(source.pin_id, target.pin_id);
 }
@@ -146,7 +136,7 @@ void copy_text_span(const DecodedBlueprintTextSpan& source, uasset_blueprint_tex
 
 /** Builds an owned pin reference list from internal decoded entries. */
 uasset_status allocate_ref_list(const DecodedBlueprintPinRefList& source,
-                            uasset_blueprint_pin_ref_list** out, uasset_error* error) {
+                                uasset_blueprint_pin_ref_list** out, uasset_error* error) {
     try {
         std::unique_ptr<uasset_blueprint_pin_ref_list> list =
             std::make_unique<uasset_blueprint_pin_ref_list>();
@@ -164,7 +154,8 @@ uasset_status allocate_ref_list(const DecodedBlueprintPinRefList& source,
 }
 
 /** Fills an owned public pin from internal decoded fields. */
-uasset_status fill_pin(const DecodedBlueprintPin& source, uasset_blueprint_pin& target, uasset_error* error) {
+uasset_status fill_pin(const DecodedBlueprintPin& source, uasset_blueprint_pin& target,
+                       uasset_error* error) {
     target = {};
     PinReleaseGuard guard(target);
     target.struct_size = static_cast<std::uint32_t>(sizeof(target));
@@ -208,8 +199,8 @@ uasset_status fill_pin(const DecodedBlueprintPin& source, uasset_blueprint_pin& 
     if (status != UASSET_OK) {
         return status;
     }
-    status = make_uasset_string(source.autogenerated_default_value, &target.autogenerated_default_value,
-                            error);
+    status = make_uasset_string(source.autogenerated_default_value,
+                                &target.autogenerated_default_value, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -234,10 +225,10 @@ uasset_status fill_pin(const DecodedBlueprintPin& source, uasset_blueprint_pin& 
 
 } // namespace
 
-uasset_status uasset_blueprint_decode_pin_type(const uasset_package* package, const uint8_t* data, size_t size,
-                                       const uasset_blueprint_format* format,
-                                       uasset_blueprint_pin_type* out, size_t* out_consumed,
-                                       uasset_error* error) {
+uasset_status uasset_blueprint_decode_pin_type(const uasset_package* package, const uint8_t* data,
+                                               size_t size, const uasset_blueprint_format* format,
+                                               uasset_blueprint_pin_type* out, size_t* out_consumed,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -246,7 +237,8 @@ uasset_status uasset_blueprint_decode_pin_type(const uasset_package* package, co
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -286,9 +278,10 @@ void uasset_blueprint_pin_type_release(uasset_blueprint_pin_type* value) {
     std::memset(value, 0, sizeof(*value));
 }
 
-uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, const uint8_t* data, size_t size,
-                                      const uasset_blueprint_format* format, uasset_blueprint_pin_ref* out,
-                                      size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, const uint8_t* data,
+                                              size_t size, const uasset_blueprint_format* format,
+                                              uasset_blueprint_pin_ref* out, size_t* out_consumed,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -297,7 +290,8 @@ uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, con
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -317,10 +311,11 @@ uasset_status uasset_blueprint_decode_pin_ref(const uasset_package* package, con
         GSection, "Unexpected blueprint pin reference decode failure");
 }
 
-uasset_status uasset_blueprint_decode_pin_ref_array(const uasset_package* package, const uint8_t* data,
-                                            size_t size, const uasset_blueprint_format* format,
-                                            uasset_blueprint_pin_ref_list** out, size_t* out_consumed,
-                                            uasset_error* error) {
+uasset_status uasset_blueprint_decode_pin_ref_array(const uasset_package* package,
+                                                    const uint8_t* data, size_t size,
+                                                    const uasset_blueprint_format* format,
+                                                    uasset_blueprint_pin_ref_list** out,
+                                                    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -329,7 +324,8 @@ uasset_status uasset_blueprint_decode_pin_ref_array(const uasset_package* packag
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -363,8 +359,9 @@ uint32_t uasset_blueprint_pin_ref_list_count(const uasset_blueprint_pin_ref_list
     return static_cast<uint32_t>(list->entries.size());
 }
 
-uasset_status uasset_blueprint_pin_ref_list_get(const uasset_blueprint_pin_ref_list* list, uint32_t index,
-                                        uasset_blueprint_pin_ref* out, uasset_error* error) {
+uasset_status uasset_blueprint_pin_ref_list_get(const uasset_blueprint_pin_ref_list* list,
+                                                uint32_t index, uasset_blueprint_pin_ref* out,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -383,9 +380,10 @@ void uasset_blueprint_pin_ref_list_release(uasset_blueprint_pin_ref_list* list) 
     delete list;
 }
 
-uasset_status uasset_blueprint_decode_pin(const uasset_package* package, const uint8_t* data, size_t size,
-                                  const uasset_blueprint_format* format, uasset_blueprint_pin* out,
-                                  size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_blueprint_decode_pin(const uasset_package* package, const uint8_t* data,
+                                          size_t size, const uasset_blueprint_format* format,
+                                          uasset_blueprint_pin* out, size_t* out_consumed,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -394,7 +392,8 @@ uasset_status uasset_blueprint_decode_pin(const uasset_package* package, const u
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -433,10 +432,10 @@ void uasset_blueprint_pin_release(uasset_blueprint_pin* value) {
     std::memset(value, 0, sizeof(*value));
 }
 
-uasset_status uasset_blueprint_decode_pin_array(const uasset_package* package, const uint8_t* data, size_t size,
-                                        const uasset_blueprint_format* format,
-                                        uasset_blueprint_pin_list** out, size_t* out_consumed,
-                                        uasset_error* error) {
+uasset_status uasset_blueprint_decode_pin_array(const uasset_package* package, const uint8_t* data,
+                                                size_t size, const uasset_blueprint_format* format,
+                                                uasset_blueprint_pin_list** out,
+                                                size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -445,7 +444,8 @@ uasset_status uasset_blueprint_decode_pin_array(const uasset_package* package, c
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -493,17 +493,19 @@ uint32_t uasset_blueprint_pin_list_count(const uasset_blueprint_pin_list* list) 
 }
 
 const uasset_blueprint_pin* uasset_blueprint_pin_list_get(const uasset_blueprint_pin_list* list,
-                                                  uint32_t index) {
+                                                          uint32_t index) {
     if (list == nullptr || static_cast<std::size_t>(index) >= list->entries.size()) {
         return nullptr;
     }
     return &list->entries[static_cast<std::size_t>(index)];
 }
 
-uasset_status uasset_blueprint_decode_node_pins_explicit(const uasset_package* package, uint32_t export_index,
-                                                 uint64_t offset, const uasset_blueprint_format* format,
-                                                 uasset_blueprint_pin_list** out, size_t* out_consumed,
-                                                 uasset_error* error) {
+uasset_status uasset_blueprint_decode_node_pins_explicit(const uasset_package* package,
+                                                         uint32_t export_index, uint64_t offset,
+                                                         const uasset_blueprint_format* format,
+                                                         uasset_blueprint_pin_list** out,
+                                                         size_t* out_consumed,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -523,8 +525,8 @@ uasset_status uasset_blueprint_decode_node_pins_explicit(const uasset_package* p
             }
             const std::uint8_t* start = payload.data() + static_cast<std::size_t>(offset);
             const size_t size = payload.size() - static_cast<std::size_t>(offset);
-            return uasset_blueprint_decode_pin_array(package, start, size, format, out, out_consumed,
-                                                 error);
+            return uasset_blueprint_decode_pin_array(package, start, size, format, out,
+                                                     out_consumed, error);
         },
         GSection, "Unexpected blueprint node pins explicit decode failure");
 }

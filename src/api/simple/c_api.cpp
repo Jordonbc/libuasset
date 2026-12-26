@@ -144,7 +144,8 @@ uasset_package* uasset_package_open_file(const char* path_utf8, const uasset_ope
     const char* option_error = nullptr;
     if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error : "uasset_open_options is invalid");
+                          option_error != nullptr ? option_error
+                                                  : "uasset_open_options is invalid");
         return nullptr;
     }
     if (path_utf8 != nullptr) {
@@ -163,14 +164,16 @@ uasset_package* uasset_package_open_file(const char* path_utf8, const uasset_ope
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                      GSection);
     return nullptr;
 } catch (...) {
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package open failure", GSection);
     return nullptr;
 }
 
-uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size, const uasset_open_options* options,
+uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size,
+                                           const uasset_open_options* options,
                                            uasset_error* error) try {
     if (error != nullptr) {
         uasset_error_clear(error);
@@ -184,7 +187,8 @@ uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size, con
     const char* option_error = nullptr;
     if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error : "uasset_open_options is invalid");
+                          option_error != nullptr ? option_error
+                                                  : "uasset_open_options is invalid");
         return nullptr;
     }
     if (open_options.source_name.empty()) {
@@ -207,7 +211,8 @@ uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size, con
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                      GSection);
     return nullptr;
 } catch (...) {
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package open failure", GSection);
@@ -230,10 +235,12 @@ uasset_package* uasset_package_create(uasset_error* error) try {
     set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
     return nullptr;
 } catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                      GSection);
     return nullptr;
 } catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package creation failure", GSection);
+    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package creation failure",
+                      GSection);
     return nullptr;
 }
 

@@ -69,14 +69,14 @@ void set_target(uasset_open_options& options, std::uint16_t major, std::uint16_t
     options.target_engine_branch = branch;
 }
 
-uasset_package* open_memory(const std::vector<std::uint8_t>& bytes, const uasset_open_options* options,
-                        uasset_error& error) {
+uasset_package* open_memory(const std::vector<std::uint8_t>& bytes,
+                            const uasset_open_options* options, uasset_error& error) {
     uasset_error_clear(&error);
     return uasset_package_open_memory(bytes.data(), bytes.size(), options, &error);
 }
 
-uasset_package* open_stream(const std::vector<std::uint8_t>& bytes, const uasset_open_options* options,
-                        uasset_error& error) {
+uasset_package* open_stream(const std::vector<std::uint8_t>& bytes,
+                            const uasset_open_options* options, uasset_error& error) {
     StreamState state{bytes.data(), bytes.size(), 0U, 4096U};
     uasset_read_callbacks callbacks{};
     callbacks.struct_size = static_cast<std::uint32_t>(sizeof(callbacks));
@@ -223,16 +223,16 @@ void test_memory_compatibility_predicate(const std::vector<std::uint8_t>& fixtur
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist,
                kFixtureBranch);
     uasset_error_clear(&error);
-    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
-                                                 &error);
+    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options,
+                                                     nullptr, &error);
     CHECK(package != nullptr);
     uasset_package_release(package);
 
     set_target(options, kFixtureMajor, kFixtureMinor, kFixturePatch, kFixtureChangelist - 1U,
                kFixtureBranch);
     uasset_error_clear(&error);
-    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options, nullptr,
-                                                 &error);
+    package = uasset_package_open_memory_with_limits(fixture.data(), fixture.size(), &options,
+                                                     nullptr, &error);
     CHECK(package == nullptr);
     CHECK(error.code == UASSET_ERROR_UNSUPPORTED_VERSION);
 }

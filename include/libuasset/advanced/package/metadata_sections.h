@@ -3,9 +3,8 @@
 
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/soft_path.h>
 #include <libuasset/libuasset.h>
-
-typedef struct uasset_soft_path_decoded uasset_soft_path_decoded;
 
 #ifdef __cplusplus
 extern "C" {
@@ -143,8 +142,9 @@ UASSET_API uint32_t uasset_package_metadata_object_count(uasset_package* package
  * implicit metadata key-remigration table is applied on read.
  */
 UASSET_API uasset_status uasset_package_get_metadata_object(uasset_package* package, uint32_t index,
-                                                uasset_string* out_object_path, uint32_t* out_tag_count,
-                                                uasset_error* error);
+                                                            uasset_string* out_object_path,
+                                                            uint32_t* out_tag_count,
+                                                            uasset_error* error);
 /**
  * Copies the decoded stored key path for one package metadata object.
  *
@@ -160,16 +160,18 @@ UASSET_API uasset_status uasset_package_get_metadata_object(uasset_package* pack
  * uasset_soft_path_decoded_release; out_key remains unchanged on failure. error
  * may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_metadata_object_key(uasset_package* package, uint32_t index,
-                                                    uasset_soft_path_decoded* out_key, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_metadata_object_key(uasset_package* package,
+                                                                uint32_t index,
+                                                                uasset_soft_path_decoded* out_key,
+                                                                uasset_error* error);
 /**
  * Copies one key/value tag for a package metadata object.
  *
  * Stored key and value strings are preserved unchanged (no remigration).
  */
-UASSET_API uasset_status uasset_package_get_metadata_object_tag(uasset_package* package, uint32_t object_index,
-                                                    uint32_t tag_index, uasset_string* out_key,
-                                                    uasset_string* out_value, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_metadata_object_tag(
+    uasset_package* package, uint32_t object_index, uint32_t tag_index, uasset_string* out_key,
+    uasset_string* out_value, uasset_error* error);
 /**
  * Returns the number of package metadata root entries.
  */
@@ -180,8 +182,9 @@ UASSET_API uint32_t uasset_package_metadata_root_count(uasset_package* package);
  * Stored key and value strings are preserved unchanged (no remigration).
  */
 UASSET_API uasset_status uasset_package_get_metadata_root(uasset_package* package, uint32_t index,
-                                              uasset_string* out_key, uasset_string* out_value,
-                                              uasset_error* error);
+                                                          uasset_string* out_key,
+                                                          uasset_string* out_value,
+                                                          uasset_error* error);
 
 /* Searchable names queries. */
 /**
@@ -191,15 +194,19 @@ UASSET_API uint32_t uasset_package_searchable_name_entry_count(uasset_package* p
 /**
  * Copies a searchable-name map package index and contained name count.
  */
-UASSET_API uasset_status uasset_package_get_searchable_name_entry(uasset_package* package, uint32_t entry_index,
-                                                      int32_t* out_package_index,
-                                                      uint32_t* out_name_count, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_searchable_name_entry(uasset_package* package,
+                                                                  uint32_t entry_index,
+                                                                  int32_t* out_package_index,
+                                                                  uint32_t* out_name_count,
+                                                                  uasset_error* error);
 /**
  * Copies one searchable name from a map entry.
  */
-UASSET_API uasset_status uasset_package_get_searchable_name(uasset_package* package, uint32_t entry_index,
-                                                uint32_t name_index, uasset_string* out_name,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_get_searchable_name(uasset_package* package,
+                                                            uint32_t entry_index,
+                                                            uint32_t name_index,
+                                                            uasset_string* out_name,
+                                                            uasset_error* error);
 
 /* Gatherable text queries. */
 /**
@@ -209,20 +216,16 @@ UASSET_API uint32_t uasset_package_gatherable_text_count(uasset_package* package
 /**
  * Copies a gatherable text entry namespace, source string and metadata counts.
  */
-UASSET_API uasset_status uasset_package_get_gatherable_text_entry(uasset_package* package, uint32_t index,
-                                                      uasset_gatherable_text_info* out_info,
-                                                      uasset_string* out_namespace,
-                                                      uasset_string* out_source_string,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_package_get_gatherable_text_entry(
+    uasset_package* package, uint32_t index, uasset_gatherable_text_info* out_info,
+    uasset_string* out_namespace, uasset_string* out_source_string, uasset_error* error);
 /**
  * Copies a gatherable text site context and its metadata counts/flags.
  */
-UASSET_API uasset_status uasset_package_get_gatherable_text_context(uasset_package* package, uint32_t entry_index,
-                                                        uint32_t context_index,
-                                                        uasset_gatherable_text_context_info* out_info,
-                                                        uasset_string* out_key_name,
-                                                        uasset_string* out_site_description,
-                                                        uasset_string* out_dev_notes, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_gatherable_text_context(
+    uasset_package* package, uint32_t entry_index, uint32_t context_index,
+    uasset_gatherable_text_context_info* out_info, uasset_string* out_key_name,
+    uasset_string* out_site_description, uasset_string* out_dev_notes, uasset_error* error);
 
 /* Thumbnail queries. */
 /**
@@ -233,36 +236,39 @@ UASSET_API uint32_t uasset_package_thumbnail_count(uasset_package* package);
  * Copies thumbnail dimensions, encoding, offsets, object class and path.
  */
 UASSET_API uasset_status uasset_package_get_thumbnail(uasset_package* package, uint32_t index,
-                                          uasset_thumbnail_info* out_info,
-                                          uasset_string* out_object_class_name,
-                                          uasset_string* out_object_path, uasset_error* error);
+                                                      uasset_thumbnail_info* out_info,
+                                                      uasset_string* out_object_class_name,
+                                                      uasset_string* out_object_path,
+                                                      uasset_error* error);
 
 /* World tile info queries. */
 /**
  * Copies world tile info presence, bounds, layer metadata and parent tile name.
  */
-UASSET_API uasset_status uasset_package_get_world_tile_info(uasset_package* package, uasset_world_tile_info* out_info,
-                                                uasset_string* out_layer_name,
-                                                uasset_string* out_parent_tile_package_name,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_get_world_tile_info(
+    uasset_package* package, uasset_world_tile_info* out_info, uasset_string* out_layer_name,
+    uasset_string* out_parent_tile_package_name, uasset_error* error);
 /**
  * Copies one world tile LOD record.
  */
 UASSET_API uasset_status uasset_package_get_world_tile_lod(uasset_package* package, uint32_t index,
-                                               uasset_world_tile_lod_info* out_info, uasset_error* error);
+                                                           uasset_world_tile_lod_info* out_info,
+                                                           uasset_error* error);
 
 /* Package trailer queries. */
 /**
  * Copies package trailer summary metadata.
  */
-UASSET_API uasset_status uasset_package_get_trailer_info(uasset_package* package, uasset_trailer_info* out_info,
-                                             uasset_error* error);
+UASSET_API uasset_status uasset_package_get_trailer_info(uasset_package* package,
+                                                         uasset_trailer_info* out_info,
+                                                         uasset_error* error);
 /**
  * Copies one package trailer lookup entry and its access-mode label.
  */
 UASSET_API uasset_status uasset_package_get_trailer_entry(uasset_package* package, uint32_t index,
-                                              uasset_trailer_entry_info* out_info,
-                                              uasset_string* out_access_mode_name, uasset_error* error);
+                                                          uasset_trailer_entry_info* out_info,
+                                                          uasset_string* out_access_mode_name,
+                                                          uasset_error* error);
 
 /* Import type hierarchy and offset table queries. */
 /**
@@ -272,17 +278,16 @@ UASSET_API uint32_t uasset_package_import_type_hierarchy_count(uasset_package* p
 /**
  * Copies an import type hierarchy package index and supertype count.
  */
-UASSET_API uasset_status uasset_package_get_import_type_hierarchy_entry(uasset_package* package, uint32_t index,
-                                                            int32_t* out_package_index,
-                                                            uint32_t* out_super_type_count,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_package_get_import_type_hierarchy_entry(
+    uasset_package* package, uint32_t index, int32_t* out_package_index,
+    uint32_t* out_super_type_count, uasset_error* error);
 /**
  * Copies one supertype type-resource name set.
  */
 UASSET_API uasset_status uasset_package_get_import_type_resource(
-    uasset_package* package, uint32_t entry_index, uint32_t resource_index, uasset_string* out_type_name,
-    uasset_string* out_package_name, uasset_string* out_class_name, uasset_string* out_class_package_name,
-    uasset_error* error);
+    uasset_package* package, uint32_t entry_index, uint32_t resource_index,
+    uasset_string* out_type_name, uasset_string* out_package_name, uasset_string* out_class_name,
+    uasset_string* out_class_package_name, uasset_error* error);
 /**
  * Returns the number of legacy offset table rows.
  */
@@ -290,9 +295,10 @@ UASSET_API uint32_t uasset_package_offset_table_row_count(uasset_package* packag
 /**
  * Copies one legacy offset table row.
  */
-UASSET_API uasset_status uasset_package_get_offset_table_row(uasset_package* package, uint32_t index,
-                                                 uasset_offset_table_row_info* out_info,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_get_offset_table_row(uasset_package* package,
+                                                             uint32_t index,
+                                                             uasset_offset_table_row_info* out_info,
+                                                             uasset_error* error);
 /**
  * Returns the number of primary/overflow offset-table block ranges.
  */
@@ -300,9 +306,9 @@ UASSET_API uint32_t uasset_package_offset_table_range_count(uasset_package* pack
 /**
  * Copies one primary/overflow offset-table block range.
  */
-UASSET_API uasset_status uasset_package_get_offset_table_range(uasset_package* package, uint32_t index,
-                                                   uasset_offset_table_range_info* out_info,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_package_get_offset_table_range(
+    uasset_package* package, uint32_t index, uasset_offset_table_range_info* out_info,
+    uasset_error* error);
 /**
  * Returns the number of nested offset table offsets.
  */
@@ -310,48 +316,50 @@ UASSET_API uint32_t uasset_package_offset_table_nested_offset_count(uasset_packa
 /**
  * Copies one nested offset table offset.
  */
-UASSET_API uasset_status uasset_package_get_offset_table_nested_offset(uasset_package* package, uint32_t index,
-                                                           uint64_t* out_offset, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_offset_table_nested_offset(uasset_package* package,
+                                                                       uint32_t index,
+                                                                       uint64_t* out_offset,
+                                                                       uasset_error* error);
 
 /* Depends map and soft dependency queries. */
 /**
-* Returns the number of exports with dependency lists, or 0 for NULL package.
-*/
+ * Returns the number of exports with dependency lists, or 0 for NULL package.
+ */
 UASSET_API uint32_t uasset_package_depends_export_count(uasset_package* package);
 /**
-* Returns the dependency count for an export, or 0 on NULL/invalid input.
-*/
+ * Returns the dependency count for an export, or 0 on NULL/invalid input.
+ */
 UASSET_API uint32_t uasset_package_depends_count(uasset_package* package, uint32_t export_index,
-uasset_error* error);
+                                                 uasset_error* error);
 /**
-* Returns one package index from an export's dependency list.
-*/
+ * Returns one package index from an export's dependency list.
+ */
 UASSET_API uasset_status uasset_package_get_depends(uasset_package* package, uint32_t export_index,
-uint32_t dependency_index,
-int32_t* out_package_index,
-uasset_error* error);
+                                                    uint32_t dependency_index,
+                                                    int32_t* out_package_index,
+                                                    uasset_error* error);
 /**
-* Returns the soft package reference count, or 0 for NULL package.
-*/
+ * Returns the soft package reference count, or 0 for NULL package.
+ */
 UASSET_API uint32_t uasset_package_soft_package_reference_count(uasset_package* package);
 /**
-* Copies a soft package reference name.
-*/
+ * Copies a soft package reference name.
+ */
 UASSET_API uasset_status uasset_package_get_soft_package_reference(uasset_package* package,
-uint32_t index,
-uasset_name_ref* out_name,
-uasset_error* error);
+                                                                   uint32_t index,
+                                                                   uasset_name_ref* out_name,
+                                                                   uasset_error* error);
 /**
-* Returns the soft object path count, or 0 for NULL package.
-*/
+ * Returns the soft object path count, or 0 for NULL package.
+ */
 UASSET_API uint32_t uasset_package_soft_object_path_count(uasset_package* package);
 /**
-* Formats a soft object path as a UTF-8 string.
-*/
+ * Formats a soft object path as a UTF-8 string.
+ */
 UASSET_API uasset_status uasset_package_get_soft_object_path(uasset_package* package,
-uint32_t index,
-uasset_string* out_path,
-uasset_error* error);
+                                                             uint32_t index,
+                                                             uasset_string* out_path,
+                                                             uasset_error* error);
 
 /* Preload dependency queries. */
 /**
@@ -361,26 +369,27 @@ UASSET_API uint32_t uasset_package_preload_dependency_count(uasset_package* pack
 /**
  * Copies one preload dependency package index.
  */
-UASSET_API uasset_status uasset_package_get_preload_dependency(uasset_package* package, uint32_t index,
-                                                   int32_t* out_package_index, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_preload_dependency(uasset_package* package,
+                                                               uint32_t index,
+                                                               int32_t* out_package_index,
+                                                               uasset_error* error);
 
 /* Derived export metadata queries. */
 /**
  * Extracts derived ParentClass/GeneratedClass metadata from an export stream.
  */
-UASSET_API uasset_status uasset_package_get_export_metadata(uasset_package* package, uint32_t export_index,
-                                                uasset_export_metadata* out_metadata,
-                                                uasset_string* out_parent_class,
-                                                uasset_string* out_generated_class, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_export_metadata(
+    uasset_package* package, uint32_t export_index, uasset_export_metadata* out_metadata,
+    uasset_string* out_parent_class, uasset_string* out_generated_class, uasset_error* error);
 
 /* Diagnostic detail queries. */
 /**
  * Copies a diagnostic's severity, category, section, offset and message.
  */
-UASSET_API uasset_status uasset_package_get_diagnostic_detail(uasset_package* package, uint32_t index,
-                                                  uasset_diagnostic_info* out_info,
-                                                  uasset_string* out_category, uasset_string* out_section,
-                                                  uasset_string* out_message, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_diagnostic_detail(
+    uasset_package* package, uint32_t index, uasset_diagnostic_info* out_info,
+    uasset_string* out_category, uasset_string* out_section, uasset_string* out_message,
+    uasset_error* error);
 
 /* Asset registry dependency bitset queries. */
 /**
@@ -390,8 +399,8 @@ UASSET_API uasset_status uasset_package_get_diagnostic_detail(uasset_package* pa
  * @param kind Bitset selector.
  * @return Word count, or 0 for invalid arguments.
  */
-UASSET_API uint32_t uasset_package_asset_registry_bitset_word_count(uasset_package* package,
-                                                            uasset_asset_registry_bitset kind);
+UASSET_API uint32_t uasset_package_asset_registry_bitset_word_count(
+    uasset_package* package, uasset_asset_registry_bitset kind);
 /**
  * Copies one 32-bit storage word from an asset registry bitset.
  *
@@ -402,10 +411,9 @@ UASSET_API uint32_t uasset_package_asset_registry_bitset_word_count(uasset_packa
  * @param error Optional error output.
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
-UASSET_API uasset_status uasset_package_get_asset_registry_bitset_word(uasset_package* package,
-                                                           uasset_asset_registry_bitset kind,
-                                                           uint32_t word_index, uint32_t* out_word,
-                                                           uasset_error* error);
+UASSET_API uasset_status uasset_package_get_asset_registry_bitset_word(
+    uasset_package* package, uasset_asset_registry_bitset kind, uint32_t word_index,
+    uint32_t* out_word, uasset_error* error);
 
 /* Gatherable text localization metadata queries. */
 /**
@@ -428,9 +436,10 @@ UASSET_API uasset_status uasset_package_get_asset_registry_bitset_word(uasset_pa
  * @return UASSET_OK or UASSET_ERROR_INVALID_ARGUMENT.
  */
 UASSET_API uasset_status uasset_package_get_gatherable_text_metadata(
-    uasset_package* package, uint32_t text_index, uint32_t context_index, uasset_loc_metadata_slot slot,
-    const uint32_t* path, uint32_t path_length, uasset_loc_metadata_value_info* out_info,
-    uasset_string* out_key, uasset_string* out_string, uasset_error* error);
+    uasset_package* package, uint32_t text_index, uint32_t context_index,
+    uasset_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
+    uasset_loc_metadata_value_info* out_info, uasset_string* out_key, uasset_string* out_string,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

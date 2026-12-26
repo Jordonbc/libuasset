@@ -1,8 +1,8 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/limits.h>
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/section_inspection.h>
 #include <libuasset/libuasset.h>
 
@@ -22,12 +22,12 @@
 
 #define REQUIRE_OK(expression)                                                                     \
     do {                                                                                           \
-        uasset_status status_ = (expression);                                                          \
-        CHECK(status_ == UASSET_OK);                                                                   \
+        uasset_status status_ = (expression);                                                      \
+        CHECK(status_ == UASSET_OK);                                                               \
     } while (0)
 
 static const uasset_custom_version_key GSyntheticCustomVersionKey = {0x11223344U, 0x55667788U,
-                                                                 0x99AABBCCU, 0xDDEEFF01U};
+                                                                     0x99AABBCCU, 0xDDEEFF01U};
 static const int32_t GSyntheticCustomVersionValue = 7;
 static const uint32_t GUnsupportedInspectionFlag = 0x10000U;
 
@@ -81,7 +81,7 @@ static int build_fixture(fixture_info* out) {
     uasset_package* package = uasset_package_create(&error);
     CHECK(package != NULL);
     REQUIRE_OK(uasset_package_declare_custom_version(package, GSyntheticCustomVersionKey,
-                                                 GSyntheticCustomVersionValue, &error));
+                                                     GSyntheticCustomVersionValue, &error));
     static const char* names[] = {"/Script/CoreUObject", "Class", "Object", "FixtureAsset"};
     uint32_t indexes[4] = {0};
     for (uint32_t index = 0U; index < 4U; ++index) {
@@ -107,13 +107,14 @@ static int build_fixture(fixture_info* out) {
     export_info.object_name.index = (int32_t)indexes[3];
     export_info.first_export_dependency = -1;
     uint32_t export_index = 0U;
-    REQUIRE_OK(uasset_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
-                                     &error));
+    REQUIRE_OK(uasset_package_add_export(package, &export_info, payload, sizeof(payload),
+                                         &export_index, &error));
     CHECK(export_index == 0U);
 
     uasset_write_options write_options;
     uasset_write_options_init(&write_options);
-    REQUIRE_OK(uasset_package_write_memory(package, &write_options, &out->bytes, &out->size, &error));
+    REQUIRE_OK(
+        uasset_package_write_memory(package, &write_options, &out->bytes, &out->size, &error));
     uasset_package_release(package);
     CHECK(out->bytes != NULL && out->size > 32U);
 
@@ -200,8 +201,8 @@ static int test_dependency_closure(const fixture_info* fixture) {
     REQUIRE_OK(uasset_package_inspection_get_summary(exports_only, &summary, &error));
     CHECK(summary.requested_sections == (uint32_t)UASSET_INSPECTION_EXPORTS);
     CHECK(summary.loaded_sections ==
-          (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS | UASSET_INSPECTION_EXPORTS |
-                     UASSET_INSPECTION_PRELOAD_DEPENDENCIES));
+          (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS |
+                     UASSET_INSPECTION_EXPORTS | UASSET_INSPECTION_PRELOAD_DEPENDENCIES));
     CHECK(uasset_package_inspection_name_count(exports_only) == 5U);
     CHECK(uasset_package_inspection_import_count(exports_only) == 1U);
     CHECK(uasset_package_inspection_export_count(exports_only) == 1U);
@@ -231,7 +232,8 @@ static int test_dependency_closure(const fixture_info* fixture) {
         fixture->bytes, fixture->size, (uint32_t)UASSET_INSPECTION_IMPORTS, NULL, &error);
     CHECK(imports_only != NULL);
     REQUIRE_OK(uasset_package_inspection_get_summary(imports_only, &summary, &error));
-    CHECK(summary.loaded_sections == (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS));
+    CHECK(summary.loaded_sections ==
+          (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS));
     CHECK(uasset_package_inspection_name_count(imports_only) == 5U);
     CHECK(uasset_package_inspection_import_count(imports_only) == 1U);
     CHECK(uasset_package_inspection_export_count(imports_only) == 0U);
@@ -250,7 +252,8 @@ static int test_dependency_closure(const fixture_info* fixture) {
     uasset_package_inspection_release(soft_refs_only);
 
     uasset_package_inspection* preload_only = uasset_package_inspection_open_memory(
-        fixture->bytes, fixture->size, (uint32_t)UASSET_INSPECTION_PRELOAD_DEPENDENCIES, NULL, &error);
+        fixture->bytes, fixture->size, (uint32_t)UASSET_INSPECTION_PRELOAD_DEPENDENCIES, NULL,
+        &error);
     CHECK(preload_only != NULL);
     REQUIRE_OK(uasset_package_inspection_get_summary(preload_only, &summary, &error));
     CHECK(summary.requested_sections == (uint32_t)UASSET_INSPECTION_PRELOAD_DEPENDENCIES);
@@ -343,8 +346,8 @@ static int test_unselected_malformed_body(const fixture_info* fixture) {
     patch_u32(bad_export, fixture->export_table.offset + 16U, 0x7FFFFFFFU);
     {
         uasset_package_inspection* imports_only = uasset_package_inspection_open_memory(
-            bad_export, fixture->size, (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS),
-            NULL, &error);
+            bad_export, fixture->size,
+            (uint32_t)(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_IMPORTS), NULL, &error);
         CHECK(imports_only != NULL);
         CHECK(uasset_package_inspection_import_count(imports_only) == 1U);
         CHECK(uasset_package_inspection_export_count(imports_only) == 0U);
@@ -380,7 +383,7 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     CHECK(uasset_package_inspection_open_memory(NULL, 1U, 0U, NULL, &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, fixture->size,
-                                            GUnsupportedInspectionFlag, NULL, &error) == NULL);
+                                                GUnsupportedInspectionFlag, NULL, &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, 4U, 0U, NULL, &error) == NULL);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
@@ -389,31 +392,31 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     uasset_parse_limits_init(&limits);
     limits.struct_size = 4U;
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, fixture->size,
-                                            (uint32_t)UASSET_INSPECTION_NAMES, &limits,
-                                            &error) == NULL);
+                                                (uint32_t)UASSET_INSPECTION_NAMES, &limits,
+                                                &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_open_memory_with_limits(fixture->bytes, fixture->size, NULL, &limits,
-                                             &error) == NULL);
+                                                 &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_parse_limits_init(&limits);
     limits.struct_size = (uint32_t)(sizeof(uasset_parse_limits) - 1U);
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, fixture->size,
-                                            (uint32_t)UASSET_INSPECTION_NAMES, &limits,
-                                            &error) == NULL);
+                                                (uint32_t)UASSET_INSPECTION_NAMES, &limits,
+                                                &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_open_memory_with_limits(fixture->bytes, fixture->size, NULL, &limits,
-                                             &error) == NULL);
+                                                 &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     uasset_parse_limits_init(&limits);
     limits.reserved0 = 1U;
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, fixture->size,
-                                            (uint32_t)UASSET_INSPECTION_NAMES, &limits,
-                                            &error) == NULL);
+                                                (uint32_t)UASSET_INSPECTION_NAMES, &limits,
+                                                &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_open_memory_with_limits(fixture->bytes, fixture->size, NULL, &limits,
-                                             &error) == NULL);
+                                                 &error) == NULL);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
 
     memset(&limits, 0, sizeof(limits));
@@ -432,16 +435,18 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     uasset_parse_limits_init(&limits);
     limits.max_section_entries = 2U;
     CHECK(uasset_package_inspection_open_memory(fixture->bytes, fixture->size,
-                                            (uint32_t)UASSET_INSPECTION_NAMES, &limits,
-                                            &error) == NULL);
+                                                (uint32_t)UASSET_INSPECTION_NAMES, &limits,
+                                                &error) == NULL);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     uasset_package_inspection_summary summary;
-    CHECK(uasset_package_inspection_get_summary(NULL, &summary, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspection_get_summary(NULL, &summary, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
         fixture->bytes, fixture->size, (uint32_t)UASSET_INSPECTION_NAMES, NULL, &error);
     CHECK(inspection != NULL);
-    CHECK(uasset_package_inspection_get_summary(inspection, NULL, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspection_get_summary(inspection, NULL, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string string = {0};
     CHECK(uasset_package_inspection_get_name(inspection, 99U, &string, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
@@ -452,7 +457,8 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     uasset_gatherable_text_info gatherable_info;
     memset(&gatherable_info, 0xAA, sizeof(gatherable_info));
     CHECK(uasset_package_inspection_get_gatherable_text(inspection, 0U, &gatherable_info, &string,
-                                                    &string, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                        &string,
+                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_inspection_release(inspection);
     return 0;
 }

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/property/enum_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/property/enum_object.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/property_lookup.h>
 #include <libuasset/advanced/property/values.h>
@@ -108,13 +108,15 @@ CorePackageOwner make_class_schema_package() {
     import.class_name.index = 2;
     import.object_name.index = 6;
     std::uint32_t added = 0U;
-    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 0U) {
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK ||
+        added != 0U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }
     import.class_name.index = 3;
     import.object_name.index = 7;
     import.outer_index = -1;
-    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK || added != 1U) {
+    if (uasset_package_add_import(package.get(), &import, &added, nullptr) != UASSET_OK ||
+        added != 1U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }
     CoreBytes payload;
@@ -141,14 +143,15 @@ CorePackageOwner make_class_schema_package() {
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &added,
-                              nullptr) != UASSET_OK ||
+                                  nullptr) != UASSET_OK ||
         added != 0U) {
         return CorePackageOwner(nullptr, uasset_package_release);
     }
     return package;
 }
 
-uasset_status register_class_layout_fields(uasset_class_schema_registry* registry, uasset_error* error) {
+uasset_status register_class_layout_fields(uasset_class_schema_registry* registry,
+                                           uasset_error* error) {
     uasset_class_layout_field inner[2]{};
     inner[0].name = "signed";
     inner[0].kind = UASSET_CLASS_FIELD_INT32;
@@ -156,8 +159,8 @@ uasset_status register_class_layout_fields(uasset_class_schema_registry* registr
     inner[1].name = "byte";
     inner[1].kind = UASSET_CLASS_FIELD_UINT8;
     inner[1].repeat_count = 1U;
-    uasset_status status = uasset_class_schema_registry_register_layout(registry, "AllocationFailureInner",
-                                                                inner, 2U, error);
+    uasset_status status = uasset_class_schema_registry_register_layout(
+        registry, "AllocationFailureInner", inner, 2U, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -186,7 +189,8 @@ uasset_status register_class_layout_fields(uasset_class_schema_registry* registr
     fields[7].name = "after";
     fields[7].kind = UASSET_CLASS_FIELD_FLOAT64;
     fields[7].repeat_count = 1U;
-    return uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields, 8U, error);
+    return uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields, 8U,
+                                                        error);
 }
 
 uasset_class_schema_registry* make_long_layout_registry() {
@@ -198,8 +202,8 @@ uasset_class_schema_registry* make_long_layout_registry() {
     fields[0].name = kLongFieldName;
     fields[0].kind = UASSET_CLASS_FIELD_UINT32;
     fields[0].repeat_count = 1U;
-    if (uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields, 1U, nullptr) !=
-        UASSET_OK) {
+    if (uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields, 1U,
+                                                     nullptr) != UASSET_OK) {
         uasset_class_schema_registry_release(registry);
         return nullptr;
     }
@@ -210,7 +214,9 @@ void sweep_class_schema_registry() {
     sweep_core_pointer(
         "uasset_class_schema_registry_create",
         [](uasset_error* error) { return uasset_class_schema_registry_create(error); },
-        [](uasset_class_schema_registry* registry) { uasset_class_schema_registry_release(registry); });
+        [](uasset_class_schema_registry* registry) {
+            uasset_class_schema_registry_release(registry);
+        });
     uasset_class_layout_field fields[1]{};
     fields[0].name = kLongFieldName;
     fields[0].kind = UASSET_CLASS_FIELD_UINT32;
@@ -218,10 +224,12 @@ void sweep_class_schema_registry() {
     sweep_core_resource_status<uasset_class_schema_registry*>(
         "uasset_class_schema_registry_register_layout",
         []() { return uasset_class_schema_registry_create(nullptr); },
-        [](uasset_class_schema_registry* registry) { uasset_class_schema_registry_release(registry); },
+        [](uasset_class_schema_registry* registry) {
+            uasset_class_schema_registry_release(registry);
+        },
         [&fields](uasset_class_schema_registry* registry, uasset_error* error) {
-            return uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields, 1U,
-                                                            error);
+            return uasset_class_schema_registry_register_layout(registry, kLongLayoutName, fields,
+                                                                1U, error);
         });
     uasset_class_layout_registration registration{};
     registration.struct_size = static_cast<std::uint32_t>(sizeof(registration));
@@ -231,7 +239,9 @@ void sweep_class_schema_registry() {
     registration.max_ue5 = 0;
     sweep_core_resource_status<uasset_class_schema_registry*>(
         "uasset_class_schema_registry_register_class", make_long_layout_registry,
-        [](uasset_class_schema_registry* registry) { uasset_class_schema_registry_release(registry); },
+        [](uasset_class_schema_registry* registry) {
+            uasset_class_schema_registry_release(registry);
+        },
         [&registration](uasset_class_schema_registry* registry, uasset_error* error) {
             return uasset_class_schema_registry_register_class(registry, &registration, error);
         });
@@ -258,10 +268,11 @@ void check_class_schema_getters() {
     registration.min_ue5 = 0;
     registration.max_ue5 = 0;
     registration.allow_opaque_tail = 1U;
-    CHECK(uasset_class_schema_registry_register_class(owner.registry, &registration, &error) == UASSET_OK);
+    CHECK(uasset_class_schema_registry_register_class(owner.registry, &registration, &error) ==
+          UASSET_OK);
     ClassDecodeOwner decoded;
     CHECK(uasset_package_decode_class_layout(package.get(), owner.registry, 0U, &decoded.decode,
-                                         &error) == UASSET_OK);
+                                             &error) == UASSET_OK);
     CHECK(decoded.decode != nullptr);
     if (decoded.decode == nullptr) {
         return;
@@ -292,7 +303,8 @@ void check_class_schema_getters() {
     check_zero_allocations_with_cleanup(
         "uasset_class_object_decode_get_field_name",
         [&]() -> uasset_status {
-            return uasset_class_object_decode_get_field_name(decoded.decode, 0U, &field_name, nullptr);
+            return uasset_class_object_decode_get_field_name(decoded.decode, 0U, &field_name,
+                                                             nullptr);
         },
         [&]() { uasset_string_release(&field_name); });
     uasset_string field_string{};
@@ -300,7 +312,7 @@ void check_class_schema_getters() {
         "uasset_class_object_decode_get_field_string",
         [&]() -> uasset_status {
             return uasset_class_object_decode_get_field_string(decoded.decode, 2U, &field_string,
-                                                           nullptr);
+                                                               nullptr);
         },
         [&]() { uasset_string_release(&field_string); });
 }
@@ -315,7 +327,9 @@ void sweep_external_schema_context() {
             }
             return context;
         },
-        [](uasset_external_schema_context* context) { uasset_external_schema_context_release(context); });
+        [](uasset_external_schema_context* context) {
+            uasset_external_schema_context_release(context);
+        });
 }
 
 void test_external_context() {
@@ -328,7 +342,9 @@ void test_external_context() {
             }
             return context;
         },
-        [](uasset_external_schema_context* context) { uasset_external_schema_context_release(context); });
+        [](uasset_external_schema_context* context) {
+            uasset_external_schema_context_release(context);
+        });
     CorePackageOwner package = make_class_schema_package();
     CHECK(package != nullptr);
     if (!package) {
@@ -344,7 +360,9 @@ void test_external_context() {
             }
             return context;
         },
-        [](uasset_external_schema_context* context) { uasset_external_schema_context_release(context); },
+        [](uasset_external_schema_context* context) {
+            uasset_external_schema_context_release(context);
+        },
         [&package, long_path](uasset_external_schema_context* context, uasset_error* e) {
             return uasset_external_schema_context_add_package(context, long_path, package.get(), e);
         });
@@ -363,9 +381,9 @@ void test_external_context() {
         });
     CHECK(uasset_external_schema_context_add_package(context, long_path, package.get(), &error) ==
           UASSET_OK);
-    check_zero_allocations_releasing("uasset_external_schema_context_clear", [&]() -> uasset_status {
-        return uasset_external_schema_context_clear(context, nullptr);
-    });
+    check_zero_allocations_releasing(
+        "uasset_external_schema_context_clear",
+        [&]() -> uasset_status { return uasset_external_schema_context_clear(context, nullptr); });
     uasset_external_schema_context_release(context);
 }
 
@@ -389,7 +407,9 @@ void sweep_enum_exports() {
     uasset_string path{};
     check_zero_allocations_with_cleanup(
         "uasset_enum_object_get_class_path",
-        [&]() -> uasset_status { return uasset_enum_object_get_class_path(owner.object, &path, nullptr); },
+        [&]() -> uasset_status {
+            return uasset_enum_object_get_class_path(owner.object, &path, nullptr);
+        },
         [&]() { uasset_string_release(&path); });
     uasset_enum_object_property_info property{};
     check_zero_allocations("uasset_enum_object_get_property", [&]() -> uasset_status {
@@ -401,8 +421,8 @@ void sweep_enum_exports() {
     sweep_core_operation<ValueOutputs>(
         "uasset_enum_object_decode_property_value", ValueOutputs{},
         [&](ValueOutputs& o, uasset_error* e) {
-            return uasset_enum_object_decode_property_value(package.get(), owner.object, 0U, &o.value,
-                                                        e);
+            return uasset_enum_object_decode_property_value(package.get(), owner.object, 0U,
+                                                            &o.value, e);
         },
         [](ValueOutputs& o) { uasset_property_value_release(o.value); });
     uasset_property_lookup_key key{};
@@ -415,19 +435,19 @@ void sweep_enum_exports() {
     sweep_core_operation<LookupOutput>(
         "uasset_enum_object_lookup_properties", LookupOutput{},
         [&](LookupOutput& o, uasset_error* e) {
-            return uasset_enum_object_lookup_properties(package.get(), owner.object, &key, &o.result,
-                                                    e);
+            return uasset_enum_object_lookup_properties(package.get(), owner.object, &key,
+                                                        &o.result, e);
         },
         [](LookupOutput& o) { uasset_property_lookup_result_release(o.result); });
     LookupOwner owner_lookup;
-    CHECK(uasset_enum_object_lookup_properties(package.get(), owner.object, &key, &owner_lookup.result,
-                                           &error) == UASSET_OK);
+    CHECK(uasset_enum_object_lookup_properties(package.get(), owner.object, &key,
+                                               &owner_lookup.result, &error) == UASSET_OK);
     if (owner_lookup.result != nullptr) {
         sweep_core_operation<ValueOutputs>(
             "uasset_property_lookup_result_decode_value", ValueOutputs{},
             [&](ValueOutputs& o, uasset_error* e) {
-                return uasset_property_lookup_result_decode_value(package.get(), owner_lookup.result,
-                                                              0U, &o.value, e);
+                return uasset_property_lookup_result_decode_value(
+                    package.get(), owner_lookup.result, 0U, &o.value, e);
             },
             [](ValueOutputs& o) { uasset_property_value_release(o.value); });
     }

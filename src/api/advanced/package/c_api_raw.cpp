@@ -42,8 +42,9 @@ uasset_status uasset_package_get_export_payload(uasset_package* package, uint32_
 }
 
 uasset_status uasset_package_set_export_payload(uasset_package* package, uint32_t export_index,
-                                                const uint8_t* data, size_t size, int64_t script_start,
-                                                int64_t script_end, uasset_error* error) {
+                                                const uint8_t* data, size_t size,
+                                                int64_t script_start, int64_t script_end,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, "package-mutations", "Unexpected export payload mutation failure",
         [&]() -> uasset_status {

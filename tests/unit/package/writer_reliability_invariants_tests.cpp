@@ -40,7 +40,8 @@ void check(bool passed, const char* expression, int line) {
 Bytes write_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     const CBuffer guard(data, uasset_buffer_release);
     CHECK(status == UASSET_OK && data != nullptr);
     if (status != UASSET_OK || data == nullptr) {
@@ -122,7 +123,7 @@ void test_late_custom_version_and_duplicate_warning(bool swapped) {
         fortnite.version = 273;
         package->package.summary.custom_versions.entries().push_back(fortnite);
         uasset_custom_version_key public_key{delayed_key.a, delayed_key.b, delayed_key.c,
-                                         delayed_key.d};
+                                             delayed_key.d};
         CHECK(uasset_custom_version_register(public_key, "DelayedBoundTestKey", 17, 1U, nullptr) ==
               UASSET_OK);
         const libuasset::Status held =
@@ -156,8 +157,8 @@ void test_late_custom_version_and_duplicate_warning(bool swapped) {
         info.first_export_dependency = -1;
         info.script_serialization_end_offset = static_cast<std::int64_t>(duplicate.script_end);
         std::uint32_t index = 0U;
-        CHECK(uasset_package_add_export(package.get(), &info, duplicate.data, duplicate.size, &index,
-                                    nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_export(package.get(), &info, duplicate.data, duplicate.size,
+                                        &index, nullptr) == UASSET_OK);
         const Bytes written = write_ok(package.get(), error);
         CHECK(!written.empty());
         if (!written.empty()) {
@@ -244,7 +245,8 @@ void test_world_tile_write_reopen(bool swapped, const char* path) {
         static_cast<std::int32_t>(libuasset::ue4_version::kWorldLevelInfo) - 1;
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(gated.get(), nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(gated.get(), nullptr, &data, &size, &error);
     CHECK(status == UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(data == nullptr && size == 0U);
     CHECK(error.no_output == 1U && error.has_offset == 1U);

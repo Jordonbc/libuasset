@@ -18,7 +18,8 @@ static int check_export(uasset_export_info entry, int valid, const char* path) {
     uasset_write_options options;
     uasset_write_options_init(&options);
     options.verify_after_write = 0;
-    if (package == NULL || uasset_package_add_name(package, "TestClass", &name, &error) != UASSET_OK) {
+    if (package == NULL ||
+        uasset_package_add_name(package, "TestClass", &name, &error) != UASSET_OK) {
         uasset_package_release(package);
         return 0;
     }

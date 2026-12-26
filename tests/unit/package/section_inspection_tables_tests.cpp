@@ -94,7 +94,7 @@ void check_selected_gatherable(uasset_package_inspection* inspection, uasset_err
     uasset_string namespace_name{};
     uasset_string source_string{};
     CHECK(uasset_package_inspection_get_gatherable_text(inspection, 0U, &text_info, &namespace_name,
-                                                    &source_string, &error) == UASSET_OK);
+                                                        &source_string, &error) == UASSET_OK);
     CHECK(text_info.struct_size == static_cast<std::uint32_t>(sizeof(text_info)));
     CHECK(text_info.context_count == kExpectedGatherableContextCount);
     CHECK(text_info.source_metadata_entry_count == kExpectedGatherableSourceMetadataEntries);
@@ -106,8 +106,8 @@ void check_selected_gatherable(uasset_package_inspection* inspection, uasset_err
     uasset_string site_description{};
     uasset_string dev_notes{};
     CHECK(uasset_package_inspection_get_gatherable_text_context(inspection, 0U, 0U, &context_info,
-                                                            &key_name, &site_description,
-                                                            &dev_notes, &error) == UASSET_OK);
+                                                                &key_name, &site_description,
+                                                                &dev_notes, &error) == UASSET_OK);
     CHECK(context_info.struct_size == static_cast<std::uint32_t>(sizeof(context_info)));
     CHECK(context_info.is_editor_only == 0U && context_info.is_optional != 0U &&
           context_info.has_dev_notes == 0U);
@@ -119,24 +119,25 @@ void check_selected_gatherable(uasset_package_inspection* inspection, uasset_err
 }
 
 void check_selected_metadata(uasset_package_inspection* inspection, uasset_error& error) {
-    CHECK(uasset_package_inspection_metadata_object_count(inspection) == kExpectedMetadataObjectCount);
+    CHECK(uasset_package_inspection_metadata_object_count(inspection) ==
+          kExpectedMetadataObjectCount);
     uasset_string object_path{};
     std::uint32_t tag_count = 0U;
     CHECK(uasset_package_inspection_get_metadata_object(inspection, 0U, &object_path, &tag_count,
-                                                    &error) == UASSET_OK);
+                                                        &error) == UASSET_OK);
     CHECK(take_string(object_path) == kExpectedMetadataPath);
     CHECK(tag_count == kExpectedMetadataTagCount);
     uasset_string tag_key{};
     uasset_string tag_value{};
-    CHECK(uasset_package_inspection_get_metadata_object_tag(inspection, 0U, 0U, &tag_key, &tag_value,
-                                                        &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_metadata_object_tag(inspection, 0U, 0U, &tag_key,
+                                                            &tag_value, &error) == UASSET_OK);
     CHECK(take_string(tag_key) == kExpectedMetadataTagKey);
     CHECK(take_string(tag_value) == kExpectedMetadataTagValue);
     CHECK(uasset_package_inspection_metadata_root_count(inspection) == kExpectedMetadataRootCount);
     uasset_string root_key{};
     uasset_string root_value{};
-    CHECK(uasset_package_inspection_get_metadata_root(inspection, 0U, &root_key, &root_value, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_inspection_get_metadata_root(inspection, 0U, &root_key, &root_value,
+                                                      &error) == UASSET_OK);
     CHECK(take_string(root_key) == kExpectedMetadataRootKey);
     CHECK(take_string(root_value) == kExpectedMetadataRootValue);
 }
@@ -190,7 +191,7 @@ void test_selected_values() {
         CHECK(reference.number == static_cast<std::int32_t>(kExpectedSoftReferenceNumber));
         uasset_string name{};
         CHECK(uasset_package_inspection_get_name(soft, kExpectedSoftReferenceNameIndex, &name,
-                                             &error) == UASSET_OK);
+                                                 &error) == UASSET_OK);
         CHECK(name.data != nullptr && std::string(name.data) == kExpectedSoftReferenceName);
         uasset_string_release(&name);
         std::int32_t dependency = 99;
@@ -222,14 +223,14 @@ void test_selected_values() {
               UASSET_OK);
         CHECK(dependency == kExpectedPreloadDependency);
         uasset_name_ref reference{};
-        CHECK(uasset_package_inspection_get_soft_package_reference(preload, 0U, &reference, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_inspection_get_soft_package_reference(
+                  preload, 0U, &reference, &error) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_package_inspection_release(preload);
     }
 
     uasset_package_inspection* soft_paths = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS), nullptr, &error);
     CHECK(soft_paths != nullptr);
     if (soft_paths != nullptr) {
         uasset_package_inspection_summary summary{};
@@ -237,19 +238,22 @@ void test_selected_values() {
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS));
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_SOFT_OBJECT_PATHS));
+              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES |
+                                         UASSET_INSPECTION_SOFT_OBJECT_PATHS));
         CHECK(summary.soft_object_path_count == kExpectedSoftPathCount);
         CHECK(uasset_package_inspection_name_count(soft_paths) == kExpectedNameCount);
-        CHECK(uasset_package_inspection_soft_object_path_count(soft_paths) == kExpectedSoftPathCount);
+        CHECK(uasset_package_inspection_soft_object_path_count(soft_paths) ==
+              kExpectedSoftPathCount);
         uasset_inspection_soft_object_path_info info{};
         uasset_string sub_path{};
         uasset_string legacy_sub_path{};
         uasset_string legacy_full_path{};
         CHECK(uasset_package_inspection_get_soft_object_path(soft_paths, 0U, &info, &sub_path,
-                                                         &legacy_sub_path, &legacy_full_path,
-                                                         &error) == UASSET_OK);
+                                                             &legacy_sub_path, &legacy_full_path,
+                                                             &error) == UASSET_OK);
         CHECK(info.struct_size == sizeof(info));
-        CHECK(info.variant == static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_PATH_MODERN_DIRECT));
+        CHECK(info.variant ==
+              static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_PATH_MODERN_DIRECT));
         CHECK(info.package_name.index == kExpectedSoftPathPackageNameIndex);
         CHECK(info.asset_name.index == kExpectedSoftPathAssetNameIndex);
         CHECK(info.has_legacy_raw_sub_path_wire == 0U);
@@ -265,20 +269,21 @@ void test_selected_values() {
     }
 
     uasset_package_inspection* searchable = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
     CHECK(searchable != nullptr);
     if (searchable != nullptr) {
         uasset_package_inspection_summary summary{};
         CHECK(uasset_package_inspection_get_summary(searchable, &summary, &error) == UASSET_OK);
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_SEARCHABLE_NAMES));
+              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES |
+                                         UASSET_INSPECTION_SEARCHABLE_NAMES));
         CHECK(uasset_package_inspection_searchable_name_entry_count(searchable) ==
               kExpectedSearchableEntryCount);
         int32_t entry_package_index = 0;
         uint32_t entry_name_count = 0U;
-        CHECK(uasset_package_inspection_get_searchable_name_entry(searchable, 0U, &entry_package_index,
-                                                              &entry_name_count, &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_get_searchable_name_entry(
+                  searchable, 0U, &entry_package_index, &entry_name_count, &error) == UASSET_OK);
         CHECK(entry_package_index == kExpectedHierarchyPackageIndex);
         CHECK(entry_name_count == 1U);
         uasset_string name{};
@@ -310,7 +315,8 @@ void test_selected_values() {
         int32_t hierarchy_package_index = 0;
         uint32_t super_type_count = 0U;
         CHECK(uasset_package_inspection_get_import_type_hierarchy_entry(
-                  hierarchies, 0U, &hierarchy_package_index, &super_type_count, &error) == UASSET_OK);
+                  hierarchies, 0U, &hierarchy_package_index, &super_type_count, &error) ==
+              UASSET_OK);
         CHECK(hierarchy_package_index == kExpectedHierarchyPackageIndex);
         CHECK(super_type_count == kExpectedHierarchyResourceCount);
         uasset_inspection_import_type_resource_info resource_info{};
@@ -318,9 +324,9 @@ void test_selected_values() {
         uasset_string package_name{};
         uasset_string class_name{};
         uasset_string class_package_name{};
-        CHECK(uasset_package_inspection_get_import_type_resource(hierarchies, 0U, 0U, &resource_info,
-                                                             &type_name, &package_name, &class_name,
-                                                             &class_package_name, &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_get_import_type_resource(
+                  hierarchies, 0U, 0U, &resource_info, &type_name, &package_name, &class_name,
+                  &class_package_name, &error) == UASSET_OK);
         CHECK(resource_info.struct_size == sizeof(resource_info));
         CHECK(resource_info.type_name.index == kExpectedHierarchyTypeNameIndex);
         CHECK(resource_info.package_name.index == kExpectedSoftPathPackageNameIndex);
@@ -342,15 +348,16 @@ void test_selected_values() {
     }
 
     uasset_package_inspection* gatherable = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT), nullptr, &error);
     CHECK(gatherable != nullptr);
     if (gatherable != nullptr) {
         uasset_package_inspection_summary summary{};
         CHECK(uasset_package_inspection_get_summary(gatherable, &summary, &error) == UASSET_OK);
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT));
-        CHECK(summary.loaded_sections == static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT));
+        CHECK(summary.loaded_sections ==
+              static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT));
         CHECK(summary.gatherable_text_count == kExpectedGatherableCount);
         CHECK(uasset_package_inspection_name_count(gatherable) == 0U);
         check_selected_gatherable(gatherable, error);
@@ -358,8 +365,8 @@ void test_selected_values() {
     }
 
     uasset_package_inspection* metadata = uasset_package_inspection_open_memory(
-        package.data(), package.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_PACKAGE_METADATA),
-        nullptr, &error);
+        package.data(), package.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_PACKAGE_METADATA), nullptr, &error);
     CHECK(metadata != nullptr);
     if (metadata != nullptr) {
         uasset_package_inspection_summary summary{};
@@ -367,7 +374,8 @@ void test_selected_values() {
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(UASSET_INSPECTION_PACKAGE_METADATA));
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES | UASSET_INSPECTION_SOFT_OBJECT_PATHS |
+              static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES |
+                                         UASSET_INSPECTION_SOFT_OBJECT_PATHS |
                                          UASSET_INSPECTION_PACKAGE_METADATA));
         CHECK(summary.has_package_metadata == 1U);
         CHECK(uasset_package_inspection_name_count(metadata) == kExpectedNameCount);
@@ -443,8 +451,8 @@ void test_selected_unselected_failures() {
     CHECK(skipped_soft != nullptr);
     if (skipped_soft != nullptr) {
         std::int32_t dependency = 0;
-        CHECK(uasset_package_inspection_get_preload_dependency(skipped_soft, 0U, &dependency, &error) ==
-              UASSET_OK);
+        CHECK(uasset_package_inspection_get_preload_dependency(skipped_soft, 0U, &dependency,
+                                                               &error) == UASSET_OK);
         CHECK(dependency == kExpectedPreloadDependency);
         CHECK(uasset_package_inspection_soft_package_reference_count(skipped_soft) == 0U);
         uasset_package_inspection_release(skipped_soft);
@@ -474,8 +482,8 @@ void test_selected_unselected_failures() {
     CHECK(soft_with_bad_preload != nullptr);
     if (soft_with_bad_preload != nullptr) {
         uasset_name_ref reference{};
-        CHECK(uasset_package_inspection_get_soft_package_reference(soft_with_bad_preload, 0U,
-                                                               &reference, &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_get_soft_package_reference(
+                  soft_with_bad_preload, 0U, &reference, &error) == UASSET_OK);
         CHECK(reference.index == static_cast<std::int32_t>(kExpectedSoftReferenceNameIndex));
         CHECK(uasset_package_inspection_preload_dependency_count(soft_with_bad_preload) == 0U);
         uasset_package_inspection_release(soft_with_bad_preload);
@@ -489,21 +497,23 @@ void test_selected_unselected_failures() {
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
     error = {};
-    CHECK(uasset_package_inspection_open_memory(bad_preload.data(), bad_preload.size(),
-                                            static_cast<std::uint32_t>(UASSET_INSPECTION_EXPORTS),
-                                            nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_preload.data(), bad_preload.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_EXPORTS), nullptr, &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<std::uint8_t> bad_soft_path = base;
     patch_u32(bad_soft_path, soft_path_section.offset, kInvalidNameIndex);
-    uasset_package_inspection* searchable_with_bad_soft_path = uasset_package_inspection_open_memory(
-        bad_soft_path.data(), bad_soft_path.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
+    uasset_package_inspection* searchable_with_bad_soft_path =
+        uasset_package_inspection_open_memory(
+            bad_soft_path.data(), bad_soft_path.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
     CHECK(searchable_with_bad_soft_path != nullptr);
     if (searchable_with_bad_soft_path != nullptr) {
-        CHECK(uasset_package_inspection_searchable_name_entry_count(searchable_with_bad_soft_path) ==
-              kExpectedSearchableEntryCount);
-        CHECK(uasset_package_inspection_soft_object_path_count(searchable_with_bad_soft_path) == 0U);
+        CHECK(uasset_package_inspection_searchable_name_entry_count(
+                  searchable_with_bad_soft_path) == kExpectedSearchableEntryCount);
+        CHECK(uasset_package_inspection_soft_object_path_count(searchable_with_bad_soft_path) ==
+              0U);
         uasset_package_inspection_release(searchable_with_bad_soft_path);
     }
     error = {};
@@ -524,15 +534,16 @@ void test_selected_unselected_failures() {
     std::vector<std::uint8_t> bad_searchable = base;
     patch_u32(bad_searchable, searchable_section.offset + 4U,
               static_cast<std::uint32_t>(kOutOfRangePreloadDependency));
-    uasset_package_inspection* soft_paths_with_bad_searchable = uasset_package_inspection_open_memory(
-        bad_searchable.data(), bad_searchable.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS), nullptr, &error);
+    uasset_package_inspection* soft_paths_with_bad_searchable =
+        uasset_package_inspection_open_memory(
+            bad_searchable.data(), bad_searchable.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_OBJECT_PATHS), nullptr, &error);
     CHECK(soft_paths_with_bad_searchable != nullptr);
     if (soft_paths_with_bad_searchable != nullptr) {
         CHECK(uasset_package_inspection_soft_object_path_count(soft_paths_with_bad_searchable) ==
               kExpectedSoftPathCount);
-        CHECK(uasset_package_inspection_searchable_name_entry_count(soft_paths_with_bad_searchable) ==
-              0U);
+        CHECK(uasset_package_inspection_searchable_name_entry_count(
+                  soft_paths_with_bad_searchable) == 0U);
         uasset_package_inspection_release(soft_paths_with_bad_searchable);
     }
     error = {};
@@ -546,15 +557,16 @@ void test_selected_unselected_failures() {
     std::vector<std::uint8_t> bad_hierarchy = base;
     patch_u32(bad_hierarchy, hierarchy_section.offset + 4U,
               static_cast<std::uint32_t>(kOutOfRangePreloadDependency));
-    uasset_package_inspection* searchable_with_bad_hierarchy = uasset_package_inspection_open_memory(
-        bad_hierarchy.data(), bad_hierarchy.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
+    uasset_package_inspection* searchable_with_bad_hierarchy =
+        uasset_package_inspection_open_memory(
+            bad_hierarchy.data(), bad_hierarchy.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
     CHECK(searchable_with_bad_hierarchy != nullptr);
     if (searchable_with_bad_hierarchy != nullptr) {
-        CHECK(uasset_package_inspection_searchable_name_entry_count(searchable_with_bad_hierarchy) ==
-              kExpectedSearchableEntryCount);
-        CHECK(uasset_package_inspection_import_type_hierarchy_count(searchable_with_bad_hierarchy) ==
-              0U);
+        CHECK(uasset_package_inspection_searchable_name_entry_count(
+                  searchable_with_bad_hierarchy) == kExpectedSearchableEntryCount);
+        CHECK(uasset_package_inspection_import_type_hierarchy_count(
+                  searchable_with_bad_hierarchy) == 0U);
         uasset_package_inspection_release(searchable_with_bad_hierarchy);
     }
     error = {};
@@ -577,10 +589,10 @@ void test_selected_unselected_failures() {
         uasset_package_inspection_release(metadata_with_bad_gatherable);
     }
     error = {};
-    CHECK(
-        uasset_package_inspection_open_memory(bad_gatherable.data(), bad_gatherable.size(),
-                                          static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT),
-                                          nullptr, &error) == nullptr);
+    CHECK(uasset_package_inspection_open_memory(
+              bad_gatherable.data(), bad_gatherable.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT), nullptr,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -610,8 +622,9 @@ void test_selected_unselected_failures() {
     limits.max_metadata_entries = kGatherableMetadataEntryLimit;
     error = {};
     CHECK(uasset_package_inspection_open_memory(
-              base.data(), base.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT),
-              &limits, &error) == nullptr);
+              base.data(), base.size(),
+              static_cast<std::uint32_t>(UASSET_INSPECTION_GATHERABLE_TEXT), &limits,
+              &error) == nullptr);
     CHECK(error.code == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 
@@ -619,12 +632,14 @@ void test_selected_unselected_failures() {
     patch_i32(over_limit_metadata, metadata_section.offset, kMetadataOverLimitObjectCount);
     uasset_parse_limits_init(&limits);
     limits.max_section_entries = kSectionEntryLimit;
-    uasset_package_inspection* names_with_over_limit_metadata = uasset_package_inspection_open_memory(
-        over_limit_metadata.data(), over_limit_metadata.size(),
-        static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES), &limits, &error);
+    uasset_package_inspection* names_with_over_limit_metadata =
+        uasset_package_inspection_open_memory(
+            over_limit_metadata.data(), over_limit_metadata.size(),
+            static_cast<std::uint32_t>(UASSET_INSPECTION_NAMES), &limits, &error);
     CHECK(names_with_over_limit_metadata != nullptr);
     if (names_with_over_limit_metadata != nullptr) {
-        CHECK(uasset_package_inspection_metadata_object_count(names_with_over_limit_metadata) == 0U);
+        CHECK(uasset_package_inspection_metadata_object_count(names_with_over_limit_metadata) ==
+              0U);
         uasset_package_inspection_release(names_with_over_limit_metadata);
     }
     error = {};
@@ -664,19 +679,21 @@ void test_invalid_arguments() {
     uasset_string legacy_sub_path{};
     uasset_string legacy_full_path{};
     CHECK(uasset_package_inspection_get_soft_object_path(inspection, 0U, &path_info, &sub_path,
-                                                     &legacy_sub_path, &legacy_full_path,
-                                                     &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                         &legacy_sub_path, &legacy_full_path,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::string(error.message).find("was not loaded") != std::string::npos);
     int32_t package_index = 0;
     uint32_t name_count = 0U;
-    CHECK(uasset_package_inspection_get_searchable_name_entry(
-              inspection, 0U, &package_index, &name_count, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspection_get_searchable_name_entry(inspection, 0U, &package_index,
+                                                              &name_count, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string name{};
     CHECK(uasset_package_inspection_get_searchable_name(inspection, 0U, 0U, &name, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     uint32_t super_count = 0U;
-    CHECK(uasset_package_inspection_get_import_type_hierarchy_entry(
-              inspection, 0U, &package_index, &super_count, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspection_get_import_type_hierarchy_entry(inspection, 0U, &package_index,
+                                                                    &super_count, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     uasset_inspection_import_type_resource_info resource_info{};
     uasset_string type_name{};
     uasset_string package_name{};
@@ -691,12 +708,13 @@ void test_invalid_arguments() {
     uasset_gatherable_text_info text_info{};
     uasset_string text_a{};
     uasset_string text_b{};
-    CHECK(uasset_package_inspection_get_gatherable_text(inspection, 0U, &text_info, &text_a, &text_b,
-                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_inspection_get_gatherable_text(inspection, 0U, &text_info, &text_a,
+                                                        &text_b,
+                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_string object_path{};
     uint32_t tag_count = 0U;
     CHECK(uasset_package_inspection_get_metadata_object(inspection, 0U, &object_path, &tag_count,
-                                                    &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_package_inspection_release(inspection);
 }
 
@@ -721,9 +739,10 @@ void test_swapped_selection() {
     uasset_string legacy_sub_path{};
     uasset_string legacy_full_path{};
     CHECK(uasset_package_inspection_get_soft_object_path(inspection, 0U, &path_info, &sub_path,
-                                                     &legacy_sub_path, &legacy_full_path,
-                                                     &error) == UASSET_OK);
-    CHECK(path_info.variant == static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_PATH_MODERN_DIRECT));
+                                                         &legacy_sub_path, &legacy_full_path,
+                                                         &error) == UASSET_OK);
+    CHECK(path_info.variant ==
+          static_cast<std::uint32_t>(UASSET_INSPECTION_SOFT_PATH_MODERN_DIRECT));
     CHECK(sub_path.data != nullptr && std::string(sub_path.data) == kExpectedSoftPathSubPath);
     uasset_string_release(&sub_path);
     uasset_string_release(&legacy_sub_path);
@@ -736,8 +755,8 @@ void test_swapped_selection() {
     uasset_string_release(&searchable);
     int32_t package_index = 0;
     uint32_t resource_count = 0U;
-    CHECK(uasset_package_inspection_get_import_type_hierarchy_entry(inspection, 0U, &package_index,
-                                                                &resource_count, &error) == UASSET_OK);
+    CHECK(uasset_package_inspection_get_import_type_hierarchy_entry(
+              inspection, 0U, &package_index, &resource_count, &error) == UASSET_OK);
     CHECK(package_index == kExpectedHierarchyPackageIndex &&
           resource_count == kExpectedHierarchyResourceCount);
     check_selected_gatherable(inspection, error);

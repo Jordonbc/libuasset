@@ -72,8 +72,8 @@ void test_native_and_reflected_sweeps() {
                 "uasset_package_decode_world_partition_native",
                 [&package, &data](NativeOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_world_partition_native(
-                        package.get(), data.data(), data.size(), UASSET_WP_NATIVE_ARCHIVE_NORMAL, 1U,
-                        &outputs.state, &outputs.consumed, error);
+                        package.get(), data.data(), data.size(), UASSET_WP_NATIVE_ARCHIVE_NORMAL,
+                        1U, &outputs.state, &outputs.consumed, error);
                 },
                 [](NativeOutputs& outputs) { uasset_wp_native_state_release(outputs.state); });
         }
@@ -93,7 +93,9 @@ void test_native_and_reflected_sweeps() {
                         package.get(), 0U, UASSET_WP_NATIVE_ARCHIVE_NORMAL, 1U, &outputs.state,
                         &outputs.info, error);
                 },
-                [](NativeExportOutputs& outputs) { uasset_wp_native_state_release(outputs.state); });
+                [](NativeExportOutputs& outputs) {
+                    uasset_wp_native_state_release(outputs.state);
+                });
         }
     }
     {
@@ -107,7 +109,7 @@ void test_native_and_reflected_sweeps() {
                 "uasset_package_decode_world_partition_reflected",
                 [&package](ReflectedOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_world_partition_reflected(package.get(), 0U,
-                                                                       &outputs.info, error);
+                                                                           &outputs.info, error);
                 },
                 NoopCleanup{});
         }
@@ -125,8 +127,8 @@ void test_runtime_decoder_sweeps() {
             sweep_checked_case<RuntimeCellOutputs>(
                 "uasset_package_decode_world_partition_runtime_cell",
                 [&package](RuntimeCellOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83,
-                                                                          &outputs.cell, error);
+                    return uasset_package_decode_world_partition_runtime_cell(
+                        package.get(), 0U, 1U, 83, &outputs.cell, error);
                 },
                 [](RuntimeCellOutputs& outputs) { uasset_wp_runtime_cell_release(outputs.cell); });
         }
@@ -209,9 +211,9 @@ void test_runtime_decoder_sweeps() {
         sweep_checked_case<CellDataOutputs>(
             "uasset_wp_runtime_cell_data_decode",
             [&bytes](CellDataOutputs& outputs, uasset_error* error) {
-                return uasset_wp_runtime_cell_data_decode(0U, bytes.data(), bytes.size(), &outputs.info,
-                                                      &outputs.debug_name, &outputs.consumed,
-                                                      error);
+                return uasset_wp_runtime_cell_data_decode(0U, bytes.data(), bytes.size(),
+                                                          &outputs.info, &outputs.debug_name,
+                                                          &outputs.consumed, error);
             },
             [](CellDataOutputs& outputs) { uasset_string_release(&outputs.debug_name); });
     }
@@ -228,8 +230,8 @@ void test_runtime_decoder_sweeps() {
         sweep_checked_case<NamesOutputs>(
             "uasset_wp_data_layer_names_decode",
             [&bytes](NamesOutputs& outputs, uasset_error* error) {
-                return uasset_wp_data_layer_names_decode(0U, bytes.data(), bytes.size(), &outputs.names,
-                                                     &outputs.consumed, error);
+                return uasset_wp_data_layer_names_decode(0U, bytes.data(), bytes.size(),
+                                                         &outputs.names, &outputs.consumed, error);
             },
             [](NamesOutputs& outputs) { uasset_wp_data_layer_names_release(outputs.names); });
     }
@@ -245,9 +247,9 @@ void test_composition_sweeps() {
         sweep_checked_case<TileOutputs>(
             "uasset_world_composition_tile_decode",
             [&tile_bytes](TileOutputs& outputs, uasset_error* error) {
-                return uasset_world_composition_tile_decode(0U, tile_bytes.data(), tile_bytes.size(),
-                                                        3U, &outputs.tile, &outputs.consumed,
-                                                        error);
+                return uasset_world_composition_tile_decode(0U, tile_bytes.data(),
+                                                            tile_bytes.size(), 3U, &outputs.tile,
+                                                            &outputs.consumed, error);
             },
             [](TileOutputs& outputs) { uasset_world_composition_tile_release(outputs.tile); });
     }
@@ -260,15 +262,15 @@ void test_composition_sweeps() {
         sweep_checked_case<TilesOutputs>(
             "uasset_world_composition_tiles_decode",
             [&tiles_bytes](TilesOutputs& outputs, uasset_error* error) {
-                return uasset_world_composition_tiles_decode(0U, tiles_bytes.data(), tiles_bytes.size(),
-                                                         3U, &outputs.tiles, &outputs.consumed,
-                                                         error);
+                return uasset_world_composition_tiles_decode(0U, tiles_bytes.data(),
+                                                             tiles_bytes.size(), 3U, &outputs.tiles,
+                                                             &outputs.consumed, error);
             },
             [](TilesOutputs& outputs) { uasset_world_composition_tiles_release(outputs.tiles); });
         uasset_world_composition_tiles* tiles = nullptr;
         size_t consumed = 0U;
         CHECK(uasset_world_composition_tiles_decode(0U, tiles_bytes.data(), tiles_bytes.size(), 3U,
-                                                &tiles, &consumed, nullptr) == UASSET_OK);
+                                                    &tiles, &consumed, nullptr) == UASSET_OK);
         if (tiles != nullptr) {
             struct GetTileOutputs {
                 uasset_world_composition_tile* tile = nullptr;
@@ -278,7 +280,9 @@ void test_composition_sweeps() {
                 [tiles](GetTileOutputs& outputs, uasset_error* error) {
                     return uasset_world_composition_tiles_get_tile(tiles, 0U, &outputs.tile, error);
                 },
-                [](GetTileOutputs& outputs) { uasset_world_composition_tile_release(outputs.tile); });
+                [](GetTileOutputs& outputs) {
+                    uasset_world_composition_tile_release(outputs.tile);
+                });
             uasset_world_composition_tiles_release(tiles);
         }
     }
@@ -292,8 +296,8 @@ void test_composition_sweeps() {
             sweep_checked_case<PackageTilesOutputs>(
                 "uasset_package_decode_world_composition_tiles",
                 [&package](PackageTilesOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_world_composition_tiles(package.get(), &outputs.tiles,
-                                                                     error);
+                    return uasset_package_decode_world_composition_tiles(package.get(),
+                                                                         &outputs.tiles, error);
                 },
                 [](PackageTilesOutputs& outputs) {
                     uasset_world_composition_tiles_release(outputs.tiles);
@@ -313,13 +317,13 @@ void test_registry_and_validation_sweeps() {
             sweep_checked_case<ValidationOutputs>(
                 "uasset_package_validate_actor_registry_metadata",
                 [&package](ValidationOutputs& outputs, uasset_error* error) {
-                    return uasset_package_validate_actor_registry_metadata(package.get(), 0U, nullptr,
-                                                                       &outputs.validation, error);
+                    return uasset_package_validate_actor_registry_metadata(
+                        package.get(), 0U, nullptr, &outputs.validation, error);
                 },
                 NoopCleanup{});
             uasset_actor_registry_discovery* discovery = nullptr;
-            CHECK(uasset_package_discover_actor_registry_metadata(package.get(), &discovery, nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_discover_actor_registry_metadata(package.get(), &discovery,
+                                                                  nullptr) == UASSET_OK);
             if (discovery != nullptr) {
                 struct MatchOutputs {
                     uasset_actor_registry_match_info info{};
@@ -372,50 +376,56 @@ void test_descriptor_exact_probes() {
               old_fixture.package.get(), old_fixture.payload.data(), old_fixture.payload.size(),
               &old_fixture.versions, &old_descriptor, &consumed, nullptr) == UASSET_OK);
     if (old_descriptor != nullptr) {
-        check_zero_alloc("uasset_wp_actor_descriptor_get_info", [old_descriptor](uasset_error* error) {
-            uasset_wp_actor_descriptor_info info{};
-            const uasset_status status = uasset_wp_actor_descriptor_get_info(old_descriptor, &info, error);
-            CHECK(status == UASSET_OK);
-            return status;
-        });
-        check_zero_alloc("uasset_wp_actor_descriptor_get_reference", [old_descriptor](uasset_error* error) {
-            uint32_t words[4] = {};
-            const uasset_status status =
-                uasset_wp_actor_descriptor_get_reference(old_descriptor, 0U, words, error);
-            CHECK(status == UASSET_OK);
-            return status;
-        });
-        check_zero_alloc("uasset_wp_actor_descriptor_get_editor_only_reference", [old_descriptor](
-                                                                                 uasset_error* error) {
-            uint32_t words[4] = {};
-            const uasset_status status =
-                uasset_wp_actor_descriptor_get_editor_only_reference(old_descriptor, 0U, words, error);
-            CHECK(status == UASSET_OK);
-            return status;
-        });
-        check_zero_alloc(
-            "uasset_wp_actor_descriptor_get_deprecated_layer", [old_descriptor](uasset_error* error) {
-                uasset_name_ref name{};
-                const uasset_status status =
-                    uasset_wp_actor_descriptor_get_deprecated_layer(old_descriptor, 0U, &name, error);
-                CHECK(status == UASSET_OK);
-                return status;
-            });
-        check_zero_alloc("uasset_wp_actor_descriptor_get_component_init",
+        check_zero_alloc("uasset_wp_actor_descriptor_get_info",
                          [old_descriptor](uasset_error* error) {
-                             uasset_name_ref type_package{};
-                             uasset_name_ref type_asset{};
-                             uasset_name_ref name{};
-                             const uasset_status status = uasset_wp_actor_descriptor_get_component_init(
-                                 old_descriptor, 0U, &type_package, &type_asset, &name, error);
+                             uasset_wp_actor_descriptor_info info{};
+                             const uasset_status status =
+                                 uasset_wp_actor_descriptor_get_info(old_descriptor, &info, error);
                              CHECK(status == UASSET_OK);
                              return status;
                          });
+        check_zero_alloc(
+            "uasset_wp_actor_descriptor_get_reference", [old_descriptor](uasset_error* error) {
+                uint32_t words[4] = {};
+                const uasset_status status =
+                    uasset_wp_actor_descriptor_get_reference(old_descriptor, 0U, words, error);
+                CHECK(status == UASSET_OK);
+                return status;
+            });
+        check_zero_alloc("uasset_wp_actor_descriptor_get_editor_only_reference",
+                         [old_descriptor](uasset_error* error) {
+                             uint32_t words[4] = {};
+                             const uasset_status status =
+                                 uasset_wp_actor_descriptor_get_editor_only_reference(
+                                     old_descriptor, 0U, words, error);
+                             CHECK(status == UASSET_OK);
+                             return status;
+                         });
+        check_zero_alloc("uasset_wp_actor_descriptor_get_deprecated_layer",
+                         [old_descriptor](uasset_error* error) {
+                             uasset_name_ref name{};
+                             const uasset_status status =
+                                 uasset_wp_actor_descriptor_get_deprecated_layer(old_descriptor, 0U,
+                                                                                 &name, error);
+                             CHECK(status == UASSET_OK);
+                             return status;
+                         });
+        check_zero_alloc(
+            "uasset_wp_actor_descriptor_get_component_init", [old_descriptor](uasset_error* error) {
+                uasset_name_ref type_package{};
+                uasset_name_ref type_asset{};
+                uasset_name_ref name{};
+                const uasset_status status = uasset_wp_actor_descriptor_get_component_init(
+                    old_descriptor, 0U, &type_package, &type_asset, &name, error);
+                CHECK(status == UASSET_OK);
+                return status;
+            });
         check_zero_alloc("uasset_wp_actor_descriptor_get_soft_path_subpath",
                          [old_descriptor](uasset_error* error) {
                              uasset_string subpath{};
-                             const uasset_status status = uasset_wp_actor_descriptor_get_soft_path_subpath(
-                                 old_descriptor, 1U, &subpath, error);
+                             const uasset_status status =
+                                 uasset_wp_actor_descriptor_get_soft_path_subpath(
+                                     old_descriptor, 1U, &subpath, error);
                              CHECK(status == UASSET_OK && subpath.data != nullptr);
                              uasset_string_release(&subpath);
                              return status;
@@ -451,13 +461,14 @@ void test_descriptor_exact_probes() {
               modern_fixture.payload.size(), &modern_fixture.versions, &modern_descriptor,
               &consumed, nullptr) == UASSET_OK);
     if (modern_descriptor != nullptr) {
-        check_zero_alloc("uasset_wp_actor_descriptor_get_tag", [modern_descriptor](uasset_error* error) {
-            uasset_name_ref name{};
-            const uasset_status status =
-                uasset_wp_actor_descriptor_get_tag(modern_descriptor, 0U, &name, error);
-            CHECK(status == UASSET_OK);
-            return status;
-        });
+        check_zero_alloc(
+            "uasset_wp_actor_descriptor_get_tag", [modern_descriptor](uasset_error* error) {
+                uasset_name_ref name{};
+                const uasset_status status =
+                    uasset_wp_actor_descriptor_get_tag(modern_descriptor, 0U, &name, error);
+                CHECK(status == UASSET_OK);
+                return status;
+            });
         check_zero_alloc(
             "uasset_wp_actor_descriptor_get_data_layer", [modern_descriptor](uasset_error* error) {
                 uasset_name_ref name{};
@@ -476,7 +487,7 @@ void test_runtime_exact_probes() {
     if (package != nullptr) {
         uasset_wp_runtime_cell* cell = nullptr;
         CHECK(uasset_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83, &cell,
-                                                             nullptr) == UASSET_OK);
+                                                                 nullptr) == UASSET_OK);
         if (cell != nullptr) {
             check_zero_alloc("uasset_wp_runtime_cell_get_info", [cell](uasset_error* error) {
                 uasset_wp_runtime_cell_info info{};
@@ -484,27 +495,30 @@ void test_runtime_exact_probes() {
                 CHECK(status == UASSET_OK);
                 return status;
             });
-            check_zero_alloc("uasset_wp_runtime_cell_get_data_layers_flag", [cell](uasset_error* error) {
-                uint8_t flag = 0U;
-                const uasset_status status =
-                    uasset_wp_runtime_cell_get_data_layers_flag(cell, &flag, error);
-                CHECK(status == UASSET_OK && flag == 1U);
-                return status;
-            });
+            check_zero_alloc(
+                "uasset_wp_runtime_cell_get_data_layers_flag", [cell](uasset_error* error) {
+                    uint8_t flag = 0U;
+                    const uasset_status status =
+                        uasset_wp_runtime_cell_get_data_layers_flag(cell, &flag, error);
+                    CHECK(status == UASSET_OK && flag == 1U);
+                    return status;
+                });
             check_zero_alloc("uasset_wp_runtime_cell_get_data_layer", [cell](uasset_error* error) {
                 uasset_name_ref name{};
-                const uasset_status status = uasset_wp_runtime_cell_get_data_layer(cell, 0U, &name, error);
+                const uasset_status status =
+                    uasset_wp_runtime_cell_get_data_layer(cell, 0U, &name, error);
                 CHECK(status == UASSET_OK);
                 return status;
             });
-            check_zero_alloc("uasset_wp_runtime_cell_get_debug_color_raw", [cell](uasset_error* error) {
-                const uint8_t* data = nullptr;
-                size_t size = 0U;
-                const uasset_status status =
-                    uasset_wp_runtime_cell_get_debug_color_raw(cell, &data, &size, error);
-                CHECK(status == UASSET_OK && data != nullptr && size == 4U);
-                return status;
-            });
+            check_zero_alloc(
+                "uasset_wp_runtime_cell_get_debug_color_raw", [cell](uasset_error* error) {
+                    const uint8_t* data = nullptr;
+                    size_t size = 0U;
+                    const uasset_status status =
+                        uasset_wp_runtime_cell_get_debug_color_raw(cell, &data, &size, error);
+                    CHECK(status == UASSET_OK && data != nullptr && size == 4U);
+                    return status;
+                });
             uasset_wp_runtime_cell_release(cell);
         }
     }
@@ -516,7 +530,7 @@ void test_runtime_exact_probes() {
     uasset_wp_data_layer_names* names = nullptr;
     size_t consumed = 0U;
     CHECK(uasset_wp_data_layer_names_decode(0U, names_bytes.data(), names_bytes.size(), &names,
-                                        &consumed, nullptr) == UASSET_OK);
+                                            &consumed, nullptr) == UASSET_OK);
     if (names != nullptr) {
         check_zero_alloc("uasset_wp_data_layer_names_flag", [names](uasset_error* error) {
             uint8_t flag = 0U;
@@ -543,13 +557,14 @@ void test_native_exact_probes() {
     const std::vector<uint8_t> normal = make_wp_native_normal_bytes();
     uasset_wp_native_state* normal_state = nullptr;
     size_t consumed = 0U;
-    CHECK(uasset_package_decode_world_partition_native(package.get(), normal.data(), normal.size(),
-                                                   UASSET_WP_NATIVE_ARCHIVE_NORMAL, 1U, &normal_state,
-                                                   &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_world_partition_native(
+              package.get(), normal.data(), normal.size(), UASSET_WP_NATIVE_ARCHIVE_NORMAL, 1U,
+              &normal_state, &consumed, nullptr) == UASSET_OK);
     if (normal_state != nullptr) {
         check_zero_alloc("uasset_wp_native_state_get_info", [normal_state](uasset_error* error) {
             uasset_wp_native_info info{};
-            const uasset_status status = uasset_wp_native_state_get_info(normal_state, &info, error);
+            const uasset_status status =
+                uasset_wp_native_state_get_info(normal_state, &info, error);
             CHECK(status == UASSET_OK);
             return status;
         });
@@ -557,9 +572,9 @@ void test_native_exact_probes() {
     }
     const std::vector<uint8_t> pie = make_wp_native_pie_bytes();
     uasset_wp_native_state* pie_state = nullptr;
-    CHECK(uasset_package_decode_world_partition_native(package.get(), pie.data(), pie.size(),
-                                                   UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
-                                                   &pie_state, &consumed, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_world_partition_native(
+              package.get(), pie.data(), pie.size(), UASSET_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
+              &pie_state, &consumed, nullptr) == UASSET_OK);
     if (pie_state != nullptr) {
         check_zero_alloc(
             "uasset_wp_native_state_get_generated_package_name", [pie_state](uasset_error* error) {
@@ -579,11 +594,12 @@ void test_composition_exact_probes() {
     uasset_world_composition_tile* tile = nullptr;
     size_t consumed = 0U;
     CHECK(uasset_world_composition_tile_decode(0U, tile_bytes.data(), tile_bytes.size(), 3U, &tile,
-                                           &consumed, nullptr) == UASSET_OK);
+                                               &consumed, nullptr) == UASSET_OK);
     if (tile != nullptr) {
         check_zero_alloc("uasset_world_composition_tile_package_name", [tile](uasset_error* error) {
             uasset_name_ref name{};
-            const uasset_status status = uasset_world_composition_tile_package_name(tile, &name, error);
+            const uasset_status status =
+                uasset_world_composition_tile_package_name(tile, &name, error);
             CHECK(status == UASSET_OK);
             return status;
         });
@@ -595,27 +611,31 @@ void test_composition_exact_probes() {
         });
         check_zero_alloc("uasset_world_composition_tile_get_lod_info", [tile](uasset_error* error) {
             uasset_world_tile_lod_info info{};
-            const uasset_status status = uasset_world_composition_tile_get_lod_info(tile, 0U, &info, error);
+            const uasset_status status =
+                uasset_world_composition_tile_get_lod_info(tile, 0U, &info, error);
             CHECK(status == UASSET_OK);
             return status;
         });
         check_zero_alloc("uasset_world_composition_tile_layer_name", [tile](uasset_error* error) {
             uasset_string name{};
-            const uasset_status status = uasset_world_composition_tile_layer_name(tile, &name, error);
+            const uasset_status status =
+                uasset_world_composition_tile_layer_name(tile, &name, error);
             CHECK(status == UASSET_OK && name.data != nullptr);
             uasset_string_release(&name);
             return status;
         });
         check_zero_alloc("uasset_world_composition_tile_parent_name", [tile](uasset_error* error) {
             uasset_string name{};
-            const uasset_status status = uasset_world_composition_tile_parent_name(tile, &name, error);
+            const uasset_status status =
+                uasset_world_composition_tile_parent_name(tile, &name, error);
             CHECK(status == UASSET_OK && name.data != nullptr);
             uasset_string_release(&name);
             return status;
         });
         check_zero_alloc("uasset_world_composition_tile_lod_name", [tile](uasset_error* error) {
             uasset_name_ref name{};
-            const uasset_status status = uasset_world_composition_tile_lod_name(tile, 0U, &name, error);
+            const uasset_status status =
+                uasset_world_composition_tile_lod_name(tile, 0U, &name, error);
             CHECK(status == UASSET_OK);
             return status;
         });
@@ -647,15 +667,16 @@ void test_mapping_and_registry_exact_probes() {
     if (registry_package != nullptr) {
         uasset_actor_registry_discovery* discovery = nullptr;
         CHECK(uasset_package_discover_actor_registry_metadata(registry_package.get(), &discovery,
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
         if (discovery != nullptr) {
-            check_zero_alloc("uasset_actor_registry_discovery_get_info", [discovery](uasset_error* error) {
-                uasset_actor_registry_discovery_info info{};
-                const uasset_status status =
-                    uasset_actor_registry_discovery_get_info(discovery, &info, error);
-                CHECK(status == UASSET_OK);
-                return status;
-            });
+            check_zero_alloc(
+                "uasset_actor_registry_discovery_get_info", [discovery](uasset_error* error) {
+                    uasset_actor_registry_discovery_info info{};
+                    const uasset_status status =
+                        uasset_actor_registry_discovery_get_info(discovery, &info, error);
+                    CHECK(status == UASSET_OK);
+                    return status;
+                });
             uasset_actor_registry_discovery_release(discovery);
         }
     }

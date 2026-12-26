@@ -19,25 +19,28 @@ int main(void) {
     uasset_error error;
     uasset_package* package = uasset_package_create(&error);
     REQUIRE(package != NULL);
-    REQUIRE(uasset_package_declare_custom_version(package, world, world_latest, &error) == UASSET_OK);
-    REQUIRE(uasset_package_declare_custom_version(package, editor, editor_negative, &error) == UASSET_OK);
+    REQUIRE(uasset_package_declare_custom_version(package, world, world_latest, &error) ==
+            UASSET_OK);
+    REQUIRE(uasset_package_declare_custom_version(package, editor, editor_negative, &error) ==
+            UASSET_OK);
 
     uint8_t at_least = sentinel_uint8;
-    REQUIRE(uasset_package_custom_version_at_least(package, world, world_latest, &at_least, &error) ==
-            UASSET_OK);
+    REQUIRE(uasset_package_custom_version_at_least(package, world, world_latest, &at_least,
+                                                   &error) == UASSET_OK);
     REQUIRE(at_least == 1U);
 
     at_least = sentinel_uint8;
     REQUIRE(uasset_package_custom_version_at_least(package, world, world_latest + 1, &at_least,
-                                               &error) == UASSET_OK);
+                                                   &error) == UASSET_OK);
     REQUIRE(at_least == 0U);
 
     at_least = sentinel_uint8;
     REQUIRE(uasset_package_custom_version_at_least(package, editor, editor_negative, &at_least,
-                                               &error) == UASSET_OK);
+                                                   &error) == UASSET_OK);
     REQUIRE(at_least == 1U);
     at_least = sentinel_uint8;
-    REQUIRE(uasset_package_custom_version_at_least(package, editor, 0, &at_least, &error) == UASSET_OK);
+    REQUIRE(uasset_package_custom_version_at_least(package, editor, 0, &at_least, &error) ==
+            UASSET_OK);
     REQUIRE(at_least == 0U);
 
     at_least = sentinel_uint8;

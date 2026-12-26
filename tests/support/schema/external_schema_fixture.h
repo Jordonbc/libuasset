@@ -1,9 +1,9 @@
 #pragma once
 
 #include <libuasset/advanced/assets/data_table.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/schema/external_schema.h>
 
 #include <cstdint>
@@ -80,8 +80,8 @@ inline PackageOwner create_package(const std::vector<std::string>& ordered_names
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (uasset_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
-                                          nullptr) != UASSET_OK) {
+    if (uasset_package_declare_custom_version(
+            package.get(), GCoreKey, GCurrentCorePropertiesVersion, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     for (std::size_t index = 0U; index < ordered_names.size(); ++index) {
@@ -192,7 +192,7 @@ inline bool add_export(uasset_package* package, NameMap& names, std::int32_t cla
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 /** Appends a 16-bit value in little- or big-endian order. */
@@ -358,8 +358,8 @@ struct DataTablePayload {
 };
 
 /** Builds a synthetic single-row DataTable export payload. */
-inline DataTablePayload make_datatable_payload(bool swapped, uasset_package* package, NameMap& names,
-                                               std::int32_t row_struct_reference,
+inline DataTablePayload make_datatable_payload(bool swapped, uasset_package* package,
+                                               NameMap& names, std::int32_t row_struct_reference,
                                                const Bytes& row_stream) {
     DataTablePayload result;
     const std::uint32_t none_name = ensure_name(package, names, "None");
@@ -380,8 +380,10 @@ inline DataTablePayload make_datatable_payload(bool swapped, uasset_package* pac
 
 /** Decodes row values through either the local-only or context-aware resolved API. */
 inline uasset_status decode_datatable_row(const uasset_package* package,
-                                      uasset_external_schema_context* context, bool local_only_api,
-                                      uasset_data_table_row_values** out_values, uasset_error* error) {
+                                          uasset_external_schema_context* context,
+                                          bool local_only_api,
+                                          uasset_data_table_row_values** out_values,
+                                          uasset_error* error) {
     uasset_data_table_rows* rows = nullptr;
     uasset_error rows_error;
     std::memset(&rows_error, 0, sizeof(rows_error));
@@ -394,10 +396,10 @@ inline uasset_status decode_datatable_row(const uasset_package* package,
         return rows_status;
     }
     const uasset_status value_status =
-        local_only_api
-            ? uasset_package_decode_data_table_row_values_resolved(package, rows, 0U, out_values, error)
-            : uasset_package_decode_data_table_row_values_resolved_with_context(
-                  package, rows, 0U, context, out_values, error);
+        local_only_api ? uasset_package_decode_data_table_row_values_resolved(package, rows, 0U,
+                                                                              out_values, error)
+                       : uasset_package_decode_data_table_row_values_resolved_with_context(
+                             package, rows, 0U, context, out_values, error);
     uasset_data_table_rows_release(rows);
     return value_status;
 }

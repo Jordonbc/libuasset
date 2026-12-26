@@ -47,16 +47,17 @@ typedef struct uasset_scalar_property_info {
  * and codec-specific errors are distinguished. On success release the snapshot
  * with uasset_scalar_property_snapshot_release. Out remains unchanged on failure.
  * Use uasset_package_read_export_properties to enumerate all tags first. */
-UASSET_API uasset_status uasset_package_read_export_scalar(uasset_package* package, uint32_t export_index,
-                                               uint32_t ordinal, uasset_scalar_property_snapshot** out,
-                                               uasset_error* error);
+UASSET_API uasset_status uasset_package_read_export_scalar(uasset_package* package,
+                                                           uint32_t export_index, uint32_t ordinal,
+                                                           uasset_scalar_property_snapshot** out,
+                                                           uasset_error* error);
 
 /** Copy captured metadata and value bits. The snapshot may outlive the source
  * package, although resolving its raw name references requires the original
  * name table. Out remains unchanged on failure; error may be NULL. */
-UASSET_API uasset_status uasset_scalar_property_snapshot_get_info(const uasset_scalar_property_snapshot* snapshot,
-                                                      uasset_scalar_property_info* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status
+uasset_scalar_property_snapshot_get_info(const uasset_scalar_property_snapshot* snapshot,
+                                         uasset_scalar_property_info* out, uasset_error* error);
 
 /** Edit one existing scalar in memory. Start from the snapshot's copied value,
  * change its selected member, and call this before saving the package.
@@ -65,10 +66,9 @@ UASSET_API uasset_status uasset_scalar_property_snapshot_get_info(const uasset_s
  * leave the package unchanged. No type/width conversion, name insertion,
  * reordering or offset changes occur. This does not make the package safe
  * for concurrent use. */
-UASSET_API uasset_status uasset_package_set_export_scalar(uasset_package* package,
-                                              const uasset_scalar_property_snapshot* snapshot,
-                                              const uasset_scalar_property_value* replacement,
-                                              uasset_error* error);
+UASSET_API uasset_status uasset_package_set_export_scalar(
+    uasset_package* package, const uasset_scalar_property_snapshot* snapshot,
+    const uasset_scalar_property_value* replacement, uasset_error* error);
 
 /** Release a snapshot created by the library. NULL is accepted. */
 UASSET_API void uasset_scalar_property_snapshot_release(uasset_scalar_property_snapshot* snapshot);

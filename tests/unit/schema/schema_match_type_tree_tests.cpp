@@ -1,6 +1,6 @@
-#include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/schema.h>
 #include <libuasset/advanced/schema/schema_match.h>
 
 #include <cstdint>
@@ -271,8 +271,8 @@ PackageOwner make_package(bool swapped, const Bytes& stream) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
-                              nullptr) != UASSET_OK ||
+    if (uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(),
+                                  &export_index, nullptr) != UASSET_OK ||
         export_index != 0U) {
         return PackageOwner(nullptr, uasset_package_release);
     }
@@ -290,8 +290,8 @@ bool run_case(const char* label, bool swapped, const Bytes& schema_wire, const B
     std::size_t consumed = 0U;
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(), 1U,
-                                        &schema, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_schema_list(package.get(), schema_wire.data(), schema_wire.size(),
+                                            1U, &schema, &consumed, &error) == UASSET_OK);
     CHECK(schema != nullptr && consumed == schema_wire.size());
     if (schema == nullptr) {
         return false;

@@ -1,6 +1,6 @@
-#include <libuasset/advanced/schema/schema.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/schema/schema.h>
 #include <libuasset/advanced/schema/schema_match.h>
 
 #include <stddef.h>
@@ -118,7 +118,7 @@ static int test_struct_mapping(void) {
     put_u32(&schema_wire, 1U);
     schema_struct_field(&schema_wire, ni[6], ni[7], 1, -2);
     if (uasset_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
-                                      &consumed, &error) != UASSET_OK ||
+                                          &consumed, &error) != UASSET_OK ||
         consumed != schema_wire.pos) {
         fprintf(stderr, "struct schema decode failed: %s\n", error.message);
         goto fail;
@@ -149,8 +149,8 @@ static int test_struct_mapping(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream.pos;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index, &error) !=
-            UASSET_OK ||
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
+                                  &error) != UASSET_OK ||
         table_index != 0U) {
         goto fail;
     }
@@ -160,7 +160,8 @@ static int test_struct_mapping(void) {
     range.class_stream = 1U;
 
     /* No mapping: the mismatched struct path does not authorize a type-tree match. */
-    if (uasset_package_match_schema_properties(package, schema, &range, &report, &error) != UASSET_OK ||
+    if (uasset_package_match_schema_properties(package, schema, &range, &report, &error) !=
+            UASSET_OK ||
         report == NULL) {
         goto fail;
     }
@@ -178,7 +179,8 @@ static int test_struct_mapping(void) {
     {
         uasset_string path_text = {0};
         uasset_string guid_text = {0};
-        if (uasset_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) != UASSET_OK ||
+        if (uasset_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
+                UASSET_OK ||
             !string_matches(&path_text, "OldStruct(MyGame)") ||
             uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
                 UASSET_OK ||
@@ -197,8 +199,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH;
         mapping[0].stored_text = "oldstruct(mygame)";
         mapping[0].expected_path = "/script/mygame.newstruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 1U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
@@ -220,8 +222,8 @@ static int test_struct_mapping(void) {
             if (uasset_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     UASSET_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
-                    UASSET_OK ||
+                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
+                                                                    &error) != UASSET_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "path mapping replaced original struct identity\n");
                 goto fail;
@@ -238,8 +240,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID;
         mapping[0].stored_text = "typeguid";
         mapping[0].expected_path = "newstruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 1U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
@@ -260,8 +262,8 @@ static int test_struct_mapping(void) {
             if (uasset_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     UASSET_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
-                    UASSET_OK ||
+                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
+                                                                    &error) != UASSET_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "GUID mapping replaced original struct identity\n");
                 goto fail;
@@ -278,14 +280,15 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID;
         mapping[0].stored_text = "TypeGuid";
         mapping[0].expected_path = "DifferentStruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 1U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
         memset(&tag, 0, sizeof(tag));
         if (uasset_schema_match_report_get_tag(report, 0U, &tag, &error) != UASSET_OK ||
-            (tag.match_flags & (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U) {
+            (tag.match_flags &
+             (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U) {
             fprintf(stderr, "wrong expected path mapping unexpectedly matched\n");
             goto fail;
         }
@@ -300,8 +303,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
         mapping[0].expected_path = "newstruct";
         mapping[0].expected_modern_guid = "typeguid";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 1U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
@@ -311,7 +314,8 @@ static int test_struct_mapping(void) {
             (tag.match_flags &
              (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) !=
                 (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID) ||
-            (tag.match_flags & (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
+            (tag.match_flags &
+             (UASSET_SCHEMA_MATCH_STRUCT_PATH | UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
             tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
             tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
             fprintf(stderr, "expected GUID identity match failed\n");
@@ -323,8 +327,8 @@ static int test_struct_mapping(void) {
             if (uasset_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     UASSET_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
-                    UASSET_OK ||
+                uasset_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
+                                                                    &error) != UASSET_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "expected GUID match replaced original identity\n");
                 goto fail;
@@ -341,15 +345,16 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
         mapping[0].expected_path = "newstruct";
         mapping[0].expected_modern_guid = "OtherGuid";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 1U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
         memset(&tag, 0, sizeof(tag));
         if (uasset_schema_match_report_get_tag(report, 0U, &tag, &error) != UASSET_OK ||
-            (tag.match_flags & (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
-                                UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
+            (tag.match_flags &
+             (UASSET_SCHEMA_MATCH_TYPE_TREE | UASSET_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
+              UASSET_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
             tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
             fprintf(stderr, "expected GUID mismatch was not preserved\n");
             goto fail;
@@ -371,8 +376,8 @@ static int test_struct_mapping(void) {
         mapping[1].stored_text = "oldstruct";
         mapping[1].expected_path = "DifferentStruct";
         report = sentinel;
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
-                                                               &report, &error) !=
+        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                                   2U, &report, &error) !=
                 UASSET_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "conflicting duplicate struct selector was not rejected\n");
@@ -380,8 +385,8 @@ static int test_struct_mapping(void) {
         }
         report = NULL;
         mapping[1].expected_path = "newstruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
-                                                               &report, &error) != UASSET_OK ||
+        if (uasset_package_match_schema_properties_with_struct_map(
+                package, schema, &range, mapping, 2U, &report, &error) != UASSET_OK ||
             report == NULL) {
             goto fail;
         }
@@ -403,8 +408,8 @@ static int test_struct_mapping(void) {
         mapping[1].stored_text = "TypeGuid";
         mapping[1].expected_path = "DifferentStruct";
         report = sentinel;
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
-                                                               &report, &error) !=
+        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                                   2U, &report, &error) !=
                 UASSET_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "conflicting path/GUID mappings were not rejected\n");
@@ -422,16 +427,17 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH;
         mapping[0].stored_text = "OldStruct";
         mapping[0].expected_path = "NewStruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) !=
+        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                                   1U, &report, &error) !=
                 UASSET_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "invalid struct map entry was not rejected\n");
             goto fail;
         }
         report = NULL;
-        if (uasset_package_match_schema_properties_with_struct_map(
-                package, schema, &range, NULL, 1U, &report, &error) != UASSET_ERROR_INVALID_ARGUMENT) {
+        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, NULL,
+                                                                   1U, &report, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT) {
             goto fail;
         }
         report = sentinel;
@@ -440,8 +446,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = UASSET_SCHEMA_MATCH_STRUCT_MAP_PATH;
         mapping[0].stored_text = "OldStruct";
         mapping[0].expected_path = "NewStruct";
-        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
-                                                               &report, &error) !=
+        if (uasset_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                                   1U, &report, &error) !=
                 UASSET_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "legacy-sized struct map entry was not rejected\n");
@@ -494,7 +500,7 @@ static int test_match(void) {
     schema_field(&schema_wire, ni[3], ni[1], 2);
     schema_field(&schema_wire, ni[4], ni[2], 1);
     if (uasset_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
-                                      &consumed, &error) != UASSET_OK ||
+                                          &consumed, &error) != UASSET_OK ||
         consumed != schema_wire.pos) {
         fprintf(stderr, "schema decode failed: %s\n", error.message);
         goto fail;
@@ -516,8 +522,8 @@ static int test_match(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream.pos;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index, &error) !=
-            UASSET_OK ||
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
+                                  &error) != UASSET_OK ||
         table_index != 0U) {
         goto fail;
     }
@@ -525,7 +531,8 @@ static int test_match(void) {
     range.length = stream.pos;
     range.export_index = 0U;
     range.class_stream = 1U;
-    if (uasset_package_match_schema_properties(package, schema, &range, &report, &error) != UASSET_OK ||
+    if (uasset_package_match_schema_properties(package, schema, &range, &report, &error) !=
+            UASSET_OK ||
         report == NULL) {
         fprintf(stderr, "match failed: %s\n", error.message);
         goto fail;
@@ -568,7 +575,8 @@ static int test_match(void) {
         fprintf(stderr, "omitted mismatch\n");
         goto fail;
     }
-    if (uasset_schema_match_report_get_tag(report, 3U, &tag, &error) != UASSET_ERROR_INVALID_ARGUMENT ||
+    if (uasset_schema_match_report_get_tag(report, 3U, &tag, &error) !=
+            UASSET_ERROR_INVALID_ARGUMENT ||
         uasset_schema_match_report_get_omitted(report, 1U, &omitted, &error) !=
             UASSET_ERROR_INVALID_ARGUMENT) {
         goto fail;
@@ -628,7 +636,7 @@ static int check_array_dim_case(uint32_t property_index, int has_index, int32_t 
     put_u32(&schema_wire, 1U);
     schema_field(&schema_wire, ni[2], ni[1], 3);
     if (uasset_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
-                                      &consumed, &error) != UASSET_OK) {
+                                          &consumed, &error) != UASSET_OK) {
         goto fail;
     }
     memset(&stream, 0, sizeof(stream));
@@ -645,8 +653,8 @@ static int check_array_dim_case(uint32_t property_index, int has_index, int32_t 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream.pos;
-    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index, &error) !=
-        UASSET_OK) {
+    if (uasset_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
+                                  &error) != UASSET_OK) {
         goto fail;
     }
     range.offset = 0U;

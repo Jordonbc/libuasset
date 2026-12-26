@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/enum_property.h>
 
 #include <algorithm>
@@ -135,7 +135,7 @@ void verify(int32_t version, bool swapped, Form form) {
         uasset_stored_enum_value resolved_raw{};
         uasset_enum_resolved_value resolved{};
         CHECK(uasset_package_get_enum_property_resolved(p.get(), &range, 0, &schema, &resolved_raw,
-                                                    &resolved, nullptr) == UASSET_OK &&
+                                                        &resolved, nullptr) == UASSET_OK &&
               resolved_raw.kind == kind && resolved_raw.entry.index == 11 &&
               resolved_raw.entry.number == 0 && resolved_raw.has_enum_path == 1U &&
               resolved_raw.enum_path.index == 9 &&
@@ -145,7 +145,8 @@ void verify(int32_t version, bool swapped, Form form) {
         uasset_stored_enum_value replacement{};
         replacement.kind = kind;
         replacement.entry = {12, 0x12345678};
-        CHECK(uasset_package_set_enum_property(p.get(), &range, 0, replacement, nullptr) == UASSET_OK);
+        CHECK(uasset_package_set_enum_property(p.get(), &range, 0, replacement, nullptr) ==
+              UASSET_OK);
         const std::vector<uint8_t> bytes =
             swapped ? std::vector<uint8_t>{0, 0, 0, 12, 0x12, 0x34, 0x56, 0x78}
                     : std::vector<uint8_t>{12, 0, 0, 0, 0x78, 0x56, 0x34, 0x12};
@@ -161,15 +162,18 @@ void verify(int32_t version, bool swapped, Form form) {
         return;
     const uint8_t* actual = nullptr;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &size, nullptr) ==
+              UASSET_OK &&
           actual && size == payload.size() && std::equal(payload.begin(), payload.end(), actual));
     if (plain) {
         uint8_t byte = 0;
-        CHECK(uasset_package_get_byte_property(loaded.get(), &range, 0, &byte, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_get_byte_property(loaded.get(), &range, 0, &byte, nullptr) ==
+                  UASSET_OK &&
               byte == 0xa0);
     } else {
         uasset_stored_enum_value stored{};
-        CHECK(uasset_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) ==
+                  UASSET_OK &&
               stored.kind == kind && stored.entry.index == 12 &&
               stored.entry.number == 0x12345678 && stored.has_enum_path == 1U &&
               stored.enum_path.index == 9 &&

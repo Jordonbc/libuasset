@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/data_layers.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/data_layers.h>
 
 #include <cstdint>
 #include <cstring>
@@ -33,16 +33,16 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 
 /** Resolves the export class path and compares it to the expected exact path. */
 uasset_status require_export_class(const uasset_package* package, std::uint32_t export_index,
-                               const char* expected_path, uasset_error* error) {
+                                   const char* expected_path, uasset_error* error) {
     uasset_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    uasset_status status =
-        uasset_package_get_export(const_cast<uasset_package*>(package), export_index, &entry, error);
+    uasset_status status = uasset_package_get_export(const_cast<uasset_package*>(package),
+                                                     export_index, &entry, error);
     if (status != UASSET_OK)
         return status;
     OwnedUassetString resolved;
-    status = uasset_package_resolve_reference(const_cast<uasset_package*>(package), entry.class_index,
-                                          resolved.out(), error);
+    status = uasset_package_resolve_reference(const_cast<uasset_package*>(package),
+                                              entry.class_index, resolved.out(), error);
     if (status != UASSET_OK)
         return status;
     const uasset_string& resolved_value = resolved.value();
@@ -59,7 +59,7 @@ uasset_status require_export_class(const uasset_package* package, std::uint32_t 
 
 /** Classifies one package reference and counts its kind into the report. */
 uasset_status classify_reference(const uasset_package* package, std::int32_t reference,
-                             uasset_reference_kind& kind, uasset_error* error) {
+                                 uasset_reference_kind& kind, uasset_error* error) {
     std::int32_t resolved_index = -1;
     const uasset_status status = uasset_package_classify_reference(
         const_cast<uasset_package*>(package), reference, &kind, &resolved_index, error);
@@ -68,8 +68,9 @@ uasset_status classify_reference(const uasset_package* package, std::int32_t ref
 
 } // namespace
 
-uasset_status uasset_data_layer_runtime_state_from_cvar(std::int32_t cvar_value, std::uint32_t* out_state,
-                                                uasset_error* error) {
+uasset_status uasset_data_layer_runtime_state_from_cvar(std::int32_t cvar_value,
+                                                        std::uint32_t* out_state,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -91,21 +92,22 @@ uasset_status uasset_data_layer_runtime_state_from_cvar(std::int32_t cvar_value,
         GSection, "Unexpected data-layer CVar state mapping failure");
 }
 
-uasset_status uasset_package_validate_world_data_layers_membership(const uasset_package* package,
-                                                           std::uint32_t export_index,
-                                                           uasset_world_data_layers_validation* out,
-                                                           uasset_error* error) {
+uasset_status uasset_package_validate_world_data_layers_membership(
+    const uasset_package* package, std::uint32_t export_index,
+    uasset_world_data_layers_validation* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             uasset_status status =
                 require_export_class(package, export_index, GWorldDataLayersClass, error);
             if (status != UASSET_OK)
                 return status;
             uasset_world_data_layers_fields* raw_fields = nullptr;
-            status = uasset_package_decode_world_data_layers(package, export_index, &raw_fields, error);
+            status =
+                uasset_package_decode_world_data_layers(package, export_index, &raw_fields, error);
             if (status != UASSET_OK)
                 return status;
             const WorldDataLayersOwner fields(raw_fields, &uasset_world_data_layers_release);
@@ -127,7 +129,7 @@ uasset_status uasset_package_validate_world_data_layers_membership(const uasset_
             for (std::uint32_t index = 0U; index < info.data_layer_instance_count; ++index) {
                 std::int32_t reference = 0;
                 status = uasset_world_data_layers_get_data_layer_instance(fields.get(), index,
-                                                                      &reference, error);
+                                                                          &reference, error);
                 if (status != UASSET_OK)
                     return status;
                 uasset_reference_kind kind = UASSET_REFERENCE_INVALID;

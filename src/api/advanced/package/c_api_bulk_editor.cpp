@@ -30,7 +30,7 @@ bool has_flag(std::uint32_t flags, std::uint32_t bit) noexcept {
 
 /** Reports one placement rejection with structured path and limit context. */
 uasset_status placement_error(uasset_error* error, uasset_status status, const char* description,
-                          const char* path, const char* limit) noexcept {
+                              const char* path, const char* limit) noexcept {
     const uasset_status result = tagged_error(error, status, description, GSection);
     if (error != nullptr) {
         libuasset::c_api_detail::copy_c_string(error->path, sizeof(error->path), path);
@@ -42,7 +42,8 @@ uasset_status placement_error(uasset_error* error, uasset_status status, const c
 } // namespace
 
 uasset_status uasset_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
-                                            uint8_t out_content_id[20], uasset_error* error) {
+                                                    uint8_t out_content_id[20],
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -61,9 +62,9 @@ uasset_status uasset_editor_bulk_payload_content_id(const uint8_t* data, size_t 
         GSection, "Unexpected editor bulk content-id failure");
 }
 
-uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info* info, uint8_t swapped,
-                                     uint8_t* out, size_t out_capacity, size_t* out_consumed,
-                                     uasset_error* error) {
+uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info* info,
+                                             uint8_t swapped, uint8_t* out, size_t out_capacity,
+                                             size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -103,7 +104,7 @@ uasset_status uasset_editor_bulk_data_encode(const uasset_editor_bulk_data_info*
 }
 
 uasset_status uasset_bulk_record_validate_placement_support(const uasset_bulk_record_info* record,
-                                                    uasset_error* error) {
+                                                            uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -127,9 +128,9 @@ uasset_status uasset_bulk_record_validate_placement_support(const uasset_bulk_re
 }
 
 uasset_status uasset_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
-                                  uint64_t stream_position_after_record,
-                                  uasset_editor_bulk_placement_info* out, size_t* out_consumed,
-                                  uasset_error* error) {
+                                          uint64_t stream_position_after_record,
+                                          uasset_editor_bulk_placement_info* out,
+                                          size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -167,11 +168,12 @@ uasset_status uasset_editor_bulk_classify(uint8_t swapped, const uint8_t* data, 
         GSection, "Unexpected editor bulk classification failure");
 }
 
-uasset_status uasset_package_validate_editor_bulk_data(const uasset_package* package, uint8_t swapped,
-                                               const uint8_t* data, size_t size,
-                                               uint64_t stream_position_after_record,
-                                               uasset_editor_bulk_validation_info* out,
-                                               size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_package_validate_editor_bulk_data(const uasset_package* package,
+                                                       uint8_t swapped, const uint8_t* data,
+                                                       size_t size,
+                                                       uint64_t stream_position_after_record,
+                                                       uasset_editor_bulk_validation_info* out,
+                                                       size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -212,14 +214,15 @@ uasset_status uasset_package_validate_editor_bulk_data(const uasset_package* pac
 }
 
 uasset_status uasset_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
-                                                 uint8_t legacy_key_was_guid_derived,
-                                                 uint32_t* out_editor_flags, uasset_error* error) {
+                                                         uint8_t legacy_key_was_guid_derived,
+                                                         uint32_t* out_editor_flags,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (out_editor_flags == nullptr) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output flags are required",
-                                    GSection);
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Output flags are required", GSection);
             }
             *out_editor_flags = libuasset::legacy_editor_bulk_flags(
                 legacy_bulk_flags, legacy_key_was_guid_derived != 0U);
@@ -228,10 +231,12 @@ uasset_status uasset_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_fl
         GSection, "Unexpected editor bulk legacy conversion failure");
 }
 
-uasset_status uasset_package_validate_bulk_record(const uasset_package* package, uint32_t export_index,
-                                          const uasset_bulk_record_info* record, uint64_t record_offset,
-                                          uint64_t* out_payload_file_offset,
-                                          uint64_t* out_payload_size, uasset_error* error) {
+uasset_status uasset_package_validate_bulk_record(const uasset_package* package,
+                                                  uint32_t export_index,
+                                                  const uasset_bulk_record_info* record,
+                                                  uint64_t record_offset,
+                                                  uint64_t* out_payload_file_offset,
+                                                  uint64_t* out_payload_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -331,8 +336,9 @@ uasset_status uasset_package_validate_bulk_record(const uasset_package* package,
 }
 
 uasset_status uasset_package_get_bulk_payload(const uasset_package* package, uint32_t export_index,
-                                      const uasset_bulk_record_info* record, uint64_t record_offset,
-                                      const uint8_t** out_data, size_t* out_size, uasset_error* error) {
+                                              const uasset_bulk_record_info* record,
+                                              uint64_t record_offset, const uint8_t** out_data,
+                                              size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

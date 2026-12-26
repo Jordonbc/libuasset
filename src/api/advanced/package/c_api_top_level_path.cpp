@@ -1,5 +1,5 @@
-#include <libuasset/advanced/package/top_level_path.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/top_level_path.h>
 
 #include <string_view>
 
@@ -9,6 +9,7 @@
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
+using namespace libuasset::property_detail;
 
 namespace {
 
@@ -45,7 +46,7 @@ bool plain_name_property(const TaggedPropertyTag& tag) noexcept {
  * intentionally uninterpreted. A skipped known property still counts toward
  * duplicate detection, even though it supplies no value. */
 uasset_status read_members(const Package& package, const ParsedTaggedExport& nested, size_t offset,
-                       uasset_top_level_path_value& result, uasset_error* error) {
+                           uasset_top_level_path_value& result, uasset_error* error) {
     uint32_t seen = 0;
     for (const TaggedPropertyTag& tag : nested.stream.properties) {
         if (tag.terminator)
@@ -85,23 +86,23 @@ uasset_status read_members(const Package& package, const ParsedTaggedExport& nes
 
 } // namespace
 
-uasset_status uasset_package_get_top_level_asset_path_property(uasset_package* package,
-                                                       const uasset_tagged_stream_range* outer,
-                                                       uint32_t ordinal,
-                                                       uasset_top_level_path_value* out,
-                                                       uasset_error* error) {
+uasset_status uasset_package_get_top_level_asset_path_property(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t ordinal,
+    uasset_top_level_path_value* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !outer || !out)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Missing package, stream or output");
 
             const auto parsed = parse_tagged_export(package->package, *outer);
             if (!parsed)
                 return report_framing(error, parsed.error());
             const auto& tags = parsed->stream.properties;
             if (ordinal >= tags.size() || tags[ordinal].terminator)
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Asset path ordinal is out of range");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Asset path ordinal is out of range");
             const TaggedPropertyTag& tag = tags[ordinal];
             if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
                 tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
@@ -113,7 +114,7 @@ uasset_status uasset_package_get_top_level_asset_path_property(uasset_package* p
                             "Asset path array index is negative");
 
             const uasset_tagged_stream_range range{outer->offset + tag.value_offset, tag.value_size,
-                                               outer->export_index, 0};
+                                                   outer->export_index, 0};
             const auto nested = parse_tagged_export(package->package, range);
             if (!nested)
                 return report_framing(error, nested.error());
@@ -122,8 +123,8 @@ uasset_status uasset_package_get_top_level_asset_path_property(uasset_package* p
                             "Unknown nested asset path property flags");
 
             uasset_top_level_path_value result{};
-            const uasset_status status = read_members(package->package, *nested,
-                                                  static_cast<size_t>(range.offset), result, error);
+            const uasset_status status = read_members(
+                package->package, *nested, static_cast<size_t>(range.offset), result, error);
             if (status == UASSET_OK)
                 *out = result;
             return status;

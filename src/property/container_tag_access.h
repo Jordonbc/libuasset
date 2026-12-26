@@ -23,7 +23,7 @@ enum class ContainerLeafKind : std::uint8_t { numeric, boolean, name, invalid };
 
 struct ContainerLeafValue {
     ContainerLeafKind kind = ContainerLeafKind::invalid;
-    uasset_numeric_value numeric{};
+    NumericValue numeric{};
     std::uint8_t boolean = 0U;
     NameRef name{};
 };
@@ -33,14 +33,12 @@ ValueResult<ContainerField> find_tagged_container(const Package& package, Proper
                                                   std::uint32_t ordinal, ContainerLeafMode mode);
 
 /** Returns one validated leaf span, or empty for an invalid/nonrepresentable range. */
-std::span<const std::uint8_t>
-container_leaf_wire(const ContainerField& field,
-                    const uasset_fixed_container_node_info& node) noexcept;
+std::span<const std::uint8_t> container_leaf_wire(const ContainerField& field,
+                                                  const ContainerNode& node) noexcept;
 
 /** Commits a same-width edit, using the current export's preserved script offsets. */
 Status commit_container_leaf(Package& package, const PropertyStreamRange& range,
-                             const ContainerField& field,
-                             const uasset_fixed_container_node_info& node,
+                             const ContainerField& field, const ContainerNode& node,
                              std::span<const std::uint8_t> encoded);
 
 /** Validates and encodes one fixed-width leaf replacement, then commits it. */

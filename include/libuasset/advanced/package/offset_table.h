@@ -15,8 +15,9 @@ extern "C" {
  * this function does not add, replace or remove a table on them. A reopened
  * package with authored header rows is not generally size-relocatable:
  * existing preservation checks still apply. On error the package is unchanged. */
-UASSET_API uasset_status uasset_package_set_primary_offset_table(uasset_package* package, uint8_t enabled,
-                                                     uasset_error* error);
+UASSET_API uasset_status uasset_package_set_primary_offset_table(uasset_package* package,
+                                                                 uint8_t enabled,
+                                                                 uasset_error* error);
 
 #ifdef __cplusplus
 }

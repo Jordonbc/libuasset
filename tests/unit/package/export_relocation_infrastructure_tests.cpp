@@ -104,7 +104,8 @@ CPackage open_file_verify(const char* path, uasset_error& error) {
 Bytes write_memory_ok(uasset_package* package, uasset_error& error) {
     std::uint8_t* data = nullptr;
     std::size_t size = 0;
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     CBuffer holder(data, uasset_buffer_release);
     CHECK(status == UASSET_OK && data != nullptr);
     if (status != UASSET_OK || data == nullptr) {
@@ -135,13 +136,14 @@ CPackage make_package(std::size_t export_count, bool swapped, const char* first_
     CHECK(re_add_exports(package.get(), &first.recon, later, later_size) == UASSET_OK);
     if (export_count >= 2U) {
         CHECK(uasset_package_set_export_payload(package.get(), GSecond, second.recon.data,
-                                            second.recon.size, 0, second.script_end,
-                                            nullptr) == UASSET_OK);
+                                                second.recon.size, 0, second.script_end,
+                                                nullptr) == UASSET_OK);
     }
     if (export_count >= 3U) {
         FixtureExport third = make_fixture_export(third_text, swapped);
         std::uint32_t name_index = 0U;
-        CHECK(uasset_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_name(package.get(), "ThirdExport", &name_index, nullptr) ==
+              UASSET_OK);
         uasset_export_info info;
         std::memset(&info, 0, sizeof(info));
         info.class_index = -2;
@@ -151,7 +153,7 @@ CPackage make_package(std::size_t export_count, bool swapped, const char* first_
         info.script_serialization_end_offset = third.script_end;
         std::uint32_t export_index = 0U;
         CHECK(uasset_package_add_export(package.get(), &info, third.recon.data, third.recon.size,
-                                    &export_index, nullptr) == UASSET_OK);
+                                        &export_index, nullptr) == UASSET_OK);
         CHECK(export_index == GThird);
     }
     return package;
@@ -232,7 +234,8 @@ void expect_refusal(uasset_package* package, const char* path, const char* conte
     CHECK(after_file.size() == 1U && after_file.front() == GSentinel);
     std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const uasset_status memory_status = uasset_package_write_memory(package, nullptr, &data, &size, &error);
+    const uasset_status memory_status =
+        uasset_package_write_memory(package, nullptr, &data, &size, &error);
     const CBuffer holder(data, uasset_buffer_release);
     if (memory_status != UASSET_ERROR_PRESERVATION) {
         std::cerr << context << ": memory write status " << memory_status << '\n';
@@ -385,10 +388,10 @@ void test_multi_export_refusals(bool swapped, const char* path) {
             FixtureExport good = make_fixture_export("first size growth", swapped);
             const Bytes opaque{0x01U, 0x02U, 0x03U, 0x04U};
             CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, good.recon.data,
-                                                good.recon.size, 0, good.script_end,
-                                                &error) == UASSET_OK);
-            CHECK(uasset_package_set_export_payload(loaded.get(), GSecond, opaque.data(), opaque.size(),
-                                                0, 4, &error) == UASSET_OK);
+                                                    good.recon.size, 0, good.script_end,
+                                                    &error) == UASSET_OK);
+            CHECK(uasset_package_set_export_payload(loaded.get(), GSecond, opaque.data(),
+                                                    opaque.size(), 0, 4, &error) == UASSET_OK);
             expect_refusal(loaded.get(), path, "unproved replacement among resized exports",
                            "offset-independence");
         }
@@ -402,8 +405,8 @@ void test_multi_export_refusals(bool swapped, const char* path) {
         if (loaded) {
             FixtureExport growth = make_fixture_export("growth moves opaque sibling", swapped);
             CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
-                                                growth.recon.size, 0, growth.script_end,
-                                                &error) == UASSET_OK);
+                                                    growth.recon.size, 0, growth.script_end,
+                                                    &error) == UASSET_OK);
             expect_refusal(loaded.get(), path, "relocation of unmodified opaque export",
                            "offset-independent");
         }
@@ -414,8 +417,8 @@ void test_multi_export_refusals(bool swapped, const char* path) {
         if (loaded) {
             FixtureExport growth = make_fixture_export("growth moves opaque sibling", swapped);
             CHECK(uasset_package_set_export_payload(loaded.get(), GFirst, growth.recon.data,
-                                                growth.recon.size, 0, growth.script_end,
-                                                &error) == UASSET_OK);
+                                                    growth.recon.size, 0, growth.script_end,
+                                                    &error) == UASSET_OK);
             uasset_write_options options;
             uasset_write_options_init(&options);
             options.verify_after_write = 0;
@@ -478,7 +481,8 @@ void test_loaded_name_append(bool swapped, const char* path) {
     CHECK(duplicate == 0U);
     CHECK(loaded->package.name_count() == old_count + 1U);
     std::uint32_t added_second = 0U;
-    CHECK(uasset_package_add_name(loaded.get(), "SecondAppendedName", &added_second, &error) == UASSET_OK);
+    CHECK(uasset_package_add_name(loaded.get(), "SecondAppendedName", &added_second, &error) ==
+          UASSET_OK);
     CHECK(added_second == old_count + 1U);
     CHECK(loaded->package.name_count() == old_count + 2U);
 

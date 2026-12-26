@@ -10,8 +10,6 @@
 
 namespace libuasset {
 
-using c_api_detail::numeric_type;
-using c_api_detail::NumericType;
 using c_api_detail::read_bare_name_property;
 
 namespace {
@@ -90,7 +88,7 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
         }
     }
     for (const DecodedValueNode& node : decoded->nodes) {
-        if (node.kind == UASSET_VALUE_UNKNOWN) {
+        if (node.kind == GValueKindUnknown) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                               "Canonical property decode preserved opaque bytes",
                                               GSection));

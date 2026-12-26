@@ -1,9 +1,9 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/world/world.h>
 
 #include <cstdint>
@@ -186,7 +186,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                              nullptr) != UASSET_OK) {
+                                  nullptr) != UASSET_OK) {
         return package;
     }
     return package;
@@ -225,7 +225,8 @@ bool test_struct_export() {
     CHECK(uasset_native_object_get_child(object, 0U, &child, nullptr) == UASSET_OK && child == 1);
     const std::uint8_t* bytecode = nullptr;
     size_t bytecode_size = 0U;
-    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == UASSET_OK);
+    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) ==
+          UASSET_OK);
     CHECK(bytecode_size == 3U && bytecode != nullptr && bytecode[0] == 'A' && bytecode[2] == 'C');
     CHECK(uasset_native_object_schema_node_count(object) == 2U);
     uasset_schema_node_info node;
@@ -327,7 +328,8 @@ bool test_exact_uclass_export() {
           entry.name.index == N_FUNC_NAME && entry.function_ref == 1);
     uasset_native_object_interface_entry interface_entry;
     std::memset(&interface_entry, 0, sizeof(interface_entry));
-    CHECK(uasset_native_object_get_interface_entry(object, 0U, &interface_entry, nullptr) == UASSET_OK &&
+    CHECK(uasset_native_object_get_interface_entry(object, 0U, &interface_entry, nullptr) ==
+              UASSET_OK &&
           interface_entry.interface_class_ref == 1 && interface_entry.pointer_offset == 8 &&
           interface_entry.implemented_by_k2 == 1U);
     uasset_native_object_release(object);
@@ -359,7 +361,8 @@ bool test_uclass_interfaces_from_version_gate() {
         PackageOwner package = make_package(payload, N_OBJECT, 0, 0, true, versions[version_index]);
         CHECK(package != nullptr);
         uasset_native_object* object = nullptr;
-        CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_native_object(package.get(), 0U, &object, nullptr) ==
+              UASSET_OK);
         CHECK(object != nullptr);
         uasset_native_object_info info;
         std::memset(&info, 0, sizeof(info));
@@ -462,7 +465,7 @@ bool test_world_prefix() {
     entry.script_serialization_start_offset = 4;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(payload.size() - 4U);
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     uasset_world_prefix_info info;
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_package_decode_world_prefix(package.get(), 0U, &info, nullptr) == UASSET_OK);
@@ -492,10 +495,12 @@ bool test_field_export() {
           info.has_function_flags == 0U && info.has_lazy_guid == 0U);
     CHECK(uasset_native_object_schema_node_count(object) == 0U);
     std::int32_t child = 0;
-    CHECK(uasset_native_object_get_child(object, 0U, &child, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_native_object_get_child(object, 0U, &child, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* bytecode = nullptr;
     size_t bytecode_size = 1U;
-    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == UASSET_OK);
+    CHECK(uasset_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) ==
+          UASSET_OK);
     CHECK(bytecode == nullptr && bytecode_size == 0U);
     uasset_native_object_release(object);
 
@@ -504,7 +509,8 @@ bool test_field_export() {
     PackageOwner with_trailing = make_package(trailing, N_FIELD, 0, script_end);
     CHECK(with_trailing != nullptr);
     object = nullptr;
-    CHECK(uasset_package_decode_native_object(with_trailing.get(), 0U, &object, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_native_object(with_trailing.get(), 0U, &object, nullptr) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     std::memset(&info, 0, sizeof(info));
     CHECK(uasset_native_object_get_info(object, &info, nullptr) == UASSET_OK);
@@ -522,7 +528,8 @@ bool test_field_versions() {
     CHECK(current_package != nullptr);
     current_package->package.summary.versions.ue5 = GUe5CurrentVersion;
     uasset_native_object* object = nullptr;
-    CHECK(uasset_package_decode_native_object(current_package.get(), 0U, &object, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_native_object(current_package.get(), 0U, &object, nullptr) ==
+          UASSET_OK);
     CHECK(object != nullptr);
     uasset_native_object_info info;
     std::memset(&info, 0, sizeof(info));
@@ -551,8 +558,8 @@ bool test_field_wrong_identity() {
     CHECK(package != nullptr);
 
     uasset_string class_path = {nullptr, 0U};
-    CHECK(uasset_package_resolve_reference(package.get(), GFieldClassReference, &class_path, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_resolve_reference(package.get(), GFieldClassReference, &class_path,
+                                           nullptr) == UASSET_OK);
     CHECK(class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(class_path.data, GFieldPath, class_path.length) == 0);
     uasset_string_release(&class_path);
@@ -615,13 +622,14 @@ bool test_field_package_integration() {
     CHECK(export_info.class_index == GFieldClassReference);
     uasset_reference_kind reference_kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    CHECK(uasset_package_classify_reference(reopened.get(), export_info.class_index, &reference_kind,
-                                        &resolved_index, nullptr) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(reopened.get(), export_info.class_index,
+                                            &reference_kind, &resolved_index,
+                                            nullptr) == UASSET_OK);
     CHECK(reference_kind == UASSET_REFERENCE_IMPORT && resolved_index == GFieldClassImportIndex);
 
     uasset_string package_class_path = {nullptr, 0U};
-    CHECK(uasset_package_resolve_reference(reopened.get(), export_info.class_index, &package_class_path,
-                                       nullptr) == UASSET_OK);
+    CHECK(uasset_package_resolve_reference(reopened.get(), export_info.class_index,
+                                           &package_class_path, nullptr) == UASSET_OK);
     CHECK(package_class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(package_class_path.data, GFieldPath, package_class_path.length) == 0);
     uasset_string_release(&package_class_path);
@@ -629,7 +637,8 @@ bool test_field_package_integration() {
     uasset_object_graph* graph = nullptr;
     CHECK(uasset_package_build_object_graph(reopened.get(), &graph, nullptr) == UASSET_OK);
     CHECK(graph != nullptr);
-    CHECK(uasset_object_graph_export_count(graph) == 1U && uasset_object_graph_import_count(graph) == 2U);
+    CHECK(uasset_object_graph_export_count(graph) == 1U &&
+          uasset_object_graph_import_count(graph) == 2U);
     uasset_object_graph_node_info graph_node;
     std::memset(&graph_node, 0, sizeof(graph_node));
     CHECK(uasset_object_graph_get_export_node(graph, 0U, &graph_node, nullptr) == UASSET_OK);
@@ -637,7 +646,7 @@ bool test_field_package_integration() {
           graph_node.payload_size == payload.size());
     uasset_string graph_class_path = {nullptr, 0U};
     CHECK(uasset_object_graph_get_object_path(graph, graph_node.class_ref, &graph_class_path,
-                                          nullptr) == UASSET_OK);
+                                              nullptr) == UASSET_OK);
     CHECK(graph_class_path.length == std::strlen(GFieldPath) &&
           std::memcmp(graph_class_path.data, GFieldPath, graph_class_path.length) == 0);
     uasset_string_release(&graph_class_path);

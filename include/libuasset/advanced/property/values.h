@@ -291,8 +291,8 @@ typedef struct uasset_value_wire_view {
  * a non-UASSET_OK status and may fill error; error may be NULL.
  */
 typedef uasset_status (*uasset_value_enum_schema_resolver)(void* user_data, const char* enum_path,
-                                                   const uasset_enum_schema** out_schema,
-                                                   uasset_error* error);
+                                                           const uasset_enum_schema** out_schema,
+                                                           uasset_error* error);
 
 /**
  * Options controlling tagged property value decoding and conversion.
@@ -327,10 +327,9 @@ typedef struct uasset_value_decode_options {
  * unsupported but structurally bounded values are represented as
  * UASSET_VALUE_UNKNOWN with exact wire bytes preserved. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_decode_property_value(const uasset_package* package,
-                                                  const uasset_tagged_stream_range* range,
-                                                  uint32_t property_ordinal,
-                                                  uasset_property_value** out_value, uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_property_value(
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decode one tagged property with optional caller-supplied enum schemas.
@@ -345,8 +344,9 @@ UASSET_API uasset_status uasset_package_decode_property_value(const uasset_packa
  * options may be NULL. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_decode_property_value_with_options(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_value_decode_options* options, uasset_property_value** out_value, uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_decode_options* options,
+    uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decodes one top-level exported property value after automatic frame discovery.
@@ -356,10 +356,9 @@ UASSET_API uasset_status uasset_package_decode_property_value_with_options(
  * selected ordinal into an owned snapshot. It applies the same frame and value
  * limits, error invariants and output ownership as the two explicit calls.
  */
-UASSET_API uasset_status uasset_package_decode_export_property_value(uasset_package* package, uint32_t export_index,
-                                                         uint32_t property_ordinal,
-                                                         uasset_property_value** out_value,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_export_property_value(
+    uasset_package* package, uint32_t export_index, uint32_t property_ordinal,
+    uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decode one top-level exported property value with optional enum schemas.
@@ -370,46 +369,55 @@ UASSET_API uasset_status uasset_package_decode_export_property_value(uasset_pack
  */
 UASSET_API uasset_status uasset_package_decode_export_property_value_with_options(
     uasset_package* package, uint32_t export_index, uint32_t property_ordinal,
-    const uasset_value_decode_options* options, uasset_property_value** out_value, uasset_error* error);
+    const uasset_value_decode_options* options, uasset_property_value** out_value,
+    uasset_error* error);
 
 /** Number of nodes in the decoded tree, including the root. NULL returns 0. */
 UASSET_API uint32_t uasset_property_value_node_count(const uasset_property_value* value);
 
 /** Copy one node record. out is unchanged on error. error may be NULL. */
-UASSET_API uasset_status uasset_property_value_get_node(const uasset_property_value* value, uint32_t node_index,
-                                            uasset_value_node_info* out, uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_node(const uasset_property_value* value,
+                                                        uint32_t node_index,
+                                                        uasset_value_node_info* out,
+                                                        uasset_error* error);
 
 /**
  * Borrow the exact serialized value bytes of one node. The view is valid until
  * the snapshot is released. Nodes with no value bytes return a zero-length
  * view (data may be NULL). out is unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_property_value_get_wire(const uasset_property_value* value, uint32_t node_index,
-                                            uasset_value_wire_view* out, uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_wire(const uasset_property_value* value,
+                                                        uint32_t node_index,
+                                                        uasset_value_wire_view* out,
+                                                        uasset_error* error);
 
 /** Copy the resolved property/field name text of a node. */
 UASSET_API uasset_status uasset_property_value_get_property_name(const uasset_property_value* value,
-                                                     uint32_t node_index, uasset_string* out,
-                                                     uasset_error* error);
+                                                                 uint32_t node_index,
+                                                                 uasset_string* out,
+                                                                 uasset_error* error);
 
 /** Copy the stored type descriptor text of a node (for example StructProperty or Vector). */
 UASSET_API uasset_status uasset_property_value_get_type_name(const uasset_property_value* value,
-                                                 uint32_t node_index, uasset_string* out,
-                                                 uasset_error* error);
+                                                             uint32_t node_index,
+                                                             uasset_string* out,
+                                                             uasset_error* error);
 
 /** Copy the resolved FName/enum value text of a node. */
 UASSET_API uasset_status uasset_property_value_get_name_text(const uasset_property_value* value,
-                                                 uint32_t node_index, uasset_string* out,
-                                                 uasset_error* error);
+                                                             uint32_t node_index,
+                                                             uasset_string* out,
+                                                             uasset_error* error);
 
 /** Copy the resolved object path for a reference-bearing node. */
-UASSET_API uasset_status uasset_property_value_get_reference_path(const uasset_property_value* value,
-                                                      uint32_t node_index, uasset_string* out,
-                                                      uasset_error* error);
+UASSET_API uasset_status
+uasset_property_value_get_reference_path(const uasset_property_value* value, uint32_t node_index,
+                                         uasset_string* out, uasset_error* error);
 
 /** Copy the decoded UTF-8 sub-path of a soft path node. */
-UASSET_API uasset_status uasset_property_value_get_sub_path(const uasset_property_value* value, uint32_t node_index,
-                                                uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_sub_path(const uasset_property_value* value,
+                                                            uint32_t node_index, uasset_string* out,
+                                                            uasset_error* error);
 
 /**
  * Copy the decoded string bytes of a string node as a NUL-terminated buffer.
@@ -421,8 +429,9 @@ UASSET_API uasset_status uasset_property_value_get_sub_path(const uasset_propert
  * UNSUPPORTED_OPERATION. The output is unchanged on error; release success
  * with uasset_string_release.
  */
-UASSET_API uasset_status uasset_property_value_get_string(const uasset_property_value* value, uint32_t node_index,
-                                              uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_string(const uasset_property_value* value,
+                                                          uint32_t node_index, uasset_string* out,
+                                                          uasset_error* error);
 
 /**
  * Copy struct tag identity metadata (legacy StructGuid and modern GUID-child
@@ -431,10 +440,9 @@ UASSET_API uasset_status uasset_property_value_get_string(const uasset_property_
  * flags; non-struct/Text nodes return UNSUPPORTED_OPERATION. Output is
  * unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_property_value_get_struct_identity(const uasset_property_value* value,
-                                                       uint32_t node_index,
-                                                       uasset_value_struct_identity* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status
+uasset_property_value_get_struct_identity(const uasset_property_value* value, uint32_t node_index,
+                                          uasset_value_struct_identity* out, uasset_error* error);
 
 /**
  * Copy the modern StructProperty type-tree GUID child FName text.
@@ -445,9 +453,9 @@ UASSET_API uasset_status uasset_property_value_get_struct_identity(const uasset_
  * no GUID child; INVALID_ARGUMENT for an invalid node or output. Output is
  * unchanged on error; release success with uasset_string_release.
  */
-UASSET_API uasset_status uasset_property_value_get_struct_type_guid_name(const uasset_property_value* value,
-                                                             uint32_t node_index, uasset_string* out,
-                                                             uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_struct_type_guid_name(
+    const uasset_property_value* value, uint32_t node_index, uasset_string* out,
+    uasset_error* error);
 
 /** Number of non-fatal diagnostics recorded while decoding this value. */
 UASSET_API uint32_t uasset_property_value_diagnostic_count(const uasset_property_value* value);
@@ -457,16 +465,20 @@ UASSET_API uint32_t uasset_property_value_diagnostic_count(const uasset_property
  * diagnostic accessor. out_severity and out_message are required; release
  * out_message with uasset_string_release on success. error may be NULL.
  */
-UASSET_API uasset_status uasset_property_value_get_diagnostic(const uasset_property_value* value, uint32_t index,
-                                                  uasset_severity* out_severity, uasset_string* out_message,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_diagnostic(const uasset_property_value* value,
+                                                              uint32_t index,
+                                                              uasset_severity* out_severity,
+                                                              uasset_string* out_message,
+                                                              uasset_error* error);
 
 /**
  * Decode an FString node into the existing lossless FString ABI. Use
  * uasset_fstring_release on success. Other kinds return UNSUPPORTED_OPERATION.
  */
-UASSET_API uasset_status uasset_property_value_get_fstring(const uasset_property_value* value, uint32_t node_index,
-                                               uasset_fstring_value** out, uasset_error* error);
+UASSET_API uasset_status uasset_property_value_get_fstring(const uasset_property_value* value,
+                                                           uint32_t node_index,
+                                                           uasset_fstring_value** out,
+                                                           uasset_error* error);
 
 /** Release a decoded property value snapshot. NULL is accepted. */
 UASSET_API void uasset_property_value_release(uasset_property_value* value);

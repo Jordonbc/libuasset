@@ -1,6 +1,6 @@
-#include <libuasset/advanced/world/world_levels.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_semantics.h>
 
 #include <cstddef>
@@ -138,7 +138,7 @@ bool add_script_export(uasset_package* package, std::int32_t class_index, std::u
     entry.script_serialization_start_offset = static_cast<std::int64_t>(script_start);
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 bool add_dummy_export(uasset_package* package, std::int32_t class_index, std::uint32_t object_name,
@@ -150,7 +150,7 @@ bool add_dummy_export(uasset_package* package, std::int32_t class_index, std::ui
     entry.object_name.index = static_cast<std::int32_t>(object_name);
     entry.first_export_dependency = -1;
     return uasset_package_add_export(package, &entry, payload.data(), payload.size(), &out_index,
-                                 nullptr) == UASSET_OK;
+                                     nullptr) == UASSET_OK;
 }
 
 Fixture make_native_fixture(bool swapped, std::vector<std::uint8_t> payload,
@@ -177,8 +177,9 @@ void test_world_native_loading(bool swapped) {
     if (fixture.package == nullptr)
         return;
     uasset_world_native* native = nullptr;
-    CHECK(uasset_package_decode_world_native(fixture.package.get(), 0U, UASSET_WORLD_ARCHIVE_LOADING_SAVING,
-                                         &native, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_world_native(fixture.package.get(), 0U,
+                                             UASSET_WORLD_ARCHIVE_LOADING_SAVING, &native,
+                                             nullptr) == UASSET_OK);
     CHECK(native != nullptr);
     if (native != nullptr) {
         CHECK(uasset_world_native_persistent_level(native) == -1);
@@ -186,15 +187,15 @@ void test_world_native_loading(bool swapped) {
         CHECK(uasset_world_native_current_level(native) == 0);
         CHECK(uasset_world_native_native_end_offset(native) == 4U);
         uasset_string url = {nullptr, 0U};
-        CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK && url.data != nullptr &&
-              url.length == 0U);
+        CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK &&
+              url.data != nullptr && url.length == 0U);
         uasset_string_release(&url);
         uasset_world_native_release(native);
     }
     uasset_world_native* legacy = nullptr;
     CHECK(uasset_package_decode_world_native(fixture.package.get(), 0U,
-                                         UASSET_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS, &legacy,
-                                         nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+                                             UASSET_WORLD_ARCHIVE_LEGACY_EDITOR_VIEWS, &legacy,
+                                             nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
           legacy == nullptr);
 }
 
@@ -228,15 +229,17 @@ void test_world_native_non_loading(bool swapped) {
         CHECK(uasset_world_native_persistent_level(native) == 0);
         CHECK(uasset_world_native_level_count(native) == 2U);
         std::int32_t ref = 9;
-        CHECK(uasset_world_native_get_level_ref(native, 0U, &ref, nullptr) == UASSET_OK && ref == 0);
-        CHECK(uasset_world_native_get_level_ref(native, 1U, &ref, nullptr) == UASSET_OK && ref == -1);
+        CHECK(uasset_world_native_get_level_ref(native, 0U, &ref, nullptr) == UASSET_OK &&
+              ref == 0);
+        CHECK(uasset_world_native_get_level_ref(native, 1U, &ref, nullptr) == UASSET_OK &&
+              ref == -1);
         CHECK(uasset_world_native_get_level_ref(native, 2U, &ref, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(uasset_world_native_current_level(native) == 0);
         CHECK(uasset_world_native_native_end_offset(native) == native_end);
         uasset_string url = {nullptr, 0U};
-        CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK && url.data != nullptr &&
-              std::string(url.data, url.length) == "Map");
+        CHECK(uasset_world_native_get_url(native, &url, nullptr) == UASSET_OK &&
+              url.data != nullptr && std::string(url.data, url.length) == "Map");
         uasset_string_release(&url);
         uasset_world_native_release(native);
     }
@@ -294,7 +297,7 @@ void test_partition_status_cases(bool swapped) {
             uasset_world_partition_status status;
             std::memset(&status, 0x5A, sizeof(status));
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
             CHECK(status.struct_size == sizeof(status) && status.has_world_settings == 1U &&
                   status.world_settings_ref == 2 && status.world_settings_is_local == 1U &&
                   status.world_settings_export_index == 1U &&
@@ -311,7 +314,7 @@ void test_partition_status_cases(bool swapped) {
             uasset_world_partition_status status;
             std::memset(&status, 0, sizeof(status));
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
             CHECK(status.has_world_partition_property == 1U && status.world_partition_ref == 0 &&
                   status.world_partition_reference_kind == UASSET_REFERENCE_NULL &&
                   status.world_partition_is_local == 0U &&
@@ -325,7 +328,7 @@ void test_partition_status_cases(bool swapped) {
             uasset_world_partition_status status;
             std::memset(&status, 0, sizeof(status));
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
             CHECK(status.has_world_partition_property == 1U && status.world_partition_ref == -1 &&
                   status.world_partition_reference_kind == UASSET_REFERENCE_IMPORT &&
                   status.world_partition_is_local == 0U &&
@@ -339,7 +342,7 @@ void test_partition_status_cases(bool swapped) {
             uasset_world_partition_status status;
             std::memset(&status, 0, sizeof(status));
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_OK);
+                                                          nullptr) == UASSET_OK);
             CHECK(status.has_world_settings == 0U && status.world_settings_is_local == 0U &&
                   status.has_world_partition_property == 0U && status.is_partitioned == 0U);
         }
@@ -352,7 +355,8 @@ void test_partition_status_cases(bool swapped) {
             std::memset(&status, 0x5A, sizeof(status));
             const uasset_world_partition_status sentinel = status;
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                          nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(std::memcmp(&status, &sentinel, sizeof(status)) == 0);
         }
     }
@@ -364,14 +368,16 @@ void test_partition_status_cases(bool swapped) {
             std::memset(&status, 0x5A, sizeof(status));
             const uasset_world_partition_status sentinel = status;
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, &status,
-                                                      nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                          nullptr) ==
+                  UASSET_ERROR_UNSUPPORTED_OPERATION);
             CHECK(std::memcmp(&status, &sentinel, sizeof(status)) == 0);
             CHECK(uasset_package_classify_world_partition(NULL, 0U, &status, nullptr) ==
                   UASSET_ERROR_INVALID_ARGUMENT);
-            CHECK(uasset_package_classify_world_partition(fixture.package.get(), 0U, NULL, nullptr) ==
-                  UASSET_ERROR_INVALID_ARGUMENT);
+            CHECK(uasset_package_classify_world_partition(
+                      fixture.package.get(), 0U, NULL, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
             CHECK(uasset_package_classify_world_partition(fixture.package.get(), 9U, &status,
-                                                      nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                          nullptr) ==
+                  UASSET_ERROR_INVALID_ARGUMENT);
         }
     }
 }

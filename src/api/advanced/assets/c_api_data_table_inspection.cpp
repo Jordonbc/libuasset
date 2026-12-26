@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/data_table_inspection.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -11,14 +11,14 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 
+#include "assets/data_table_rows.h"
 #include "package/package.h"
 #include "package/package_tables.h"
-#include "property/values_internal.h"
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/assets/data_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/property/values.h>
@@ -53,6 +53,7 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "data-table-inspection";
+constexpr const char* GDataTableHeaderSection = "asset-types";
 constexpr const char* GDataTableClassPath = "/Script/Engine.DataTable";
 constexpr const char* GRowStructName = "RowStruct";
 constexpr const char* GRowStructPathName = "RowStructPathName";
@@ -68,7 +69,7 @@ bool is_reference_kind(std::uint32_t kind) noexcept {
 
 /** Resolves one package name reference to text. */
 uasset_status resolve_text(const Package& package, libuasset::NameRef reference, std::string& out,
-                       uasset_error* error) {
+                           uasset_error* error) {
     const ValueResult<std::string> resolved = libuasset::resolve_name_ref(package, reference);
     if (!resolved) {
         return set_error(error, resolved.error());
@@ -79,9 +80,9 @@ uasset_status resolve_text(const Package& package, libuasset::NameRef reference,
 
 /** Copies raw value bytes for one top-level property. */
 uasset_status copy_property_raw(const uasset_tagged_property_info& tag, const std::uint8_t* payload,
-                            std::size_t payload_size,
-                            uasset_data_table_inspection::PropertyEntry& entry,
-                            uasset_data_table_inspection& report, uasset_error* error) {
+                                std::size_t payload_size,
+                                uasset_data_table_inspection::PropertyEntry& entry,
+                                uasset_data_table_inspection& report, uasset_error* error) {
     if (!tag.has_value_bytes) {
         return UASSET_OK;
     }
@@ -98,11 +99,12 @@ uasset_status copy_property_raw(const uasset_tagged_property_info& tag, const st
 
 /** Assigns one property's summary metadata, role, raw bytes and decoded value. */
 uasset_status populate_property(const uasset_package* package_handle, const Package& package,
-                            const uasset_tagged_property_list* list,
-                            const uasset_tagged_stream_range& stream, const std::uint8_t* payload,
-                            std::size_t payload_size, std::uint32_t ordinal,
-                            uasset_data_table_inspection& report,
-                            uasset_data_table_inspection::PropertyEntry& entry, uasset_error* error) {
+                                const uasset_tagged_property_list* list,
+                                const uasset_tagged_stream_range& stream,
+                                const std::uint8_t* payload, std::size_t payload_size,
+                                std::uint32_t ordinal, uasset_data_table_inspection& report,
+                                uasset_data_table_inspection::PropertyEntry& entry,
+                                uasset_error* error) {
     uasset_tagged_property_info tag{};
     tag.struct_size = static_cast<std::uint32_t>(sizeof(tag));
     const uasset_status tag_status = uasset_tagged_property_list_get(list, ordinal, &tag, error);
@@ -144,8 +146,8 @@ uasset_status populate_property(const uasset_package* package_handle, const Pack
 
     uasset_property_value* value = nullptr;
     uasset_error decode_error{};
-    const uasset_status decode_status =
-        uasset_package_decode_property_value(package_handle, &stream, ordinal, &value, &decode_error);
+    const uasset_status decode_status = uasset_package_decode_property_value(
+        package_handle, &stream, ordinal, &value, &decode_error);
     info.value_decode_status = static_cast<std::uint32_t>(decode_status);
     if (decode_status == UASSET_OK && value != nullptr) {
         entry.document = std::move(value->document);
@@ -200,9 +202,9 @@ uasset_status populate_property(const uasset_package* package_handle, const Pack
 
 /** Copies exact custom Data section bytes from the export payload. */
 uasset_status copy_data_section(const uasset_package* package, uint32_t export_index,
-                            std::uint64_t data_offset, std::uint64_t data_size,
-                            const std::uint8_t* payload, std::size_t payload_size,
-                            uasset_data_table_inspection& report, uasset_error* error) {
+                                std::uint64_t data_offset, std::uint64_t data_size,
+                                const std::uint8_t* payload, std::size_t payload_size,
+                                uasset_data_table_inspection& report, uasset_error* error) {
     if (data_offset > payload_size || data_size > payload_size - data_offset) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                             "DataTable Data section exceeds export payload", GSection);
@@ -223,33 +225,36 @@ uasset_status copy_data_section(const uasset_package* package, uint32_t export_i
 }
 
 /** Parses row framing and retains per-row raw byte ranges when valid. */
-uasset_status inspect_rows(const uasset_package* package, const Package& source, uint32_t export_index,
-                       uasset_data_table_inspection& report, uasset_error* error) {
-    uasset_data_table_rows* rows = nullptr;
+uasset_status inspect_rows(const Package& source, uint32_t export_index,
+                           uasset_data_table_inspection& report, uasset_error* error) {
+    libuasset::DataTableRowsData decoded;
     uasset_error rows_error{};
-    const uasset_status rows_status =
-        uasset_package_decode_data_table_rows(package, export_index, &rows, &rows_error);
+    const uasset_status rows_status = guard_tagged_operation(
+        &rows_error,
+        [&]() -> uasset_status {
+            const ValueResult<libuasset::DataTableRowsData> rows =
+                libuasset::decode_data_table_rows(source, export_index);
+            if (!rows) {
+                return set_error(&rows_error, rows.error());
+            }
+            decoded = std::move(*rows);
+            return UASSET_OK;
+        },
+        GSection, "Unexpected DataTable row framing decode failure");
     report.info.rows_decode_status = static_cast<std::uint32_t>(rows_status);
-    if (rows_status != UASSET_OK || rows == nullptr) {
-        if (rows != nullptr) {
-            uasset_data_table_rows_release(rows);
-        }
+    if (rows_status != UASSET_OK) {
         report.info.rows_framing_valid = 0U;
         return UASSET_OK;
     }
-    std::unique_ptr<uasset_data_table_rows, decltype(&uasset_data_table_rows_release)> guard(
-        rows, uasset_data_table_rows_release);
-    const std::uint32_t count = uasset_data_table_rows_count(rows);
+    const std::uint32_t count = static_cast<std::uint32_t>(decoded.rows.size());
     report.rows.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
+        const libuasset::DataTableRowRange& source_row = decoded.rows[index];
         uasset_name_ref name{};
-        std::uint64_t stream_offset = 0U;
-        std::uint64_t stream_length = 0U;
-        const uasset_status row_status =
-            uasset_data_table_rows_get(rows, index, &name, &stream_offset, &stream_length, error);
-        if (row_status != UASSET_OK) {
-            return row_status;
-        }
+        name.index = source_row.name.index;
+        name.number = source_row.name.number;
+        const std::uint64_t stream_offset = source_row.stream_offset;
+        const std::uint64_t stream_length = source_row.stream_length;
         uasset_data_table_inspection::RowEntry row;
         row.info.struct_size = static_cast<std::uint32_t>(sizeof(row.info));
         row.info.ordinal = index;
@@ -292,7 +297,7 @@ uasset_status inspect_rows(const uasset_package* package, const Package& source,
 
 /** Shared DataTable inspection implementation. */
 uasset_status inspect_impl(const uasset_package* package, uint32_t export_index,
-                       uasset_data_table_inspection** out_report, uasset_error* error) {
+                           uasset_data_table_inspection** out_report, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -323,7 +328,8 @@ uasset_status inspect_impl(const uasset_package* package, uint32_t export_index,
             if (discovery != UASSET_OK) {
                 return discovery;
             }
-            std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>
+            std::unique_ptr<uasset_tagged_property_list,
+                            decltype(&uasset_tagged_property_list_release)>
                 list_guard(raw_list, uasset_tagged_property_list_release);
             const std::uint8_t* payload = nullptr;
             std::size_t payload_size = 0U;
@@ -355,28 +361,24 @@ uasset_status inspect_impl(const uasset_package* package, uint32_t export_index,
                 report->info.flags |= UASSET_DATA_TABLE_INSPECTION_UNCLASSIFIED_PROPERTIES_PRESENT;
             }
 
-            std::int32_t num_rows = 0;
-            std::uint64_t data_offset = 0U;
-            std::uint64_t data_size = 0U;
-            std::uint8_t data_is_opaque = 0U;
-            const uasset_status header_status = uasset_package_decode_data_table_header(
-                package, export_index, &num_rows, &data_offset, &data_size, &data_is_opaque, error);
-            if (header_status != UASSET_OK) {
-                return header_status;
+            const ValueResult<libuasset::DataTableHeaderData> header =
+                libuasset::decode_data_table_header(source, export_index, GDataTableHeaderSection);
+            if (!header) {
+                return set_error(error, header.error());
             }
+            const std::uint64_t data_offset = header->data_offset;
+            const std::uint64_t data_size = header->data_size;
             const uasset_status section_status =
                 copy_data_section(package, export_index, data_offset, data_size, payload,
                                   payload_size, *report, error);
             if (section_status != UASSET_OK) {
                 return section_status;
             }
-            report->info.num_rows = num_rows;
-            const uasset_status rows_status =
-                inspect_rows(package, source, export_index, *report, error);
+            report->info.num_rows = header->num_rows;
+            const uasset_status rows_status = inspect_rows(source, export_index, *report, error);
             if (rows_status != UASSET_OK) {
                 return rows_status;
             }
-            (void)data_is_opaque;
             *out_report = report.release();
             return UASSET_OK;
         },
@@ -385,13 +387,44 @@ uasset_status inspect_impl(const uasset_package* package, uint32_t export_index,
 
 } // namespace
 
-uasset_status uasset_package_inspect_data_table(const uasset_package* package, uint32_t export_index,
-                                        uasset_data_table_inspection** out_report, uasset_error* error) {
+uasset_status uasset_package_decode_data_table_header(const uasset_package* package,
+                                                      uint32_t export_index, int32_t* out_num_rows,
+                                                      uint64_t* out_data_offset,
+                                                      uint64_t* out_data_size,
+                                                      uint8_t* out_is_opaque, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_num_rows == nullptr || out_data_offset == nullptr ||
+                out_data_size == nullptr || out_is_opaque == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package and outputs are required", GDataTableHeaderSection);
+            }
+            const Package& source = package->package;
+            const ValueResult<libuasset::DataTableHeaderData> header =
+                libuasset::decode_data_table_header(source, export_index, GDataTableHeaderSection);
+            if (!header) {
+                return set_error(error, header.error());
+            }
+            *out_num_rows = header->num_rows;
+            *out_data_offset = header->data_offset;
+            *out_data_size = header->data_size;
+            *out_is_opaque = 1U;
+            return UASSET_OK;
+        },
+        GDataTableHeaderSection, "Unexpected DataTable header decode failure");
+}
+
+uasset_status uasset_package_inspect_data_table(const uasset_package* package,
+                                                uint32_t export_index,
+                                                uasset_data_table_inspection** out_report,
+                                                uasset_error* error) {
     return inspect_impl(package, export_index, out_report, error);
 }
 
 uasset_status uasset_data_table_inspection_get_info(const uasset_data_table_inspection* report,
-                                            uasset_data_table_inspection_info* out, uasset_error* error) {
+                                                    uasset_data_table_inspection_info* out,
+                                                    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -414,8 +447,9 @@ uint32_t uasset_data_table_inspection_property_count(const uasset_data_table_ins
 }
 
 uasset_status uasset_data_table_inspection_get_property(const uasset_data_table_inspection* report,
-                                                uint32_t index, uasset_data_table_property_info* out,
-                                                uasset_error* error) {
+                                                        uint32_t index,
+                                                        uasset_data_table_property_info* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -431,12 +465,13 @@ uasset_status uasset_data_table_inspection_get_property(const uasset_data_table_
         GSection, "Unexpected DataTable property read failure");
 }
 
-uasset_status uasset_data_table_inspection_get_property_name(const uasset_data_table_inspection* report,
-                                                     uint32_t index, uasset_string* out,
-                                                     uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_property_name(const uasset_data_table_inspection* report,
+                                               uint32_t index, uasset_string* out,
+                                               uasset_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Property name output is required",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Property name output is required", GSection);
     }
     if (report == nullptr || index >= report->properties.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -450,9 +485,10 @@ uasset_status uasset_data_table_inspection_get_property_name(const uasset_data_t
         GSection, "Unexpected DataTable property name copy failure");
 }
 
-uasset_status uasset_data_table_inspection_get_property_type_name(const uasset_data_table_inspection* report,
-                                                          uint32_t index, uasset_string* out,
-                                                          uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_property_type_name(const uasset_data_table_inspection* report,
+                                                    uint32_t index, uasset_string* out,
+                                                    uasset_error* error) {
     if (out == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Property type name output is required", GSection);
@@ -469,10 +505,10 @@ uasset_status uasset_data_table_inspection_get_property_type_name(const uasset_d
         GSection, "Unexpected DataTable property type name copy failure");
 }
 
-uasset_status uasset_data_table_inspection_get_property_raw_value(const uasset_data_table_inspection* report,
-                                                          uint32_t index,
-                                                          const std::uint8_t** out_data,
-                                                          std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_property_raw_value(const uasset_data_table_inspection* report,
+                                                    uint32_t index, const std::uint8_t** out_data,
+                                                    std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -490,9 +526,10 @@ uasset_status uasset_data_table_inspection_get_property_raw_value(const uasset_d
         GSection, "Unexpected DataTable property raw value read failure");
 }
 
-uasset_status uasset_data_table_inspection_get_property_value(const uasset_data_table_inspection* report,
-                                                      uint32_t index, uasset_property_value** out_value,
-                                                      uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_property_value(const uasset_data_table_inspection* report,
+                                                uint32_t index, uasset_property_value** out_value,
+                                                uasset_error* error) {
     if (report == nullptr || out_value == nullptr || index >= report->properties.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Inspection report, property index and value output are required",
@@ -511,7 +548,8 @@ uasset_status uasset_data_table_inspection_get_property_value(const uasset_data_
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            std::unique_ptr<uasset_property_value> value = std::make_unique<uasset_property_value>();
+            std::unique_ptr<uasset_property_value> value =
+                std::make_unique<uasset_property_value>();
             value->document = property.document;
             *out_value = value.release();
             return UASSET_OK;
@@ -526,8 +564,9 @@ uint32_t uasset_data_table_inspection_row_count(const uasset_data_table_inspecti
     return static_cast<std::uint32_t>(report->rows.size());
 }
 
-uasset_status uasset_data_table_inspection_get_row(const uasset_data_table_inspection* report, uint32_t index,
-                                           uasset_data_table_row_info* out, uasset_error* error) {
+uasset_status uasset_data_table_inspection_get_row(const uasset_data_table_inspection* report,
+                                                   uint32_t index, uasset_data_table_row_info* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -544,7 +583,8 @@ uasset_status uasset_data_table_inspection_get_row(const uasset_data_table_inspe
 }
 
 uasset_status uasset_data_table_inspection_get_row_name(const uasset_data_table_inspection* report,
-                                                uint32_t index, uasset_string* out, uasset_error* error) {
+                                                        uint32_t index, uasset_string* out,
+                                                        uasset_error* error) {
     if (out == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Row name output is required",
                             GSection);
@@ -555,13 +595,16 @@ uasset_status uasset_data_table_inspection_get_row_name(const uasset_data_table_
     }
     return guard_tagged_operation(
         error,
-        [&]() -> uasset_status { return make_uasset_string(report->rows[index].name_text, out, error); },
+        [&]() -> uasset_status {
+            return make_uasset_string(report->rows[index].name_text, out, error);
+        },
         GSection, "Unexpected DataTable row name copy failure");
 }
 
-uasset_status uasset_data_table_inspection_get_row_raw_bytes(const uasset_data_table_inspection* report,
-                                                     uint32_t index, const std::uint8_t** out_data,
-                                                     std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_row_raw_bytes(const uasset_data_table_inspection* report,
+                                               uint32_t index, const std::uint8_t** out_data,
+                                               std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -586,9 +629,10 @@ uasset_status uasset_data_table_inspection_get_row_raw_bytes(const uasset_data_t
         GSection, "Unexpected DataTable row raw bytes read failure");
 }
 
-uasset_status uasset_data_table_inspection_get_data_section_raw(const uasset_data_table_inspection* report,
-                                                        const std::uint8_t** out_data,
-                                                        std::size_t* out_size, uasset_error* error) {
+uasset_status
+uasset_data_table_inspection_get_data_section_raw(const uasset_data_table_inspection* report,
+                                                  const std::uint8_t** out_data,
+                                                  std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

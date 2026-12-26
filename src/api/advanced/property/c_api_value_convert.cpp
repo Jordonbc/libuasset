@@ -5,12 +5,12 @@
 #include <span>
 #include <string>
 
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 
 #include "property/property_values.h"
 #include "property/property_values_detail.h"
-#include "property/values_internal.h"
 
 namespace {
 
@@ -38,11 +38,12 @@ constexpr std::uint64_t GMaxStreamBytes = 16U << 20;
 namespace {
 
 /** Decodes and converts one property value using already validated options. */
-uasset_status decode_property_value_as(const uasset_package* package, const uasset_tagged_stream_range* range,
-                                   uint32_t property_ordinal,
-                                   const uasset_value_type_desc* destination_type,
-                                   const uasset_value_decode_options* options,
-                                   uasset_property_value** out_value, uasset_error* error) {
+uasset_status decode_property_value_as(const uasset_package* package,
+                                       const uasset_tagged_stream_range* range,
+                                       uint32_t property_ordinal,
+                                       const uasset_value_type_desc* destination_type,
+                                       const uasset_value_decode_options* options,
+                                       uasset_property_value** out_value, uasset_error* error) {
     if (package == nullptr || range == nullptr || destination_type == nullptr ||
         out_value == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -53,14 +54,16 @@ uasset_status decode_property_value_as(const uasset_package* package, const uass
         return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                             "Tagged stream exceeds the bounded decode stream size", GSection);
     }
+    libuasset::c_api_detail::PublicEnumSchemaResolver resolver_state;
     libuasset::EnumSchemaResolver resolver;
-    const uasset_status option_status = parse_value_decode_options(options, resolver, error);
+    const uasset_status option_status =
+        parse_value_decode_options(options, resolver_state, resolver, error);
     if (option_status != UASSET_OK) {
         return option_status;
     }
     const ValueResult<PropertyTypeSpec> parsed_descriptor =
-        libuasset::value_detail::parse_value_type_descriptor(destination_type,
-                                                             package->package.limits);
+        libuasset::c_api_detail::parse_public_value_type_descriptor(destination_type,
+                                                                    package->package.limits);
     if (!parsed_descriptor) {
         return set_error(error, parsed_descriptor.error());
     }
@@ -114,11 +117,10 @@ uasset_status decode_property_value_as(const uasset_package* package, const uass
 
 } // namespace
 
-uasset_status uasset_package_decode_property_value_as(const uasset_package* package,
-                                              const uasset_tagged_stream_range* range,
-                                              uint32_t property_ordinal,
-                                              const uasset_value_type_desc* destination_type,
-                                              uasset_property_value** out_value, uasset_error* error) {
+uasset_status uasset_package_decode_property_value_as(
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_type_desc* destination_type,
+    uasset_property_value** out_value, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -129,9 +131,10 @@ uasset_status uasset_package_decode_property_value_as(const uasset_package* pack
 }
 
 uasset_status uasset_package_decode_property_value_as_with_options(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_value_type_desc* destination_type, const uasset_value_decode_options* options,
-    uasset_property_value** out_value, uasset_error* error) {
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_type_desc* destination_type,
+    const uasset_value_decode_options* options, uasset_property_value** out_value,
+    uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -141,10 +144,10 @@ uasset_status uasset_package_decode_property_value_as_with_options(
         GSection, "Unexpected property value conversion failure");
 }
 
-uasset_status uasset_property_value_get_conversion_diagnostic(const uasset_property_value* value,
-                                                      uint32_t index,
-                                                      uasset_conversion_diagnostic_info* out_info,
-                                                      uasset_string* out_message, uasset_error* error) {
+uasset_status
+uasset_property_value_get_conversion_diagnostic(const uasset_property_value* value, uint32_t index,
+                                                uasset_conversion_diagnostic_info* out_info,
+                                                uasset_string* out_message, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -43,31 +43,30 @@ typedef struct uasset_numeric_value {
  * elements). swapped=0 for little endian, 1 for big endian. No tag is consumed.
  * On failure, out is unchanged. Unknown kind or invalid argument: INVALID_ARGUMENT;
  * wrong wire size: MALFORMED_PROPERTY. error may be NULL. */
-UASSET_API uasset_status uasset_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
-                                   uasset_numeric_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
+                                               size_t size, uasset_numeric_value* out,
+                                               uasset_error* error);
 
 /** Encode the selected member of value to exactly its wire width. swapped is 0
  * (little endian) or 1 (big endian). On any error no output bytes are changed.
  * The destination size must be the exact width. error may be NULL. */
-UASSET_API uasset_status uasset_numeric_encode(const uasset_numeric_value* value, uint8_t swapped, uint8_t* out,
-                                   size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_numeric_encode(const uasset_numeric_value* value, uint8_t swapped,
+                                               uint8_t* out, size_t size, uasset_error* error);
 
 /** Decode a tagged scalar by zero-based ordinal (excluding the terminator) in
  * the specified stream. Dispatches on the stored type, not the tag's Size.
  * Unknown, skipped or native/opaque values return UNSUPPORTED_OPERATION. */
-UASSET_API uasset_status uasset_package_get_numeric_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t property_index, uasset_numeric_value* out,
-                                                 uasset_error* error);
+UASSET_API uasset_status uasset_package_get_numeric_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_index,
+    uasset_numeric_value* out, uasset_error* error);
 
 /** Modify one existing numeric property. The supplied kind must match the
  * on-disk type exactly. No tags are inserted, no payload size or offsets are
  * changed, and all bytes outside the selected value are preserved. No mutation
  * occurs on failure. Persist the package with the normal package writer. */
-UASSET_API uasset_status uasset_package_set_numeric_property(uasset_package* package,
-                                                 const uasset_tagged_stream_range* range,
-                                                 uint32_t property_index,
-                                                 const uasset_numeric_value* value, uasset_error* error);
+UASSET_API uasset_status uasset_package_set_numeric_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_index,
+    const uasset_numeric_value* value, uasset_error* error);
 
 #ifdef __cplusplus
 }

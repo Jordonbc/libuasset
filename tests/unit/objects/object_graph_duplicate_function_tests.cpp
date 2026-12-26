@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -121,7 +121,7 @@ PackageOwner make_package(bool swapped, bool include_duplicate_fields = true) {
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK &&
+                                    &export_index, nullptr) == UASSET_OK &&
           export_index == 0U);
     return package;
 }
@@ -162,7 +162,7 @@ void test_endian(bool swapped) {
     options.duplicate_archive = 1U;
     uasset_object_graph* duplicate = nullptr;
     CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate,
-                                                     nullptr) == UASSET_OK &&
+                                                         nullptr) == UASSET_OK &&
           duplicate != nullptr);
     if (duplicate != nullptr) {
         CHECK(uasset_object_graph_edge_count(duplicate) == 3U);
@@ -189,18 +189,18 @@ void test_endian(bool swapped) {
         reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U));
     uasset_object_graph_build_options invalid = options;
     invalid.duplicate_archive = 2U;
-    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_build_object_graph_with_options(
+              package.get(), &invalid, &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
     invalid = options;
     invalid.struct_size = 1U;
-    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_build_object_graph_with_options(
+              package.get(), &invalid, &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
     invalid = options;
     invalid.reserved[2] = 1U;
-    CHECK(uasset_package_build_object_graph_with_options(package.get(), &invalid, &unchanged,
-                                                     nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_package_build_object_graph_with_options(
+              package.get(), &invalid, &unchanged, nullptr) == UASSET_ERROR_INVALID_ARGUMENT &&
           unchanged == reinterpret_cast<uasset_object_graph*>(static_cast<uintptr_t>(0x1234U)));
     CHECK(uasset_package_build_object_graph_with_options(nullptr, &options, &unchanged, nullptr) ==
               UASSET_ERROR_INVALID_ARGUMENT &&
@@ -226,7 +226,7 @@ void test_truncated_duplicate_fields(bool swapped) {
     options.duplicate_archive = 1U;
     uasset_object_graph* duplicate = nullptr;
     CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate,
-                                                     nullptr) == UASSET_OK &&
+                                                         nullptr) == UASSET_OK &&
           duplicate != nullptr);
     if (duplicate != nullptr) {
         CHECK(uasset_object_graph_edge_count(duplicate) == 0U);

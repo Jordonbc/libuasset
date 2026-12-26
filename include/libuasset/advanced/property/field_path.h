@@ -1,8 +1,8 @@
 #ifndef LIBUASSET_ADVANCED_PROPERTY_FIELD_PATH_H
 #define LIBUASSET_ADVANCED_PROPERTY_FIELD_PATH_H
 
-#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/tagged.h>
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -59,14 +59,14 @@ typedef struct uasset_field_path_view {
  * empty path. On success release the value with uasset_field_path_release; out is
  * unchanged on error. error may be NULL.
  */
-UASSET_API uasset_status uasset_package_get_field_path_property(uasset_package* package,
-                                                    const uasset_tagged_stream_range* range,
-                                                    uint32_t ordinal, uasset_field_path_value** out,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_get_field_path_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_field_path_value** out, uasset_error* error);
 
 /** Borrow the decoded fields of a FieldPath value. */
-UASSET_API uasset_status uasset_field_path_get_view(const uasset_field_path_value* value, uasset_field_path_view* out,
-                                        uasset_error* error);
+UASSET_API uasset_status uasset_field_path_get_view(const uasset_field_path_value* value,
+                                                    uasset_field_path_view* out,
+                                                    uasset_error* error);
 
 /** Release a decoded FieldPath value. NULL is accepted. */
 UASSET_API void uasset_field_path_release(uasset_field_path_value* value);
@@ -98,13 +98,15 @@ typedef struct uasset_field_path_spec {
 
 /** Encode one FieldPathProperty value using the package versions and names. */
 UASSET_API uasset_status uasset_package_encode_field_path_value(const uasset_package* package,
-                                                    const uasset_field_path_spec* value,
-                                                    uint8_t** out_data, size_t* out_size,
-                                                    uasset_error* error);
+                                                                const uasset_field_path_spec* value,
+                                                                uint8_t** out_data,
+                                                                size_t* out_size,
+                                                                uasset_error* error);
 
 /** Report whether the stored package versions serialize the FieldPath owner. */
 UASSET_API uasset_status uasset_package_field_path_owner_serialized(const uasset_package* package,
-                                                        uint8_t* out_serialized, uasset_error* error);
+                                                                    uint8_t* out_serialized,
+                                                                    uasset_error* error);
 
 #ifdef __cplusplus
 }

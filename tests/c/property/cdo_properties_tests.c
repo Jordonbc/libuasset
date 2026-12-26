@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/cdo_properties.h>
 #include <libuasset/advanced/property/property_delta.h>
 #include <libuasset/advanced/schema/schema.h>
@@ -171,7 +171,7 @@ static int test_cdo(void) {
     put_name(&schema_wire, ni[N_NONE]);
     put_u8(&schema_wire, 0U);
     if (uasset_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
-                                      &consumed, &error) != UASSET_OK) {
+                                          &consumed, &error) != UASSET_OK) {
         goto fail;
     }
     memset(&stream, 0, sizeof(stream));
@@ -205,8 +205,8 @@ static int test_cdo(void) {
             goto fail;
         }
     }
-    if (uasset_package_get_export_payload(package, 0U, &payload_before, &payload_size_before, &error) !=
-        UASSET_OK) {
+    if (uasset_package_get_export_payload(package, 0U, &payload_before, &payload_size_before,
+                                          &error) != UASSET_OK) {
         goto fail;
     }
     memcpy(saved_payload, payload_before, payload_size_before);
@@ -237,7 +237,8 @@ static int test_cdo(void) {
     fields[2].root_type.index = ni[N_INT];
     fields[2].default_value = int_d7;
     fields[2].default_value_size = 4U;
-    fields[3].flags = UASSET_PROPERTY_DELTA_HAS_SCHEMA_NODE | UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+    fields[3].flags =
+        UASSET_PROPERTY_DELTA_HAS_SCHEMA_NODE | UASSET_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[3].schema_node_index = 1U;
     fields[3].default_value = int_d9;
     fields[3].default_value_size = 4U;
@@ -266,36 +267,37 @@ static int test_cdo(void) {
     }
     if (uasset_property_delta_result_get_field(result, 0U, &field_result, &error) != UASSET_OK ||
         (field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) == 0U ||
-        uasset_property_delta_result_get_value(result, 0U, &value, &error) != UASSET_OK || value == NULL ||
-        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        uasset_property_delta_result_get_value(result, 0U, &value, &error) != UASSET_OK ||
+        value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 5) {
         goto fail;
     }
     if (uasset_property_delta_result_get_field(result, 1U, &field_result, &error) != UASSET_OK ||
         (field_result.flags & UASSET_PROPERTY_DELTA_PRESENT) == 0U ||
-        uasset_property_delta_result_get_value(result, 1U, &value, &error) != UASSET_OK || value == NULL ||
-        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        uasset_property_delta_result_get_value(result, 1U, &value, &error) != UASSET_OK ||
+        value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_VALUE_FSTRING) {
         goto fail;
     }
     if (uasset_property_delta_result_get_field(result, 2U, &field_result, &error) != UASSET_OK ||
         (field_result.flags & UASSET_PROPERTY_DELTA_SKIPPED_SERIALIZE) == 0U ||
         (field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) == 0U ||
-        uasset_property_delta_result_get_value(result, 2U, &value, &error) != UASSET_OK || value == NULL ||
-        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        uasset_property_delta_result_get_value(result, 2U, &value, &error) != UASSET_OK ||
+        value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 7) {
         goto fail;
     }
     if (uasset_property_delta_result_get_field(result, 3U, &field_result, &error) != UASSET_OK ||
         (field_result.flags & UASSET_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) == 0U ||
-        uasset_property_delta_result_get_value(result, 3U, &value, &error) != UASSET_OK || value == NULL ||
-        uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
+        uasset_property_delta_result_get_value(result, 3U, &value, &error) != UASSET_OK ||
+        value == NULL || uasset_property_value_get_node(value, 0U, &node, &error) != UASSET_OK ||
         node.kind != UASSET_VALUE_INT32 || node.numeric.value.i32 != 9) {
         goto fail;
     }
     if (uasset_property_delta_result_get_field(result, 4U, &field_result, &error) != UASSET_OK ||
         (field_result.flags & UASSET_PROPERTY_DELTA_UNRESOLVED) == 0U ||
-        uasset_property_delta_result_get_value(result, 4U, &value, &error) != UASSET_OK || value != NULL) {
+        uasset_property_delta_result_get_value(result, 4U, &value, &error) != UASSET_OK ||
+        value != NULL) {
         goto fail;
     }
     uasset_property_delta_result_release(result);
@@ -315,7 +317,8 @@ static int test_cdo(void) {
     if (uasset_package_resolve_cdo_properties(package, 2U, schema, &context, &result, &error) ==
             UASSET_OK ||
         result != (uasset_property_delta_result*)(uintptr_t)1U ||
-        (error.code != UASSET_ERROR_MALFORMED_PROPERTY && error.code != UASSET_ERROR_MALFORMED_STRUCTURE)) {
+        (error.code != UASSET_ERROR_MALFORMED_PROPERTY &&
+         error.code != UASSET_ERROR_MALFORMED_STRUCTURE)) {
         fprintf(stderr, "malformed CDO status mismatch: %d %s\n", error.code, error.message);
         goto fail;
     }
@@ -333,8 +336,8 @@ static int test_cdo(void) {
         result != (uasset_property_delta_result*)(uintptr_t)1U) {
         goto fail;
     }
-    if (uasset_package_get_export_payload(package, 0U, &payload_after, &payload_size_after, &error) !=
-            UASSET_OK ||
+    if (uasset_package_get_export_payload(package, 0U, &payload_after, &payload_size_after,
+                                          &error) != UASSET_OK ||
         payload_size_after != payload_size_before ||
         memcmp(payload_after, saved_payload, payload_size_before) != 0) {
         goto fail;

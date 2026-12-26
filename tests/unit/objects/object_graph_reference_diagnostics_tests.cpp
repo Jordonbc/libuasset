@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_graph.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -171,7 +171,7 @@ void add_export(Owner& package, std::int32_t class_ref, std::int32_t outer,
     info.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t index = 0U;
     CHECK(uasset_package_add_export(package.get(), &info, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     CHECK(index == expected_index);
 }
 
@@ -278,7 +278,7 @@ void test_diagnostics(bool swapped) {
     const std::uint8_t* marker_data = nullptr;
     std::size_t marker_size = 0U;
     CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 0U, &marker_data, &marker_size,
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> expected_marker = expected_present_marker(swapped);
     CHECK(marker_size == expected_marker.size() && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == expected_marker.size()) {
@@ -297,7 +297,7 @@ void test_diagnostics(bool swapped) {
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
     CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 1U, &marker_data, &marker_size,
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
     CHECK(marker_size == kAbsentMarkerSize && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == kAbsentMarkerSize) {
         const std::uint8_t zeros[kAbsentMarkerSize] = {0U, 0U, 0U, 0U};
@@ -313,7 +313,7 @@ void test_diagnostics(bool swapped) {
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
     CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 2U, &marker_data, &marker_size,
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
     CHECK(marker_size == 0U && marker_data == nullptr);
 
     CHECK(uasset_object_graph_get_export_node(graph, 3U, &node, nullptr) == UASSET_OK);
@@ -354,7 +354,8 @@ void test_diagnostics(bool swapped) {
           edge.target_is_valid == 0U);
     CHECK(uasset_object_graph_get_edge(graph, 3U, &edge, nullptr) == UASSET_OK);
     CHECK(edge.target_package_index == 0 &&
-          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL && edge.target_is_valid == 1U);
+          edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_NULL &&
+          edge.target_is_valid == 1U);
     CHECK(uasset_object_graph_get_edge(graph, 4U, &edge, nullptr) == UASSET_OK);
     CHECK(edge.kind == UASSET_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
           edge.target_resolution == UASSET_OBJECT_GRAPH_RESOLUTION_SOFT_PATH &&
@@ -363,10 +364,10 @@ void test_diagnostics(bool swapped) {
           edge.soft_package_name.index == static_cast<std::int32_t>(N_SOFT_PACKAGE) &&
           edge.soft_asset_name.index == static_cast<std::int32_t>(N_SOFT_ASSET));
 
-    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 99U, &marker_data, &marker_size,
-                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(graph, 0U, nullptr, &marker_size,
-                                                          nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(
+              graph, 99U, &marker_data, &marker_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_object_graph_get_export_lazy_guid_annotation(
+              graph, 0U, nullptr, &marker_size, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_object_graph_release(graph);
 }
 

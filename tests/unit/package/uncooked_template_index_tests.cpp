@@ -45,7 +45,7 @@ Package make_authored_package() {
         info.object_name.index = static_cast<std::int32_t>(name);
         info.first_export_dependency = -1;
         if (uasset_package_add_export(fresh.get(), &info, kPayload, sizeof(kPayload), &index,
-                                  nullptr) != UASSET_OK) {
+                                      nullptr) != UASSET_OK) {
             return Package(nullptr, uasset_package_release);
         }
     }
@@ -123,8 +123,8 @@ bool refuses_authoring(std::int32_t ue4, const std::filesystem::path& output_dir
         }
     }
     const auto utf8 = output.u8string();
-    if (uasset_package_write_file(package.get(), reinterpret_cast<const char*>(utf8.c_str()), &write,
-                              &error) != UASSET_ERROR_MALFORMED_STRUCTURE ||
+    if (uasset_package_write_file(package.get(), reinterpret_cast<const char*>(utf8.c_str()),
+                                  &write, &error) != UASSET_ERROR_MALFORMED_STRUCTURE ||
         !diagnostic_is_template(error)) {
         return false;
     }
@@ -143,7 +143,8 @@ bool preserves_loaded_value() {
         return false;
     }
     const OwnedBytes source(bytes, uasset_buffer_release);
-    const Package seed(uasset_package_open_memory(bytes, size, nullptr, nullptr), uasset_package_release);
+    const Package seed(uasset_package_open_memory(bytes, size, nullptr, nullptr),
+                       uasset_package_release);
     if (!seed || !seed->package.summary.has_saved_hash ||
         seed->package.summary.payload_toc_offset > 0) {
         return false;

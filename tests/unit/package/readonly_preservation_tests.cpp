@@ -1,13 +1,13 @@
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/bulk_data.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/section_inspection.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/advanced/package/thumbnail.h>
 #include <libuasset/advanced/package/trailer.h>
 #include <libuasset/advanced/validation/semantic_validation.h>
@@ -321,15 +321,17 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     uasset_string text{};
     CHECK(uasset_package_get_package_name(package, &text, &error) == UASSET_OK);
     release_string(text);
-    CHECK(uasset_package_describe_flags(package, info.effective_package_flags, &text, &error) == UASSET_OK);
+    CHECK(uasset_package_describe_flags(package, info.effective_package_flags, &text, &error) ==
+          UASSET_OK);
     release_string(text);
     uasset_engine_version_info version{};
     CHECK(uasset_package_get_engine_version(package, UASSET_ENGINE_VERSION_SAVED, &version, &text,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     release_string(text);
     uasset_guid_info guid{};
     uasset_string guid_text{};
-    CHECK(uasset_package_get_guid(package, UASSET_GUID_PERSISTENT, &guid, &guid_text, &error) == UASSET_OK);
+    CHECK(uasset_package_get_guid(package, UASSET_GUID_PERSISTENT, &guid, &guid_text, &error) ==
+          UASSET_OK);
     release_string(guid_text);
 
     const std::uint32_t section_count = uasset_package_section_count(package);
@@ -343,7 +345,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     const std::uint8_t* payload_before = nullptr;
     std::size_t payload_before_size = 0U;
     CHECK(uasset_package_get_export_payload(package, 0U, &payload_before, &payload_before_size,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     std::vector<std::uint8_t> payload_bytes;
     if (payload_before != nullptr && payload_before_size > 0U) {
         payload_bytes.assign(payload_before, payload_before + payload_before_size);
@@ -353,7 +355,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     uasset_string parent_class{};
     uasset_string generated_class{};
     CHECK(uasset_package_get_export_metadata(package, 0U, &export_metadata, &parent_class,
-                                         &generated_class, &error) == UASSET_OK);
+                                             &generated_class, &error) == UASSET_OK);
     release_string(parent_class);
     release_string(generated_class);
 
@@ -365,13 +367,14 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     const std::uint32_t metadata_objects = uasset_package_metadata_object_count(package);
     for (std::uint32_t index = 0U; index < metadata_objects; ++index) {
         std::uint32_t tag_count = 0U;
-        CHECK(uasset_package_get_metadata_object(package, index, &text, &tag_count, &error) == UASSET_OK);
+        CHECK(uasset_package_get_metadata_object(package, index, &text, &tag_count, &error) ==
+              UASSET_OK);
         release_string(text);
         for (std::uint32_t tag = 0U; tag < tag_count; ++tag) {
             uasset_string key{};
             uasset_string value{};
-            CHECK(uasset_package_get_metadata_object_tag(package, index, tag, &key, &value, &error) ==
-                  UASSET_OK);
+            CHECK(uasset_package_get_metadata_object_tag(package, index, tag, &key, &value,
+                                                         &error) == UASSET_OK);
             release_string(key);
             release_string(value);
         }
@@ -390,9 +393,10 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         std::int32_t package_index = 0;
         std::uint32_t name_count = 0U;
         CHECK(uasset_package_get_searchable_name_entry(package, entry, &package_index, &name_count,
-                                                   &error) == UASSET_OK);
+                                                       &error) == UASSET_OK);
         for (std::uint32_t name = 0U; name < name_count; ++name) {
-            CHECK(uasset_package_get_searchable_name(package, entry, name, &text, &error) == UASSET_OK);
+            CHECK(uasset_package_get_searchable_name(package, entry, name, &text, &error) ==
+                  UASSET_OK);
             release_string(text);
         }
     }
@@ -402,7 +406,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         uasset_gatherable_text_info entry_info{};
         uasset_string source_string{};
         CHECK(uasset_package_get_gatherable_text_entry(package, index, &entry_info, &text,
-                                                   &source_string, &error) == UASSET_OK);
+                                                       &source_string, &error) == UASSET_OK);
         release_string(text);
         release_string(source_string);
         for (std::uint32_t context = 0U; context < entry_info.context_count; ++context) {
@@ -410,8 +414,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
             uasset_string site_description{};
             uasset_string dev_notes{};
             CHECK(uasset_package_get_gatherable_text_context(package, index, context, &context_info,
-                                                         &text, &site_description, &dev_notes,
-                                                         &error) == UASSET_OK);
+                                                             &text, &site_description, &dev_notes,
+                                                             &error) == UASSET_OK);
             release_string(text);
             release_string(site_description);
             release_string(dev_notes);
@@ -422,13 +426,14 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     for (std::uint32_t index = 0U; index < thumbnails; ++index) {
         uasset_thumbnail_info thumbnail{};
         uasset_string object_class{};
-        CHECK(uasset_package_get_thumbnail(package, index, &thumbnail, &object_class, &text, &error) ==
-              UASSET_OK);
+        CHECK(uasset_package_get_thumbnail(package, index, &thumbnail, &object_class, &text,
+                                           &error) == UASSET_OK);
         release_string(object_class);
         release_string(text);
         const std::uint8_t* data = nullptr;
         std::size_t size = 0U;
-        CHECK(uasset_package_get_thumbnail_payload(package, index, &data, &size, &error) == UASSET_OK);
+        CHECK(uasset_package_get_thumbnail_payload(package, index, &data, &size, &error) ==
+              UASSET_OK);
     }
 
     uasset_world_tile_info tile{};
@@ -448,15 +453,15 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         std::int32_t package_index = 0;
         std::uint32_t resource_count = 0U;
         CHECK(uasset_package_get_import_type_hierarchy_entry(package, entry, &package_index,
-                                                         &resource_count, &error) == UASSET_OK);
+                                                             &resource_count, &error) == UASSET_OK);
         for (std::uint32_t resource = 0U; resource < resource_count; ++resource) {
             uasset_string type_name{};
             uasset_string package_name{};
             uasset_string class_name{};
             uasset_string class_package{};
             CHECK(uasset_package_get_import_type_resource(package, entry, resource, &type_name,
-                                                      &package_name, &class_name, &class_package,
-                                                      &error) == UASSET_OK);
+                                                          &package_name, &class_name,
+                                                          &class_package, &error) == UASSET_OK);
             release_string(type_name);
             release_string(package_name);
             release_string(class_name);
@@ -464,24 +469,26 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         }
     }
 
-    for (std::uint32_t index = 0U; index < uasset_package_preload_dependency_count(package); ++index) {
+    for (std::uint32_t index = 0U; index < uasset_package_preload_dependency_count(package);
+         ++index) {
         std::int32_t dependency = 0;
-        CHECK(uasset_package_get_preload_dependency(package, index, &dependency, &error) == UASSET_OK);
+        CHECK(uasset_package_get_preload_dependency(package, index, &dependency, &error) ==
+              UASSET_OK);
     }
 
     for (std::uint32_t index = 0U; index < uasset_package_asset_registry_object_count(package);
          ++index) {
         std::uint32_t tag_count = 0U;
         uasset_string class_name{};
-        CHECK(uasset_package_get_asset_registry_object(package, index, &text, &class_name, &tag_count,
-                                                   &error) == UASSET_OK);
+        CHECK(uasset_package_get_asset_registry_object(package, index, &text, &class_name,
+                                                       &tag_count, &error) == UASSET_OK);
         release_string(text);
         release_string(class_name);
         for (std::uint32_t tag = 0U; tag < tag_count; ++tag) {
             uasset_string key{};
             uasset_string value{};
-            CHECK(uasset_package_get_asset_registry_tag(package, index, tag, &key, &value, &error) ==
-                  UASSET_OK);
+            CHECK(uasset_package_get_asset_registry_tag(package, index, tag, &key, &value,
+                                                        &error) == UASSET_OK);
             release_string(key);
             release_string(value);
         }
@@ -492,15 +499,16 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         uasset_name_ref name{};
         std::uint32_t flags = 0U;
         CHECK(uasset_package_get_asset_registry_extra_dependency(package, index, &name, &flags,
-                                                             &error) == UASSET_OK);
+                                                                 &error) == UASSET_OK);
     }
-    for (std::uint32_t word = 0U; word < uasset_package_asset_registry_bitset_word_count(
-                                             package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME);
+    for (std::uint32_t word = 0U;
+         word < uasset_package_asset_registry_bitset_word_count(
+                    package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME);
          ++word) {
         std::uint32_t value = 0U;
         CHECK(uasset_package_get_asset_registry_bitset_word(
-                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, word, &value, &error) ==
-              UASSET_OK);
+                  package, UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, word, &value,
+                  &error) == UASSET_OK);
     }
 
     uasset_trailer_info trailer{};
@@ -518,7 +526,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         uasset_string section{};
         uasset_string message{};
         CHECK(uasset_package_get_diagnostic_detail(package, index, &diagnostic, &category, &section,
-                                               &message, &error) == UASSET_OK);
+                                                   &message, &error) == UASSET_OK);
         release_string(category);
         release_string(section);
         release_string(message);
@@ -533,8 +541,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
             uasset_severity severity = UASSET_SEVERITY_INFO;
             uasset_string section{};
             uasset_string message{};
-            CHECK(uasset_semantic_validation_report_get(report, index, &severity, &section, &message,
-                                                    &error) == UASSET_OK);
+            CHECK(uasset_semantic_validation_report_get(report, index, &severity, &section,
+                                                        &message, &error) == UASSET_OK);
             release_string(section);
             release_string(message);
         }
@@ -543,8 +551,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
 
     const std::uint8_t* payload_after = nullptr;
     std::size_t payload_after_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 0U, &payload_after, &payload_after_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &payload_after, &payload_after_size,
+                                            &error) == UASSET_OK);
     CHECK(payload_after_size == payload_before_size);
     if (payload_after_size == payload_bytes.size() && payload_after_size > 0U) {
         CHECK(std::memcmp(payload_after, payload_bytes.data(), payload_bytes.size()) == 0);
@@ -566,7 +574,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     }
     uasset_package_release(package);
     if (written != nullptr) {
-        uasset_package* reopened = uasset_package_open_memory(written, written_size, nullptr, &error);
+        uasset_package* reopened =
+            uasset_package_open_memory(written, written_size, nullptr, &error);
         CHECK(reopened != nullptr);
         if (reopened != nullptr) {
             uasset_package_info reopened_info{};
@@ -579,8 +588,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
 
     CHECK(package_bytes == original);
     uasset_package_inspection* inspection = uasset_package_inspection_open_memory(
-        package_bytes.data(), package_bytes.size(), static_cast<std::uint32_t>(UASSET_INSPECTION_ALL),
-        nullptr, &error);
+        package_bytes.data(), package_bytes.size(),
+        static_cast<std::uint32_t>(UASSET_INSPECTION_ALL), nullptr, &error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         uasset_package_inspection_summary summary{};
@@ -601,7 +610,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
                   UASSET_OK);
         }
         uasset_trailer_info inspected_trailer{};
-        CHECK(uasset_package_inspection_trailer_info(inspection, &inspected_trailer, &error) == UASSET_OK);
+        CHECK(uasset_package_inspection_trailer_info(inspection, &inspected_trailer, &error) ==
+              UASSET_OK);
         uasset_package_inspection_release(inspection);
     }
     CHECK(package_bytes == original);
@@ -630,19 +640,22 @@ void exercise_local_trailer_preservation(const std::vector<std::uint8_t>& base, 
     if (trailer.entry_count == 1U) {
         uasset_trailer_entry_info entry{};
         uasset_string access_mode{};
-        CHECK(uasset_package_get_trailer_entry(package, 0U, &entry, &access_mode, &error) == UASSET_OK);
+        CHECK(uasset_package_get_trailer_entry(package, 0U, &entry, &access_mode, &error) ==
+              UASSET_OK);
         CHECK(entry.access_mode == kTrailerEntryAccessModeLocal);
         CHECK(entry.compressed_size == expected_payload.size());
         CHECK(entry.raw_size == raw.size());
         release_string(access_mode);
         const std::uint8_t* data = nullptr;
         std::size_t size = 0U;
-        CHECK(uasset_package_get_trailer_local_payload(package, 0U, &data, &size, &error) == UASSET_OK);
+        CHECK(uasset_package_get_trailer_local_payload(package, 0U, &data, &size, &error) ==
+              UASSET_OK);
         CHECK(size == expected_payload.size());
         if (size == expected_payload.size() && data != nullptr) {
             CHECK(std::memcmp(data, expected_payload.data(), size) == 0);
         }
-        CHECK(uasset_package_validate_trailer_local_uncompressed_header(package, 0U, &error) == UASSET_OK);
+        CHECK(uasset_package_validate_trailer_local_uncompressed_header(package, 0U, &error) ==
+              UASSET_OK);
     }
     CHECK(package_bytes == original);
 
@@ -658,7 +671,7 @@ void exercise_local_trailer_preservation(const std::vector<std::uint8_t>& base, 
             uasset_trailer_entry_info entry{};
             uasset_string access_mode{};
             CHECK(uasset_package_inspection_get_trailer_entry(inspection, 0U, &entry, &access_mode,
-                                                          &error) == UASSET_OK);
+                                                              &error) == UASSET_OK);
             CHECK(entry.compressed_size == expected_payload.size());
             release_string(access_mode);
         }
@@ -679,11 +692,13 @@ void exercise_local_trailer_preservation(const std::vector<std::uint8_t>& base, 
     }
     uasset_package_release(package);
     if (written != nullptr) {
-        uasset_package* reopened = uasset_package_open_memory(written, written_size, nullptr, &error);
+        uasset_package* reopened =
+            uasset_package_open_memory(written, written_size, nullptr, &error);
         CHECK(reopened != nullptr);
         if (reopened != nullptr) {
             uasset_trailer_info reopened_trailer{};
-            CHECK(uasset_package_get_trailer_info(reopened, &reopened_trailer, &error) == UASSET_OK);
+            CHECK(uasset_package_get_trailer_info(reopened, &reopened_trailer, &error) ==
+                  UASSET_OK);
             CHECK(reopened_trailer.present == 1U && reopened_trailer.entry_count == 1U);
             uasset_package_release(reopened);
         }
@@ -704,8 +719,8 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
     uasset_bulk_record_info record{};
     std::size_t consumed = 0U;
     uasset_error error{};
-    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, bulk_record.data(), bulk_record.size(), &record,
-                                &consumed, &error) == UASSET_OK);
+    CHECK(uasset_bulk_record_decode(swapped ? 1U : 0U, bulk_record.data(), bulk_record.size(),
+                                    &record, &consumed, &error) == UASSET_OK);
     CHECK(consumed == kBulkRecordSize);
     CHECK(record.flags == 0U);
     CHECK(record.element_count == static_cast<std::int64_t>(kBulkElementCount));
@@ -730,22 +745,25 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
 
     uasset_editor_bulk_data_info editor_info{};
     consumed = 0U;
-    CHECK(uasset_editor_bulk_data_decode(swapped ? 1U : 0U, editor_record.data(), editor_record.size(),
-                                     &editor_info, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_editor_bulk_data_decode(swapped ? 1U : 0U, editor_record.data(),
+                                         editor_record.size(), &editor_info, &consumed,
+                                         &error) == UASSET_OK);
     CHECK(consumed == kEditorBulkPrefixSize);
     CHECK(editor_info.payload_size == kEditorBulkPayloadSize);
     CHECK(editor_info.has_offset_in_file == 1U && editor_info.offset_in_file == kEditorBulkOffset);
     uasset_editor_bulk_placement_info placement{};
     consumed = 0U;
     CHECK(uasset_editor_bulk_classify(swapped ? 1U : 0U, editor_record.data(), editor_record.size(),
-                                  kEditorBulkPrefixSize, &placement, &consumed, &error) == UASSET_OK);
+                                      kEditorBulkPrefixSize, &placement, &consumed,
+                                      &error) == UASSET_OK);
     CHECK(consumed == kEditorBulkPrefixSize);
     CHECK(placement.branch == UASSET_EDITOR_BULK_BRANCH_ADDITIONAL_DATA);
     CHECK(placement.offset_in_file == kEditorBulkOffset);
     CHECK(editor_record == editor_original);
 
     uasset_asset_class_info class_info{};
-    CHECK(uasset_asset_classify_class_path("/Script/Engine.StaticMesh", &class_info, &error) == UASSET_OK);
+    CHECK(uasset_asset_classify_class_path("/Script/Engine.StaticMesh", &class_info, &error) ==
+          UASSET_OK);
     CHECK(class_info.struct_size == static_cast<std::uint32_t>(sizeof(class_info)));
     const char json[] = "{\"key\":1}";
     const std::size_t json_length = std::strlen(json);
@@ -756,8 +774,9 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
     const std::vector<std::uint8_t> json_original = json_payload;
     uasset_string json_text{};
     consumed = 0U;
-    CHECK(uasset_asset_import_data_decode(swapped ? 1U : 0U, json_payload.data(), json_payload.size(),
-                                      1U, &json_text, &consumed, &error) == UASSET_OK);
+    CHECK(uasset_asset_import_data_decode(swapped ? 1U : 0U, json_payload.data(),
+                                          json_payload.size(), 1U, &json_text, &consumed,
+                                          &error) == UASSET_OK);
     CHECK(consumed == json_payload.size());
     CHECK(json_text.data != nullptr &&
           std::string(json_text.data, json_text.length) == std::string(json));
@@ -769,7 +788,7 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
     const std::array<std::uint8_t, kBulkFramingSize> framing_original = framing;
     uasset_bulk_compressed_framing_info framing_info{};
     CHECK(uasset_bulk_compressed_framing_decode(swapped ? 1U : 0U, framing.data(), framing.size(),
-                                            &framing_info, &error) != UASSET_OK);
+                                                &framing_info, &error) != UASSET_OK);
     CHECK(framing == framing_original);
 }
 

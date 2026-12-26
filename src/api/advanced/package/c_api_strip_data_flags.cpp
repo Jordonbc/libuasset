@@ -14,14 +14,15 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "strip-data-flags";
 constexpr std::size_t GStripDataFlagsSize = 2U;
-constexpr std::uint8_t GKnownGlobalFlags =
-    static_cast<std::uint8_t>(UASSET_STRIP_GLOBAL_FLAG_EDITOR_ONLY | UASSET_STRIP_GLOBAL_FLAG_AUDIO_VISUAL |
-                              UASSET_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING);
+constexpr std::uint8_t GKnownGlobalFlags = static_cast<std::uint8_t>(
+    UASSET_STRIP_GLOBAL_FLAG_EDITOR_ONLY | UASSET_STRIP_GLOBAL_FLAG_AUDIO_VISUAL |
+    UASSET_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING);
 
 } // namespace
 
-uasset_status uasset_strip_data_flags_decode(const uint8_t* data, size_t size, uasset_strip_data_flags* out,
-                                     size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_strip_data_flags_decode(const uint8_t* data, size_t size,
+                                             uasset_strip_data_flags* out, size_t* out_consumed,
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -56,7 +57,7 @@ uasset_status uasset_strip_data_flags_decode(const uint8_t* data, size_t size, u
 }
 
 uasset_status uasset_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
-                                     uint8_t* out, size_t size, uasset_error* error) {
+                                             uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

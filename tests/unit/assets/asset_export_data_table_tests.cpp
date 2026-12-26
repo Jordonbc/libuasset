@@ -1,6 +1,6 @@
 #include <libuasset/advanced/assets/asset_types.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/values.h>
 
 #include <cstdio>
@@ -56,8 +56,8 @@ PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK) {
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK) {
         return PackageOwner(nullptr, uasset_package_release);
     }
     return package;
@@ -98,7 +98,8 @@ void test_asset_export_ordering_regions() {
     if (plain_package) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(plain_package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_native_prefix == 0U && info.native_prefix_size == 0U);
         CHECK(info.tagged_stream_offset == 0U && info.tagged_stream_length == 9U);
         CHECK(info.has_opaque_native_block == 0U);
@@ -116,10 +117,12 @@ void test_asset_export_cooked_rejection() {
     if (cooked_package) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(cooked_package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(cooked_package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 1U &&
               info.opaque_is_cooked_only == 1U);
-        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_ERROR_UNSUPPORTED_COOKED);
+        CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) ==
+              UASSET_ERROR_UNSUPPORTED_COOKED);
     }
 
     std::vector<uint8_t> uncooked_tail = {0x00U, 0x00U};
@@ -132,7 +135,8 @@ void test_asset_export_cooked_rejection() {
     if (uncooked_package) {
         uasset_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(uasset_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) == UASSET_OK);
+        CHECK(uasset_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) ==
+              UASSET_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 0U);
         CHECK(uasset_asset_export_validate_uncooked(&info, nullptr) == UASSET_OK);
     }
@@ -165,7 +169,8 @@ void test_data_table_row_struct() {
     CHECK(package != nullptr);
     if (package) {
         uasset_data_table_rows* rows = nullptr;
-        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) ==
+              UASSET_OK);
         CHECK(rows != nullptr && uasset_data_table_rows_count(rows) == 1U);
         if (rows != nullptr) {
             uasset_data_table_row_struct_info info;
@@ -190,7 +195,8 @@ void test_data_table_row_struct() {
     CHECK(null_package != nullptr);
     if (null_package) {
         uasset_data_table_rows* rows = nullptr;
-        CHECK(uasset_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) ==
+              UASSET_OK);
         if (rows != nullptr) {
             uasset_data_table_row_struct_info info;
             std::memset(&info, 0, sizeof(info));

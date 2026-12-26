@@ -36,26 +36,25 @@ constexpr std::size_t kColorWordSize = 4U;
 
 /** Calls existing FString import-data decoder while allowing a skipped text output. */
 uasset_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t size,
-                             uint8_t has_json_blob_gate, uasset_string* out_json, size_t* out_consumed,
-                             uasset_error* error) {
+                                 uint8_t has_json_blob_gate, uasset_string* out_json,
+                                 size_t* out_consumed, uasset_error* error) {
     if (out_json != nullptr) {
         return uasset_asset_import_data_decode(swapped, data, size, has_json_blob_gate, out_json,
-                                           out_consumed, error);
+                                               out_consumed, error);
     }
     uasset_string temporary;
     std::memset(&temporary, 0, sizeof(temporary));
-    const uasset_status status = uasset_asset_import_data_decode(swapped, data, size, has_json_blob_gate,
-                                                         &temporary, out_consumed, error);
+    const uasset_status status = uasset_asset_import_data_decode(
+        swapped, data, size, has_json_blob_gate, &temporary, out_consumed, error);
     uasset_string_release(&temporary);
     return status;
 }
 
 } // namespace
 
-uasset_status uasset_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                uint8_t has_nanite_force_usage_gate,
-                                                uasset_material_force_nanite_usage_info* out,
-                                                size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_material_force_nanite_usage_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_nanite_force_usage_gate,
+    uasset_material_force_nanite_usage_info* out, size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -89,10 +88,9 @@ uasset_status uasset_material_force_nanite_usage_decode(uint8_t swapped, const u
         kMaterialSection, "Unexpected bForceNaniteUsage decode failure");
 }
 
-uasset_status uasset_material_expression_legacy_color_decode(uint8_t swapped, const uint8_t* data,
-                                                     size_t size, uint8_t has_legacy_color_input,
-                                                     uasset_material_expression_legacy_color_info* out,
-                                                     size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_material_expression_legacy_color_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_legacy_color_input,
+    uasset_material_expression_legacy_color_info* out, size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -126,10 +124,9 @@ uasset_status uasset_material_expression_legacy_color_decode(uint8_t swapped, co
         kMaterialSection, "Unexpected legacy expression color decode failure");
 }
 
-uasset_status uasset_package_decode_material_shader_maps(const uasset_package* package, uint32_t export_index,
-                                                 uasset_byte_range* out_blocks, uint32_t capacity,
-                                                 uasset_material_shader_maps_inspection* out,
-                                                 uasset_error* error) {
+uasset_status uasset_package_decode_material_shader_maps(
+    const uasset_package* package, uint32_t export_index, uasset_byte_range* out_blocks,
+    uint32_t capacity, uasset_material_shader_maps_inspection* out, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -211,10 +208,10 @@ uasset_status uasset_package_decode_material_shader_maps(const uasset_package* p
         kMaterialSection, "Unexpected material shader-map inspection failure");
 }
 
-uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                             uint8_t has_json_blob_gate,
-                                             uasset_asset_import_data_record_info* out,
-                                             uasset_string* out_json, uasset_error* error) {
+uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
+                                                     size_t size, uint8_t has_json_blob_gate,
+                                                     uasset_asset_import_data_record_info* out,
+                                                     uasset_string* out_json, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -224,7 +221,7 @@ uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint
             }
             size_t consumed = 0U;
             const uasset_status status = decode_import_json(swapped, data, size, has_json_blob_gate,
-                                                        out_json, &consumed, error);
+                                                            out_json, &consumed, error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -243,11 +240,9 @@ uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint
         kMaterialSection, "Unexpected asset import-data record decode failure");
 }
 
-uasset_status uasset_package_decode_asset_import_data_export(const uasset_package* package,
-                                                     uint32_t export_index,
-                                                     uint8_t has_json_blob_gate,
-                                                     uasset_package_asset_import_data_info* out,
-                                                     uasset_string* out_json, uasset_error* error) {
+uasset_status uasset_package_decode_asset_import_data_export(
+    const uasset_package* package, uint32_t export_index, uint8_t has_json_blob_gate,
+    uasset_package_asset_import_data_info* out, uasset_string* out_json, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -309,8 +304,9 @@ uasset_status uasset_package_decode_asset_import_data_export(const uasset_packag
         kMaterialSection, "Unexpected package asset import-data inspection failure");
 }
 
-uasset_status uasset_asset_user_data_classify(const char* class_path, uasset_asset_user_data_info* out,
-                                      uasset_error* error) {
+uasset_status uasset_asset_user_data_classify(const char* class_path,
+                                              uasset_asset_user_data_info* out,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

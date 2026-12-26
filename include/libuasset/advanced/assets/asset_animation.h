@@ -79,11 +79,10 @@ typedef struct uasset_anim_compressed_header_info {
  * type-dependent curve payloads remain opaque; consumed reports header bytes
  * before the byte stream/bulk record.
  */
-UASSET_API uasset_status uasset_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                  uint8_t ddc_curve_names,
-                                                  uint8_t has_bulk_flag_gate,
-                                                  uasset_anim_compressed_header_info* out,
-                                                  size_t* out_consumed, uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_header_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_compressed_header_info* out, size_t* out_consumed,
+    uasset_error* error);
 
 /** One decoded CompressedTrackToSkeletonMap entry. */
 typedef struct uasset_anim_track_skeleton_pair {
@@ -109,14 +108,14 @@ typedef struct uasset_anim_compressed_data uasset_anim_compressed_data;
  * unchanged on failure. This decode entry point and its accessors are
  * ABI-affecting additions.
  */
-UASSET_API uasset_status uasset_anim_compressed_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                                uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                                uasset_anim_compressed_header_info* out_header,
-                                                uasset_anim_compressed_data** out_data,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
+    uint8_t has_bulk_flag_gate, uasset_anim_compressed_header_info* out_header,
+    uasset_anim_compressed_data** out_data, uasset_error* error);
 
 /** Returns the decoded track-pair count, or 0 for NULL. */
-UASSET_API uint32_t uasset_anim_compressed_data_track_count(const uasset_anim_compressed_data* data);
+UASSET_API uint32_t
+uasset_anim_compressed_data_track_count(const uasset_anim_compressed_data* data);
 
 /**
  * Copies one decoded CompressedTrackToSkeletonMap pair.
@@ -124,19 +123,20 @@ UASSET_API uint32_t uasset_anim_compressed_data_track_count(const uasset_anim_co
  * Returns UASSET_ERROR_INVALID_ARGUMENT for NULL handle/output, out-of-range
  * index, or use after release. out_pair is unchanged on failure.
  */
-UASSET_API uasset_status uasset_anim_compressed_data_get_track(const uasset_anim_compressed_data* data,
-                                                   uint32_t index,
-                                                   uasset_anim_track_skeleton_pair* out_pair,
-                                                   uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_get_track(
+    const uasset_anim_compressed_data* data, uint32_t index,
+    uasset_anim_track_skeleton_pair* out_pair, uasset_error* error);
 
 /** Returns the decoded curve-name count, or 0 for NULL. */
-UASSET_API uint32_t uasset_anim_compressed_data_curve_count(const uasset_anim_compressed_data* data);
+UASSET_API uint32_t
+uasset_anim_compressed_data_curve_count(const uasset_anim_compressed_data* data);
 
 /**
  * Returns the decoded curve-name storage form (uasset_curve_name_storage), or 0
  * for NULL.
  */
-UASSET_API uint32_t uasset_anim_compressed_data_curve_name_storage(const uasset_anim_compressed_data* data);
+UASSET_API uint32_t
+uasset_anim_compressed_data_curve_name_storage(const uasset_anim_compressed_data* data);
 
 /**
  * Copies one DDC curve name as an owned UTF-8 string.
@@ -147,9 +147,9 @@ UASSET_API uint32_t uasset_anim_compressed_data_curve_name_storage(const uasset_
  * unaffected by releasing the handle. Invalid handle/index or wrong storage
  * leaves out_name unchanged.
  */
-UASSET_API uasset_status uasset_anim_compressed_data_get_curve_string(const uasset_anim_compressed_data* data,
-                                                          uint32_t index, uasset_string* out_name,
-                                                          uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_get_curve_string(
+    const uasset_anim_compressed_data* data, uint32_t index, uasset_string* out_name,
+    uasset_error* error);
 
 /**
  * Copies one non-DDC indexed FName curve-name reference.
@@ -159,9 +159,9 @@ UASSET_API uasset_status uasset_anim_compressed_data_get_curve_string(const uass
  * handle/output, out-of-range index or wrong storage leaves out_name
  * unchanged.
  */
-UASSET_API uasset_status uasset_anim_compressed_data_get_curve_name_ref(const uasset_anim_compressed_data* data,
-                                                            uint32_t index, uasset_name_ref* out_name,
-                                                            uasset_error* error);
+UASSET_API uasset_status uasset_anim_compressed_data_get_curve_name_ref(
+    const uasset_anim_compressed_data* data, uint32_t index, uasset_name_ref* out_name,
+    uasset_error* error);
 
 /**
  * Releases a decoded animation handle and all data it owns.

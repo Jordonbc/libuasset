@@ -1,7 +1,7 @@
-#include <libuasset/advanced/world/world_partition.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/world/world_partition_validation.h>
 
@@ -24,9 +24,9 @@
 
 namespace libuasset::c_api_detail {
 uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
-                                             const uasset_wp_actor_descriptor_info* info,
-                                             uasset_ofpa_external_package_report** out_report,
-                                             uasset_error* error);
+                                                 const uasset_wp_actor_descriptor_info* info,
+                                                 uasset_ofpa_external_package_report** out_report,
+                                                 uasset_error* error);
 }
 
 namespace {
@@ -60,13 +60,15 @@ PackageOwner make_package(bool swapped, const char* package_name,
     std::uint32_t core_pkg = 0U;
     std::uint32_t class_name = 0U;
     std::uint32_t engine_pkg = 0U;
-    if (uasset_package_add_name(owner.get(), "/Script/CoreUObject", &core_pkg, nullptr) != UASSET_OK ||
+    if (uasset_package_add_name(owner.get(), "/Script/CoreUObject", &core_pkg, nullptr) !=
+            UASSET_OK ||
         uasset_package_add_name(owner.get(), "Class", &class_name, nullptr) != UASSET_OK ||
         uasset_package_add_name(owner.get(), "/Script/Engine", &engine_pkg, nullptr) != UASSET_OK)
         return PackageOwner(nullptr, uasset_package_release);
     for (std::size_t class_index = 0U; class_index < classes.size(); ++class_index) {
         std::uint32_t object_name = 0U;
-        if (uasset_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) != UASSET_OK)
+        if (uasset_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) !=
+            UASSET_OK)
             return PackageOwner(nullptr, uasset_package_release);
         uasset_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
@@ -81,7 +83,8 @@ PackageOwner make_package(bool swapped, const char* package_name,
             return PackageOwner(nullptr, uasset_package_release);
         std::uint32_t export_object = 0U;
         const std::string export_name = std::string("Export") + std::to_string(class_index);
-        if (uasset_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) != UASSET_OK)
+        if (uasset_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) !=
+            UASSET_OK)
             return PackageOwner(nullptr, uasset_package_release);
         uasset_export_info entry;
         std::memset(&entry, 0, sizeof(entry));
@@ -91,7 +94,7 @@ PackageOwner make_package(bool swapped, const char* package_name,
         const std::vector<std::uint8_t> payload(1U, 0U);
         std::uint32_t export_index = 0U;
         if (uasset_package_add_export(owner.get(), &entry, payload.data(), payload.size(),
-                                  &export_index, nullptr) != UASSET_OK)
+                                      &export_index, nullptr) != UASSET_OK)
             return PackageOwner(nullptr, uasset_package_release);
     }
     libuasset::ValueResult<libuasset::FString> parsed =
@@ -194,7 +197,7 @@ struct ProbeState {
 };
 
 uasset_status exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,
-                       uasset_error* error) {
+                           uasset_error* error) {
     ProbeState* state = static_cast<ProbeState*>(user_data);
     state->calls.push_back(package_path != nullptr ? package_path : "");
     if (!state->fail_path.empty() && state->calls.back() == state->fail_path) {
@@ -357,8 +360,8 @@ void test_import_package_only_and_chain(bool swapped) {
     add_import(package.get(), 0U, 0U, -1, 0U);
     ProbeState probe;
     uasset_ofpa_external_package_report* report = nullptr;
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                         &probe, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(probe.calls.size() == 1U && probe.calls[0] == kMissingPath);
@@ -370,8 +373,8 @@ void test_import_package_only_and_chain(bool swapped) {
         uasset_ofpa_external_package_missing_info missing;
         std::memset(&missing, 0, sizeof(missing));
         uasset_string path = {nullptr, 0U};
-        CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path,
+                                                              nullptr) == UASSET_OK);
         CHECK(missing.source_kind == UASSET_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE &&
               missing.source_index == 0U && missing.reference_count == 2U);
         CHECK(path.data != nullptr && std::string(path.data) == kMissingPath);
@@ -396,8 +399,8 @@ void test_import_outer_link_errors(bool swapped) {
         uasset_error error;
         std::memset(&error, 0, sizeof(error));
         CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
-                                                         &probe, &report,
-                                                         &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                             &probe, &report, &error) ==
+              UASSET_ERROR_MALFORMED_STRUCTURE);
         CHECK(report == nullptr && error.code == UASSET_ERROR_MALFORMED_STRUCTURE &&
               std::strcmp(error.message, messages[index]) == 0 && probe.calls.empty());
     }
@@ -414,8 +417,8 @@ void test_case_variant_dedup(bool swapped) {
     add_soft_package_ref(package.get(), add_name(package.get(), folded));
     ProbeState probe;
     uasset_ofpa_external_package_report* report = nullptr;
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                         &probe, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(probe.calls.size() == 1U && probe.calls[0] == mixed);
@@ -427,8 +430,8 @@ void test_case_variant_dedup(bool swapped) {
         uasset_ofpa_external_package_missing_info missing;
         std::memset(&missing, 0, sizeof(missing));
         uasset_string path = {nullptr, 0U};
-        CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path, nullptr) ==
-              UASSET_OK);
+        CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, &missing, &path,
+                                                              nullptr) == UASSET_OK);
         CHECK(missing.reference_count == 2U && path.data != nullptr &&
               std::string(path.data) == mixed);
         uasset_string_release(&path);
@@ -445,8 +448,8 @@ void test_legacy_fname_soft_path_colon_stripping(bool swapped) {
     add_legacy_fname_soft_path(package.get(), add_name(package.get(), path_with_sub));
     ProbeState probe;
     uasset_ofpa_external_package_report* report = nullptr;
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                         &probe, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(probe.calls.size() == 1U && probe.calls[0] == kMissingPath);
@@ -462,8 +465,8 @@ void test_aliased_get_missing_outputs(bool swapped) {
     add_soft_package_ref(package.get(), add_name(package.get(), kMissingPath));
     ProbeState probe;
     uasset_ofpa_external_package_report* report = nullptr;
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                         &probe, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report == nullptr)
         return;
@@ -478,11 +481,11 @@ void test_aliased_get_missing_outputs(bool swapped) {
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, aliased_info, aliased_path,
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT && storage == before);
-    CHECK(uasset_ofpa_external_package_report_get_missing(report, 0U, aliased_info,
-                                                      reinterpret_cast<uasset_string*>(aliased_info),
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_ofpa_external_package_report_get_missing(
+              report, 0U, aliased_info, reinterpret_cast<uasset_string*>(aliased_info), &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(storage == before);
     uasset_ofpa_external_package_report_release(report);
 }
@@ -505,8 +508,8 @@ void test_callback_error_consistency(bool swapped) {
     uasset_ofpa_external_package_report* output = sentinel_output;
     uasset_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &output, &error) == UASSET_ERROR_IO);
+    CHECK(uasset_package_validate_ofpa_external_packages(
+              package.get(), nullptr, exists_probe, &probe, &output, &error) == UASSET_ERROR_IO);
     CHECK(output == sentinel_output && error.code == UASSET_ERROR_IO);
     CHECK(std::strcmp(error.message, "callback failure") == 0);
     CHECK(std::strcmp(error.section, "callback-section") == 0);
@@ -525,7 +528,8 @@ void test_malformed_ofpa_path_registry_flags(bool swapped) {
     CHECK(uasset_package_validate_ofpa_package_metadata(package.get(), nullptr, &report, nullptr) ==
           UASSET_OK);
     CHECK((report.issue_flags & UASSET_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH) != 0U);
-    CHECK((report.issue_flags & UASSET_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE) == 0U);
+    CHECK((report.issue_flags & UASSET_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE) ==
+          0U);
     CHECK(report.has_actor_registry_metadata == 1U);
 }
 
@@ -550,8 +554,8 @@ void test_descriptor_soft_paths_and_flags(bool swapped) {
     CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
     ProbeState probe;
     uasset_ofpa_external_package_report* report = nullptr;
-    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &probe,
-                                                     &report, nullptr) == UASSET_OK);
+    CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
+                                                         &probe, &report, nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(probe.calls.empty());
@@ -561,7 +565,8 @@ void test_descriptor_soft_paths_and_flags(bool swapped) {
     ProbeState decoded_probe;
     report = nullptr;
     CHECK(uasset_package_validate_ofpa_external_packages(package.get(), &versions, exists_probe,
-                                                     &decoded_probe, &report, nullptr) == UASSET_OK);
+                                                         &decoded_probe, &report,
+                                                         nullptr) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         CHECK(decoded_probe.calls.size() == 4U);
@@ -633,7 +638,7 @@ void test_descriptor_hard_fnames(bool swapped) {
 }
 
 uasset_status noop_exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,
-                            uasset_error* error) {
+                                uasset_error* error) {
     (void)user_data;
     (void)package_path;
     (void)error;
@@ -651,7 +656,8 @@ void test_validation_allocation_containment(bool swapped) {
     std::memset(&warm_error, 0, sizeof(warm_error));
     uasset_ofpa_external_package_report* warm_report = nullptr;
     CHECK(uasset_package_validate_ofpa_external_packages(package.get(), nullptr, noop_exists_probe,
-                                                     nullptr, &warm_report, &warm_error) == UASSET_OK);
+                                                         nullptr, &warm_report,
+                                                         &warm_error) == UASSET_OK);
     if (warm_report != nullptr)
         uasset_ofpa_external_package_report_release(warm_report);
     const long baseline = allocation_test::live_allocations();

@@ -1,10 +1,10 @@
 #include "support/blueprint/blueprint_fixture.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include "support/blueprint/blueprint_write_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 static void test_reflected_property_set(void) {
     uasset_package* package = uasset_package_create(NULL);
@@ -58,8 +58,8 @@ static void test_reflected_property_set(void) {
     size_t out_size = 0U;
     uasset_error error;
     memset(&error, 0, sizeof error);
-    CHECK(uasset_package_encode_reflected_property_stream(package, &stream, rules, 4U, &out, &out_size,
-                                                      &error) == UASSET_OK);
+    CHECK(uasset_package_encode_reflected_property_stream(package, &stream, rules, 4U, &out,
+                                                          &out_size, &error) == UASSET_OK);
     wire_buf expected;
     memset(&expected, 0, sizeof expected);
     put_u8(&expected, 0U);      /* root class control */
@@ -86,7 +86,7 @@ static void test_reflected_property_set(void) {
     CHECK(uasset_package_encode_property_stream(package, &stream, &plain, &plain_size, &error) ==
           UASSET_OK);
     CHECK(uasset_package_encode_reflected_property_stream(package, &stream, NULL, 0U, &filtered,
-                                                      &filtered_size, &error) == UASSET_OK);
+                                                          &filtered_size, &error) == UASSET_OK);
     CHECK(plain_size == filtered_size && memcmp(plain, filtered, plain_size) == 0);
     uasset_buffer_release(plain);
     uasset_buffer_release(filtered);
@@ -96,8 +96,8 @@ static void test_reflected_property_set(void) {
     uint8_t* bad_out = &sentinel;
     size_t bad_size = 11U;
     CHECK(uasset_package_encode_reflected_property_stream(package, &stream, rules, 3U, &bad_out,
-                                                      &bad_size,
-                                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                          &bad_size,
+                                                          &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 11U && sentinel == 0x77U);
     uasset_package_release(package);
 }
@@ -181,7 +181,8 @@ static void test_object_payload_compose(void) {
           UASSET_OK);
     uint8_t* out = NULL;
     size_t out_size = 0U;
-    CHECK(uasset_package_encode_object_payload(package, &desc, &out, &out_size, &error) == UASSET_OK);
+    CHECK(uasset_package_encode_object_payload(package, &desc, &out, &out_size, &error) ==
+          UASSET_OK);
     wire_buf expected;
     memset(&expected, 0, sizeof expected);
     put_bytes(&expected, prefix, sizeof prefix);
@@ -193,7 +194,8 @@ static void test_object_payload_compose(void) {
 
     /* The composed frame decodes through the public object payload reader. */
     CHECK(uasset_package_set_export_payload(package, 0U, out, out_size, (int64_t)sizeof prefix,
-                                        (int64_t)(sizeof prefix + script_size), &error) == UASSET_OK);
+                                            (int64_t)(sizeof prefix + script_size),
+                                            &error) == UASSET_OK);
     uasset_object_payload* payload = NULL;
     CHECK(uasset_package_decode_object_payload(package, 0U, &payload, &error) == UASSET_OK);
     uasset_object_payload_info info;
@@ -226,8 +228,8 @@ static void test_object_payload_compose(void) {
     uint8_t sentinel = 0x3CU;
     uint8_t* bad_out = &sentinel;
     size_t bad_size = 5U;
-    CHECK(uasset_package_encode_object_payload(package, &marker_only, &bad_out, &bad_size, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_encode_object_payload(package, &marker_only, &bad_out, &bad_size,
+                                               &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 5U);
     uasset_package_release(package);
 }
@@ -263,7 +265,7 @@ static void test_pin_link_editing(void) {
     uasset_error error;
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_encode_pin_array(pkg.package, array_entries, 2U, &format, &pins_bytes,
-                                        &pins_size, &error) == UASSET_OK);
+                                            &pins_size, &error) == UASSET_OK);
 
     const uint8_t id_a[16] = {0x10U};
     const uint8_t id_b[16] = {0x20U};
@@ -275,13 +277,13 @@ static void test_pin_link_editing(void) {
     update.to_owning_node = owner_ref;
     uint8_t* edited = NULL;
     size_t edited_size = 0U;
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL, 0U,
-                                            &update, 1U, NULL, 0U, &edited, &edited_size,
-                                            &error) == UASSET_OK);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL,
+                                                0U, &update, 1U, NULL, 0U, &edited, &edited_size,
+                                                &error) == UASSET_OK);
     uasset_blueprint_pin_list* list = NULL;
     size_t consumed = 0U;
-    CHECK(uasset_blueprint_decode_pin_array(pkg.package, edited, edited_size, &format, &list, &consumed,
-                                        &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_pin_array(pkg.package, edited, edited_size, &format, &list,
+                                            &consumed, &error) == UASSET_OK);
     CHECK(consumed == edited_size && uasset_blueprint_pin_list_count(list) == 2U);
     const uasset_blueprint_pin* pin_a = uasset_blueprint_pin_list_get(list, 0U);
     const uasset_blueprint_pin* pin_b = uasset_blueprint_pin_list_get(list, 1U);
@@ -310,12 +312,12 @@ static void test_pin_link_editing(void) {
     uint8_t* remapped = NULL;
     size_t remapped_size = 0U;
     CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, edited, edited_size, NULL, 0U,
-                                            NULL, 0U, &remap, 1U, &remapped, &remapped_size,
-                                            &error) == UASSET_OK);
+                                                NULL, 0U, &remap, 1U, &remapped, &remapped_size,
+                                                &error) == UASSET_OK);
     list = NULL;
     consumed = 0U;
     CHECK(uasset_blueprint_decode_pin_array(pkg.package, remapped, remapped_size, &format, &list,
-                                        &consumed, &error) == UASSET_OK);
+                                            &consumed, &error) == UASSET_OK);
     pin_a = uasset_blueprint_pin_list_get(list, 0U);
     pin_b = uasset_blueprint_pin_list_get(list, 1U);
     CHECK(pin_a != NULL && pin_b != NULL && pin_a->pin_id[0] == id_c[0]);
@@ -331,21 +333,21 @@ static void test_pin_link_editing(void) {
     uint8_t* bad_out = &sentinel;
     size_t bad_size = 29U;
     uasset_blueprint_link_update duplicates[2] = {update, update};
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL, 0U,
-                                            duplicates, 2U, NULL, 0U, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL,
+                                                0U, duplicates, 2U, NULL, 0U, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 29U);
     uasset_blueprint_link_update dangling = update;
     dangling.to_pin_id[0] = 0x99U;
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL, 0U,
-                                            &dangling, 1U, NULL, 0U, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL,
+                                                0U, &dangling, 1U, NULL, 0U, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 29U);
     uasset_blueprint_link_update self = update;
     memcpy(self.to_pin_id, id_a, 16U);
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL, 0U,
-                                            &self, 1U, NULL, 0U, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL,
+                                                0U, &self, 1U, NULL, 0U, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 29U);
     uasset_blueprint_link_identity cycle[2];
     memset(cycle, 0, sizeof cycle);
@@ -357,14 +359,14 @@ static void test_pin_link_editing(void) {
     cycle[1].old_owning_node = owner_ref;
     memcpy(cycle[1].new_pin_id, id_a, 16U);
     cycle[1].new_owning_node = owner_ref;
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL, 0U,
-                                            NULL, 0U, cycle, 2U, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, pins_bytes, pins_size, NULL,
+                                                0U, NULL, 0U, cycle, 2U, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(bad_out == &sentinel && bad_size == 29U);
     const uint8_t truncated[3] = {0U, 0U, 0U};
-    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, truncated, sizeof truncated, NULL,
-                                            0U, NULL, 0U, NULL, 0U, &bad_out, &bad_size,
-                                            &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_blueprint_pin_array_edit_links(pkg.package, &format, truncated, sizeof truncated,
+                                                NULL, 0U, NULL, 0U, NULL, 0U, &bad_out, &bad_size,
+                                                &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(bad_out == &sentinel && bad_size == 29U);
 
     uasset_buffer_release(edited);
@@ -382,21 +384,26 @@ static void test_blueprint_blocker_refusals(void) {
 
     uasset_error error;
     memset(&error, 0, sizeof error);
-    const uasset_status opcode_status = uasset_blueprint_decode_kismet_opcodes(dummy, sizeof dummy, &error);
+    const uasset_status opcode_status =
+        uasset_blueprint_decode_kismet_opcodes(dummy, sizeof dummy, &error);
     CHECK(opcode_status == UASSET_ERROR_UNSUPPORTED_OPERATION &&
-          error.code == UASSET_ERROR_UNSUPPORTED_OPERATION && strstr(error.message, "U-010") != NULL);
+          error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+          strstr(error.message, "U-010") != NULL);
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_regenerate_kismet_bytecode(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION && strstr(error.message, "U-010") != NULL);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+          strstr(error.message, "U-010") != NULL);
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_decode_bgc_sparse_class_data(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION && strstr(error.message, "U-008") != NULL);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+          strstr(error.message, "U-008") != NULL);
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_encode_bgc_sparse_class_data(pkg.package, 0U, &error) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION && strstr(error.message, "U-008") != NULL);
+    CHECK(error.code == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+          strstr(error.message, "U-008") != NULL);
     /* Invalid export indices are rejected before the specification blocker. */
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_regenerate_kismet_bytecode(pkg.package, 7U, &error) ==
@@ -439,7 +446,7 @@ static void test_preservation_rewrite(void) {
     uasset_error error;
     memset(&error, 0, sizeof error);
     CHECK(uasset_blueprint_encode_pin_array(pkg.package, &array_entry, 1U, &format, &pins_bytes,
-                                        &pins_size, &error) == UASSET_OK);
+                                            &pins_size, &error) == UASSET_OK);
 
     uasset_property_type_node type_node;
     memset(&type_node, 0, sizeof type_node);
@@ -460,9 +467,9 @@ static void test_preservation_rewrite(void) {
     const uint32_t marker[4] = {1U, 2U, 3U, 4U};
     uint8_t* payload = NULL;
     size_t payload_size = 0U;
-    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, &field, 1U, NULL, 0U, pins_bytes,
-                                            pins_size, 1U, marker, &payload, &payload_size,
-                                            &error) == UASSET_OK);
+    CHECK(uasset_blueprint_encode_graph_payload(pkg.package, &format, &field, 1U, NULL, 0U,
+                                                pins_bytes, pins_size, 1U, marker, &payload,
+                                                &payload_size, &error) == UASSET_OK);
     /* Rebuild with unchanged script/pins and verify exact preservation. */
     const uint8_t* script = NULL;
     size_t script_size = 0U;
@@ -484,12 +491,12 @@ static void test_preservation_rewrite(void) {
         uint8_t* script_alloc = NULL;
         size_t script_alloc_size = 0U;
         CHECK(uasset_package_encode_property_stream(pkg.package, &stream, &script_alloc,
-                                                &script_alloc_size, &error) == UASSET_OK);
+                                                    &script_alloc_size, &error) == UASSET_OK);
         uint8_t* rebuilt = NULL;
         size_t rebuilt_size = 0U;
-        CHECK(uasset_blueprint_rebuild_graph_payload(pkg.package, 1U, marker, NULL, 0U, script_alloc,
-                                                 script_alloc_size, pins_bytes, pins_size, NULL, 0U,
-                                                 &rebuilt, &rebuilt_size, &error) == UASSET_OK);
+        CHECK(uasset_blueprint_rebuild_graph_payload(
+                  pkg.package, 1U, marker, NULL, 0U, script_alloc, script_alloc_size, pins_bytes,
+                  pins_size, NULL, 0U, &rebuilt, &rebuilt_size, &error) == UASSET_OK);
         CHECK(rebuilt_size == payload_size && memcmp(rebuilt, payload, payload_size) == 0);
         uasset_buffer_release(rebuilt);
         uasset_buffer_release(script_alloc);
@@ -504,12 +511,13 @@ static void test_preservation_rewrite(void) {
     size_t package_size = 0U;
     CHECK(uasset_package_write_memory(pkg.package, NULL, &package_bytes, &package_size, &error) ==
           UASSET_OK);
-    uasset_package* reopened = uasset_package_open_memory(package_bytes, package_size, NULL, &error);
+    uasset_package* reopened =
+        uasset_package_open_memory(package_bytes, package_size, NULL, &error);
     CHECK(reopened != NULL);
     const uint8_t* reopened_payload = NULL;
     size_t reopened_size = 0U;
-    CHECK(uasset_package_get_export_payload(reopened, 1U, &reopened_payload, &reopened_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(reopened, 1U, &reopened_payload, &reopened_size,
+                                            &error) == UASSET_OK);
     CHECK(reopened_size == payload_size && memcmp(reopened_payload, payload, payload_size) == 0);
     uasset_package_release(reopened);
     uasset_buffer_release(package_bytes);
@@ -553,8 +561,9 @@ static void test_native_object_wrapper(void) {
     empty_stream.class_stream = 1U;
     uint8_t* encoded = NULL;
     size_t encoded_size = 0U;
-    CHECK(uasset_blueprint_encode_native_object_payload(pkg.package, native, &empty_stream, NULL, 0U,
-                                                    &encoded, &encoded_size, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_encode_native_object_payload(pkg.package, native, &empty_stream, NULL,
+                                                        0U, &encoded, &encoded_size,
+                                                        &error) == UASSET_OK);
     CHECK(encoded_size == payload.size && memcmp(encoded, payload.data, payload.size) == 0);
     uasset_buffer_release(encoded);
 
@@ -580,21 +589,23 @@ static void test_native_object_wrapper(void) {
     stream.entry_count = 1U;
     uint8_t* script = NULL;
     size_t script_size = 0U;
-    CHECK(uasset_package_encode_property_stream(pkg.package, &stream, &script, &script_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_encode_property_stream(pkg.package, &stream, &script, &script_size,
+                                                &error) == UASSET_OK);
     encoded = NULL;
     encoded_size = 0U;
     CHECK(uasset_blueprint_encode_native_object_payload(pkg.package, native, &stream, NULL, 0U,
-                                                    &encoded, &encoded_size, &error) == UASSET_OK);
+                                                        &encoded, &encoded_size,
+                                                        &error) == UASSET_OK);
     CHECK(encoded_size == payload.size - script_end + script_size);
     CHECK(uasset_package_set_export_payload(pkg.package, 0U, encoded, encoded_size, 0,
-                                        (int64_t)script_size, &error) == UASSET_OK);
+                                            (int64_t)script_size, &error) == UASSET_OK);
     uasset_native_object* decoded_native = NULL;
-    CHECK(uasset_package_decode_native_object(pkg.package, 0U, &decoded_native, &error) == UASSET_OK);
+    CHECK(uasset_package_decode_native_object(pkg.package, 0U, &decoded_native, &error) ==
+          UASSET_OK);
     const uint8_t* decoded_script = NULL;
     size_t decoded_script_size = 0U;
-    CHECK(uasset_native_object_get_script_stream(decoded_native, &decoded_script, &decoded_script_size,
-                                             &error) == UASSET_OK);
+    CHECK(uasset_native_object_get_script_stream(decoded_native, &decoded_script,
+                                                 &decoded_script_size, &error) == UASSET_OK);
     CHECK(decoded_script_size == script_size && memcmp(decoded_script, script, script_size) == 0);
     uasset_native_object_release(decoded_native);
     uasset_buffer_release(encoded);
@@ -644,8 +655,8 @@ static void test_big_endian_pin_vector(void) {
     size_t out_size = 0U;
     uasset_error error;
     memset(&error, 0, sizeof error);
-    CHECK(uasset_blueprint_encode_pin_array(package, &entry, 1U, &format, &out, &out_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_blueprint_encode_pin_array(package, &entry, 1U, &format, &out, &out_size,
+                                            &error) == UASSET_OK);
     wire_buf expected;
     memset(&expected, 0, sizeof expected);
     expected.swapped = 1U;

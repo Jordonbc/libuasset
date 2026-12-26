@@ -48,10 +48,10 @@ void set_stale_error(uasset_error& error) {
 }
 
 void check_cleared(const uasset_error& error) {
-    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO && error.category[0] == '\0' &&
-          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
-          error.limit[0] == '\0' && error.no_output == 0U && error.has_offset == 0U &&
-          error.offset == 0U);
+    CHECK(error.code == UASSET_OK && error.severity == UASSET_SEVERITY_INFO &&
+          error.category[0] == '\0' && error.message[0] == '\0' && error.section[0] == '\0' &&
+          error.path[0] == '\0' && error.limit[0] == '\0' && error.no_output == 0U &&
+          error.has_offset == 0U && error.offset == 0U);
 }
 
 void check_structured(const uasset_error& error, uasset_status expected) {
@@ -88,7 +88,8 @@ void test_open_and_error_clearing(const std::vector<std::uint8_t>& bytes) {
     uasset_string_release(&text);
 
     set_stale_error(error);
-    CHECK(uasset_package_resolve_name(package.get(), uasset_name_ref{1U, 0U}, &text, &error) == UASSET_OK);
+    CHECK(uasset_package_resolve_name(package.get(), uasset_name_ref{1U, 0U}, &text, &error) ==
+          UASSET_OK);
     check_cleared(error);
     uasset_string_release(&text);
 
@@ -115,13 +116,14 @@ void test_open_and_error_clearing(const std::vector<std::uint8_t>& bytes) {
     uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
     std::int32_t resolved_index = -99;
     set_stale_error(error);
-    CHECK(uasset_package_classify_reference(package.get(), 0, &kind, &resolved_index, &error) == UASSET_OK);
+    CHECK(uasset_package_classify_reference(package.get(), 0, &kind, &resolved_index, &error) ==
+          UASSET_OK);
     check_cleared(error);
 
     std::uint8_t equal = 0U;
     set_stale_error(error);
-    CHECK(uasset_object_paths_equal("/Game/Test.TestAsset", "/game/test.testasset", &equal, &error) ==
-          UASSET_OK);
+    CHECK(uasset_object_paths_equal("/Game/Test.TestAsset", "/game/test.testasset", &equal,
+                                    &error) == UASSET_OK);
     check_cleared(error);
     CHECK(equal == 1U);
 
@@ -159,7 +161,8 @@ void test_open_and_error_clearing(const std::vector<std::uint8_t>& bytes) {
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_get_original_bytes(package.get(), &original, &original_size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_original_bytes(package.get(), &original, &original_size, &error) ==
+          UASSET_OK);
     check_cleared(error);
     CHECK(original != nullptr && original_size == bytes.size());
 
@@ -174,7 +177,8 @@ void test_open_and_error_clearing(const std::vector<std::uint8_t>& bytes) {
     std::uint8_t* output = nullptr;
     std::size_t output_size = 0U;
     set_stale_error(error);
-    CHECK(uasset_package_write_memory(package.get(), nullptr, &output, &output_size, &error) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &output, &output_size, &error) ==
+          UASSET_OK);
     check_cleared(error);
     CHECK(output != nullptr && output_size > 0U);
     uasset_buffer_release(output);
@@ -222,8 +226,8 @@ void test_query_failure_sentinels(const std::vector<std::uint8_t>& bytes) {
     const std::uint8_t* raw_sentinel_data = reinterpret_cast<const std::uint8_t*>(&error);
     std::size_t raw_sentinel_size = 444U;
     set_stale_error(error);
-    CHECK(uasset_package_get_original_bytes(nullptr, &raw_sentinel_data, &raw_sentinel_size, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_original_bytes(nullptr, &raw_sentinel_data, &raw_sentinel_size,
+                                            &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(raw_sentinel_data == reinterpret_cast<const std::uint8_t*>(&error) &&
           raw_sentinel_size == 444U);
@@ -231,8 +235,8 @@ void test_query_failure_sentinels(const std::vector<std::uint8_t>& bytes) {
     uasset_severity severity = UASSET_SEVERITY_WARNING;
     uasset_string diagnostic{&string_sentinel_char, 91U};
     set_stale_error(error);
-    CHECK(uasset_package_get_diagnostic(package.get(), UINT32_MAX, &severity, &diagnostic, &error) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_diagnostic(package.get(), UINT32_MAX, &severity, &diagnostic,
+                                        &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(severity == UASSET_SEVERITY_WARNING && diagnostic.data == &string_sentinel_char &&
           diagnostic.length == 91U);
@@ -241,7 +245,8 @@ void test_query_failure_sentinels(const std::vector<std::uint8_t>& bytes) {
     std::memset(&info_sentinel, 0x5A, sizeof(info_sentinel));
     const uasset_package_info info_before = info_sentinel;
     set_stale_error(error);
-    CHECK(uasset_package_get_info(nullptr, &info_sentinel, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_get_info(nullptr, &info_sentinel, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info_sentinel, &info_before, sizeof(info_sentinel)) == 0);
 }
@@ -274,13 +279,13 @@ void test_mutation_error_clearing() {
     const std::uint8_t payload[] = {1U, 2U, 3U};
     set_stale_error(error);
     CHECK(uasset_package_add_export(package.get(), &export_info, payload, sizeof(payload), &index,
-                                &error) == UASSET_OK);
+                                    &error) == UASSET_OK);
     check_cleared(error);
     CHECK(uasset_package_export_count(package.get()) == 1U);
 
     set_stale_error(error);
     CHECK(uasset_package_set_export_payload(package.get(), 0U, payload, sizeof(payload), 0, 0,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     check_cleared(error);
 
     std::uint32_t sentinel_index = 777U;
@@ -297,8 +302,8 @@ void test_mutation_error_clearing() {
     CHECK(sentinel_index == 777U);
 
     set_stale_error(error);
-    CHECK(uasset_package_add_export(package.get(), nullptr, payload, sizeof(payload), &sentinel_index,
-                                &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_add_export(package.get(), nullptr, payload, sizeof(payload),
+                                    &sentinel_index, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_index == 777U && uasset_package_export_count(package.get()) == 1U);
 
@@ -320,12 +325,13 @@ void test_mutation_error_clearing() {
     std::size_t output_size_sentinel = 888U;
     set_stale_error(error);
     CHECK(uasset_package_write_memory(nullptr, nullptr, &output_sentinel, &output_size_sentinel,
-                                  &error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                      &error) == UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(output_sentinel == &sentinel_byte && output_size_sentinel == 888U);
 
     set_stale_error(error);
-    CHECK(uasset_package_write_file(nullptr, "unused", nullptr, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_write_file(nullptr, "unused", nullptr, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     check_structured(error, UASSET_ERROR_INVALID_ARGUMENT);
 }
 

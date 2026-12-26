@@ -148,7 +148,8 @@ static void test_containers(void) {
     CHECK(info.kind == UASSET_VALUE_ARRAY && info.element_count == 2U && info.child_count == 2U &&
           info.first_child == 3U);
     CHECK(uasset_property_value_get_node(decoded, 3U, &info, NULL) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 7 && info.next_sibling == 4U);
+    CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 7 &&
+          info.next_sibling == 4U);
     CHECK(uasset_property_value_get_node(decoded, 4U, &info, NULL) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_INT32 && info.numeric.value.i32 == 8);
     CHECK(uasset_property_value_get_node(decoded, 5U, &info, NULL) == UASSET_OK);
@@ -239,18 +240,19 @@ static void test_containers(void) {
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_ARRAY && info.element_count == 2U && info.child_count == 2U);
     CHECK(uasset_property_value_get_node(decoded, 1U, &info, NULL) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_BOOL && info.role == UASSET_VALUE_ROLE_ELEMENT && info.boolean == 1U);
+    CHECK(info.kind == UASSET_VALUE_BOOL && info.role == UASSET_VALUE_ROLE_ELEMENT &&
+          info.boolean == 1U);
     CHECK(uasset_property_value_get_node(decoded, 2U, &info, NULL) == UASSET_OK);
     CHECK(info.kind == UASSET_VALUE_BOOL && info.boolean == 0U);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 7U, &decoded) == UASSET_OK && decoded != NULL);
     CHECK(uasset_property_value_get_node(decoded, 0U, &info, NULL) == UASSET_OK);
-    CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 3U && info.has_property_name == 1U &&
-          info.property_name.index == (int32_t)N_UNKNOWNVAL);
+    CHECK(info.kind == UASSET_VALUE_UNKNOWN && info.value_size == 3U &&
+          info.has_property_name == 1U && info.property_name.index == (int32_t)N_UNKNOWNVAL);
     uasset_value_wire_view wire = {0};
-    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK && wire.size == 3U &&
-          wire.data != NULL && wire.data[0] == 0xAAU && wire.data[2] == 0xCCU);
+    CHECK(uasset_property_value_get_wire(decoded, 0U, &wire, NULL) == UASSET_OK &&
+          wire.size == 3U && wire.data != NULL && wire.data[0] == 0xAAU && wire.data[2] == 0xCCU);
     uasset_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 8U, &decoded) == UASSET_OK && decoded != NULL);

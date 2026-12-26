@@ -1,6 +1,6 @@
 #include <libuasset/advanced/blueprint/blueprint.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
+#include <libuasset/advanced/package/name_types.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/blueprint/c_api_blueprint_convert.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
@@ -35,7 +36,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "blueprint-variable-write";
-constexpr std::size_t GGuidBytes = 16U;
 constexpr std::size_t GMaxMetadataEntries = 4096U;
 
 uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
@@ -65,18 +65,6 @@ bool validate_name_ref(const Package& package, const NameRef& ref, std::string& 
         return false;
     }
     return true;
-}
-Guid guid_from_bytes(const std::uint8_t bytes[GGuidBytes]) {
-    std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-    for (std::size_t word = 0U; word < 4U; ++word) {
-        std::uint32_t value = 0U;
-        for (std::size_t byte = 0U; byte < 4U; ++byte) {
-            value |= static_cast<std::uint32_t>(bytes[word * 4U + byte])
-                     << static_cast<std::uint32_t>(8U * byte);
-        }
-        words[word] = value;
-    }
-    return Guid{words[0], words[1], words[2], words[3]};
 }
 
 /** Resolves a caller-supplied enum type path to a non-None name-table entry. */
@@ -146,9 +134,10 @@ libuasset::Status validate_text_record(const Package& package, const std::uint8_
     return {};
 }
 
-uasset_status append_manual_entry(const uasset_package* package, const uasset_property_tag_desc* tag,
-                              const std::uint8_t* value, std::size_t value_size,
-                              std::vector<std::uint8_t>& out, uasset_error* error) {
+uasset_status append_manual_entry(const uasset_package* package,
+                                  const uasset_property_tag_desc* tag, const std::uint8_t* value,
+                                  std::size_t value_size, std::vector<std::uint8_t>& out,
+                                  uasset_error* error) {
     std::uint8_t* tag_bytes = nullptr;
     std::size_t tag_size = 0U;
     const uasset_status status =
@@ -167,7 +156,7 @@ uasset_status append_manual_entry(const uasset_package* package, const uasset_pr
 }
 
 uasset_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
-                  std::size_t* out_size, uasset_error* error) {
+                      std::size_t* out_size, uasset_error* error) {
     std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(bytes.size()));
     if (buffer == nullptr) {
         return fail(error, UASSET_ERROR_INTERNAL, "Variable description output allocation failed");
@@ -179,9 +168,10 @@ uasset_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out
 }
 
 uasset_status encode_variable(const uasset_package* package_handle,
-                          const uasset_blueprint_format& public_format, const BlueprintFormat& format,
-                          const uasset_blueprint_variable_desc& desc, std::uint8_t** out_data,
-                          std::size_t* out_size, uasset_error* error) {
+                              const uasset_blueprint_format& public_format,
+                              const BlueprintFormat& format,
+                              const uasset_blueprint_variable_desc& desc, std::uint8_t** out_data,
+                              std::size_t* out_size, uasset_error* error) {
     const Package& package = package_handle->package;
     if (package.summary.versions.ue5 < libuasset::ue5_version::kPropertyTagCompleteTypeName) {
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -196,12 +186,14 @@ uasset_status encode_variable(const uasset_package* package_handle,
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid variable descriptor size");
     }
     if (desc.reserved[0] != 0U || desc.reserved[1] != 0U) {
-        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Variable descriptor padding must be zero");
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Variable descriptor padding must be zero");
     }
     if ((desc.friendly_name_size > 0U && desc.friendly_name == nullptr) ||
         (desc.default_value_size > 0U && desc.default_value == nullptr) ||
         (desc.metadata_count > 0U && desc.metadata == nullptr)) {
-        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing variable string or metadata bytes");
+        return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Missing variable string or metadata bytes");
     }
     if (desc.metadata_count > GMaxMetadataEntries) {
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -268,8 +260,8 @@ uasset_status encode_variable(const uasset_package* package_handle,
     uasset_property_type_node guid_type_nodes[3] = {
         type_node(n_struct_property, 1), type_node(n_guid_type, 1), type_node(n_core_package, 0)};
     uasset_property_type_node pin_type_nodes[3] = {type_node(n_struct_property, 1),
-                                               type_node(n_pin_type_name, 1),
-                                               type_node(n_core_package, 0)};
+                                                   type_node(n_pin_type_name, 1),
+                                                   type_node(n_core_package, 0)};
     uasset_property_type_node text_type_nodes[1] = {type_node(n_text_property, 0)};
     uasset_property_type_node str_type_nodes[1] = {type_node(n_str_property, 0)};
     uasset_property_type_node uint64_type_nodes[1] = {type_node(n_uint64_property, 0)};
@@ -314,7 +306,7 @@ uasset_status encode_variable(const uasset_package* package_handle,
 
     {
         libuasset::BinaryWriter writer(format.swapped);
-        writer.write_guid(guid_from_bytes(desc.var_guid));
+        writer.write_guid(libuasset::c_api_blueprint_detail::load_guid_bytes(desc.var_guid));
         add_entry(n_var_guid_field, guid_type_nodes, 3U, writer.take_bytes());
     }
 
@@ -456,8 +448,8 @@ uasset_status encode_variable(const uasset_package* package_handle,
 
     std::vector<std::uint8_t> encoded;
     for (const uasset_property_stream_entry& entry : entries) {
-        const uasset_status entry_status = append_manual_entry(package_handle, entry.tag, entry.value,
-                                                           entry.value_size, encoded, error);
+        const uasset_status entry_status = append_manual_entry(
+            package_handle, entry.tag, entry.value, entry.value_size, encoded, error);
         if (entry_status != UASSET_OK) {
             return entry_status;
         }
@@ -468,11 +460,10 @@ uasset_status encode_variable(const uasset_package* package_handle,
 
 } // namespace
 
-uasset_status uasset_blueprint_encode_variable_description(const uasset_package* package,
-                                                   const uasset_blueprint_format* format,
-                                                   const uasset_blueprint_variable_desc* description,
-                                                   std::uint8_t** out_data, std::size_t* out_size,
-                                                   uasset_error* error) {
+uasset_status uasset_blueprint_encode_variable_description(
+    const uasset_package* package, const uasset_blueprint_format* format,
+    const uasset_blueprint_variable_desc* description, std::uint8_t** out_data,
+    std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -481,7 +472,8 @@ uasset_status uasset_blueprint_encode_variable_description(const uasset_package*
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, format, variable descriptor and outputs are required");
             }
-            const ValueResult<BlueprintFormat> parsed = libuasset::parse_blueprint_format(*format);
+            const ValueResult<BlueprintFormat> parsed =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed) {
                 return set_error(error, parsed.error());
             }

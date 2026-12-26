@@ -1,6 +1,6 @@
-#include <libuasset/libuasset.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/libuasset.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -499,6 +499,98 @@ void sweep_nested_numeric_edit() {
         });
 }
 
+void sweep_reference_edit() {
+    uint8_t* raw = nullptr;
+    size_t extent = 0U;
+    uasset_test_build_c_abi_reference_edit_package(0, &raw, &extent);
+    CHECK(raw != nullptr && extent > 0U);
+    if (raw == nullptr || extent == 0U) {
+        uasset_buffer_release(raw);
+        return;
+    }
+    const std::vector<uint8_t> bytes(raw, raw + extent);
+    uasset_buffer_release(raw);
+    uasset_open_options options{};
+    uasset_open_options_init(&options);
+    options.verify_saved_hash = 0U;
+    uasset_package* fixture =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, nullptr);
+    CHECK(fixture != nullptr);
+    if (fixture == nullptr) {
+        return;
+    }
+    uasset_property_snapshot* snapshot = nullptr;
+    uasset_error setup_error{};
+    CHECK(uasset_package_read_properties(fixture, 0U, &snapshot, &setup_error) == UASSET_OK);
+    const bool valid_fixture =
+        snapshot != nullptr && uasset_property_snapshot_count(snapshot) == 6U;
+    CHECK(valid_fixture);
+    uasset_property_snapshot_release(snapshot);
+    uasset_package_release(fixture);
+    if (!valid_fixture) {
+        return;
+    }
+
+    const long baseline = live_allocations();
+    sweep_allocation_failures(
+        "uasset_property_snapshot_apply_edit.reference", [&](long failure_index) {
+            uasset_package* package =
+                uasset_package_open_memory(bytes.data(), bytes.size(), &options, nullptr);
+            CHECK(package != nullptr);
+            if (package == nullptr) {
+                return SweepResult{};
+            }
+            uasset_property_snapshot* local_snapshot = nullptr;
+            uasset_error local_setup{};
+            if (uasset_package_read_properties(package, 0U, &local_snapshot, &local_setup) !=
+                    UASSET_OK ||
+                local_snapshot == nullptr) {
+                uasset_property_snapshot_release(local_snapshot);
+                uasset_package_release(package);
+                CHECK(live_allocations() == baseline);
+                return SweepResult{};
+            }
+            uasset_property_edit edit{};
+            edit.struct_size = sizeof(edit);
+            edit.kind = UASSET_PROPERTY_EDIT_REFERENCE;
+            edit.text = "/Game/Test.Target";
+            uasset_error error{};
+            std::memset(&error, 0x5A, sizeof(error));
+            SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
+                return uasset_property_snapshot_apply_edit(package, local_snapshot, 1U, &edit,
+                                                           &error);
+            });
+            if (result.status == UASSET_OK) {
+                CHECK(error.code == UASSET_OK);
+            } else if (!result.escaped_exception) {
+                check_structured_internal(error);
+                /* Failure leaves the reference stream unchanged; decode through the snapshot. */
+                uasset_value_tree* tree = nullptr;
+                uasset_error read_error{};
+                CHECK(uasset_property_snapshot_decode(package, local_snapshot, 1U, &tree,
+                                                      &read_error) == UASSET_OK);
+                if (tree != nullptr) {
+                    uasset_string text{};
+                    CHECK(uasset_value_tree_get_text(tree, 0U, UASSET_VALUE_TEXT_REFERENCE, &text,
+                                                     &read_error) == UASSET_OK);
+                    CHECK(string_equals(text, ""));
+                    uasset_string_release(&text);
+                }
+                uasset_value_tree_release(tree);
+            }
+            uasset_property_snapshot_release(local_snapshot);
+            uasset_package_release(package);
+            if (live_allocations() != baseline) {
+                std::fprintf(stderr,
+                             "allocation imbalance for reference edit at failure index %ld: "
+                             "%ld vs %ld\n",
+                             failure_index, live_allocations(), baseline);
+            }
+            CHECK(live_allocations() == baseline);
+            return result;
+        });
+}
+
 } // namespace
 
 int main() {
@@ -527,6 +619,7 @@ int main() {
     uasset_package_release(package);
     sweep_value_tree_text();
     sweep_apply_edit(bytes, size);
+    sweep_reference_edit();
     sweep_nested_numeric_edit();
     uasset_buffer_release(bytes);
     if (GFailures == 0) {

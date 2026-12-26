@@ -4,15 +4,14 @@
 #include <cstdint>
 #include <span>
 
+#include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "assets/asset_payload_write.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-using namespace libuasset::asset_write_detail;
 
 namespace {
 
@@ -20,7 +19,7 @@ constexpr const char* GSection = "asset-import-data-write";
 
 /** Validates one complete serialized JSON FString wire span in package order. */
 uasset_status validate_json_fstring_wire(const Package& package, const std::uint8_t* data,
-                                     std::size_t size, uasset_error* error) {
+                                         std::size_t size, uasset_error* error) {
     if (data == nullptr || size == 0U) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "A present AssetImportData JSON FString wire is required", GSection);
@@ -39,10 +38,9 @@ uasset_status validate_json_fstring_wire(const Package& package, const std::uint
 
 } // namespace
 
-uasset_status uasset_package_encode_asset_import_data_payload(const uasset_package* package,
-                                                      const uasset_asset_import_data_payload_desc* desc,
-                                                      std::uint8_t** out_data,
-                                                      std::size_t* out_size, uasset_error* error) {
+uasset_status uasset_package_encode_asset_import_data_payload(
+    const uasset_package* package, const uasset_asset_import_data_payload_desc* desc,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -91,9 +89,8 @@ uasset_status uasset_package_encode_asset_import_data_payload(const uasset_packa
         GSection, "Unexpected AssetImportData payload encode error");
 }
 
-uasset_status uasset_package_encode_asset_user_data_payload(const uasset_package* package,
-                                                    const uasset_data_asset_payload_desc* desc,
-                                                    std::uint8_t** out_data, std::size_t* out_size,
-                                                    uasset_error* error) {
+uasset_status uasset_package_encode_asset_user_data_payload(
+    const uasset_package* package, const uasset_data_asset_payload_desc* desc,
+    std::uint8_t** out_data, std::size_t* out_size, uasset_error* error) {
     return uasset_package_encode_data_asset_payload(package, desc, out_data, out_size, error);
 }

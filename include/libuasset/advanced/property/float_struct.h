@@ -16,7 +16,8 @@ typedef enum uasset_float_struct_kind {
     UASSET_FLOAT_STRUCT_QUAT4F = 4,   /**< FQuat4f: X, Y, Z, W, always binary32. */
     UASSET_FLOAT_STRUCT_VECTOR2D = 5, /**< FVector2D/FVector2d: X, Y, with the LWC width gate. */
     UASSET_FLOAT_STRUCT_VECTOR2F = 6, /**< FVector2f: X, Y, always binary32. */
-    UASSET_FLOAT_STRUCT_VECTOR4 = 7,  /**< FVector4/FVector4d: X, Y, Z, W, with the LWC width gate. */
+    UASSET_FLOAT_STRUCT_VECTOR4 =
+        7, /**< FVector4/FVector4d: X, Y, Z, W, with the LWC width gate. */
     UASSET_FLOAT_STRUCT_VECTOR4F = 8, /**< FVector4f: X, Y, Z, W, always binary32. */
     UASSET_FLOAT_STRUCT_ROTATOR =
         9, /**< FRotator/FRotator3d: Pitch, Yaw, Roll, with the LWC width gate. */
@@ -57,23 +58,25 @@ typedef struct uasset_float_struct_value {
  * UE5 1004. Invalid kind, byte order or pointers: INVALID_ARGUMENT; versions
  * outside bounds: UNSUPPORTED_VERSION. out_size is unchanged on failure.
  * error may be NULL for every function in this header. */
-UASSET_API uasset_status uasset_float_struct_wire_size(const uasset_float_struct_format* format, size_t* out_size,
-                                           uasset_error* error);
+UASSET_API uasset_status uasset_float_struct_wire_size(const uasset_float_struct_format* format,
+                                                       size_t* out_size, uasset_error* error);
 
 /** Decode exactly one known native value into component_bits. Unaligned wire
  * data is accepted. Wrong wire length: MALFORMED_PROPERTY. On any failure,
  * out is unchanged. The caller must separately establish that data is native,
  * rather than tagged or immutable script-property data. */
-UASSET_API uasset_status uasset_float_struct_decode(const uasset_float_struct_format* format, const uint8_t* data,
-                                        size_t size, uasset_float_struct_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_float_struct_decode(const uasset_float_struct_format* format,
+                                                    const uint8_t* data, size_t size,
+                                                    uasset_float_struct_value* out,
+                                                    uasset_error* error);
 
 /** Encode exactly one native value. Invalid output length, kind/width
  * mismatch or nonzero high bits in a binary32 lane: INVALID_ARGUMENT. On any
  * failure no output bytes are written. Never silently convert precision,
  * normalize angles or quaternions, clamp colors or alter NaN payloads. */
 UASSET_API uasset_status uasset_float_struct_encode(const uasset_float_struct_format* format,
-                                        const uasset_float_struct_value* value, uint8_t* out,
-                                        size_t size, uasset_error* error);
+                                                    const uasset_float_struct_value* value,
+                                                    uint8_t* out, size_t size, uasset_error* error);
 
 #ifdef __cplusplus
 }

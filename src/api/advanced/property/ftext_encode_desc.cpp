@@ -1,13 +1,14 @@
-#include "property/ftext_encode_internal.h"
-#include <libuasset/advanced/package/name_types.h>
+#include "api/advanced/property/ftext_encode_desc.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
+#include "api/advanced/property/ftext_encode_adapter.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "property/ftext_number_codec.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -39,7 +40,7 @@ void clear_history_fields(EncodeDesc& desc) {
     desc.has_currency_code = false;
     desc.currency_code = FString::empty();
     desc.has_options = false;
-    desc.options = uasset_number_formatting_options{};
+    desc.options = {};
     desc.has_number_source = false;
     desc.number_source.clear();
     desc.culture_name = FString::empty();
@@ -80,18 +81,19 @@ bool copy_region(const std::uint8_t* data, std::size_t size, bool require_nonemp
 }
 
 /** Copies an optional FString pointer; null clears the destination. */
-uasset_status copy_optional_fstring(const uasset_fstring_value* source, FString& out, uasset_error* error) {
+uasset_status copy_optional_fstring(const uasset_fstring_value* source, FString& out,
+                                    uasset_error* error) {
     if (source == nullptr) {
         out = FString::empty();
         return UASSET_OK;
     }
-    return copy_public_fstring(source, out, error);
+    return copy_public_fstring(source, out, GSection, error);
 }
 
 /** Copies a contiguous argument wire array into owned vectors. */
 uasset_status copy_argument_list(const std::uint8_t* const* values, const std::size_t* sizes,
-                             std::uint32_t count, std::vector<std::vector<std::uint8_t>>& out,
-                             uasset_error* error) {
+                                 std::uint32_t count, std::vector<std::vector<std::uint8_t>>& out,
+                                 uasset_error* error) {
     if (static_cast<std::size_t>(count) > GMaxFormattedArguments) {
         return invalid(error, "FText argument count exceeds the supported limit");
     }
@@ -113,14 +115,15 @@ uasset_status copy_argument_list(const std::uint8_t* const* values, const std::s
 } // namespace
 
 uasset_status uasset_ftext_encode_desc_create(std::uint32_t flags, uasset_ftext_encode_desc** out,
-                                      uasset_error* error) {
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (out == nullptr || (flags & ~GKnownFlags) != 0U) {
                 return invalid(error, "Invalid flags or output for FText description");
             }
-            std::unique_ptr<uasset_ftext_encode_desc> desc = std::make_unique<uasset_ftext_encode_desc>();
+            std::unique_ptr<uasset_ftext_encode_desc> desc =
+                std::make_unique<uasset_ftext_encode_desc>();
             desc->value.flags = flags;
             desc->value.history = GHistoryNone;
             *out = desc.release();
@@ -133,8 +136,8 @@ void uasset_ftext_encode_desc_release(uasset_ftext_encode_desc* desc) {
     delete desc;
 }
 
-uasset_status uasset_ftext_encode_desc_set_history(uasset_ftext_encode_desc* desc, std::int32_t history,
-                                           uasset_error* error) {
+uasset_status uasset_ftext_encode_desc_set_history(uasset_ftext_encode_desc* desc,
+                                                   std::int32_t history, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -149,8 +152,9 @@ uasset_status uasset_ftext_encode_desc_set_history(uasset_ftext_encode_desc* des
 }
 
 uasset_status uasset_ftext_encode_desc_set_none_invariant(uasset_ftext_encode_desc* desc,
-                                                  std::uint8_t has_string,
-                                                  const uasset_fstring_value* string, uasset_error* error) {
+                                                          std::uint8_t has_string,
+                                                          const uasset_fstring_value* string,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -159,7 +163,11 @@ uasset_status uasset_ftext_encode_desc_set_none_invariant(uasset_ftext_encode_de
             }
             FString converted = FString::empty();
             if (has_string != 0U) {
-                const uasset_status copied = copy_public_fstring(string, converted, error);
+                if (string == nullptr) {
+                    return invalid(error, "FString value is required");
+                }
+                const uasset_status copied =
+                    copy_public_fstring(string, converted, GSection, error);
                 if (copied != UASSET_OK) {
                     return copied;
                 }
@@ -174,9 +182,11 @@ uasset_status uasset_ftext_encode_desc_set_none_invariant(uasset_ftext_encode_de
 }
 
 uasset_status uasset_ftext_encode_desc_set_base(uasset_ftext_encode_desc* desc,
-                                        const uasset_fstring_value* name_space,
-                                        const uasset_fstring_value* key, const uasset_fstring_value* source,
-                                        const uasset_fstring_value* dev_notes, uasset_error* error) {
+                                                const uasset_fstring_value* name_space,
+                                                const uasset_fstring_value* key,
+                                                const uasset_fstring_value* source,
+                                                const uasset_fstring_value* dev_notes,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -187,12 +197,13 @@ uasset_status uasset_ftext_encode_desc_set_base(uasset_ftext_encode_desc* desc,
             FString converted_key;
             FString converted_source;
             FString converted_notes = FString::empty();
-            uasset_status copied = copy_public_fstring(name_space, converted_namespace, error);
+            uasset_status copied =
+                copy_public_fstring(name_space, converted_namespace, GSection, error);
             if (copied == UASSET_OK) {
-                copied = copy_public_fstring(key, converted_key, error);
+                copied = copy_public_fstring(key, converted_key, GSection, error);
             }
             if (copied == UASSET_OK) {
-                copied = copy_public_fstring(source, converted_source, error);
+                copied = copy_public_fstring(source, converted_source, GSection, error);
             }
             if (copied == UASSET_OK) {
                 copied = copy_optional_fstring(dev_notes, converted_notes, error);
@@ -211,8 +222,9 @@ uasset_status uasset_ftext_encode_desc_set_base(uasset_ftext_encode_desc* desc,
 }
 
 uasset_status uasset_ftext_encode_desc_set_format_text(uasset_ftext_encode_desc* desc,
-                                               const std::uint8_t* format_wire,
-                                               std::size_t format_size, uasset_error* error) {
+                                                       const std::uint8_t* format_wire,
+                                                       std::size_t format_size,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -230,9 +242,10 @@ uasset_status uasset_ftext_encode_desc_set_format_text(uasset_ftext_encode_desc*
 }
 
 uasset_status uasset_ftext_encode_desc_set_ordered_arguments(uasset_ftext_encode_desc* desc,
-                                                     const std::uint8_t* const* values,
-                                                     const std::size_t* sizes, std::uint32_t count,
-                                                     uasset_error* error) {
+                                                             const std::uint8_t* const* values,
+                                                             const std::size_t* sizes,
+                                                             std::uint32_t count,
+                                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -251,9 +264,9 @@ uasset_status uasset_ftext_encode_desc_set_ordered_arguments(uasset_ftext_encode
 }
 
 uasset_status uasset_ftext_encode_desc_set_argument_data(uasset_ftext_encode_desc* desc,
-                                                 const std::uint8_t* const* values,
-                                                 const std::size_t* sizes, std::uint32_t count,
-                                                 uasset_error* error) {
+                                                         const std::uint8_t* const* values,
+                                                         const std::size_t* sizes,
+                                                         std::uint32_t count, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -272,11 +285,11 @@ uasset_status uasset_ftext_encode_desc_set_argument_data(uasset_ftext_encode_des
 }
 
 uasset_status uasset_ftext_encode_desc_set_named_format(uasset_ftext_encode_desc* desc,
-                                                const std::uint8_t* const* key_wires,
-                                                const std::size_t* key_sizes,
-                                                const std::uint8_t* const* value_wires,
-                                                const std::size_t* value_sizes, std::uint32_t count,
-                                                uasset_error* error) {
+                                                        const std::uint8_t* const* key_wires,
+                                                        const std::size_t* key_sizes,
+                                                        const std::uint8_t* const* value_wires,
+                                                        const std::size_t* value_sizes,
+                                                        std::uint32_t count, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -300,8 +313,8 @@ uasset_status uasset_ftext_encode_desc_set_named_format(uasset_ftext_encode_desc
 }
 
 uasset_status uasset_ftext_encode_desc_set_currency_code(uasset_ftext_encode_desc* desc,
-                                                 const uasset_fstring_value* currency,
-                                                 uasset_error* error) {
+                                                         const uasset_fstring_value* currency,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -309,7 +322,7 @@ uasset_status uasset_ftext_encode_desc_set_currency_code(uasset_ftext_encode_des
                 return invalid(error, "FText description and currency string are required");
             }
             FString converted;
-            const uasset_status copied = copy_public_fstring(currency, converted, error);
+            const uasset_status copied = copy_public_fstring(currency, converted, GSection, error);
             if (copied != UASSET_OK) {
                 return copied;
             }
@@ -320,12 +333,13 @@ uasset_status uasset_ftext_encode_desc_set_currency_code(uasset_ftext_encode_des
         GSection, "Unexpected FText currency description error");
 }
 
-uasset_status uasset_ftext_encode_desc_set_date_time(uasset_ftext_encode_desc* desc, std::int64_t ticks,
-                                             std::uint8_t date_style, std::uint8_t time_style,
-                                             const uasset_fstring_value* custom_pattern,
-                                             const uasset_fstring_value* time_zone,
-                                             const uasset_fstring_value* culture_name,
-                                             uasset_error* error) {
+uasset_status uasset_ftext_encode_desc_set_date_time(uasset_ftext_encode_desc* desc,
+                                                     std::int64_t ticks, std::uint8_t date_style,
+                                                     std::uint8_t time_style,
+                                                     const uasset_fstring_value* custom_pattern,
+                                                     const uasset_fstring_value* time_zone,
+                                                     const uasset_fstring_value* culture_name,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -360,12 +374,10 @@ uasset_status uasset_ftext_encode_desc_set_date_time(uasset_ftext_encode_desc* d
         GSection, "Unexpected FText date/time description error");
 }
 
-uasset_status uasset_ftext_encode_desc_set_number_common(uasset_ftext_encode_desc* desc,
-                                                 const std::uint8_t* source_value,
-                                                 std::size_t source_size, std::uint8_t has_options,
-                                                 const uasset_number_formatting_options* options,
-                                                 const uasset_fstring_value* culture_name,
-                                                 uasset_error* error) {
+uasset_status uasset_ftext_encode_desc_set_number_common(
+    uasset_ftext_encode_desc* desc, const std::uint8_t* source_value, std::size_t source_size,
+    std::uint8_t has_options, const uasset_number_formatting_options* options,
+    const uasset_fstring_value* culture_name, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -376,26 +388,26 @@ uasset_status uasset_ftext_encode_desc_set_number_common(uasset_ftext_encode_des
             if (!copy_region(source_value, source_size, true, source)) {
                 return invalid(error, "Numeric history SourceValue wire is missing or oversized");
             }
-            uasset_number_formatting_options copied_options{};
+            ftext_detail::NumberFormattingOptions parsed_options{};
             if (has_options != 0U) {
                 if (options == nullptr) {
                     return invalid(error, "Numeric history options flag requires options");
                 }
-                const Status valid = validate_number_options(*options);
-                if (!valid) {
-                    return set_error(error, valid.error());
+                const Status parsed = parse_number_formatting_options(*options, parsed_options);
+                if (!parsed) {
+                    return set_error(error, parsed.error());
                 }
-                copied_options = *options;
             }
             FString culture;
-            const uasset_status copied = copy_public_fstring(culture_name, culture, error);
+            const uasset_status copied =
+                copy_public_fstring(culture_name, culture, GSection, error);
             if (copied != UASSET_OK) {
                 return copied;
             }
             desc->value.has_number_source = true;
             desc->value.number_source = std::move(source);
             desc->value.has_options = has_options != 0U;
-            desc->value.options = copied_options;
+            desc->value.options = parsed_options;
             desc->value.culture_name = std::move(culture);
             return UASSET_OK;
         },
@@ -403,9 +415,10 @@ uasset_status uasset_ftext_encode_desc_set_number_common(uasset_ftext_encode_des
 }
 
 uasset_status uasset_ftext_encode_desc_set_transform(uasset_ftext_encode_desc* desc,
-                                             const std::uint8_t* source_wire,
-                                             std::size_t source_size, std::uint8_t transform_type,
-                                             uasset_error* error) {
+                                                     const std::uint8_t* source_wire,
+                                                     std::size_t source_size,
+                                                     std::uint8_t transform_type,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -424,8 +437,10 @@ uasset_status uasset_ftext_encode_desc_set_transform(uasset_ftext_encode_desc* d
         GSection, "Unexpected FText transform description error");
 }
 
-uasset_status uasset_ftext_encode_desc_set_string_table(uasset_ftext_encode_desc* desc, uasset_name_ref table_id,
-                                                const uasset_fstring_value* key, uasset_error* error) {
+uasset_status uasset_ftext_encode_desc_set_string_table(uasset_ftext_encode_desc* desc,
+                                                        uasset_name_ref table_id,
+                                                        const uasset_fstring_value* key,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -433,12 +448,12 @@ uasset_status uasset_ftext_encode_desc_set_string_table(uasset_ftext_encode_desc
                 return invalid(error, "String table history requires a key string");
             }
             FString converted;
-            const uasset_status copied = copy_public_fstring(key, converted, error);
+            const uasset_status copied = copy_public_fstring(key, converted, GSection, error);
             if (copied != UASSET_OK) {
                 return copied;
             }
             desc->value.has_table = true;
-            desc->value.table_id = table_id;
+            desc->value.table_id = NameRef{table_id.index, table_id.number};
             desc->value.table_key = std::move(converted);
             return UASSET_OK;
         },
@@ -446,9 +461,10 @@ uasset_status uasset_ftext_encode_desc_set_string_table(uasset_ftext_encode_desc
 }
 
 uasset_status uasset_ftext_encode_desc_set_text_generator(uasset_ftext_encode_desc* desc,
-                                                  uasset_name_ref generator_id,
-                                                  const std::uint8_t* contents,
-                                                  std::size_t contents_size, uasset_error* error) {
+                                                          uasset_name_ref generator_id,
+                                                          const std::uint8_t* contents,
+                                                          std::size_t contents_size,
+                                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -460,7 +476,7 @@ uasset_status uasset_ftext_encode_desc_set_text_generator(uasset_ftext_encode_de
                 return invalid(error, "TextGenerator contents are null or oversized");
             }
             desc->value.has_generator = true;
-            desc->value.generator_id = generator_id;
+            desc->value.generator_id = NameRef{generator_id.index, generator_id.number};
             desc->value.generator_contents = std::move(copied_contents);
             return UASSET_OK;
         },

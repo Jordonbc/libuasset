@@ -1,7 +1,7 @@
 #include "support/blueprint/blueprint_fixture.h"
-#include <libuasset/advanced/package/name_types.h>
 #include "support/blueprint/blueprint_write_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>
+#include <libuasset/advanced/package/name_types.h>
 
 static void put_modern_tag(blueprint_fixture_buf* out, uint32_t prop_name,
                            const blueprint_fixture_type_node* types, size_t type_count,
@@ -176,8 +176,8 @@ static void test_variable_description(void) {
 
     size_t consumed = 0U;
     uasset_blueprint_variable* variable = NULL;
-    CHECK(uasset_blueprint_decode_variable(pkg.package, out, out_size, &format, &variable, &consumed,
-                                       &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_variable(pkg.package, out, out_size, &format, &variable,
+                                           &consumed, &error) == UASSET_OK);
     CHECK(variable != NULL && consumed == out_size);
     uasset_blueprint_variable_info info;
     memset(&info, 0, sizeof info);
@@ -188,9 +188,9 @@ static void test_variable_description(void) {
           info.has_friendly_name && info.has_category && info.metadata_count == 1U);
     {
         uasset_string condition = {0};
-        CHECK(uasset_blueprint_variable_get_string(variable,
-                                               UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION,
-                                               &condition, &error) == UASSET_OK &&
+        CHECK(uasset_blueprint_variable_get_string(
+                  variable, UASSET_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION, &condition,
+                  &error) == UASSET_OK &&
               condition.data != NULL && strcmp(condition.data, "ELifetimeCondition") == 0);
         uasset_string_release(&condition);
     }
@@ -214,8 +214,8 @@ static void test_variable_description(void) {
     bad_out = &sentinel;
     bad_size = 9U;
     CHECK(uasset_blueprint_encode_variable_description(pkg.package, &format, &bad_desc, &bad_out,
-                                                   &bad_size,
-                                                   &error) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                       &bad_size,
+                                                       &error) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(bad_out == &sentinel && bad_size == 9U);
     uasset_package_release(pkg.package);
 }

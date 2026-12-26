@@ -1,9 +1,9 @@
 #include <libuasset/advanced/package/limits.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
@@ -51,7 +51,8 @@ void test_multi_megabyte_package_round_trip() {
         std::string name = "LargeName_" + std::to_string(index);
         names.push_back(name);
         std::uint32_t name_index = 0U;
-        CHECK(uasset_package_add_name(package, names.back().c_str(), &name_index, &error) == UASSET_OK);
+        CHECK(uasset_package_add_name(package, names.back().c_str(), &name_index, &error) ==
+              UASSET_OK);
         CHECK(name_index == index + 1U);
     }
     std::vector<std::uint8_t> payload(kLargePayloadSize);
@@ -66,7 +67,7 @@ void test_multi_megabyte_package_round_trip() {
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                                &error) == UASSET_OK);
+                                    &error) == UASSET_OK);
     CHECK(export_index == 0U);
 
     uasset_write_options write_options{};
@@ -84,7 +85,8 @@ void test_multi_megabyte_package_round_trip() {
     uasset_open_options open_options{};
     uasset_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
-    uasset_package* reopened = uasset_package_open_memory(first_bytes, first_size, &open_options, &error);
+    uasset_package* reopened =
+        uasset_package_open_memory(first_bytes, first_size, &open_options, &error);
     CHECK(reopened != nullptr);
     if (reopened != nullptr) {
         uasset_package_info info{};
@@ -106,7 +108,8 @@ void test_multi_megabyte_package_round_trip() {
         }
         const std::uint8_t* original = nullptr;
         std::size_t original_size = 0U;
-        CHECK(uasset_package_get_original_bytes(reopened, &original, &original_size, &error) == UASSET_OK);
+        CHECK(uasset_package_get_original_bytes(reopened, &original, &original_size, &error) ==
+              UASSET_OK);
         CHECK(original != nullptr && original_size == first_size);
         if (original != nullptr && original_size == first_size) {
             CHECK(std::memcmp(original, first_bytes, first_size) == 0);
@@ -117,7 +120,7 @@ void test_multi_megabyte_package_round_trip() {
         std::uint8_t* second_bytes = nullptr;
         std::size_t second_size = 0U;
         CHECK(uasset_package_write_memory(reopened, &write_options, &second_bytes, &second_size,
-                                      &error) == UASSET_OK);
+                                          &error) == UASSET_OK);
         CHECK(second_bytes != nullptr && second_size == first_size);
         if (second_bytes != nullptr && second_size == first_size) {
             CHECK(std::memcmp(first_bytes, second_bytes, first_size) == 0);
@@ -205,19 +208,22 @@ void test_borrowed_views_and_mutation_isolation() {
         libuasset::load_package_from_storage(libuasset::ByteStorage(std::move(owned)), {});
     CHECK(retained && retained->original_bytes.data() == allocation);
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
     }
     const std::uint8_t* original = nullptr;
     std::size_t original_size = 0U;
-    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_original_bytes(package, &original, &original_size, &error) ==
+          UASSET_OK);
     CHECK(original != nullptr && original_size == bytes.size());
     CHECK(original != bytes.data());
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &payload, &payload_size, &error) ==
+          UASSET_OK);
     CHECK(payload != nullptr && payload_size > 0U);
     if (original != nullptr && payload != nullptr) {
         CHECK(payload >= original && payload < original + original_size);
@@ -225,20 +231,21 @@ void test_borrowed_views_and_mutation_isolation() {
         const std::uint8_t* payload_again = nullptr;
         std::size_t payload_again_size = 0U;
         CHECK(uasset_package_get_export_payload(package, 0U, &payload_again, &payload_again_size,
-                                            &error) == UASSET_OK);
+                                                &error) == UASSET_OK);
         CHECK(payload_again == payload && payload_again_size == payload_size);
     }
     const std::uint8_t replacement[] = {0xAA, 0xBB, 0xCC, 0xDD};
     CHECK(uasset_package_set_export_payload(package, 0U, replacement, sizeof(replacement), 0, 0,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     const std::uint8_t* original_after = nullptr;
     std::size_t original_after_size = 0U;
-    CHECK(uasset_package_get_original_bytes(package, &original_after, &original_after_size, &error) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_original_bytes(package, &original_after, &original_after_size,
+                                            &error) == UASSET_OK);
     CHECK(original_after == original && original_after_size == original_size);
     const std::uint8_t* replaced = nullptr;
     std::size_t replaced_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, 0U, &replaced, &replaced_size, &error) == UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, 0U, &replaced, &replaced_size, &error) ==
+          UASSET_OK);
     CHECK(replaced != nullptr && replaced_size == sizeof(replacement));
     if (replaced != nullptr && replaced_size == sizeof(replacement)) {
         CHECK(std::memcmp(replaced, replacement, sizeof(replacement)) == 0);

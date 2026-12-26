@@ -40,7 +40,8 @@ void test_f3_f4_semantic_values() {
             A1_CHECK(node_info(value, 0U, root));
             A1_CHECK(root.kind == UASSET_VALUE_OBJECT_REF && root.package_index == 1);
             uasset_string path{};
-            A1_CHECK(uasset_property_value_get_reference_path(value, 0U, &path, nullptr) == UASSET_OK);
+            A1_CHECK(uasset_property_value_get_reference_path(value, 0U, &path, nullptr) ==
+                     UASSET_OK);
             A1_CHECK(text_equals(path, "Asset"));
             uasset_property_value_release(value);
             value = nullptr;
@@ -51,7 +52,8 @@ void test_f3_f4_semantic_values() {
             A1_CHECK(node_info(value, 0U, root));
             A1_CHECK(root.kind == UASSET_VALUE_OBJECT_REF && root.package_index == -1);
             uasset_string path{};
-            A1_CHECK(uasset_property_value_get_reference_path(value, 0U, &path, nullptr) == UASSET_OK);
+            A1_CHECK(uasset_property_value_get_reference_path(value, 0U, &path, nullptr) ==
+                     UASSET_OK);
             A1_CHECK(text_equals(path, "/Script/CoreUObject"));
             uasset_property_value_release(value);
             value = nullptr;
@@ -161,7 +163,8 @@ void test_f3_f4_semantic_values() {
 
 void test_f6_public_semantic_values() {
     const std::vector<std::uint8_t> base = test_fixtures::build_f6_base_package();
-    uasset_package* package = uasset_package_open_memory(base.data(), base.size(), nullptr, nullptr);
+    uasset_package* package =
+        uasset_package_open_memory(base.data(), base.size(), nullptr, nullptr);
     A1_CHECK(package != nullptr);
     if (package != nullptr) {
         uasset_property_value* value = nullptr;
@@ -180,7 +183,8 @@ void test_f6_public_semantic_values() {
         uasset_package_release(package);
     }
     const std::vector<std::uint8_t> mod_b = test_fixtures::build_f6_mod_b_package(base);
-    uasset_package* modified = uasset_package_open_memory(mod_b.data(), mod_b.size(), nullptr, nullptr);
+    uasset_package* modified =
+        uasset_package_open_memory(mod_b.data(), mod_b.size(), nullptr, nullptr);
     A1_CHECK(modified != nullptr);
     if (modified != nullptr) {
         uasset_property_value* value = nullptr;

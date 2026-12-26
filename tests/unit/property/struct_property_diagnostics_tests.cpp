@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/struct_property_diagnostics.h>
 
 #include <cstdint>
@@ -180,8 +180,8 @@ bool analyze_stream(bool swapped, bool modern, bool pre_fproperties, const Bytes
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     uasset_tagged_stream_range range;
     std::memset(&range, 0, sizeof(range));
     range.offset = 0U;
@@ -204,7 +204,8 @@ bool text_contains(uasset_string* text, const char* fragment) {
 bool check_raw(uasset_struct_property_report* report, const std::uint8_t* expected, size_t size) {
     const std::uint8_t* data = nullptr;
     size_t actual_size = 0U;
-    CHECK(uasset_struct_property_report_get_raw_value(report, &data, &actual_size, nullptr) == UASSET_OK);
+    CHECK(uasset_struct_property_report_get_raw_value(report, &data, &actual_size, nullptr) ==
+          UASSET_OK);
     CHECK(actual_size == size);
     if (actual_size == size && size != 0U) {
         CHECK(data != nullptr && std::memcmp(data, expected, size) == 0);
@@ -293,7 +294,8 @@ void test_modern_guid_redirect(bool swapped) {
     uasset_string_release(&path);
     uasset_string guid_name;
     std::memset(&guid_name, 0, sizeof(guid_name));
-    CHECK(uasset_struct_property_report_get_stored_guid_name(report, &guid_name, nullptr) == UASSET_OK);
+    CHECK(uasset_struct_property_report_get_stored_guid_name(report, &guid_name, nullptr) ==
+          UASSET_OK);
     CHECK(guid_name.data != nullptr && guid_name.length == std::strlen(GGuidText) &&
           std::memcmp(guid_name.data, GGuidText, guid_name.length) == 0);
     uasset_string_release(&guid_name);
@@ -459,7 +461,8 @@ void test_unknown_fallbacks(bool swapped) {
         CHECK((info.flags & UASSET_STRUCT_PROPERTY_FLAG_RAW_VALUE_PRESERVED) == 0U);
         const std::uint8_t* data = nullptr;
         size_t size = 1U;
-        CHECK(uasset_struct_property_report_get_raw_value(report, &data, &size, nullptr) == UASSET_OK);
+        CHECK(uasset_struct_property_report_get_raw_value(report, &data, &size, nullptr) ==
+              UASSET_OK);
         CHECK(data == nullptr && size == 0U);
         uasset_struct_property_report_release(report);
     }
@@ -517,7 +520,8 @@ void test_invalid_arguments(void) {
         reinterpret_cast<uasset_struct_property_report*>(static_cast<std::uintptr_t>(1U));
     uasset_struct_property_report* report = sentinel;
     CHECK(uasset_package_analyze_struct_property(nullptr, nullptr, 0U, nullptr, nullptr, 0U, 0U,
-                                             &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 &report,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel);
 
     PackageOwner package(nullptr, uasset_package_release);
@@ -530,8 +534,8 @@ void test_invalid_arguments(void) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    CHECK(uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(package.get(), &entry, stream.data(), stream.size(),
+                                    &export_index, nullptr) == UASSET_OK);
     uasset_tagged_stream_range range;
     std::memset(&range, 0, sizeof(range));
     range.length = stream.size();
@@ -545,12 +549,14 @@ void test_invalid_arguments(void) {
     conflict[1] = conflict[0];
     conflict[1].expected_path = "OtherStruct";
     report = sentinel;
-    CHECK(uasset_package_analyze_struct_property(package.get(), &range, 0U, "NewStruct", conflict, 2U,
-                                             0U, &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_analyze_struct_property(package.get(), &range, 0U, "NewStruct", conflict,
+                                                 2U, 0U, &report,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel);
     report = sentinel;
     CHECK(uasset_package_analyze_struct_property(package.get(), &range, 0U, "", nullptr, 0U, 0U,
-                                             &report, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                 &report,
+                                                 nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(report == sentinel);
     uasset_struct_property_report_release(nullptr);
 }

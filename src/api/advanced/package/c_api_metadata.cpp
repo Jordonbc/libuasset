@@ -13,6 +13,7 @@
 
 #include "core/versioning.h"
 #include "package/package.h"
+#include "package/package_section_listing.h"
 #include "package/package_summary.h"
 
 #include "api/common/c_api_error_guard.h"
@@ -103,81 +104,12 @@ std::uint32_t count_set_bits(const libuasset::BitArray& bits) {
     return count;
 }
 
-struct SectionDescriptor {
-    const char* name;
-    bool present;
-    std::uint64_t offset;
-    std::uint64_t end;
-};
-
-/**
- * Builds the ordered list of named package sections and their ranges.
- *
- * @param package Parsed package to inspect.
- * @return Section descriptor list.
- */
-std::vector<SectionDescriptor> collect_sections(const libuasset::Package& package) {
-    std::vector<SectionDescriptor> sections;
-    sections.push_back(SectionDescriptor{"summary", true, 0U, package.summary.summary_end_offset});
-    sections.push_back(
-        SectionDescriptor{"offset table", package.offset_table.present,
-                          package.offset_table.present ? package.offset_table.offset : 0U,
-                          package.offset_table.present ? package.offset_table.end_offset : 0U});
-    sections.push_back(SectionDescriptor{"name table", package.name_range.present,
-                                         package.name_range.offset, package.name_range.end});
-    sections.push_back(SectionDescriptor{"soft object paths", package.soft_path_range.present,
-                                         package.soft_path_range.offset,
-                                         package.soft_path_range.end});
-    sections.push_back(SectionDescriptor{"gatherable text", package.gatherable_range.present,
-                                         package.gatherable_range.offset,
-                                         package.gatherable_range.end});
-    sections.push_back(SectionDescriptor{"package metadata", package.metadata_range.present,
-                                         package.metadata_range.offset,
-                                         package.metadata_range.end});
-    sections.push_back(SectionDescriptor{"import table", package.import_range.present,
-                                         package.import_range.offset, package.import_range.end});
-    sections.push_back(SectionDescriptor{"export table", package.export_range.present,
-                                         package.export_range.offset, package.export_range.end});
-    sections.push_back(SectionDescriptor{"depends map", package.depends_range.present,
-                                         package.depends_range.offset, package.depends_range.end});
-    sections.push_back(SectionDescriptor{"soft package references", package.soft_ref_range.present,
-                                         package.soft_ref_range.offset,
-                                         package.soft_ref_range.end});
-    sections.push_back(SectionDescriptor{"searchable names", package.searchable_range.present,
-                                         package.searchable_range.offset,
-                                         package.searchable_range.end});
-    sections.push_back(SectionDescriptor{"import type hierarchies", package.ith_range.present,
-                                         package.ith_range.offset, package.ith_range.end});
-    sections.push_back(SectionDescriptor{"thumbnail table", package.thumbnail_table_range.present,
-                                         package.thumbnail_table_range.offset,
-                                         package.thumbnail_table_range.end});
-    sections.push_back(SectionDescriptor{"asset registry", package.registry_main_range.present,
-                                         package.registry_main_range.offset,
-                                         package.registry_main_range.end});
-    sections.push_back(
-        SectionDescriptor{"asset registry dependencies", package.registry_dep_range.present,
-                          package.registry_dep_range.offset, package.registry_dep_range.end});
-    sections.push_back(SectionDescriptor{"world tile info", package.world_tile_range.present,
-                                         package.world_tile_range.offset,
-                                         package.world_tile_range.end});
-    sections.push_back(SectionDescriptor{"preload dependencies", package.preload_range.present,
-                                         package.preload_range.offset, package.preload_range.end});
-    const std::uint64_t trailer_end =
-        package.trailer.present ? package.trailer.offset + package.trailer.trailer_length : 0U;
-    sections.push_back(SectionDescriptor{"package trailer", package.trailer.present,
-                                         package.trailer.present ? package.trailer.offset : 0U,
-                                         trailer_end});
-    sections.push_back(
-        SectionDescriptor{"end tag", true, package.end_tag_offset, package.end_tag_offset + 4U});
-    return sections;
-}
-
 } // namespace
 
 extern "C" {
 
-uasset_status uasset_package_get_details(uasset_package* package, uasset_package_details* out_details,
-                                 uasset_error* error) {
+uasset_status uasset_package_get_details(uasset_package* package,
+                                         uasset_package_details* out_details, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected package details failure", [&]() -> uasset_status {
             if (package == nullptr || out_details == nullptr) {
@@ -343,8 +275,9 @@ uasset_status uasset_package_get_details(uasset_package* package, uasset_package
         });
 }
 
-uasset_status uasset_package_get_section(uasset_package* package, uint32_t index, uasset_string* out_name,
-                                 uasset_section_info* out_info, uasset_error* error) {
+uasset_status uasset_package_get_section(uasset_package* package, uint32_t index,
+                                         uasset_string* out_name, uasset_section_info* out_info,
+                                         uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected package section failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr || out_info == nullptr) {
@@ -352,21 +285,23 @@ uasset_status uasset_package_get_section(uasset_package* package, uint32_t index
                                          ErrorCategory::invalid_argument,
                                          "Package, output name and section info must be non-NULL");
             }
-            const std::vector<SectionDescriptor> sections = collect_sections(package->package);
+            const std::vector<libuasset::PackageSectionDescriptor> sections =
+                libuasset::list_package_sections(package->package);
             if (index >= sections.size()) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Section index is out of range");
             }
-            const SectionDescriptor& section = sections[index];
+            const libuasset::PackageSectionDescriptor& section = sections[index];
             uasset_section_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
             staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_section_info));
             staged_info.present = section.present ? 1U : 0U;
             staged_info.offset = section.offset;
             staged_info.end_offset = section.end;
-            staged_info.size = section.end >= section.offset ? section.end - section.offset : 0U;
-            const uasset_status string_status = make_uasset_string(section.name, out_name, error);
+            staged_info.size = section.size();
+            const uasset_status string_status =
+                make_uasset_string(std::string(section.name), out_name, error);
             if (string_status != UASSET_OK) {
                 return string_status;
             }
@@ -380,13 +315,14 @@ uint32_t uasset_package_section_count(uasset_package* package) {
         return 0U;
     }
     try {
-        return static_cast<uint32_t>(collect_sections(package->package).size());
+        return static_cast<uint32_t>(libuasset::list_package_sections(package->package).size());
     } catch (...) {
         return 0U;
     }
 }
 
-uasset_status uasset_package_get_package_name(uasset_package* package, uasset_string* out_name, uasset_error* error) {
+uasset_status uasset_package_get_package_name(uasset_package* package, uasset_string* out_name,
+                                              uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected package name failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
@@ -394,11 +330,13 @@ uasset_status uasset_package_get_package_name(uasset_package* package, uasset_st
                                          ErrorCategory::invalid_argument,
                                          "Package and output string must be non-NULL");
             }
-            return make_uasset_string(package->package.summary.package_name.to_utf8(), out_name, error);
+            return make_uasset_string(package->package.summary.package_name.to_utf8(), out_name,
+                                      error);
         });
 }
 
-uasset_status uasset_package_get_localization_id(uasset_package* package, uasset_string* out_id, uasset_error* error) {
+uasset_status uasset_package_get_localization_id(uasset_package* package, uasset_string* out_id,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected localization ID failure", [&]() -> uasset_status {
             if (package == nullptr || out_id == nullptr) {
@@ -407,12 +345,12 @@ uasset_status uasset_package_get_localization_id(uasset_package* package, uasset
                                          "Package and output string must be non-NULL");
             }
             return make_uasset_string(package->package.summary.localization_id.to_utf8(), out_id,
-                                  error);
+                                      error);
         });
 }
 
-uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t flags, uasset_string* out_names,
-                                    uasset_error* error) {
+uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t flags,
+                                            uasset_string* out_names, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected package flag formatting failure", [&]() -> uasset_status {
             if (package == nullptr || out_names == nullptr) {
@@ -457,9 +395,10 @@ uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t fl
         });
 }
 
-uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_engine_version_kind kind,
-                                        uasset_engine_version_info* out_info, uasset_string* out_branch,
-                                        uasset_error* error) {
+uasset_status uasset_package_get_engine_version(uasset_package* package,
+                                                uasset_engine_version_kind kind,
+                                                uasset_engine_version_info* out_info,
+                                                uasset_string* out_branch, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected engine version read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_branch == nullptr) {
@@ -508,7 +447,8 @@ uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_
                     }
                     const std::string raw_branch =
                         raw_present ? raw.branch.to_utf8() : std::string();
-                    const uasset_status string_status = make_uasset_string(raw_branch, out_branch, error);
+                    const uasset_status string_status =
+                        make_uasset_string(raw_branch, out_branch, error);
                     if (string_status != UASSET_OK) {
                         return string_status;
                     }
@@ -539,7 +479,8 @@ uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_
             const auto& version = derived ? legacy : stored;
             uasset_engine_version_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_engine_version_info));
+            staged_info.struct_size =
+                static_cast<std::uint32_t>(sizeof(uasset_engine_version_info));
             staged_info.present = present ? 1U : 0U;
             if (present) {
                 staged_info.major = version.major;
@@ -560,8 +501,8 @@ uasset_status uasset_package_get_engine_version(uasset_package* package, uasset_
 }
 
 uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_info* compatible,
-                                          const uasset_engine_version_info* engine,
-                                          uint8_t* out_compatible, uasset_error* error) {
+                                                  const uasset_engine_version_info* engine,
+                                                  uint8_t* out_compatible, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected engine version comparison failure", [&]() -> uasset_status {
             if (compatible == nullptr || engine == nullptr || out_compatible == nullptr) {
@@ -575,7 +516,8 @@ uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_in
                                          ErrorCategory::invalid_argument,
                                          "Compatible engine version struct_size is too small");
             }
-            if (engine->struct_size != 0U && engine->struct_size < sizeof(uasset_engine_version_info)) {
+            if (engine->struct_size != 0U &&
+                engine->struct_size < sizeof(uasset_engine_version_info)) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Engine version struct_size is too small");
@@ -597,8 +539,9 @@ uasset_status uasset_engine_version_is_compatible(const uasset_engine_version_in
         });
 }
 
-uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind, uasset_guid_info* out_info,
-                              uasset_string* out_formatted, uasset_error* error) {
+uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind kind,
+                                      uasset_guid_info* out_info, uasset_string* out_formatted,
+                                      uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected package GUID read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_formatted == nullptr) {
@@ -659,7 +602,7 @@ uint32_t uasset_package_generation_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_generation(uasset_package* package, uint32_t index,
-                                    uasset_generation_info* out_info, uasset_error* error) {
+                                            uasset_generation_info* out_info, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected generation read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -689,9 +632,11 @@ uint32_t uasset_package_custom_version_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_t index,
-                                        uasset_custom_version_info* out_info, uasset_string* out_key,
-                                        uasset_string* out_friendly_name,
-                                        uasset_string* out_registered_name, uasset_error* error) {
+                                                uasset_custom_version_info* out_info,
+                                                uasset_string* out_key,
+                                                uasset_string* out_friendly_name,
+                                                uasset_string* out_registered_name,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected custom version read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_key == nullptr ||
@@ -710,7 +655,8 @@ uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_
             const libuasset::CustomVersionEntry& entry = entries[index];
             uasset_custom_version_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
-            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(uasset_custom_version_info));
+            staged_info.struct_size =
+                static_cast<std::uint32_t>(sizeof(uasset_custom_version_info));
             staged_info.key_a = entry.key.a;
             staged_info.key_b = entry.key.b;
             staged_info.key_c = entry.key.c;
@@ -728,9 +674,9 @@ uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_
                 entry.has_friendly_name ? entry.friendly_name.to_utf8() : std::string();
             const uasset_status strings_status =
                 make_uasset_strings({{&formatted_key, out_key},
-                                 {&friendly_name, out_friendly_name},
-                                 {&registered_name, out_registered_name}},
-                                error);
+                                     {&friendly_name, out_friendly_name},
+                                     {&registered_name, out_registered_name}},
+                                    error);
             if (strings_status != UASSET_OK) {
                 return strings_status;
             }
@@ -739,8 +685,8 @@ uasset_status uasset_package_get_custom_version(uasset_package* package, uint32_
         });
 }
 
-uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index, int32_t* out_chunk_id,
-                                  uasset_error* error) {
+uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t index,
+                                          int32_t* out_chunk_id, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected chunk ID read failure", [&]() -> uasset_status {
             if (package == nullptr || out_chunk_id == nullptr) {
@@ -759,7 +705,7 @@ uasset_status uasset_package_get_chunk_id(uasset_package* package, uint32_t inde
 }
 
 uasset_status uasset_package_get_additional_package(uasset_package* package, uint32_t index,
-                                            uasset_string* out_name, uasset_error* error) {
+                                                    uasset_string* out_name, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata", "Unexpected additional package read failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {

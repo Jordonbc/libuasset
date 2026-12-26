@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/property/object_properties.h>
 
 #include <algorithm>
@@ -108,8 +108,8 @@ Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped
     CHECK(re_add_exports(package.get(), &first, later, later_size) == UASSET_OK);
     if (!opaque) {
         CHECK(uasset_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
-                                            static_cast<std::int64_t>(second.script_end),
-                                            nullptr) == UASSET_OK);
+                                                static_cast<std::int64_t>(second.script_end),
+                                                nullptr) == UASSET_OK);
     }
     if (shape == Shape::spot) {
         CHECK(uasset_package_set_primary_offset_table(package.get(), 1, nullptr) == UASSET_OK);
@@ -180,8 +180,8 @@ void growth(const char* path, bool swapped) {
           UASSET_OK);
     const Edit edit(raw, uasset_tagged_value_edit_release);
     uasset_error error{};
-    const uasset_status changed = uasset_package_apply_tagged_value_edit(package.get(), edit.get(),
-                                                                 larger.data, larger.size, &error);
+    const uasset_status changed = uasset_package_apply_tagged_value_edit(
+        package.get(), edit.get(), larger.data, larger.size, &error);
     CHECK(changed == UASSET_OK);
     if (changed != UASSET_OK) {
         std::cerr << error.message << '\n';
@@ -219,8 +219,8 @@ void create_zero_gap(uasset_package* package, bool swapped) {
     const recon_bytes small_value = re_nested_value("x", swapped);
     const recon_bytes small = re_export(&small_value, swapped, 0, RE_INT, RE_FLAG_STANDARD, 0);
     CHECK(uasset_package_set_export_payload(package, GFirst, small.data, small.size, 0,
-                                        static_cast<std::int64_t>(small.script_end),
-                                        nullptr) == UASSET_OK);
+                                            static_cast<std::int64_t>(small.script_end),
+                                            nullptr) == UASSET_OK);
 }
 
 /** Unsupported shapes retain both the live representation and raw destination bytes. */
@@ -256,7 +256,8 @@ void refuse(const char* path, Shape shape) {
             return;
         }
         with_tail.insert(with_tail.end() - static_cast<std::ptrdiff_t>(GFileWord), 0x67U);
-        package.reset(uasset_package_open_memory(with_tail.data(), with_tail.size(), nullptr, nullptr));
+        package.reset(
+            uasset_package_open_memory(with_tail.data(), with_tail.size(), nullptr, nullptr));
         CHECK(package != nullptr);
         if (!package) {
             return;
@@ -273,12 +274,14 @@ void refuse(const char* path, Shape shape) {
           UASSET_OK);
     const Edit edit(raw, uasset_tagged_value_edit_release);
     CHECK(edit != nullptr);
-    CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), bigger.data, bigger.size,
-                                             nullptr) == UASSET_ERROR_PRESERVATION);
+    CHECK(uasset_package_apply_tagged_value_edit(package.get(), edit.get(), bigger.data,
+                                                 bigger.size,
+                                                 nullptr) == UASSET_ERROR_PRESERVATION);
     CHECK(disk_bytes(path) == baseline);
     std::uint8_t* bytes = nullptr;
     std::size_t length = 0;
-    CHECK(uasset_package_write_memory(package.get(), nullptr, &bytes, &length, nullptr) == UASSET_OK);
+    CHECK(uasset_package_write_memory(package.get(), nullptr, &bytes, &length, nullptr) ==
+          UASSET_OK);
     CHECK(bytes != nullptr && length == baseline.size() &&
           std::ranges::equal(std::span(bytes, length), baseline));
     uasset_buffer_release(bytes);
@@ -287,9 +290,10 @@ void refuse(const char* path, Shape shape) {
     // writer preflight. A failing write still must not touch the existing file.
     const recon_bytes staged = re_export(&bigger, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     CHECK(uasset_package_set_export_payload(package.get(), GFirst, staged.data, staged.size, 0,
-                                        static_cast<std::int64_t>(staged.script_end),
-                                        nullptr) == UASSET_OK);
-    CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) == UASSET_ERROR_PRESERVATION);
+                                            static_cast<std::int64_t>(staged.script_end),
+                                            nullptr) == UASSET_OK);
+    CHECK(uasset_package_write_file(package.get(), path, nullptr, nullptr) ==
+          UASSET_ERROR_PRESERVATION);
     CHECK(disk_bytes(path) == baseline);
 }
 

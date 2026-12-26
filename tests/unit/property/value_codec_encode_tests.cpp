@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/enum_property.h>
 #include <libuasset/advanced/property/fstring.h>
@@ -61,12 +61,14 @@ Owner make_package(bool swapped) {
 void test_archive_bool_encode() {
     for (const bool swapped : {false, true}) {
         uint8_t out[4]{};
-        CHECK(uasset_archive_bool_encode(1U, swapped ? 1U : 0U, out, sizeof(out), nullptr) == UASSET_OK);
+        CHECK(uasset_archive_bool_encode(1U, swapped ? 1U : 0U, out, sizeof(out), nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         word(expected, 1U, swapped);
         CHECK(out[0] == expected[0] && out[1] == expected[1] && out[2] == expected[2] &&
               out[3] == expected[3]);
-        CHECK(uasset_archive_bool_encode(0U, swapped ? 1U : 0U, out, sizeof(out), nullptr) == UASSET_OK);
+        CHECK(uasset_archive_bool_encode(0U, swapped ? 1U : 0U, out, sizeof(out), nullptr) ==
+              UASSET_OK);
         for (uint8_t byte : out)
             CHECK(byte == 0U);
     }
@@ -77,7 +79,8 @@ void test_archive_bool_encode() {
     CHECK(untouched[0] == 0xaa && untouched[3] == 0xdd);
     CHECK(uasset_archive_bool_encode(1U, 2U, untouched, sizeof(untouched), &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_archive_bool_encode(1U, 0U, untouched, 3U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_archive_bool_encode(1U, 0U, untouched, 3U, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_archive_bool_encode(1U, 0U, nullptr, sizeof(untouched), &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(untouched[0] == 0xaa);
@@ -86,16 +89,19 @@ void test_archive_bool_encode() {
 void test_plain_byte_codec() {
     uint8_t out[1]{0xee};
     uasset_error error{};
-    CHECK(uasset_byte_value_encode(0x5aU, out, sizeof(out), nullptr) == UASSET_OK && out[0] == 0x5aU);
+    CHECK(uasset_byte_value_encode(0x5aU, out, sizeof(out), nullptr) == UASSET_OK &&
+          out[0] == 0x5aU);
     uint8_t decoded = 0U;
-    CHECK(uasset_byte_value_decode(out, sizeof(out), &decoded, nullptr) == UASSET_OK && decoded == 0x5aU);
+    CHECK(uasset_byte_value_decode(out, sizeof(out), &decoded, nullptr) == UASSET_OK &&
+          decoded == 0x5aU);
     out[0] = 0xee;
     CHECK(uasset_byte_value_encode(0x5aU, out, 2U, &error) == UASSET_ERROR_INVALID_ARGUMENT &&
           out[0] == 0xee);
     CHECK(uasset_byte_value_encode(0x5aU, nullptr, 1U, &error) == UASSET_ERROR_INVALID_ARGUMENT);
     decoded = 0x77U;
     const uint8_t two[2]{1U, 2U};
-    CHECK(uasset_byte_value_decode(two, sizeof(two), &decoded, &error) == UASSET_ERROR_MALFORMED_PROPERTY &&
+    CHECK(uasset_byte_value_decode(two, sizeof(two), &decoded, &error) ==
+              UASSET_ERROR_MALFORMED_PROPERTY &&
           decoded == 0x77U);
     CHECK(uasset_byte_value_decode(two, 1U, &decoded, nullptr) == UASSET_OK && decoded == 1U);
 }
@@ -108,7 +114,8 @@ void test_enum_value_codec() {
         uint8_t wire[8]{};
         const uasset_name_ref value{static_cast<int32_t>(GNameGamma), -3};
         uasset_error error{};
-        CHECK(uasset_package_encode_name_value(p.get(), value, wire, sizeof(wire), nullptr) == UASSET_OK);
+        CHECK(uasset_package_encode_name_value(p.get(), value, wire, sizeof(wire), nullptr) ==
+              UASSET_OK);
         std::vector<uint8_t> expected;
         word(expected, GNameGamma, swapped);
         word(expected, static_cast<uint32_t>(-3), swapped);
@@ -137,11 +144,12 @@ void test_byte_alias_codec() {
         const uasset_name_ref value{static_cast<int32_t>(GNameAlpha), 7};
         CHECK(uasset_enum_value_encode(p.get(), value, wire, sizeof(wire), nullptr) == UASSET_OK);
         uasset_name_ref decoded{};
-        CHECK(uasset_enum_value_decode(p.get(), wire, sizeof(wire), &decoded, nullptr) == UASSET_OK);
+        CHECK(uasset_enum_value_decode(p.get(), wire, sizeof(wire), &decoded, nullptr) ==
+              UASSET_OK);
         CHECK(decoded.index == static_cast<int32_t>(GNameAlpha) && decoded.number == 7);
         uasset_error error{};
-        CHECK(uasset_enum_value_encode(p.get(), uasset_name_ref{999, 0}, wire, sizeof(wire), &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_enum_value_encode(p.get(), uasset_name_ref{999, 0}, wire, sizeof(wire),
+                                       &error) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -214,17 +222,19 @@ void test_fstring_encode_view() {
         uasset_fstring_release(decoded);
     }
     // Zero-unit views with null pointers construct canonical EMPTY safely.
-    for (const uint32_t form :
-         {static_cast<uint32_t>(UASSET_FSTRING_ANSI), static_cast<uint32_t>(UASSET_FSTRING_UTF16)}) {
+    for (const uint32_t form : {static_cast<uint32_t>(UASSET_FSTRING_ANSI),
+                                static_cast<uint32_t>(UASSET_FSTRING_UTF16)}) {
         uasset_fstring_view zero_view{};
         zero_view.form = form;
         zero_view.units = 0U;
         uasset_fstring_value* created = nullptr;
-        CHECK(uasset_fstring_create(&zero_view, &created, &error) == UASSET_OK && created != nullptr);
+        CHECK(uasset_fstring_create(&zero_view, &created, &error) == UASSET_OK &&
+              created != nullptr);
         if (created != nullptr) {
             uint8_t* encoded = nullptr;
             size_t encoded_size = 0U;
-            CHECK(uasset_fstring_encode(created, 1U, &encoded, &encoded_size, nullptr) == UASSET_OK);
+            CHECK(uasset_fstring_encode(created, 1U, &encoded, &encoded_size, nullptr) ==
+                  UASSET_OK);
             Buffer encoded_owner(encoded, uasset_buffer_release);
             CHECK(encoded_size == 4U && encoded[0] == 0U && encoded[1] == 0U && encoded[2] == 0U &&
                   encoded[3] == 0U);
@@ -237,14 +247,17 @@ void test_fstring_encode_view() {
     uasset_fstring_view bad{};
     bad.form = UASSET_FSTRING_EMPTY;
     bad.units = 1U;
-    CHECK(uasset_fstring_encode_view(&bad, 0U, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_fstring_encode_view(&bad, 0U, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1) && size == 0x55U);
     uasset_fstring_view missing{};
     missing.form = UASSET_FSTRING_ANSI;
     missing.units = 1U;
-    CHECK(uasset_fstring_encode_view(&missing, 0U, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_fstring_encode_view(&missing, 0U, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(raw == reinterpret_cast<uint8_t*>(0x1));
-    CHECK(uasset_fstring_encode_view(&ansi, 2U, &raw, &size, &error) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_fstring_encode_view(&ansi, 2U, &raw, &size, &error) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 void test_reference_and_lazy_annotation_encode() {
@@ -255,8 +268,8 @@ void test_reference_and_lazy_annotation_encode() {
         const int32_t indices[] = {0, -1, -2};
         for (int32_t index : indices) {
             uint8_t wire[4]{0xee, 0xee, 0xee, 0xee};
-            CHECK(uasset_package_encode_reference_value(p.get(), index, wire, sizeof(wire), nullptr) ==
-                  UASSET_OK);
+            CHECK(uasset_package_encode_reference_value(p.get(), index, wire, sizeof(wire),
+                                                        nullptr) == UASSET_OK);
             std::vector<uint8_t> expected;
             word(expected, static_cast<uint32_t>(index), swapped);
             CHECK(std::memcmp(wire, expected.data(), 4U) == 0);
@@ -274,13 +287,13 @@ void test_reference_and_lazy_annotation_encode() {
         uint8_t annotation[20]{};
         const uint32_t words[4]{0x11223344U, 0x55667788U, 0x99aabbccU, 0xddeeff00U};
         CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 0U, nullptr, annotation, 4U,
-                                                     nullptr) == UASSET_OK);
+                                                         nullptr) == UASSET_OK);
         std::vector<uint8_t> expected;
         word(expected, 0U, swapped);
         CHECK(std::memcmp(annotation, expected.data(), 4U) == 0);
         // Present GUID annotation.
         CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 1U, words, annotation, 20U,
-                                                     nullptr) == UASSET_OK);
+                                                         nullptr) == UASSET_OK);
         expected.clear();
         word(expected, 1U, swapped);
         for (uint32_t value : words)
@@ -288,12 +301,12 @@ void test_reference_and_lazy_annotation_encode() {
         CHECK(expected.size() == 20U && std::memcmp(annotation, expected.data(), 20U) == 0);
         // Zero GUID, wrong size and invalid flag fail without writing.
         const uint32_t zero[4]{0U, 0U, 0U, 0U};
-        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 1U, zero, annotation, 20U, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 1U, words, annotation, 4U, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
-        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 2U, words, annotation, 20U, &error) ==
-              UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 1U, zero, annotation, 20U,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 1U, words, annotation, 4U,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
+        CHECK(uasset_package_encode_lazy_guid_annotation(p.get(), 2U, words, annotation, 20U,
+                                                         &error) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 } // namespace

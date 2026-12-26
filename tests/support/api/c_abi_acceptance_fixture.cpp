@@ -349,14 +349,314 @@ static void build_proof_package(bool be, uint8_t** out_data, size_t* out_size,
 } // namespace
 
 extern "C" void uasset_test_build_c_abi_acceptance_proof_package(int swapped, uint8_t** out_data,
-                                                             size_t* out_size,
-                                                             size_t* out_script_end) {
+                                                                 size_t* out_size,
+                                                                 size_t* out_script_end) {
     build_proof_package(swapped != 0, out_data, out_size, out_script_end);
 }
 
+namespace {
+
+enum ReferenceEditName : std::int32_t {
+    R_NONE,
+    R_CORE,
+    R_PACKAGE,
+    R_CLASS,
+    R_OBJECT,
+    R_ASSET,
+    R_TARGET,
+    R_HARD,
+    R_WEAK,
+    R_LAZY,
+    R_CLASS_REF,
+    R_INTERFACE,
+    R_OBJECT_PROPERTY,
+    R_WEAK_OBJECT_PROPERTY,
+    R_LAZY_OBJECT_PROPERTY,
+    R_CLASS_PROPERTY,
+    R_INTERFACE_PROPERTY,
+    R_COUNT
+};
+
+const char* const GReferenceNames[R_COUNT] = {"None",
+                                              "/Script/CoreUObject",
+                                              "Package",
+                                              "Class",
+                                              "Object",
+                                              "Asset",
+                                              "Target",
+                                              "Hard",
+                                              "Weak",
+                                              "Lazy",
+                                              "ClassRef",
+                                              "Interface",
+                                              "ObjectProperty",
+                                              "WeakObjectProperty",
+                                              "LazyObjectProperty",
+                                              "ClassProperty",
+                                              "InterfaceProperty"};
+
+constexpr std::uint32_t GReferenceGuidWords[4]{0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEeff00U};
+
+void write_reference_tag(Writer& writer, ReferenceEditName name, ReferenceEditName type,
+                         std::int32_t package_index) {
+    writer.name(static_cast<std::uint32_t>(name));
+    writer.name(static_cast<std::uint32_t>(type));
+    writer.i32(0);
+    writer.i32(4);
+    writer.u8(0U);
+    writer.i32(package_index);
+}
+
+/** Builds the reference-edit workflow package for the simple public header. */
+void build_reference_edit_package(bool be, uint8_t** out_data, size_t* out_size) {
+    Writer stream{be, {}};
+    stream.u8(0U);
+    write_reference_tag(stream, R_HARD, R_OBJECT_PROPERTY, 0);
+    write_reference_tag(stream, R_WEAK, R_WEAK_OBJECT_PROPERTY, 0);
+    write_reference_tag(stream, R_LAZY, R_LAZY_OBJECT_PROPERTY, 0);
+    write_reference_tag(stream, R_CLASS_REF, R_CLASS_PROPERTY, 0);
+    write_reference_tag(stream, R_INTERFACE, R_INTERFACE_PROPERTY, 0);
+    write_reference_tag(stream, R_HARD, R_OBJECT_PROPERTY, -2); /* import 1 */
+    stream.name(R_NONE);
+    const std::size_t holder_script_end = stream.bytes.size();
+    Writer holder_payload{be, {}};
+    holder_payload.bytes = stream.bytes;
+    holder_payload.u32(0U);
+
+    Writer target_stream{be, {}};
+    target_stream.u8(0U);
+    target_stream.name(R_NONE);
+    const std::size_t target_script_end = target_stream.bytes.size();
+    Writer target_payload{be, {}};
+    target_payload.bytes = target_stream.bytes;
+    target_payload.u32(1U); /* bHasGuid = true */
+    for (const std::uint32_t word : GReferenceGuidWords)
+        target_payload.u32(word);
+
+    Writer duplicate_stream{be, {}};
+    duplicate_stream.u8(0U);
+    duplicate_stream.name(R_NONE);
+    const std::size_t duplicate_script_end = duplicate_stream.bytes.size();
+    Writer duplicate_payload{be, {}};
+    duplicate_payload.bytes = duplicate_stream.bytes;
+    duplicate_payload.u32(0U);
+
+    std::vector<std::uint8_t> names_bytes;
+    for (std::int32_t index = 0; index < R_COUNT; ++index) {
+        Writer name_writer{be, {}};
+        name_writer.ascii(GReferenceNames[index]);
+        names_bytes.insert(names_bytes.end(), name_writer.bytes.begin(), name_writer.bytes.end());
+        names_bytes.insert(names_bytes.end(), 4U, 0U);
+    }
+    Writer imports{be, {}};
+    /* Import 0: /Script/CoreUObject.Package. */
+    imports.name(R_CORE);
+    imports.name(R_PACKAGE);
+    imports.i32(0);
+    imports.name(R_CORE);
+    imports.name(R_NONE);
+    imports.i32(0);
+    /* Import 1: Class /Script/CoreUObject.Object, outer -1. */
+    imports.name(R_CORE);
+    imports.name(R_CLASS);
+    imports.i32(-1);
+    imports.name(R_OBJECT);
+    imports.name(R_NONE);
+    imports.i32(0);
+
+    std::vector<std::uint8_t> exports(3U * GExportRowSize, 0U);
+    auto fill_export = [&](std::size_t index, std::int32_t object_name, std::uint64_t serial_size,
+                           std::uint64_t serial_offset, std::uint64_t script_end) {
+        std::size_t at = index * GExportRowSize;
+        auto put = [&](std::uint32_t value) {
+            const std::uint32_t stored = be ? swap32(value) : value;
+            for (std::uint32_t i = 0U; i < 4U; ++i)
+                exports[at++] = static_cast<std::uint8_t>((stored >> (8U * i)) & 0xFFU);
+        };
+        auto put64 = [&](std::uint64_t value) {
+            const std::uint64_t stored = be ? swap64(value) : value;
+            for (std::uint32_t i = 0U; i < 8U; ++i)
+                exports[at++] = static_cast<std::uint8_t>((stored >> (8U * i)) & 0xFFU);
+        };
+        put(static_cast<std::uint32_t>(-2));
+        put(0U);
+        put(0U);
+        put(0U);
+        put(static_cast<std::uint32_t>(object_name));
+        put(0U);
+        put(0U);
+        put64(serial_size);
+        put64(serial_offset);
+        for (int i = 0; i < 8; ++i)
+            put(0U);
+        put(static_cast<std::uint32_t>(-1));
+        for (int i = 0; i < 4; ++i)
+            put(0U);
+        put64(0U);
+        put64(script_end);
+    };
+
+    Writer summary{be, {}};
+    summary.u32(GPackageTag);
+    summary.i32(-9);
+    summary.i32(864);
+    summary.i32(522);
+    summary.i32(1018);
+    summary.i32(0);
+    for (int i = 0; i < 20; ++i)
+        summary.u8(0U);
+    const std::size_t header_size_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    summary.ascii("/Game/Test");
+    summary.u32(0U);
+    summary.i32(R_COUNT);
+    const std::size_t name_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t soft_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t gatherable_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(3);
+    const std::size_t export_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(2);
+    const std::size_t import_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t cell_export_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t cell_import_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    const std::size_t metadata_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    const std::size_t depends_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t soft_ref_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    const std::size_t searchable_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    const std::size_t thumbnail_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(0);
+    const std::size_t ith_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    for (int i = 0; i < 16; ++i)
+        summary.u8(0U);
+    summary.i32(1);
+    summary.i32(3);
+    summary.i32(R_COUNT);
+    for (int i = 0; i < 28; ++i)
+        summary.u8(0U);
+    summary.u32(0U);
+    summary.i32(0);
+    summary.u32(0x12345678U);
+    summary.i32(0);
+    const std::size_t registry_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.u64(0U);
+    const std::size_t world_tile_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(1);
+    summary.i32(101);
+    summary.i32(-1);
+    const std::size_t preload_offset_pos = summary.bytes.size();
+    summary.i32(0);
+    summary.i32(R_COUNT);
+    const std::size_t payload_toc_position = summary.bytes.size();
+    summary.u64(0U);
+    summary.i32(-1);
+
+    const std::size_t names_offset = summary.bytes.size();
+    const std::size_t imports_offset = names_offset + names_bytes.size();
+    const std::size_t exports_offset = imports_offset + imports.bytes.size();
+    std::vector<std::uint8_t> depends;
+    {
+        Writer dep{be, {}};
+        dep.i32(0);
+        dep.i32(0);
+        dep.i32(0);
+        depends = dep.bytes;
+    }
+    const std::size_t depends_offset = exports_offset + exports.size();
+    const std::size_t holder_payload_offset = depends_offset + depends.size();
+    const std::size_t target_payload_offset = holder_payload_offset + holder_payload.bytes.size();
+    const std::size_t duplicate_payload_offset =
+        target_payload_offset + target_payload.bytes.size();
+    const std::size_t header_size = holder_payload_offset;
+    patch_u32(summary.bytes, header_size_pos, static_cast<std::uint32_t>(header_size), be);
+    patch_u32(summary.bytes, name_offset_pos, static_cast<std::uint32_t>(names_offset), be);
+    patch_u32(summary.bytes, soft_offset_pos, static_cast<std::uint32_t>(imports_offset), be);
+    patch_u32(summary.bytes, gatherable_offset_pos, static_cast<std::uint32_t>(imports_offset), be);
+    patch_u32(summary.bytes, export_offset_pos, static_cast<std::uint32_t>(exports_offset), be);
+    patch_u32(summary.bytes, import_offset_pos, static_cast<std::uint32_t>(imports_offset), be);
+    patch_u32(summary.bytes, metadata_offset_pos, 0U, be);
+    patch_u32(summary.bytes, depends_offset_pos, static_cast<std::uint32_t>(depends_offset), be);
+    patch_u32(summary.bytes, soft_ref_offset_pos, 0U, be);
+    patch_u32(summary.bytes, searchable_offset_pos, 0U, be);
+    patch_u32(summary.bytes, thumbnail_offset_pos, 0U, be);
+    patch_u32(summary.bytes, ith_offset_pos, 0U, be);
+    patch_u32(summary.bytes, registry_offset_pos, 0U, be);
+    patch_u32(summary.bytes, world_tile_offset_pos, 0U, be);
+    patch_u32(summary.bytes, preload_offset_pos,
+              static_cast<std::uint32_t>(depends_offset + depends.size()), be);
+    patch_u32(summary.bytes, cell_export_offset_pos, static_cast<std::uint32_t>(depends_offset),
+              be);
+    patch_u32(summary.bytes, cell_import_offset_pos, static_cast<std::uint32_t>(depends_offset),
+              be);
+    fill_export(0U, R_ASSET, holder_payload.bytes.size(), holder_payload_offset, holder_script_end);
+    fill_export(1U, R_TARGET, target_payload.bytes.size(), target_payload_offset,
+                target_script_end);
+    fill_export(2U, R_ASSET, duplicate_payload.bytes.size(), duplicate_payload_offset,
+                duplicate_script_end);
+
+    std::vector<std::uint8_t> out;
+    const std::size_t trailer_offset = holder_payload_offset + holder_payload.bytes.size() +
+                                       target_payload.bytes.size() +
+                                       duplicate_payload.bytes.size() + 4U;
+    patch_u64(summary.bytes, payload_toc_position, trailer_offset, be);
+    out.insert(out.end(), summary.bytes.begin(), summary.bytes.end());
+    out.insert(out.end(), names_bytes.begin(), names_bytes.end());
+    out.insert(out.end(), imports.bytes.begin(), imports.bytes.end());
+    out.insert(out.end(), exports.begin(), exports.end());
+    out.insert(out.end(), depends.begin(), depends.end());
+    out.insert(out.end(), holder_payload.bytes.begin(), holder_payload.bytes.end());
+    out.insert(out.end(), target_payload.bytes.begin(), target_payload.bytes.end());
+    out.insert(out.end(), duplicate_payload.bytes.begin(), duplicate_payload.bytes.end());
+    Writer tag{be, {}};
+    tag.u32(GPackageTag);
+    out.insert(out.end(), tag.bytes.begin(), tag.bytes.end());
+    Writer trailer{be, {}};
+    trailer.u64(0xD1C43B2E80A5F697ULL);
+    trailer.u32(2U);
+    trailer.u32(28U);
+    trailer.u64(0U);
+    trailer.i32(0);
+    trailer.u64(0x29BFCA045138DE76ULL);
+    trailer.u64(48U);
+    trailer.u32(GPackageTag);
+    out.insert(out.end(), trailer.bytes.begin(), trailer.bytes.end());
+    *out_size = out.size();
+    *out_data = static_cast<std::uint8_t*>(std::malloc(out.size()));
+    if (*out_data != nullptr)
+        std::memcpy(*out_data, out.data(), out.size());
+}
+
+} // namespace
+
+extern "C" void uasset_test_build_c_abi_reference_edit_package(int swapped, uint8_t** out_data,
+                                                               size_t* out_size) {
+    build_reference_edit_package(swapped != 0, out_data, out_size);
+}
+
 extern "C" void uasset_test_build_c_abi_acceptance_package(int swapped, uint8_t** out_data,
-                                                       size_t* out_size, size_t* out_script_end,
-                                                       uint8_t out_opaque[4]) {
+                                                           size_t* out_size, size_t* out_script_end,
+                                                           uint8_t out_opaque[4]) {
     const bool be = swapped != 0;
     Writer stream{be, {}};
     stream.u8(0U); /* standard root class control */

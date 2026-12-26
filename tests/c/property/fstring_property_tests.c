@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/fstring.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/fstring.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -31,8 +31,8 @@ static void roundtrip_wire(uint8_t swapped, const uint8_t* wire, size_t bytes, u
               view.utf16[2] == 0xffff);
     uint8_t* encoded = NULL;
     size_t n = 0;
-    CHECK(uasset_fstring_encode(value, swapped, &encoded, &n, NULL) == UASSET_OK && encoded && n == bytes &&
-          memcmp(encoded, wire, bytes) == 0);
+    CHECK(uasset_fstring_encode(value, swapped, &encoded, &n, NULL) == UASSET_OK && encoded &&
+          n == bytes && memcmp(encoded, wire, bytes) == 0);
     uasset_buffer_release(encoded);
     uasset_fstring_release(value);
 }
@@ -56,9 +56,10 @@ static void direct(void) {
         roundtrip_wire(swapped, swapped ? empty_ansi_be : empty_ansi_le, sizeof(empty_ansi_le),
                        UASSET_FSTRING_ANSI, 0);
         roundtrip_wire(swapped, empty_wide, sizeof(empty_wide), UASSET_FSTRING_UTF16, 0);
-        roundtrip_wire(swapped, swapped ? ansi_be : ansi_le, sizeof(ansi_le), UASSET_FSTRING_ANSI, 2);
-        roundtrip_wire(swapped, swapped ? utf16_be : utf16_le, sizeof(utf16_le), UASSET_FSTRING_UTF16,
-                       3);
+        roundtrip_wire(swapped, swapped ? ansi_be : ansi_le, sizeof(ansi_le), UASSET_FSTRING_ANSI,
+                       2);
+        roundtrip_wire(swapped, swapped ? utf16_be : utf16_le, sizeof(utf16_le),
+                       UASSET_FSTRING_UTF16, 3);
     }
     const uint8_t bad_neg[] = {0, 0, 0, 0x80};
     const uint8_t bad_oversize[] = {2, 0, 0x10, 0};
@@ -77,8 +78,8 @@ static void direct(void) {
     const uasset_fstring_view empty_input = {UASSET_FSTRING_UTF16, 0, NULL, NULL};
     CHECK(uasset_fstring_create(&empty_input, &value, NULL) == UASSET_OK && value);
     uasset_fstring_view view = {0};
-    CHECK(uasset_fstring_get_view(value, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_EMPTY &&
-          view.units == 0);
+    CHECK(uasset_fstring_get_view(value, &view, NULL) == UASSET_OK &&
+          view.form == UASSET_FSTRING_EMPTY && view.units == 0);
     uasset_fstring_value* unchanged = value;
     const uasset_fstring_view bad_input = {UASSET_FSTRING_UTF16, 1, NULL, NULL};
     CHECK(uasset_fstring_create(&bad_input, &unchanged, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
@@ -91,7 +92,8 @@ static void direct(void) {
           unchanged == value);
     uint8_t* no_output = NULL;
     size_t no_size = 99;
-    CHECK(uasset_fstring_encode(value, 2, &no_output, &no_size, NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+    CHECK(uasset_fstring_encode(value, 2, &no_output, &no_size, NULL) ==
+              UASSET_ERROR_INVALID_ARGUMENT &&
           !no_output && no_size == 99);
     uasset_fstring_release(value);
     uasset_fstring_release(NULL);
@@ -109,7 +111,8 @@ static size_t tag(uint8_t* bytes, uint8_t type, uint8_t flags, const uint8_t* wi
     return HEADER_SIZE + size;
 }
 
-static uasset_package* make_asset(const uint8_t* data, size_t n, const uasset_tagged_stream_range* range) {
+static uasset_package* make_asset(const uint8_t* data, size_t n,
+                                  const uasset_tagged_stream_range* range) {
     const char* names[] = {
         "None",    "/Script/CoreUObject", "Package",    "Class", "Object", "Asset",
         "Caption", "StrProperty",         "UnknownType"};
@@ -175,10 +178,12 @@ static void package_roundtrip(void) {
     if (!p)
         return;
     uasset_fstring_value* initial = NULL;
-    CHECK(uasset_package_get_fstring_property(p, &range, 1, &initial, NULL) == UASSET_OK && initial);
+    CHECK(uasset_package_get_fstring_property(p, &range, 1, &initial, NULL) == UASSET_OK &&
+          initial);
     uasset_fstring_view view = {0};
-    CHECK(uasset_fstring_get_view(initial, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
-          view.units == 2 && view.ansi && view.ansi[0] == 'A' && view.ansi[1] == 0xe9);
+    CHECK(uasset_fstring_get_view(initial, &view, NULL) == UASSET_OK &&
+          view.form == UASSET_FSTRING_ANSI && view.units == 2 && view.ansi && view.ansi[0] == 'A' &&
+          view.ansi[1] == 0xe9);
     CHECK(uasset_package_set_fstring_property(p, &range, 1, initial, NULL) == UASSET_OK);
     uasset_fstring_release(initial);
     const uint8_t next[] = {'B', 0xe8};
@@ -209,8 +214,9 @@ static void package_roundtrip(void) {
     uasset_fstring_value* reopened = NULL;
     CHECK(uasset_package_get_fstring_property(p, &range, 1, &reopened, NULL) == UASSET_OK);
     uasset_package_release(p);
-    CHECK(uasset_fstring_get_view(reopened, &view, NULL) == UASSET_OK && view.form == UASSET_FSTRING_ANSI &&
-          view.ansi && view.units == 2 && memcmp(view.ansi, next, sizeof(next)) == 0);
+    CHECK(uasset_fstring_get_view(reopened, &view, NULL) == UASSET_OK &&
+          view.form == UASSET_FSTRING_ANSI && view.ansi && view.units == 2 &&
+          memcmp(view.ansi, next, sizeof(next)) == 0);
     uasset_fstring_release(reopened);
 }
 

@@ -1,8 +1,8 @@
 #include <libuasset/advanced/package/custom_versions.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/limits.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/ftext.h>
 
 #include <stdio.h>
@@ -36,7 +36,8 @@ static void put32(uint8_t* out, uint32_t n) {
 
 /** Synthesize a generic opaque export with a modern tag and supplied
  * TableId/Key bytes. */
-static uasset_package* fixture(const uint8_t* wire, size_t size, const uasset_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* wire, size_t size,
+                               const uasset_tagged_stream_range* range) {
     const char* names[] = {
         "None",    "/Script/CoreUObject", "Package",   "Class", "Object", "Asset",
         "Caption", "TextProperty",        "StoryTable"};
@@ -109,7 +110,8 @@ static uasset_package* reopen(uasset_package* p) {
 }
 
 static uasset_fstring_value* key(const char* text) {
-    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(text), (const uint8_t*)text, NULL};
+    const uasset_fstring_view view = {UASSET_FSTRING_ANSI, strlen(text), (const uint8_t*)text,
+                                      NULL};
     uasset_fstring_value* out = NULL;
     CHECK(uasset_fstring_create(&view, &out, NULL) == UASSET_OK && out);
     return out;
@@ -117,8 +119,9 @@ static uasset_fstring_value* key(const char* text) {
 
 static void verify_view(const uasset_ftext_table_value* value, const char* text) {
     uasset_ftext_table_view view = {0};
-    CHECK(uasset_ftext_table_get_view(value, &view, NULL) == UASSET_OK && view.flags == TEXT_FLAGS &&
-          view.table_id.index == TABLE_INDEX && view.table_id.number == -3);
+    CHECK(uasset_ftext_table_get_view(value, &view, NULL) == UASSET_OK &&
+          view.flags == TEXT_FLAGS && view.table_id.index == TABLE_INDEX &&
+          view.table_id.number == -3);
     uasset_fstring_view string = {0};
     CHECK(uasset_fstring_get_view(view.key, &string, NULL) == UASSET_OK && string.ansi &&
           string.form == UASSET_FSTRING_ANSI && string.units == strlen(text) &&
@@ -196,7 +199,8 @@ static void specialized_string_limit(void) {
     uasset_parse_limits limits;
     uasset_parse_limits_init(&limits);
     limits.max_string_characters = 2U;
-    uasset_package* loaded = uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
+    uasset_package* loaded =
+        uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
     CHECK(loaded != NULL);
     if (loaded != NULL) {
         uasset_ftext_table_value* value = NULL;

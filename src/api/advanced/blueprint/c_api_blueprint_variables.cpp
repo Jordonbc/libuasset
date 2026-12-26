@@ -20,8 +20,8 @@ using libuasset::blueprint_variable::MetadataEntry;
 using libuasset::c_api_blueprint_detail::copy_string;
 using libuasset::c_api_blueprint_detail::fail;
 using libuasset::c_api_blueprint_detail::fill_pin_type;
-using libuasset::c_api_blueprint_detail::UassetStringReleaseGuard;
 using libuasset::c_api_blueprint_detail::PinTypeReleaseGuard;
+using libuasset::c_api_blueprint_detail::UassetStringReleaseGuard;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
@@ -50,10 +50,10 @@ const std::string* select_string(const DecodedVariable& variable, uint32_t field
 
 } // namespace
 
-uasset_status uasset_blueprint_decode_variable(const uasset_package* package, const uint8_t* data, size_t size,
-                                       const uasset_blueprint_format* format,
-                                       uasset_blueprint_variable** out, size_t* out_consumed,
-                                       uasset_error* error) {
+uasset_status uasset_blueprint_decode_variable(const uasset_package* package, const uint8_t* data,
+                                               size_t size, const uasset_blueprint_format* format,
+                                               uasset_blueprint_variable** out,
+                                               size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -62,7 +62,8 @@ uasset_status uasset_blueprint_decode_variable(const uasset_package* package, co
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format =
+                libuasset::c_api_blueprint_detail::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -87,12 +88,14 @@ uasset_status uasset_blueprint_decode_variable(const uasset_package* package, co
 }
 
 uasset_status uasset_blueprint_variable_get_info(const uasset_blueprint_variable* variable,
-                                         uasset_blueprint_variable_info* out, uasset_error* error) {
+                                                 uasset_blueprint_variable_info* out,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Variable and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Variable and output are required");
             }
             const DecodedVariable& source = variable->data;
             uasset_blueprint_variable_info result{};
@@ -123,13 +126,15 @@ uasset_status uasset_blueprint_variable_get_info(const uasset_blueprint_variable
         GSection, "Unexpected blueprint variable info failure");
 }
 
-uasset_status uasset_blueprint_variable_get_string(const uasset_blueprint_variable* variable, uint32_t field,
-                                           uasset_string* out, uasset_error* error) {
+uasset_status uasset_blueprint_variable_get_string(const uasset_blueprint_variable* variable,
+                                                   uint32_t field, uasset_string* out,
+                                                   uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Variable and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Variable and output are required");
             }
             if (field > UASSET_BLUEPRINT_VAR_STRING_DEFAULT_VALUE) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -152,12 +157,14 @@ uasset_status uasset_blueprint_variable_get_string(const uasset_blueprint_variab
 }
 
 uasset_status uasset_blueprint_variable_get_pin_type(const uasset_blueprint_variable* variable,
-                                             uasset_blueprint_pin_type* out, uasset_error* error) {
+                                                     uasset_blueprint_pin_type* out,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Variable and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Variable and output are required");
             }
             if (!variable->data.has_var_type) {
                 return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
@@ -176,9 +183,10 @@ uasset_status uasset_blueprint_variable_get_pin_type(const uasset_blueprint_vari
         GSection, "Unexpected blueprint variable pin type failure");
 }
 
-uasset_status uasset_blueprint_variable_get_metadata(const uasset_blueprint_variable* variable, uint32_t index,
-                                             uasset_string* out_key, uasset_string* out_value,
-                                             uasset_error* error) {
+uasset_status uasset_blueprint_variable_get_metadata(const uasset_blueprint_variable* variable,
+                                                     uint32_t index, uasset_string* out_key,
+                                                     uasset_string* out_value,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -219,13 +227,14 @@ uasset_status uasset_blueprint_variable_get_metadata(const uasset_blueprint_vari
 }
 
 uasset_status uasset_blueprint_variable_get_raw(const uasset_blueprint_variable* variable,
-                                        const uint8_t** out_data, size_t* out_size,
-                                        uasset_error* error) {
+                                                const uint8_t** out_data, size_t* out_size,
+                                                uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (variable == nullptr || out_data == nullptr || out_size == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Variable and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Variable and output are required");
             }
             *out_data = variable->data.raw.empty() ? nullptr : variable->data.raw.data();
             *out_size = variable->data.raw.size();

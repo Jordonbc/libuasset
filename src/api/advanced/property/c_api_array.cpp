@@ -1,9 +1,13 @@
 #include <libuasset/advanced/property/array.h>
 
 #include <limits>
+#include <span>
+#include <vector>
 
+#include "api/common/c_api_numeric_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "core/numeric_types.h"
+#include "property/numeric_scalar_codec.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -26,39 +30,45 @@ bool bytes_needed(const NumericType& type, uint32_t count, size_t& bytes) {
 }
 
 uasset_status read_count(const NumericType& type, bool swapped, std::span<const uint8_t> wire,
-                     uint32_t& count, uasset_error* error) {
-    uasset_numeric_value value{};
-    size_t bytes = 0;
-    if (wire.size() < kCountSize ||
-        uasset_numeric_decode(UASSET_NUMERIC_INT32, swapped, wire.data(), kCountSize, &value, nullptr) !=
-            UASSET_OK ||
-        value.value.i32 < 0 || !bytes_needed(type, static_cast<uint32_t>(value.value.i32), bytes) ||
-        bytes != wire.size())
+                         uint32_t& count, uasset_error* error) {
+    if (wire.size() < kCountSize)
         return report(error, UASSET_ERROR_MALFORMED_PROPERTY,
                       "Array count is invalid or does not exactly consume the value");
-    count = static_cast<uint32_t>(value.value.i32);
+    const NumericType* int32_type = numeric_type_from_public(UASSET_NUMERIC_INT32);
+    const ValueResult<NumericValue> value =
+        decode_numeric_scalar(*int32_type, swapped, wire.first(kCountSize));
+    size_t bytes = 0;
+    if (!value || value->value.i32 < 0 ||
+        !bytes_needed(type, static_cast<uint32_t>(value->value.i32), bytes) || bytes != wire.size())
+        return report(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                      "Array count is invalid or does not exactly consume the value");
+    count = static_cast<uint32_t>(value->value.i32);
     return UASSET_OK;
 }
 
 bool check_values(const NumericType& type, const uasset_numeric_value* values, uint32_t count) {
     if (count && !values)
         return false;
-    for (uint32_t i = 0; i < count; ++i)
-        if (values[i].kind != type.kind)
+    for (uint32_t i = 0; i < count; ++i) {
+        const NumericValue translated = numeric_value_from_public(values[i]);
+        if (translated.kind != type.kind)
             return false;
+    }
     return true;
 }
 
 void encode_checked(const NumericType& type, bool swapped, const uasset_numeric_value* values,
                     uint32_t count, uint8_t* wire) {
     // All inputs and widths have been checked before writing.
-    uasset_numeric_value value{};
-    value.kind = UASSET_NUMERIC_INT32;
+    NumericValue value{};
+    value.kind = NumericKind::int32;
     value.value.i32 = static_cast<int32_t>(count);
-    uasset_numeric_encode(&value, swapped, wire, kCountSize, nullptr);
+    (void)encode_numeric_scalar(*numeric_type(NumericKind::int32), swapped, value,
+                                std::span<uint8_t>(wire, kCountSize));
     for (uint32_t i = 0; i < count; ++i)
-        uasset_numeric_encode(&values[i], swapped, wire + kCountSize + i * type.width, type.width,
-                          nullptr);
+        (void)encode_numeric_scalar(
+            type, swapped, numeric_value_from_public(values[i]),
+            std::span<uint8_t>(wire + kCountSize + i * type.width, type.width));
 }
 
 struct Field {
@@ -117,11 +127,11 @@ ValueResult<Field> find_array(const Package& package, const uasset_tagged_stream
 } // namespace
 
 uasset_status uasset_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_size,
-                                     uasset_error* error) {
+                                             uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            const NumericType* type = numeric_type(kind);
+            const NumericType* type = numeric_type_from_public(kind);
             size_t size = 0;
             if (!out_size || !type || !bytes_needed(*type, count, size))
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -132,37 +142,45 @@ uasset_status uasset_numeric_array_wire_size(uint32_t kind, uint32_t count, size
         kSection);
 }
 
-uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
-                                  uasset_numeric_value* values, uint32_t capacity, uint32_t* out_count,
-                                  uasset_error* error) {
+uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
+                                          size_t size, uasset_numeric_value* values,
+                                          uint32_t capacity, uint32_t* out_count,
+                                          uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            const NumericType* type = numeric_type(kind);
+            const NumericType* type = numeric_type_from_public(kind);
             if (!type || swapped > 1 || !data || !out_count || (!values && capacity))
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Invalid array input or output");
             uint32_t count = 0;
-            const uasset_status status = read_count(*type, swapped != 0, {data, size}, count, error);
+            const uasset_status status =
+                read_count(*type, swapped != 0, {data, size}, count, error);
             if (status != UASSET_OK)
                 return status;
             if (values && capacity < count)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Array output is too small");
             if (values)
-                for (uint32_t i = 0; i < count; ++i)
-                    uasset_numeric_decode(kind, swapped, data + kCountSize + i * type->width,
-                                      type->width, &values[i], nullptr);
+                for (uint32_t i = 0; i < count; ++i) {
+                    const auto decoded = decode_numeric_scalar(
+                        *type, swapped != 0, {data + kCountSize + i * type->width, type->width});
+                    if (!decoded)
+                        return set_error(error, decoded.error());
+                    values[i] = public_numeric_value(*decoded);
+                }
             *out_count = count;
             return UASSET_OK;
         },
         kSection);
 }
 
-uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped, const uasset_numeric_value* values,
-                                  uint32_t count, uint8_t* out, size_t size, uasset_error* error) {
+uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped,
+                                          const uasset_numeric_value* values, uint32_t count,
+                                          uint8_t* out, size_t size, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
-            const NumericType* type = numeric_type(kind);
+            const NumericType* type = numeric_type_from_public(kind);
             size_t expected = 0;
             if (!type || swapped > 1 || !out || !bytes_needed(*type, count, expected) ||
                 expected != size || !check_values(*type, values, count))
@@ -174,32 +192,35 @@ uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped, const 
         kSection);
 }
 
-uasset_status uasset_package_get_numeric_array(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uasset_numeric_value* values,
-                                       uint32_t capacity, uint32_t* out_count, uint32_t* out_kind,
-                                       uasset_error* error) {
+uasset_status uasset_package_get_numeric_array(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uasset_numeric_value* values,
+                                               uint32_t capacity, uint32_t* out_count,
+                                               uint32_t* out_kind, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (!package || !range || !out_count || !out_kind)
-                return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+                return report(error, UASSET_ERROR_INVALID_ARGUMENT,
+                              "Missing package, range or output");
             const ValueResult<Field> field = find_array(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
             const uasset_status status = uasset_numeric_array_decode(
-                field->type->kind, package->package.byte_swapped, field->wire().data(), field->size,
-                values, capacity, out_count, error);
+                public_numeric_kind(field->type->kind), package->package.byte_swapped,
+                field->wire().data(), field->size, values, capacity, out_count, error);
             if (status == UASSET_OK)
-                *out_kind = field->type->kind;
+                *out_kind = public_numeric_kind(field->type->kind);
             return status;
         },
         kSection);
 }
 
-uasset_status uasset_package_set_numeric_array(uasset_package* package, const uasset_tagged_stream_range* range,
-                                       uint32_t ordinal, uint32_t kind,
-                                       const uasset_numeric_value* values, uint32_t count,
-                                       uasset_error* error) {
+uasset_status uasset_package_set_numeric_array(uasset_package* package,
+                                               const uasset_tagged_stream_range* range,
+                                               uint32_t ordinal, uint32_t kind,
+                                               const uasset_numeric_value* values, uint32_t count,
+                                               uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -214,7 +235,8 @@ uasset_status uasset_package_set_numeric_array(uasset_package* package, const ua
                 read_count(*field->type, swapped, field->wire(), stored, error);
             if (status != UASSET_OK)
                 return status;
-            if (kind != field->type->kind || count != stored ||
+            const std::optional<NumericKind> requested = numeric_kind_from_public(kind);
+            if (!requested || *requested != field->type->kind || count != stored ||
                 !check_values(*field->type, values, count))
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Replacement changes array kind or count");
@@ -223,7 +245,7 @@ uasset_status uasset_package_set_numeric_array(uasset_package* package, const ua
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             encode_checked(*field->type, swapped, values, count,
                            replacement.data() + field->offset);
-            const ExportEntry& entry = package->package.exports.entries()[range->export_index];
+            const auto& entry = package->package.exports.entries()[range->export_index];
             const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);

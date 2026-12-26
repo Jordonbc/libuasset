@@ -3,13 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "assets/asset_payload_write.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
-using namespace libuasset::asset_write_detail;
 
 namespace {
 
@@ -18,9 +17,9 @@ constexpr const char* GSection = "data-asset-write";
 } // namespace
 
 uasset_status uasset_package_encode_data_asset_payload(const uasset_package* package,
-                                               const uasset_data_asset_payload_desc* desc,
-                                               uint8_t** out_data, size_t* out_size,
-                                               uasset_error* error) {
+                                                       const uasset_data_asset_payload_desc* desc,
+                                                       uint8_t** out_data, size_t* out_size,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

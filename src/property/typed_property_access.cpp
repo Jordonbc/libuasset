@@ -68,8 +68,8 @@ ValueResult<NumericPropertyField> locate_numeric_from_parsed(std::span<const std
         return std::unexpected(tag_result.error());
     }
     const TaggedPropertyTag& tag = **tag_result;
-    const c_api_detail::NumericType* type = nullptr;
-    for (const c_api_detail::NumericType& candidate : c_api_detail::GNumericTypes) {
+    const NumericType* type = nullptr;
+    for (const NumericType& candidate : GNumericTypes) {
         if (candidate.name == tag.root_type_name) {
             type = &candidate;
             break;
@@ -99,8 +99,8 @@ ValueResult<NumericPropertyField> locate_numeric_from_parsed(std::span<const std
 
 } // namespace
 
-ValueResult<ParsedPropertyStreamView>
-parse_property_stream_range(const Package& package, PropertyStreamRange range) {
+ValueResult<ParsedPropertyStreamView> parse_property_stream_range(const Package& package,
+                                                                  PropertyStreamRange range) {
     std::span<const std::uint8_t> payload;
     if (range.class_stream > 1 || !package.get_export_payload(range.export_index, payload) ||
         range.offset > payload.size() || range.length > payload.size() - range.offset) {
@@ -119,16 +119,6 @@ parse_property_stream_range(const Package& package, PropertyStreamRange range) {
     return ParsedPropertyStreamView{payload, std::move(*parsed), range.offset};
 }
 
-ValueResult<ParsedPropertyStreamView>
-parse_property_stream_range(const Package& package, const uasset_tagged_stream_range& range) {
-PropertyStreamRange converted{};
-converted.offset = range.offset;
-converted.length = range.length;
-converted.export_index = range.export_index;
-converted.class_stream = range.class_stream;
-return parse_property_stream_range(package, converted);
-}
-
 ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
                                                           uint32_t export_index, uint32_t ordinal) {
     const auto frame = read_export_property_frame(package, export_index);
@@ -143,9 +133,8 @@ ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package
     return locate_bool_from_parsed(payload, frame->parsed, frame->stream_offset, ordinal);
 }
 
-ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
-                                                          const uasset_tagged_stream_range& range,
-                                                          uint32_t ordinal) {
+ValueResult<BoolPropertyField>
+locate_bool_property_field(const Package& package, PropertyStreamRange range, uint32_t ordinal) {
     const auto parsed = parse_property_stream_range(package, range);
     if (!parsed) {
         return std::unexpected(parsed.error());
@@ -167,9 +156,8 @@ locate_numeric_property_field(const Package& package, uint32_t export_index, uin
     return locate_numeric_from_parsed(payload, frame->parsed, frame->stream_offset, ordinal);
 }
 
-ValueResult<NumericPropertyField> locate_numeric_property_field(const Package& package,
-                                                                const uasset_tagged_stream_range& range,
-                                                                uint32_t ordinal) {
+ValueResult<NumericPropertyField>
+locate_numeric_property_field(const Package& package, PropertyStreamRange range, uint32_t ordinal) {
     const auto parsed = parse_property_stream_range(package, range);
     if (!parsed) {
         return std::unexpected(parsed.error());

@@ -34,11 +34,9 @@ typedef struct uasset_object_ref_property_value {
  * value is a package index, not a GUID. Out remains unchanged on error.
  * InterfaceProperty and historical tag generations are exposed through
  * uasset_package_get_reference_property_value in libuasset_reference_values.h. */
-UASSET_API uasset_status uasset_package_get_object_ref_property(uasset_package* package,
-                                                    const uasset_tagged_stream_range* range,
-                                                    uint32_t ordinal,
-                                                    uasset_object_ref_property_value* out,
-                                                    uasset_error* error);
+UASSET_API uasset_status uasset_package_get_object_ref_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uasset_object_ref_property_value* out, uasset_error* error);
 
 /** Replace only the four stored bytes of an existing supported reference.
  * expected_property_kind must match the actual tag. For hard/weak values,
@@ -48,11 +46,9 @@ UASSET_API uasset_status uasset_package_get_object_ref_property(uasset_package* 
  * retargeting would require proof of the target's GUID annotation. No
  * annotation, table, property tag, dependency or adjacent bytes are edited.
  * Failure leaves the original export unchanged. */
-UASSET_API uasset_status uasset_package_set_object_ref_property(uasset_package* package,
-                                                    const uasset_tagged_stream_range* range,
-                                                    uint32_t ordinal,
-                                                    uint32_t expected_property_kind,
-                                                    int32_t package_index, uasset_error* error);
+UASSET_API uasset_status uasset_package_set_object_ref_property(
+    uasset_package* package, const uasset_tagged_stream_range* range, uint32_t ordinal,
+    uint32_t expected_property_kind, int32_t package_index, uasset_error* error);
 
 #ifdef __cplusplus
 }

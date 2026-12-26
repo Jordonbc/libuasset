@@ -131,7 +131,8 @@ void test_discovery(bool swapped) {
                          {"ActorMetaData", metadata_one.c_str()}});
 
     uasset_actor_registry_discovery* discovery = nullptr;
-    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) == UASSET_OK);
+    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) ==
+          UASSET_OK);
     CHECK(discovery != nullptr);
     if (discovery == nullptr) {
         return;
@@ -168,8 +169,9 @@ void test_discovery(bool swapped) {
         uasset_actor_metadata* metadata = nullptr;
         uasset_error match_error{};
         std::memset(&match_error, GCanary, sizeof(match_error));
-        CHECK(uasset_actor_registry_discovery_get_match(discovery, index, &info, &class_path, &metadata,
-                                                    &match_error, nullptr) == UASSET_OK);
+        CHECK(uasset_actor_registry_discovery_get_match(discovery, index, &info, &class_path,
+                                                        &metadata, &match_error,
+                                                        nullptr) == UASSET_OK);
         const Expected& row = expected[index];
         CHECK(info.struct_size == sizeof(info) && info.object_index == row.object_index &&
               info.status == row.status && info.has_class_tag == row.has_class_tag &&
@@ -186,14 +188,15 @@ void test_discovery(bool swapped) {
                 if (row.object_index == 2U) {
                     CHECK(info.version_count == 1U && info.descriptor_size == 3U);
                     uasset_actor_metadata_version version{};
-                    CHECK(uasset_actor_metadata_get_version(metadata, 0U, &version, nullptr) == UASSET_OK);
+                    CHECK(uasset_actor_metadata_get_version(metadata, 0U, &version, nullptr) ==
+                          UASSET_OK);
                     CHECK(version.struct_size == sizeof(version) &&
                           version.key_words[0] == known_key.a &&
                           version.key_words[3] == known_key.d && version.version == GKnownVersion);
                     const uint8_t* descriptor = nullptr;
                     std::size_t descriptor_size = 0U;
-                    CHECK(uasset_actor_metadata_get_descriptor(metadata, &descriptor, &descriptor_size,
-                                                           nullptr) == UASSET_OK);
+                    CHECK(uasset_actor_metadata_get_descriptor(
+                              metadata, &descriptor, &descriptor_size, nullptr) == UASSET_OK);
                     CHECK(descriptor != nullptr && descriptor_size == 3U &&
                           descriptor[0] == 0xAAU && descriptor[2] == 0xCCU);
                 } else {
@@ -212,7 +215,8 @@ void test_discovery(bool swapped) {
                 check_error_fields(match_error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                    "world-partition-registry", "duplicated");
             } else {
-                check_error_fields(match_error, UASSET_ERROR_MALFORMED_STRUCTURE, "base64", "Base64");
+                check_error_fields(match_error, UASSET_ERROR_MALFORMED_STRUCTURE, "base64",
+                                   "Base64");
             }
         }
         uasset_string_release(&class_path);
@@ -222,7 +226,7 @@ void test_discovery(bool swapped) {
     /* Optional outputs may be omitted while match errors remain data, not API failures. */
     uasset_actor_registry_match_info only_info{};
     CHECK(uasset_actor_registry_discovery_get_match(discovery, 1U, &only_info, nullptr, nullptr,
-                                                nullptr, nullptr) == UASSET_OK &&
+                                                    nullptr, nullptr) == UASSET_OK &&
           only_info.status == UASSET_OK && only_info.object_index == 2U);
 
     /* Existing find-first API remains unchanged and selects the first valid pair. */
@@ -231,7 +235,7 @@ void test_discovery(bool swapped) {
     uasset_string found_class{};
     uasset_actor_metadata* found_metadata = nullptr;
     CHECK(uasset_package_find_actor_registry_metadata(&package, &found, &found_index, &found_class,
-                                                  &found_metadata, nullptr) == UASSET_OK);
+                                                      &found_metadata, nullptr) == UASSET_OK);
     CHECK(found == 1U && found_index == 2U && found_metadata != nullptr &&
           take_string(found_class) == GClassActor);
     uasset_actor_metadata_release(found_metadata);
@@ -249,19 +253,20 @@ void test_find_first_preserved_on_error_entry() {
     uasset_string class_path{};
     uasset_actor_metadata* metadata = nullptr;
     CHECK(uasset_package_find_actor_registry_metadata(&package, &found, &object_index, &class_path,
-                                                  &metadata,
-                                                  nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
+                                                      &metadata,
+                                                      nullptr) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(found == 9U && object_index == 77U && class_path.data == nullptr && metadata == nullptr);
     uasset_actor_registry_discovery* discovery = nullptr;
-    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) == UASSET_OK);
+    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) ==
+          UASSET_OK);
     CHECK(discovery != nullptr && uasset_actor_registry_discovery_match_count(discovery) == 2U);
     if (discovery != nullptr) {
         uasset_actor_registry_match_info first{};
         uasset_actor_registry_match_info second{};
         CHECK(uasset_actor_registry_discovery_get_match(discovery, 0U, &first, nullptr, nullptr,
-                                                    nullptr, nullptr) == UASSET_OK);
+                                                        nullptr, nullptr) == UASSET_OK);
         CHECK(uasset_actor_registry_discovery_get_match(discovery, 1U, &second, nullptr, nullptr,
-                                                    nullptr, nullptr) == UASSET_OK);
+                                                        nullptr, nullptr) == UASSET_OK);
         CHECK(first.object_index == 0U && first.status == UASSET_ERROR_MALFORMED_STRUCTURE &&
               second.object_index == 1U && second.status == UASSET_OK && second.has_metadata == 1U);
         uasset_actor_registry_discovery_release(discovery);
@@ -271,7 +276,8 @@ void test_find_first_preserved_on_error_entry() {
 void test_empty_and_errors() {
     uasset_package package{};
     uasset_actor_registry_discovery* discovery = nullptr;
-    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) == UASSET_OK);
+    CHECK(uasset_package_discover_actor_registry_metadata(&package, &discovery, nullptr) ==
+          UASSET_OK);
     CHECK(discovery != nullptr);
     if (discovery != nullptr) {
         uasset_actor_registry_discovery_info info{};
@@ -282,7 +288,8 @@ void test_empty_and_errors() {
         uasset_actor_registry_match_info match{};
         std::memset(&match, GCanary, sizeof(match));
         CHECK(uasset_actor_registry_discovery_get_match(discovery, 0U, &match, nullptr, nullptr,
-                                                    nullptr, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                        nullptr,
+                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         uasset_actor_registry_discovery_release(discovery);
     }
     uasset_actor_registry_discovery* sentinel =

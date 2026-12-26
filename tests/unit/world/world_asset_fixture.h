@@ -3,9 +3,9 @@
 // Synthetic fixture builders for world and asset decoding tests. Independent of production code.
 
 #include <cstdint>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <cstring>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -69,7 +69,8 @@ inline void put_guid(std::vector<uint8_t>& out, uint32_t a, uint32_t b, uint32_t
 /** Adds a name and returns its index. */
 inline uint32_t add_name(uasset_package* package, const char* name) {
     uint32_t index = 0U;
-    if (package == nullptr || uasset_package_add_name(package, name, &index, nullptr) != UASSET_OK) {
+    if (package == nullptr ||
+        uasset_package_add_name(package, name, &index, nullptr) != UASSET_OK) {
         return 0xFFFFFFFFU;
     }
     return index;
@@ -167,8 +168,9 @@ inline PackageOwner make_package(const std::vector<std::string>& names,
         return package;
     if (has_fortnite_main) {
         const uasset_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (uasset_package_declare_custom_version(
-                package.get(), key, static_cast<int32_t>(fortnite_main_version), nullptr) != UASSET_OK)
+        if (uasset_package_declare_custom_version(package.get(), key,
+                                                  static_cast<int32_t>(fortnite_main_version),
+                                                  nullptr) != UASSET_OK)
             return PackageOwner(nullptr, uasset_package_release);
     }
     for (const std::string& name : names) {
@@ -194,8 +196,8 @@ inline PackageOwner make_package(const std::vector<std::string>& names,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK)
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK)
         return PackageOwner(nullptr, uasset_package_release);
     return package;
 }
@@ -214,8 +216,8 @@ inline PackageOwner make_class_package(const std::string& package_path,
         return package;
     if (fortnite) {
         const uasset_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (uasset_package_declare_custom_version(package.get(), key, static_cast<int32_t>(fmb_version),
-                                              nullptr) != UASSET_OK)
+        if (uasset_package_declare_custom_version(
+                package.get(), key, static_cast<int32_t>(fmb_version), nullptr) != UASSET_OK)
             return PackageOwner(nullptr, uasset_package_release);
     }
     for (const std::string& name : names) {
@@ -243,8 +245,8 @@ inline PackageOwner make_class_package(const std::string& package_path,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
-                              nullptr) != UASSET_OK)
+    if (uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
+                                  &export_index, nullptr) != UASSET_OK)
         return PackageOwner(nullptr, uasset_package_release);
     return package;
 }

@@ -1,6 +1,6 @@
 #include <libuasset/advanced/objects/native_object.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -47,11 +47,13 @@ bool test_blueprint_generated_class_native_payload(bool swapped) {
     import.class_package.index = 1U;
     import.class_name.index = 2U;
     import.object_name.index = 4U; /* /Script/Engine */
-    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 0U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK &&
+          index == 0U);
     import.class_name.index = 3U;
     import.object_name.index = 5U; /* BlueprintGeneratedClass */
     import.outer_index = -1;
-    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK && index == 1U);
+    CHECK(uasset_package_add_import(package.get(), &import, &index, nullptr) == UASSET_OK &&
+          index == 1U);
 
     Bytes payload;
     payload.push_back(0U);               /* root class control */
@@ -83,7 +85,7 @@ bool test_blueprint_generated_class_native_payload(bool swapped) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK &&
+                                    nullptr) == UASSET_OK &&
           index == 0U);
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;

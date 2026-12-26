@@ -116,20 +116,19 @@ typedef struct uasset_blueprint_graph_validation uasset_blueprint_graph_validati
  * are never modified. On success release the report with
  * uasset_blueprint_graph_validation_release.
  */
-UASSET_API uasset_status uasset_blueprint_validate_package_graphs(uasset_package* package,
-                                                      const uasset_blueprint_format* format,
-                                                      const uasset_blueprint_object_context* context,
-                                                      uasset_blueprint_graph_validation** out,
-                                                      uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_validate_package_graphs(
+    uasset_package* package, const uasset_blueprint_format* format,
+    const uasset_blueprint_object_context* context, uasset_blueprint_graph_validation** out,
+    uasset_error* error);
 
 /** Copies validation summary counters. */
-UASSET_API uasset_status
-uasset_blueprint_graph_validation_get_summary(const uasset_blueprint_graph_validation* validation,
-                                          uasset_blueprint_validation_summary* out, uasset_error* error);
+UASSET_API uasset_status uasset_blueprint_graph_validation_get_summary(
+    const uasset_blueprint_graph_validation* validation, uasset_blueprint_validation_summary* out,
+    uasset_error* error);
 
 /** Number of diagnostics in the report. */
-UASSET_API uint32_t
-uasset_blueprint_graph_validation_diagnostic_count(const uasset_blueprint_graph_validation* validation);
+UASSET_API uint32_t uasset_blueprint_graph_validation_diagnostic_count(
+    const uasset_blueprint_graph_validation* validation);
 
 /** Copies one diagnostic by zero-based index. */
 UASSET_API uasset_status uasset_blueprint_graph_validation_get_diagnostic(
@@ -137,7 +136,8 @@ UASSET_API uasset_status uasset_blueprint_graph_validation_get_diagnostic(
     uasset_blueprint_validation_diagnostic* out, uasset_error* error);
 
 /** Releases a validation report. NULL is accepted. */
-UASSET_API void uasset_blueprint_graph_validation_release(uasset_blueprint_graph_validation* validation);
+UASSET_API void
+uasset_blueprint_graph_validation_release(uasset_blueprint_graph_validation* validation);
 
 #ifdef __cplusplus
 }

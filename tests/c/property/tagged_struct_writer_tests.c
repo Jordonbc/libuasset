@@ -1,8 +1,8 @@
-#include <libuasset/advanced/property/bool.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/name_property.h>
 #include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged_struct_writer.h>
@@ -117,10 +117,12 @@ static uasset_tagged_struct_field scalar(int32_t name, int32_t type, uint32_t ki
     return f;
 }
 
-static uasset_tagged_struct_field structure(int32_t name, int32_t type, const uasset_name_ref* outers,
-                                        size_t outer_count, const uasset_tagged_struct_field* children,
-                                        size_t count) {
-    uasset_tagged_struct_field f = scalar(name, N_STRUCT_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_STRUCT);
+static uasset_tagged_struct_field structure(int32_t name, int32_t type,
+                                            const uasset_name_ref* outers, size_t outer_count,
+                                            const uasset_tagged_struct_field* children,
+                                            size_t count) {
+    uasset_tagged_struct_field f =
+        scalar(name, N_STRUCT_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_STRUCT);
     f.value.children.struct_name = name_ref(type, 0);
     f.value.children.outers = outers;
     f.value.children.outer_count = outer_count;
@@ -213,7 +215,8 @@ static uasset_package* reopen(const uint8_t* stream, size_t length) {
     exp.first_export_dependency = -1;
     exp.script_serialization_start_offset = 1;
     exp.script_serialization_end_offset = (int64_t)(length + 2);
-    CHECK(uasset_package_add_export(package, &exp, payload, sizeof(payload), &index, NULL) == UASSET_OK &&
+    CHECK(uasset_package_add_export(package, &exp, payload, sizeof(payload), &index, NULL) ==
+              UASSET_OK &&
           index == 0);
     uint8_t* raw = NULL;
     size_t size = 0;
@@ -237,7 +240,8 @@ static uasset_package* reopen(const uint8_t* stream, size_t length) {
     }
     const uint8_t* reopened = NULL;
     size_t payload_size = 0;
-    CHECK(uasset_package_get_export_payload(package, 0, &reopened, &payload_size, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(package, 0, &reopened, &payload_size, NULL) ==
+              UASSET_OK &&
           reopened && payload_size == sizeof(payload) &&
           memcmp(payload, reopened, sizeof(payload)) == 0);
     return package;
@@ -257,7 +261,8 @@ static void roundtrip(void) {
     fields[3] = scalar(N_ID_FIELD, N_NAME_PROPERTY, UASSET_TAGGED_STRUCT_FIELD_NAME);
     fields[3].value.name_value = GNone;
     fields[4] = structure(N_EMPTY_FIELD, N_EMPTY_TYPE, GEmptyOuter, 1, NULL, 0);
-    uasset_tagged_struct_field value = structure(N_MAIN_FIELD, N_STRUCT_TYPE, GOuters, 2, fields, 5);
+    uasset_tagged_struct_field value =
+        structure(N_MAIN_FIELD, N_STRUCT_TYPE, GOuters, 2, fields, 5);
     value.array_index = 5;
     value.property_guid_words = GPropertyGuid;
     value.value.children.type_guid = &GTypeGuid;
@@ -266,15 +271,16 @@ static void roundtrip(void) {
     uint8_t expected[DETACHED_BYTES];
     golden(expected);
     uasset_error error;
-    if (uasset_package_encode_tagged_struct_value(package, GNone, &value, 1, &wire, &length, &error) !=
-        UASSET_OK) {
+    if (uasset_package_encode_tagged_struct_value(package, GNone, &value, 1, &wire, &length,
+                                                  &error) != UASSET_OK) {
         fprintf(stderr, "Encode: %s\n", error.message);
         ++GFailures;
         uasset_package_release(package);
         return;
     }
     CHECK(wire && length == sizeof(expected) && memcmp(wire, expected, sizeof(expected)) == 0);
-    CHECK(uasset_package_name_count(package) == N_COUNT && uasset_package_export_count(package) == 0);
+    CHECK(uasset_package_name_count(package) == N_COUNT &&
+          uasset_package_export_count(package) == 0);
     uasset_package_release(package);
 
     package = reopen(wire, length);
@@ -283,8 +289,8 @@ static void roundtrip(void) {
         return;
     uasset_object_property_frame frame = {0};
     uasset_tagged_property_list* root = NULL;
-    CHECK(uasset_package_read_export_properties(package, 0, &frame, &root, NULL) == UASSET_OK && root &&
-          uasset_tagged_property_list_count(root) == 1);
+    CHECK(uasset_package_read_export_properties(package, 0, &frame, &root, NULL) == UASSET_OK &&
+          root && uasset_tagged_property_list_count(root) == 1);
     uasset_tagged_property_info record = {0};
     CHECK(uasset_tagged_property_list_get(root, 0, &record, NULL) == UASSET_OK &&
           record.root_type.index == N_STRUCT_PROPERTY && record.modern &&
@@ -294,33 +300,40 @@ static void roundtrip(void) {
 
     const uasset_tagged_stream_range nested_range = {record.value_offset, record.value_size, 0, 0};
     uasset_tagged_property_list* nested = NULL;
-    CHECK(uasset_package_read_tagged_properties(package, &nested_range, &nested, NULL) == UASSET_OK &&
+    CHECK(uasset_package_read_tagged_properties(package, &nested_range, &nested, NULL) ==
+              UASSET_OK &&
           nested && uasset_tagged_property_list_count(nested) == 5);
     uasset_numeric_value signed_value = {0};
     CHECK(uasset_package_get_numeric_property(package, &nested_range, 0, &signed_value, NULL) ==
               UASSET_OK &&
           signed_value.kind == UASSET_NUMERIC_INT32 && signed_value.value.i32 == -42);
     uint8_t value_bool = 2;
-    CHECK(uasset_package_get_bool_property(package, &nested_range, 1, &value_bool, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_bool_property(package, &nested_range, 1, &value_bool, NULL) ==
+              UASSET_OK &&
           value_bool == 1);
-    CHECK(uasset_package_get_bool_property(package, &nested_range, 2, &value_bool, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_bool_property(package, &nested_range, 2, &value_bool, NULL) ==
+              UASSET_OK &&
           value_bool == 0);
     uasset_name_ref value_name = {-1, -1};
-    CHECK(uasset_package_get_name_property(package, &nested_range, 3, &value_name, NULL) == UASSET_OK &&
+    CHECK(uasset_package_get_name_property(package, &nested_range, 3, &value_name, NULL) ==
+              UASSET_OK &&
           value_name.index == N_NONE && value_name.number == 0);
     uasset_tagged_property_info empty = {0};
-    CHECK(uasset_tagged_property_list_get(nested, 4, &empty, NULL) == UASSET_OK && empty.value_size == 8);
+    CHECK(uasset_tagged_property_list_get(nested, 4, &empty, NULL) == UASSET_OK &&
+          empty.value_size == 8);
     uasset_tagged_property_list_release(nested);
     const uasset_tagged_stream_range empty_range = {empty.value_offset, empty.value_size, 0, 0};
     nested = NULL;
-    CHECK(uasset_package_read_tagged_properties(package, &empty_range, &nested, NULL) == UASSET_OK &&
+    CHECK(uasset_package_read_tagged_properties(package, &empty_range, &nested, NULL) ==
+              UASSET_OK &&
           nested && uasset_tagged_property_list_count(nested) == 0);
     uasset_tagged_property_list_release(nested);
     uasset_package_release(package);
 }
 
 static void expect_error(const uasset_package* p, uasset_name_ref none,
-                         const uasset_tagged_struct_field* fields, size_t count, uasset_status expected) {
+                         const uasset_tagged_struct_field* fields, size_t count,
+                         uasset_status expected) {
     uint8_t sentinel = 0x5f;
     uint8_t* out = &sentinel;
     size_t size = 0x1234;
@@ -382,7 +395,8 @@ static void refused(void) {
     expect_error(package, GNone, deep, 1, UASSET_ERROR_INVALID_ARGUMENT);
     const uasset_tagged_struct_field unknown = scalar(N_RAW_FIELD, N_STRUCT_PROPERTY, UINT32_MAX);
     expect_error(package, GNone, &unknown, 1, UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_name_count(package) == N_COUNT && uasset_package_export_count(package) == 0);
+    CHECK(uasset_package_name_count(package) == N_COUNT &&
+          uasset_package_export_count(package) == 0);
     uasset_package_release(package);
 }
 

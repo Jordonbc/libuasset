@@ -199,10 +199,9 @@ UASSET_API uasset_class_schema_registry* uasset_class_schema_registry_create(uas
  * layout; boundary markers are only valid in top-level use. Errors return
  * UASSET_ERROR_INVALID_ARGUMENT without modifying existing registrations.
  */
-UASSET_API uasset_status uasset_class_schema_registry_register_layout(uasset_class_schema_registry* registry,
-                                                          const char* layout_name,
-                                                          const uasset_class_layout_field* fields,
-                                                          uint32_t field_count, uasset_error* error);
+UASSET_API uasset_status uasset_class_schema_registry_register_layout(
+    uasset_class_schema_registry* registry, const char* layout_name,
+    const uasset_class_layout_field* fields, uint32_t field_count, uasset_error* error);
 
 /**
  * Registers a class-path/version range dispatch entry using a registered layout.
@@ -226,43 +225,41 @@ UASSET_API void uasset_class_schema_registry_release(uasset_class_schema_registr
  * are reported by offset/size and never modified. On failure *out_decode is
  * unchanged. Release success with uasset_class_object_decode_release.
  */
-UASSET_API uasset_status uasset_package_decode_class_layout(const uasset_package* package,
-                                                const uasset_class_schema_registry* registry,
-                                                uint32_t export_index,
-                                                uasset_class_object_decode** out_decode,
-                                                uasset_error* error);
+UASSET_API uasset_status uasset_package_decode_class_layout(
+    const uasset_package* package, const uasset_class_schema_registry* registry,
+    uint32_t export_index, uasset_class_object_decode** out_decode, uasset_error* error);
 
 /** Copies the decode summary. */
-UASSET_API uasset_status uasset_class_object_decode_get_info(const uasset_class_object_decode* decode,
-                                                 uasset_class_object_decode_info* out_info,
-                                                 uasset_error* error);
+UASSET_API uasset_status
+uasset_class_object_decode_get_info(const uasset_class_object_decode* decode,
+                                    uasset_class_object_decode_info* out_info, uasset_error* error);
 
 /** Copies the resolved class path text. */
-UASSET_API uasset_status uasset_class_object_decode_get_class_path(const uasset_class_object_decode* decode,
-                                                       uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_class_path(
+    const uasset_class_object_decode* decode, uasset_string* out, uasset_error* error);
 
 /** Copies the matched layout name. */
-UASSET_API uasset_status uasset_class_object_decode_get_layout_name(const uasset_class_object_decode* decode,
-                                                        uasset_string* out, uasset_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_layout_name(
+    const uasset_class_object_decode* decode, uasset_string* out, uasset_error* error);
 
 /** Returns the number of decoded field nodes. */
-UASSET_API uint32_t uasset_class_object_decode_field_count(const uasset_class_object_decode* decode);
+UASSET_API uint32_t
+uasset_class_object_decode_field_count(const uasset_class_object_decode* decode);
 
 /** Copies one decoded field node record. */
-UASSET_API uasset_status uasset_class_object_decode_get_field(const uasset_class_object_decode* decode,
-                                                  uint32_t field_ordinal,
-                                                  uasset_class_decoded_field_info* out,
-                                                  uasset_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_field(
+    const uasset_class_object_decode* decode, uint32_t field_ordinal,
+    uasset_class_decoded_field_info* out, uasset_error* error);
 
 /** Copies the UTF-8 descriptor name of one decoded field node. */
-UASSET_API uasset_status uasset_class_object_decode_get_field_name(const uasset_class_object_decode* decode,
-                                                       uint32_t field_ordinal, uasset_string* out,
-                                                       uasset_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_field_name(
+    const uasset_class_object_decode* decode, uint32_t field_ordinal, uasset_string* out,
+    uasset_error* error);
 
 /** Copies the decoded UTF-8 FString value of a FSTRING field node. */
-UASSET_API uasset_status uasset_class_object_decode_get_field_string(const uasset_class_object_decode* decode,
-                                                         uint32_t field_ordinal, uasset_string* out,
-                                                         uasset_error* error);
+UASSET_API uasset_status uasset_class_object_decode_get_field_string(
+    const uasset_class_object_decode* decode, uint32_t field_ordinal, uasset_string* out,
+    uasset_error* error);
 
 /** Releases a decoded class layout result. NULL is accepted. */
 UASSET_API void uasset_class_object_decode_release(uasset_class_object_decode* decode);

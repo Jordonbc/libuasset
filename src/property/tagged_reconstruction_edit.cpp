@@ -17,7 +17,7 @@ namespace {
 constexpr const char* GSection = "tagged-value-edit";
 
 /** Prove only the selected struct; unrelated length-framed sibling bytes do not move. */
-ValueResult<std::optional<c_api_detail::KnownTaggedStructShape>>
+ValueResult<std::optional<property_detail::KnownTaggedStructShape>>
 prove_struct_target(const Package& source, const TaggedReconstructionFrame& frame,
                     std::uint32_t ordinal) {
     const TaggedPropertyStream& stream = frame.stream;
@@ -39,15 +39,15 @@ prove_struct_target(const Package& source, const TaggedReconstructionFrame& fram
                                           "StructProperty is outside the authoritative script",
                                           GSection));
     }
-    ValueResult<c_api_detail::KnownTaggedStructShape> known =
-        c_api_detail::inspect_known_tagged_struct_value(
+    ValueResult<property_detail::KnownTaggedStructShape> known =
+        property_detail::inspect_known_tagged_struct_value(
             source, tag,
             script.subspan(static_cast<std::size_t>(tag.value_offset),
                            static_cast<std::size_t>(tag.value_size)));
     if (!known) {
         return std::unexpected(known.error());
     }
-    return std::optional<c_api_detail::KnownTaggedStructShape>(std::move(*known));
+    return std::optional<property_detail::KnownTaggedStructShape>(std::move(*known));
 }
 
 /** Stage one tagged payload with a zero script start and its exact new script end. */
@@ -122,7 +122,7 @@ bool is_tagged_value_ordinal(const TaggedReconstructionFrame& frame,
     return ordinal < tags.size() && !tags[ordinal].terminator;
 }
 
-ValueResult<std::optional<c_api_detail::KnownTaggedStructShape>>
+ValueResult<std::optional<property_detail::KnownTaggedStructShape>>
 prove_tagged_edit_target(const Package& source, const TaggedReconstructionFrame& frame,
                          std::uint32_t ordinal) {
     const TaggedPropertyStream& stream = frame.stream;
@@ -132,7 +132,7 @@ prove_tagged_edit_target(const Package& source, const TaggedReconstructionFrame&
         if (!proven) {
             return std::unexpected(proven.error());
         }
-        return std::optional<c_api_detail::KnownTaggedStructShape>{};
+        return std::optional<property_detail::KnownTaggedStructShape>{};
     }
     return prove_struct_target(source, frame, ordinal);
 }
@@ -140,7 +140,7 @@ prove_tagged_edit_target(const Package& source, const TaggedReconstructionFrame&
 Status replace_stationary_tagged_struct(Package& source, std::uint32_t export_index,
                                         const TaggedReconstructionFrame& frame,
                                         const TaggedPropertyTag& tag,
-                                        const c_api_detail::KnownTaggedStructShape& expected,
+                                        const property_detail::KnownTaggedStructShape& expected,
                                         std::span<const std::uint8_t> bytes) {
     if (bytes.size() != tag.value_size) {
         return std::unexpected(make_error(
@@ -151,8 +151,8 @@ Status replace_stationary_tagged_struct(Package& source, std::uint32_t export_in
     if (std::ranges::equal(bytes, frame.script().subspan(offset, bytes.size()))) {
         return {};
     }
-    const ValueResult<c_api_detail::KnownTaggedStructShape> proposed =
-        c_api_detail::inspect_known_tagged_struct_value(source, tag, bytes);
+    const ValueResult<property_detail::KnownTaggedStructShape> proposed =
+        property_detail::inspect_known_tagged_struct_value(source, tag, bytes);
     if (!proposed) {
         return std::unexpected(proposed.error());
     }

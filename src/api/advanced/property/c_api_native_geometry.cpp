@@ -43,14 +43,15 @@ struct Layout {
 };
 
 /** Populate fixed-size public errors without throwing. */
-uasset_status geometry_error(uasset_error* error, uasset_status status, std::string_view message) noexcept {
+uasset_status geometry_error(uasset_error* error, uasset_status status,
+                             std::string_view message) noexcept {
     return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
 /** Use the same already-verified packed scalar lanes as each native vector.
  * A matrix row has four and a box corner has three, with no extra row padding. */
 uasset_status layout_for(const uasset_native_geometry_format* format, Layout& layout,
-                     uasset_error* error) noexcept {
+                         uasset_error* error) noexcept {
     if (format == nullptr)
         return geometry_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing geometry format");
     uint32_t row_kind;
@@ -89,8 +90,8 @@ Pointer lanes_at(Value& value, const Layout& layout, size_t row) noexcept {
 
 } // namespace
 
-uasset_status uasset_native_geometry_wire_size(const uasset_native_geometry_format* format, size_t* out_size,
-                                       uasset_error* error) {
+uasset_status uasset_native_geometry_wire_size(const uasset_native_geometry_format* format,
+                                               size_t* out_size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected native geometry size failure", [&]() -> uasset_status {
             if (out_size == nullptr)
@@ -103,8 +104,10 @@ uasset_status uasset_native_geometry_wire_size(const uasset_native_geometry_form
         });
 }
 
-uasset_status uasset_native_geometry_decode(const uasset_native_geometry_format* format, const uint8_t* data,
-                                    size_t size, uasset_native_geometry_value* out, uasset_error* error) {
+uasset_status uasset_native_geometry_decode(const uasset_native_geometry_format* format,
+                                            const uint8_t* data, size_t size,
+                                            uasset_native_geometry_value* out,
+                                            uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected native geometry decode failure", [&]() -> uasset_status {
             if (data == nullptr || out == nullptr)
@@ -129,7 +132,7 @@ uasset_status uasset_native_geometry_decode(const uasset_native_geometry_format*
                 uasset_float_struct_value words{};
                 const uasset_status decoded =
                     uasset_float_struct_decode(&layout.row_format, data + row * layout.row_size,
-                                           layout.row_size, &words, error);
+                                               layout.row_size, &words, error);
                 if (decoded != UASSET_OK)
                     return decoded;
                 std::copy_n(words.component_bits, layout.lanes,
@@ -141,8 +144,8 @@ uasset_status uasset_native_geometry_decode(const uasset_native_geometry_format*
 }
 
 uasset_status uasset_native_geometry_encode(const uasset_native_geometry_format* format,
-                                    const uasset_native_geometry_value* value, uint8_t* out,
-                                    size_t size, uasset_error* error) {
+                                            const uasset_native_geometry_value* value, uint8_t* out,
+                                            size_t size, uasset_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected native geometry encode failure", [&]() -> uasset_status {
             if (value == nullptr || out == nullptr)
@@ -162,9 +165,9 @@ uasset_status uasset_native_geometry_encode(const uasset_native_geometry_format*
                 uasset_float_struct_value words{};
                 words.kind = layout.row_format.kind;
                 words.component_width = value->component_width;
-                std::copy_n(
-                    lanes_at<const uasset_native_geometry_value, const uint64_t*>(*value, layout, row),
-                    layout.lanes, words.component_bits);
+                std::copy_n(lanes_at<const uasset_native_geometry_value, const uint64_t*>(
+                                *value, layout, row),
+                            layout.lanes, words.component_bits);
                 const uasset_status encoded = uasset_float_struct_encode(
                     &layout.row_format, &words, buffer.data() + row * layout.row_size,
                     layout.row_size, error);

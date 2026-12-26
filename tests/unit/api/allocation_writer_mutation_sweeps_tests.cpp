@@ -1,9 +1,9 @@
 #include <libuasset/advanced/package/bulk_data.h>
+#include <libuasset/advanced/package/bulk_editor.h>
+#include <libuasset/advanced/package/compressed_buffer.h>
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/name_types.h>
-#include <libuasset/advanced/package/bulk_editor.h>
-#include <libuasset/advanced/package/compressed_buffer.h>
 #include <libuasset/advanced/property/bool.h>
 #include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/delegates.h>
@@ -95,7 +95,9 @@ void sweep_fixed_bytes(const char* label, Operation operation) {
     std::memset(&initial, 0xA5, sizeof(initial));
     sweep_core_operation<Outputs>(
         label, initial,
-        [&](Outputs& output, uasset_error* error) -> uasset_status { return operation(output, error); },
+        [&](Outputs& output, uasset_error* error) -> uasset_status {
+            return operation(output, error);
+        },
         [](Outputs&) {});
 }
 
@@ -165,7 +167,8 @@ void sweep_scalar_and_schema_exports() {
         });
 
     const uint8_t ansi[] = {'A'};
-    const uasset_fstring_view view{static_cast<uint32_t>(UASSET_FSTRING_ANSI), sizeof(ansi), ansi, nullptr};
+    const uasset_fstring_view view{static_cast<uint32_t>(UASSET_FSTRING_ANSI), sizeof(ansi), ansi,
+                                   nullptr};
     sweep_allocated_bytes("uasset_fstring_encode_view",
                           [&view](uint8_t** data, size_t* size, uasset_error* error) {
                               return uasset_fstring_encode_view(&view, 0U, data, size, error);
@@ -178,7 +181,8 @@ void sweep_scalar_and_schema_exports() {
         CHECK(uasset_package_add_name(schema_package.get(), "IntProperty", &name_index, nullptr) ==
                   UASSET_OK &&
               name_index == 1U);
-        CHECK(uasset_package_add_name(schema_package.get(), "FieldA", &name_index, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_add_name(schema_package.get(), "FieldA", &name_index, nullptr) ==
+                  UASSET_OK &&
               name_index == 2U);
         std::vector<uint8_t> wire;
         append_word(wire, 1U);
@@ -200,11 +204,12 @@ void sweep_scalar_and_schema_exports() {
             schema_package.get(), wire.data(), wire.size(), 1U, &schema, &consumed, &error);
         CHECK(decoded == UASSET_OK && schema != nullptr);
         if (schema != nullptr) {
-            sweep_allocated_bytes("uasset_package_encode_schema_list", [&](uint8_t** data, size_t* size,
-                                                                       uasset_error* encode_error) {
-                return uasset_package_encode_schema_list(schema_package.get(), schema, 1U, data, size,
-                                                     encode_error);
-            });
+            sweep_allocated_bytes("uasset_package_encode_schema_list",
+                                  [&](uint8_t** data, size_t* size, uasset_error* encode_error) {
+                                      return uasset_package_encode_schema_list(schema_package.get(),
+                                                                               schema, 1U, data,
+                                                                               size, encode_error);
+                                  });
             uasset_schema_list_release(schema);
         }
     }
@@ -242,24 +247,24 @@ void sweep_scalar_and_schema_exports() {
                           });
     sweep_allocated_bytes("uasset_package_encode_property_tag",
                           [&](uint8_t** data, size_t* size, uasset_error* error_out) {
-                              return uasset_package_encode_property_tag(package.get(), &count_desc, 4U,
-                                                                    data, size, error_out);
+                              return uasset_package_encode_property_tag(package.get(), &count_desc,
+                                                                        4U, data, size, error_out);
                           });
     sweep_allocated_bytes("uasset_package_encode_property_stream",
                           [&](uint8_t** data, size_t* size, uasset_error* error_out) {
-                              return uasset_package_encode_property_stream(package.get(), &stream_desc,
-                                                                       data, size, error_out);
+                              return uasset_package_encode_property_stream(
+                                  package.get(), &stream_desc, data, size, error_out);
                           });
 
     sweep_fixed_bytes<Fixed8Output>(
         "uasset_package_encode_name_value", [&](Fixed8Output& output, uasset_error* error_out) {
             return uasset_package_encode_name_value(package.get(), {0, 0}, output.bytes,
-                                                sizeof(output.bytes), error_out);
+                                                    sizeof(output.bytes), error_out);
         });
     sweep_fixed_bytes<Fixed8Output>(
         "uasset_enum_value_encode", [&](Fixed8Output& output, uasset_error* error_out) {
-            return uasset_enum_value_encode(package.get(), {0, 0}, output.bytes, sizeof(output.bytes),
-                                        error_out);
+            return uasset_enum_value_encode(package.get(), {0, 0}, output.bytes,
+                                            sizeof(output.bytes), error_out);
         });
 }
 
@@ -281,11 +286,12 @@ void sweep_ftext_exports() {
     options.maximum_integral_digits = 2;
     options.minimum_fractional_digits = 3;
     options.maximum_fractional_digits = 4;
-    sweep_fixed_bytes<Fixed25Output>(
-        "uasset_ftext_encode_number_formatting_options", [&](Fixed25Output& output, uasset_error* error) {
-            return uasset_ftext_encode_number_formatting_options(package.get(), &options, output.bytes,
-                                                             kFormattingSize, error);
-        });
+    sweep_fixed_bytes<Fixed25Output>("uasset_ftext_encode_number_formatting_options",
+                                     [&](Fixed25Output& output, uasset_error* error) {
+                                         return uasset_ftext_encode_number_formatting_options(
+                                             package.get(), &options, output.bytes, kFormattingSize,
+                                             error);
+                                     });
 
     std::vector<uint8_t> none_wire;
     ftext_encode_test::word(none_wire, 0U, false);
@@ -295,8 +301,8 @@ void sweep_ftext_exports() {
         "uasset_ftext_encode_record", RecordOutput{nullptr, kSentinelSize, 555U},
         [&](RecordOutput& output, uasset_error* error) {
             return uasset_ftext_encode_record(package.get(), none_wire.data(), none_wire.size(),
-                                          nullptr, &output.data, &output.size, &output.consumed,
-                                          error);
+                                              nullptr, &output.data, &output.size, &output.consumed,
+                                              error);
         },
         [](RecordOutput& output) {
             if (output.data != nullptr) {
@@ -307,10 +313,11 @@ void sweep_ftext_exports() {
     uasset_ftext_encode_desc* none_desc = nullptr;
     CHECK(uasset_ftext_encode_desc_create(0U, &none_desc, nullptr) == UASSET_OK);
     if (none_desc != nullptr) {
-        sweep_allocated_bytes("uasset_package_encode_ftext_none", [&](uint8_t** data, size_t* size,
-                                                                  uasset_error* error) {
-            return uasset_package_encode_ftext(package.get(), none_desc, nullptr, data, size, error);
-        });
+        sweep_allocated_bytes("uasset_package_encode_ftext_none",
+                              [&](uint8_t** data, size_t* size, uasset_error* error) {
+                                  return uasset_package_encode_ftext(package.get(), none_desc,
+                                                                     nullptr, data, size, error);
+                              });
         uasset_ftext_encode_desc_release(none_desc);
     }
 
@@ -374,17 +381,17 @@ void sweep_ftext_exports() {
     sweep_ftext_setter("uasset_ftext_encode_desc_set_none_invariant", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
                            return uasset_ftext_encode_desc_set_none_invariant(desc, 1U, ns.get(),
-                                                                          error);
+                                                                              error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_base", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
                            return uasset_ftext_encode_desc_set_base(desc, args.ns, args.key,
-                                                                args.source, nullptr, error);
+                                                                    args.source, nullptr, error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_format_text", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
-                           return uasset_ftext_encode_desc_set_format_text(desc, format_bytes,
-                                                                       sizeof(format_bytes), error);
+                           return uasset_ftext_encode_desc_set_format_text(
+                               desc, format_bytes, sizeof(format_bytes), error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_ordered_arguments", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
@@ -393,8 +400,8 @@ void sweep_ftext_exports() {
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_argument_data", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
-                           return uasset_ftext_encode_desc_set_argument_data(desc, args.arg_values,
-                                                                         args.arg_sizes, 1U, error);
+                           return uasset_ftext_encode_desc_set_argument_data(
+                               desc, args.arg_values, args.arg_sizes, 1U, error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_named_format", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
@@ -404,7 +411,8 @@ void sweep_ftext_exports() {
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_currency_code", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
-                           return uasset_ftext_encode_desc_set_currency_code(desc, args.culture, error);
+                           return uasset_ftext_encode_desc_set_currency_code(desc, args.culture,
+                                                                             error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_date_time", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
@@ -425,7 +433,7 @@ void sweep_ftext_exports() {
     sweep_ftext_setter("uasset_ftext_encode_desc_set_string_table", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
                            return uasset_ftext_encode_desc_set_string_table(desc, {1, 0}, key.get(),
-                                                                        error);
+                                                                            error);
                        });
     sweep_ftext_setter("uasset_ftext_encode_desc_set_text_generator", baseline,
                        [&](uasset_ftext_encode_desc* desc, uasset_error* error) {
@@ -437,7 +445,8 @@ void sweep_ftext_exports() {
 void sweep_container_exports() {
     const uasset_typed_container_schema_step schema[] = {
         {UASSET_TYPED_CONTAINER_ARRAY, 0U, 0U, "ArrayProperty", nullptr, nullptr},
-        {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", nullptr, nullptr}};
+        {UASSET_TYPED_CONTAINER_NUMERIC, UASSET_NUMERIC_INT32, 0U, "IntProperty", nullptr,
+         nullptr}};
     uasset_typed_container_node nodes[3]{};
     nodes[0].kind = UASSET_TYPED_CONTAINER_ARRAY;
     nodes[0].child_count = 2U;
@@ -449,22 +458,24 @@ void sweep_container_exports() {
     nodes[2].value.numeric.value.i32 = 2;
     sweep_allocated_bytes("uasset_encode_typed_container_value",
                           [&](uint8_t** data, size_t* size, uasset_error* error) {
-                              return uasset_encode_typed_container_value(nullptr, schema, 2U, nodes, 3U,
-                                                                     0U, data, size, error);
+                              return uasset_encode_typed_container_value(nullptr, schema, 2U, nodes,
+                                                                         3U, 0U, data, size, error);
                           });
 
     const uint8_t original[] = {2U, 0U, 0U, 0U, 1U, 0U, 0U, 0U, 2U, 0U, 0U, 0U};
-    sweep_allocated_bytes("uasset_transform_typed_container_value", [&](uint8_t** data, size_t* size,
-                                                                    uasset_error* error) {
-        return uasset_transform_typed_container_value(nullptr, schema, 2U, original, sizeof(original),
-                                                  0U, UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U,
-                                                  nullptr, 0U, data, size, error);
-    });
+    sweep_allocated_bytes("uasset_transform_typed_container_value",
+                          [&](uint8_t** data, size_t* size, uasset_error* error) {
+                              return uasset_transform_typed_container_value(
+                                  nullptr, schema, 2U, original, sizeof(original), 0U,
+                                  UASSET_TYPED_CONTAINER_EDIT_CLEAR, 0U, 0U, 0U, nullptr, 0U, data,
+                                  size, error);
+                          });
 
     const recon_bytes old_value = re_nested_value("old", 0);
     const recon_bytes body = re_export(&old_value, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const uasset_tagged_stream_range range{0U, body.script_end, 0U, 1U};
-    const uasset_typed_container_node insert_node[] = {{UASSET_TYPED_CONTAINER_OPTIONAL, 0U, 0U, 0U, {}}};
+    const uasset_typed_container_node insert_node[] = {
+        {UASSET_TYPED_CONTAINER_OPTIONAL, 0U, 0U, 0U, {}}};
     const long baseline = live_allocations();
     sweep_allocation_failures("uasset_package_edit_container_value", [&](long failure_index) {
         uasset_package* source = uasset_package_create(nullptr);
@@ -492,8 +503,8 @@ void sweep_container_exports() {
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() {
             return uasset_package_edit_container_value(package, &range, 0U, nullptr,
-                                                   UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U, 0U,
-                                                   insert_node, 1U, &error);
+                                                       UASSET_TYPED_CONTAINER_EDIT_INSERT, 0U, 0U,
+                                                       0U, insert_node, 1U, &error);
         });
         if (result.status == UASSET_OK) {
             CHECK(error.code == UASSET_OK);
@@ -520,13 +531,14 @@ void sweep_writer_helpers() {
     sweep_fixed_bytes<Fixed4Output>(
         "uasset_package_encode_reference_value", [&](Fixed4Output& output, uasset_error* error) {
             return uasset_package_encode_reference_value(package.get(), 0, output.bytes,
-                                                     sizeof(output.bytes), error);
+                                                         sizeof(output.bytes), error);
         });
-    sweep_fixed_bytes<Fixed4Output>(
-        "uasset_package_encode_lazy_guid_annotation", [&](Fixed4Output& output, uasset_error* error) {
-            return uasset_package_encode_lazy_guid_annotation(package.get(), 0U, nullptr, output.bytes,
-                                                          sizeof(output.bytes), error);
-        });
+    sweep_fixed_bytes<Fixed4Output>("uasset_package_encode_lazy_guid_annotation",
+                                    [&](Fixed4Output& output, uasset_error* error) {
+                                        return uasset_package_encode_lazy_guid_annotation(
+                                            package.get(), 0U, nullptr, output.bytes,
+                                            sizeof(output.bytes), error);
+                                    });
 
     uasset_value_type_desc int_type{};
     int_type.struct_size = sizeof(int_type);
@@ -548,63 +560,65 @@ void sweep_writer_helpers() {
                           });
 
     const uasset_field_path_spec path_spec{sizeof(path_spec), 0, 0U, nullptr};
-    sweep_allocated_bytes(
-        "uasset_package_encode_field_path_value", [&](uint8_t** data, size_t* size, uasset_error* error) {
-            return uasset_package_encode_field_path_value(package.get(), &path_spec, data, size, error);
-        });
+    sweep_allocated_bytes("uasset_package_encode_field_path_value",
+                          [&](uint8_t** data, size_t* size, uasset_error* error) {
+                              return uasset_package_encode_field_path_value(
+                                  package.get(), &path_spec, data, size, error);
+                          });
 
     uasset_script_delegate_spec delegate{};
     delegate.struct_size = sizeof(delegate);
     delegate.package_index = 0;
     delegate.function_name = {0, 0};
-    sweep_allocated_bytes(
-        "uasset_package_encode_script_delegate", [&](uint8_t** data, size_t* size, uasset_error* error) {
-            return uasset_package_encode_script_delegate(package.get(), &delegate, data, size, error);
-        });
+    sweep_allocated_bytes("uasset_package_encode_script_delegate", [&](uint8_t** data, size_t* size,
+                                                                       uasset_error* error) {
+        return uasset_package_encode_script_delegate(package.get(), &delegate, data, size, error);
+    });
     uasset_multicast_delegate_spec multicast{};
     multicast.struct_size = sizeof(multicast);
-    sweep_allocated_bytes("uasset_package_encode_multicast_delegate", [&](uint8_t** data, size_t* size,
-                                                                      uasset_error* error) {
-        return uasset_package_encode_multicast_delegate(package.get(), &multicast, data, size, error);
-    });
+    sweep_allocated_bytes("uasset_package_encode_multicast_delegate",
+                          [&](uint8_t** data, size_t* size, uasset_error* error) {
+                              return uasset_package_encode_multicast_delegate(
+                                  package.get(), &multicast, data, size, error);
+                          });
 
     uasset_bulk_record_info bulk_record{};
     bulk_record.struct_size = sizeof(bulk_record);
     const uint8_t uncooked_payload[2] = {0x51U, 0x52U};
-    sweep_fixed_bytes<BulkOutput>("uasset_bulk_record_encode_uncooked", [&](BulkOutput& output,
-                                                                        uasset_error* error) {
-        return uasset_bulk_record_encode_uncooked(&bulk_record, 0U, UASSET_BULK_PLACEMENT_END_OF_PACKAGE,
-                                              nullptr, 0U, output.bytes, sizeof(output.bytes),
-                                              &output.consumed, error);
-    });
     sweep_fixed_bytes<BulkOutput>(
-        "uasset_compressed_buffer_encode_none", [&](BulkOutput& output, uasset_error* error) {
-            return uasset_compressed_buffer_encode_none(uncooked_payload, sizeof(uncooked_payload), 0U,
+        "uasset_bulk_record_encode_uncooked", [&](BulkOutput& output, uasset_error* error) {
+            return uasset_bulk_record_encode_uncooked(
+                &bulk_record, 0U, UASSET_BULK_PLACEMENT_END_OF_PACKAGE, nullptr, 0U, output.bytes,
+                sizeof(output.bytes), &output.consumed, error);
+        });
+    sweep_fixed_bytes<BulkOutput>("uasset_compressed_buffer_encode_none", [&](BulkOutput& output,
+                                                                              uasset_error* error) {
+        return uasset_compressed_buffer_encode_none(uncooked_payload, sizeof(uncooked_payload), 0U,
                                                     0U, 0U, output.bytes, sizeof(output.bytes),
                                                     &output.consumed, error);
-        });
+    });
     uint32_t normalized_flags = 0U;
     check_zero_allocations("uasset_bulk_record_normalize_uncooked_flags", [&]() -> uasset_status {
         return uasset_bulk_record_normalize_uncooked_flags(0U, UASSET_BULK_PLACEMENT_END_OF_PACKAGE,
-                                                       &normalized_flags, nullptr);
+                                                           &normalized_flags, nullptr);
     });
     uint8_t content_id[20]{};
     check_zero_allocations("uasset_editor_bulk_payload_content_id", [&]() -> uasset_status {
         return uasset_editor_bulk_payload_content_id(uncooked_payload, sizeof(uncooked_payload),
-                                                 content_id, nullptr);
+                                                     content_id, nullptr);
     });
     sweep_fixed_bytes<BulkOutput>(
         "uasset_bulk_record_encode", [&](BulkOutput& output, uasset_error* error) {
             return uasset_bulk_record_encode(&bulk_record, 0U, output.bytes, sizeof(output.bytes),
-                                         &output.consumed, error);
+                                             &output.consumed, error);
         });
     uasset_editor_bulk_data_info editor_info{};
     editor_info.struct_size = sizeof(editor_info);
     editor_info.has_offset_in_file = 1U;
     sweep_fixed_bytes<BulkOutput>(
         "uasset_editor_bulk_data_encode", [&](BulkOutput& output, uasset_error* error) {
-            return uasset_editor_bulk_data_encode(&editor_info, 0U, output.bytes, sizeof(output.bytes),
-                                              &output.consumed, error);
+            return uasset_editor_bulk_data_encode(&editor_info, 0U, output.bytes,
+                                                  sizeof(output.bytes), &output.consumed, error);
         });
 
     const uint8_t bulk_bytes[3] = {0x11U, 0x22U, 0x33U};
@@ -619,7 +633,7 @@ void sweep_writer_helpers() {
         std::memset(&bulk_error, 0x5A, sizeof(bulk_error));
         SweepResult result = injected_call(failure_index, [&]() {
             return uasset_package_replace_bulk_region(bulk_package.get(), bulk_bytes,
-                                                  sizeof(bulk_bytes), &bulk_error);
+                                                      sizeof(bulk_bytes), &bulk_error);
         });
         if (result.status == UASSET_OK) {
             CHECK(bulk_error.code == UASSET_OK);
@@ -662,11 +676,13 @@ void sweep_native_shape_and_scalar_free_exports() {
                                            0U, 0U, 0x80U, 0x3FU, 0U, 0U, 0x80U, 0x3FU};
     uasset_native_shape_value decoded{};
     check_zero_allocations("uasset_native_shape_decode", [&]() -> uasset_status {
-        return uasset_native_shape_decode(&format, shape_bytes, sizeof(shape_bytes), &decoded, nullptr);
+        return uasset_native_shape_decode(&format, shape_bytes, sizeof(shape_bytes), &decoded,
+                                          nullptr);
     });
     std::array<uint8_t, kFixed16> encoded{};
     check_zero_allocations("uasset_native_shape_encode", [&]() -> uasset_status {
-        return uasset_native_shape_encode(&format, &decoded, encoded.data(), encoded.size(), nullptr);
+        return uasset_native_shape_encode(&format, &decoded, encoded.data(), encoded.size(),
+                                          nullptr);
     });
     CHECK(std::memcmp(encoded.data(), shape_bytes, kFixed16) == 0);
     const uasset_native_shape_format source_format{UASSET_NATIVE_SHAPE_PLANE, 522, 1003, 0U};
@@ -696,7 +712,7 @@ void sweep_native_shape_and_scalar_free_exports() {
     if (name_package != nullptr) {
         check_zero_allocations("uasset_enum_value_decode", [&]() -> uasset_status {
             return uasset_enum_value_decode(name_package.get(), name_bytes, sizeof(name_bytes),
-                                        &decoded_name, nullptr);
+                                            &decoded_name, nullptr);
         });
     }
 }

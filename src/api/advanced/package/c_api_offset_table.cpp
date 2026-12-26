@@ -10,12 +10,12 @@ using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
 uasset_status uasset_package_set_primary_offset_table(uasset_package* package, uint8_t enabled,
-                                              uasset_error* error) try {
+                                                      uasset_error* error) try {
     uasset_error_clear(error);
     if (package == nullptr || enabled > 1U) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "A package and a 0/1 primary offset table setting are required",
-                                 "offset-table");
+        return make_error_status(
+            error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+            "A package and a 0/1 primary offset table setting are required", "offset-table");
     }
     Package& target = package->package;
     const Status supported = validate_primary_spot_authoring(target);
@@ -33,5 +33,6 @@ uasset_status uasset_package_set_primary_offset_table(uasset_package* package, u
 } catch (const std::length_error&) {
     return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds");
 } catch (...) {
-    return set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected offset table mutation failure");
+    return set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                             "Unexpected offset table mutation failure");
 }

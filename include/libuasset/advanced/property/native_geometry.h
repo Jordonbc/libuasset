@@ -53,24 +53,26 @@ typedef struct uasset_native_geometry_value {
  * Invalid arguments/type/byte order return INVALID_ARGUMENT, unknown
  * object versions return UNSUPPORTED_VERSION. On failure out_size is
  * unchanged. error is optional throughout this header. */
-UASSET_API uasset_status uasset_native_geometry_wire_size(const uasset_native_geometry_format* format,
-                                              size_t* out_size, uasset_error* error);
+UASSET_API uasset_status uasset_native_geometry_wire_size(
+    const uasset_native_geometry_format* format, size_t* out_size, uasset_error* error);
 
 /** Decode the entire already bounded native value region. Wrong length
  * returns MALFORMED_PROPERTY. No output change on failure. Scalar words can
  * be unaligned and swap independently; the box's last byte never swaps.
  * This does not inspect tags or infer types, alignment, or archive formats. */
 UASSET_API uasset_status uasset_native_geometry_decode(const uasset_native_geometry_format* format,
-                                           const uint8_t* data, size_t size,
-                                           uasset_native_geometry_value* out, uasset_error* error);
+                                                       const uint8_t* data, size_t size,
+                                                       uasset_native_geometry_value* out,
+                                                       uasset_error* error);
 
 /** Encode an already identified value. A wrong output length, type,
  * component width or nonzero high bits in a binary32 lane fail with
  * INVALID_ARGUMENT and no bytes written. No numeric conversion, matrix
  * transposition, validity normalization, or reordering is applied. */
 UASSET_API uasset_status uasset_native_geometry_encode(const uasset_native_geometry_format* format,
-                                           const uasset_native_geometry_value* value, uint8_t* out,
-                                           size_t size, uasset_error* error);
+                                                       const uasset_native_geometry_value* value,
+                                                       uint8_t* out, size_t size,
+                                                       uasset_error* error);
 
 #ifdef __cplusplus
 }

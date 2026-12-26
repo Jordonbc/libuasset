@@ -521,7 +521,8 @@ void test_public_report_and_writer_reject_overflow_overlap() {
         for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
             uasset_validation_finding_info info{};
             uasset_string message{};
-            CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) == UASSET_OK);
+            CHECK(uasset_validation_report_get(report, index, &info, &message, nullptr) ==
+                  UASSET_OK);
             const std::string section(info.section);
             const std::string path(info.path);
             if (section == "offset-table" &&

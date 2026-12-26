@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/compact_string.h>
 
 #include <algorithm>
@@ -101,27 +101,29 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     uint32_t found = 0;
     size_t count = 0;
     uint8_t* bytes = nullptr;
-    const uasset_status read = uasset_package_get_compact_string_property(pkg.get(), &range, 0, &found,
-                                                                  &bytes, &count, nullptr);
+    const uasset_status read = uasset_package_get_compact_string_property(
+        pkg.get(), &range, 0, &found, &bytes, &count, nullptr);
     CHECK(read == UASSET_OK && found == encoding && bytes && count == GLength &&
           std::equal(from, from + GLength, bytes));
     CHECK(uasset_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
-                                                 nullptr) == UASSET_OK);
+                                                     nullptr) == UASSET_OK);
     std::copy(to, to + GLength, wire.begin() + static_cast<ptrdiff_t>(edit));
     uasset_buffer_release(bytes);
     bytes = nullptr;
     CHECK(uasset_package_write_memory(pkg.get(), nullptr, &bytes, &count, nullptr) == UASSET_OK);
-    Owner loaded(uasset_package_open_memory(bytes, count, nullptr, nullptr), uasset_package_release);
+    Owner loaded(uasset_package_open_memory(bytes, count, nullptr, nullptr),
+                 uasset_package_release);
     uasset_buffer_release(bytes);
     CHECK(loaded);
     if (!loaded)
         return;
     const uint8_t* actual = nullptr;
-    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) ==
+              UASSET_OK &&
           actual && count == wire.size() && std::equal(wire.begin(), wire.end(), actual));
     bytes = nullptr;
-    CHECK(uasset_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes, &count,
-                                                 nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes,
+                                                     &count, nullptr) == UASSET_OK &&
           found == encoding && bytes && count == GLength && std::equal(to, to + GLength, bytes));
     uasset_buffer_release(bytes);
 }

@@ -71,7 +71,8 @@ void expect_malformed(const std::vector<std::uint8_t>& bytes, const char* expect
                       const char* expected_limit, const char* expected_trigger,
                       std::uint64_t expected_offset = kNoExpectedOffset) {
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package == nullptr);
     if (package != nullptr) {
         uasset_package_release(package);
@@ -92,7 +93,8 @@ void expect_malformed(const std::vector<std::uint8_t>& bytes, const char* expect
 void test_data_resource_sentinel() {
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
     uasset_error error{};
-    uasset_package* package = uasset_package_open_memory(golden.data(), golden.size(), nullptr, &error);
+    uasset_package* package =
+        uasset_package_open_memory(golden.data(), golden.size(), nullptr, &error);
     CHECK(package != nullptr);
     uasset_package_release(package);
 

@@ -4,21 +4,73 @@
 #include <cstdint>
 #include <vector>
 
-#include <libuasset/advanced/package/alignment_inspection.h>
-
 #include "core/error.h"
 #include "package/package.h"
 
 namespace libuasset {
 
+/** Private span kind classification matching public enum values. */
+enum class AlignmentSpanKind : std::uint32_t {
+    /** Parsed package summary bytes. */
+    summary = 1U,
+    /** Primary optional offset table block. */
+    offset_table_primary = 2U,
+    /** One overflow optional offset table block. */
+    offset_table_overflow = 3U,
+    /** Minimal alignment bytes before a 4-byte-aligned primary offset table. */
+    offset_table_padding = 4U,
+    /** Serialized name table. */
+    name_table = 5U,
+    /** Serialized soft object path table. */
+    soft_object_paths = 6U,
+    /** Serialized gatherable text section. */
+    gatherable_text = 7U,
+    /** Serialized package localization metadata section. */
+    metadata = 8U,
+    /** Serialized import table. */
+    import_table = 9U,
+    /** Serialized export table. */
+    export_table = 10U,
+    /** Serialized per-export depends map. */
+    depends_map = 11U,
+    /** Serialized soft package reference list. */
+    soft_package_references = 12U,
+    /** Serialized searchable names section. */
+    searchable_names = 13U,
+    /** Serialized import type hierarchy section. */
+    import_type_hierarchies = 14U,
+    /** Serialized thumbnail table. */
+    thumbnail_table = 15U,
+    /** One thumbnail payload range. */
+    thumbnail_payload = 16U,
+    /** Main asset registry section bytes. */
+    asset_registry = 17U,
+    /** Asset registry dependency data section bytes. */
+    asset_registry_dependencies = 18U,
+    /** Serialized world tile info section. */
+    world_tile_info = 19U,
+    /** Serialized preload dependency array. */
+    preload_dependencies = 20U,
+    /** One serialized export payload range. */
+    export_payload = 21U,
+};
+
+/** Private documented alignment requirement matching public enum values. */
+enum class AlignmentRequirement : std::uint32_t {
+    /** No explicit start alignment is specified for the span. */
+    none = 0U,
+    /** Span start must be 4-byte aligned (optional offset table blocks). */
+    four_byte = 1U,
+};
+
 /**
  * One source layout span with its documented alignment requirement.
  */
 struct AlignmentSpan {
-    /** Public span kind classification. */
-    uasset_alignment_span_kind kind = UASSET_ALIGNMENT_SPAN_SUMMARY;
+    /** Private span kind classification. */
+    AlignmentSpanKind kind = AlignmentSpanKind::summary;
     /** Documented start alignment requirement. */
-    uasset_alignment_requirement requirement = UASSET_ALIGNMENT_REQUIREMENT_NONE;
+    AlignmentRequirement requirement = AlignmentRequirement::none;
     /** Zero-based index within repeated span kinds. */
     std::uint32_t item_index = 0U;
     /** Span start offset in the original package buffer. */

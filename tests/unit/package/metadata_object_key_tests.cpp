@@ -140,7 +140,8 @@ std::vector<std::uint8_t> build_indexed_key(bool swapped, std::int32_t path_inde
 bool load_metadata_handle(const std::vector<std::uint8_t>& bytes, bool swapped,
                           const libuasset::PackageFileVersion& versions,
                           const libuasset::CustomVersionContainer& custom,
-                          const libuasset::SoftObjectPathTable& soft_paths, uasset_package& handle) {
+                          const libuasset::SoftObjectPathTable& soft_paths,
+                          uasset_package& handle) {
     handle.package.names = make_names();
     handle.package.summary.versions = versions;
     handle.package.summary.custom_versions = custom;
@@ -190,7 +191,8 @@ void check_formatted_getter(uasset_package& handle, const char* expected) {
     uasset_string formatted = {};
     std::uint32_t tag_count = 9U;
     uasset_error error = {};
-    CHECK(uasset_package_get_metadata_object(&handle, 0U, &formatted, &tag_count, &error) == UASSET_OK);
+    CHECK(uasset_package_get_metadata_object(&handle, 0U, &formatted, &tag_count, &error) ==
+          UASSET_OK);
     CHECK(tag_count == 0U);
     CHECK(formatted.data != nullptr);
     if (formatted.data != nullptr) {
@@ -251,7 +253,8 @@ void check_legacy_fname_direct(bool swapped) {
 
     uasset_soft_path_decoded key{};
     CHECK(uasset_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == UASSET_OK);
-    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
+    CHECK(key.encoding ==
+          static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
     CHECK(key.table_index == -1);
     CHECK(key.legacy_asset_path.index == GNameLegacyPath && key.legacy_asset_path.number == 0);
     CHECK(key.package_name.index == 0 && key.asset_name.index == 0);
@@ -275,7 +278,8 @@ void check_legacy_string_direct(bool swapped) {
 
     uasset_soft_path_decoded key{};
     CHECK(uasset_package_get_metadata_object_key(&handle, 0U, &key, nullptr) == UASSET_OK);
-    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FSTRING_ONLY));
+    CHECK(key.encoding ==
+          static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FSTRING_ONLY));
     CHECK(key.table_index == -1);
     CHECK(key.package_name.index == 0 && key.asset_name.index == 0);
     CHECK(key.legacy_asset_path.index == 0);
@@ -316,7 +320,8 @@ void check_indexed_keys(bool swapped) {
     check_formatted_getter(legacy_handle, "LegacyPath:IndexedLegacySub");
     CHECK(uasset_package_get_metadata_object_key(&legacy_handle, 0U, &key, nullptr) == UASSET_OK);
     CHECK(key.table_index == static_cast<std::int32_t>(GIndexedLegacy));
-    CHECK(key.encoding == static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
+    CHECK(key.encoding ==
+          static_cast<std::uint32_t>(UASSET_SOFT_PATH_ENCODING_LEGACY_FNAME_FSTRING));
     CHECK(key.legacy_asset_path.index == GNameLegacyPath);
     CHECK(key.sub_path.data != nullptr &&
           std::string(key.sub_path.data, key.sub_path.length) == "IndexedLegacySub");

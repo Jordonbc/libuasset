@@ -7,7 +7,7 @@
 
 #include "core/error.h"
 #include "format/binary_types.h"
-#include <libuasset/advanced/world/world_partition_descriptor.h>
+#include "world/world_partition_versions.h"
 
 namespace libuasset {
 
@@ -87,7 +87,7 @@ Status inspect_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& 
  * @param require_descriptor_streams True to require the four descriptor streams.
  * @return Empty Status when valid, or unsupported_version Error.
  */
-Status validate_world_partition_gate_versions(const uasset_world_partition_versions& versions,
+Status validate_world_partition_gate_versions(const WorldPartitionVersions& versions,
                                               bool require_descriptor_streams);
 
 } // namespace libuasset

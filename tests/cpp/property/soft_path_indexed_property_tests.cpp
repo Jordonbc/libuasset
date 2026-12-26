@@ -1,10 +1,10 @@
 #include <array>
-#include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <cstdio>
 #include <cstring>
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <memory>
 #include <vector>
 
@@ -24,7 +24,8 @@ int GFailures;
         }                                                                                          \
     } while (0)
 
-constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+constexpr uasset_custom_version_key GFortniteMain{0x601d1886U, 0xac644f84U, 0xaa16d3deU,
+                                                  0x0deac7d6U};
 constexpr int32_t GSubpathsMaintainNuls = 193;
 constexpr int32_t GFirstModernPath = 1007;
 constexpr int32_t GPathIndex = 2;
@@ -79,7 +80,7 @@ PackageHandle fixture_context() {
     if (!package)
         return package;
     CHECK(uasset_package_declare_custom_version(package.get(), GFortniteMain, GSubpathsMaintainNuls,
-                                            nullptr) == UASSET_OK);
+                                                nullptr) == UASSET_OK);
     for (size_t i = 0; i < std::size(GNames); ++i) {
         uint32_t index = UINT32_MAX;
         CHECK(uasset_package_add_name(package.get(), GNames[i], &index, nullptr) == UASSET_OK &&
@@ -126,11 +127,13 @@ PackageHandle indexed_fixture(std::vector<uint8_t>& payload) {
     imp.class_package.index = NCore;
     imp.class_name.index = NPackage;
     imp.object_name.index = NCore;
-    CHECK(uasset_package_add_import(source.get(), &imp, &index, nullptr) == UASSET_OK && index == 0);
+    CHECK(uasset_package_add_import(source.get(), &imp, &index, nullptr) == UASSET_OK &&
+          index == 0);
     imp.class_name.index = NClass;
     imp.outer_index = -1;
     imp.object_name.index = NObject;
-    CHECK(uasset_package_add_import(source.get(), &imp, &index, nullptr) == UASSET_OK && index == 1);
+    CHECK(uasset_package_add_import(source.get(), &imp, &index, nullptr) == UASSET_OK &&
+          index == 1);
     uasset_export_info exp{};
     exp.class_index = -2;
     exp.object_name.index = NExport;
@@ -138,13 +141,14 @@ PackageHandle indexed_fixture(std::vector<uint8_t>& payload) {
     exp.script_serialization_start_offset = static_cast<int64_t>(script_start);
     exp.script_serialization_end_offset = static_cast<int64_t>(script_end);
     CHECK(uasset_package_add_export(source.get(), &exp, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK &&
+                                    nullptr) == UASSET_OK &&
           index == 0);
 
     uint8_t* raw = nullptr;
     size_t size = 0;
     uasset_error error;
-    const uasset_status status = uasset_package_write_memory(source.get(), nullptr, &raw, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(source.get(), nullptr, &raw, &size, &error);
     BytesHandle saved(raw, uasset_buffer_release);
     if (status != UASSET_OK) {
         std::fprintf(stderr, "Indexed fixture save: %s\n", error.message);
@@ -171,12 +175,14 @@ void indexed_roundtrip() {
     CHECK(uasset_package_soft_object_path_count(p.get()) == 3);
     uasset_object_property_frame frame{};
     uasset_tagged_property_list* raw_list = nullptr;
-    CHECK(uasset_package_read_export_properties(p.get(), 0, &frame, &raw_list, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_read_export_properties(p.get(), 0, &frame, &raw_list, nullptr) ==
+              UASSET_OK &&
           uasset_tagged_property_list_count(raw_list) == 1);
     uasset_tagged_property_list_release(raw_list);
 
     uasset_soft_path_value path{};
-    CHECK(uasset_package_get_soft_path_property(p.get(), &frame.stream, 0, &path, nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_soft_path_property(p.get(), &frame.stream, 0, &path, nullptr) ==
+          UASSET_OK);
     CHECK(path.table_index == GPathIndex && path.package_name.index == NTargetPackage &&
           path.asset_name.index == NTargetAsset && path.asset_name.number == 2 &&
           path.sub_path.length == sizeof(GIndexedUtf8) - 1 && path.sub_path.data &&
@@ -185,24 +191,25 @@ void indexed_roundtrip() {
 
     std::array<unsigned char, sizeof(path)> sentinel{};
     std::memcpy(sentinel.data(), &path, sizeof(path));
-    CHECK(uasset_package_decode_soft_path_value(p.get(), GNegativeIndex.data(), GNegativeIndex.size(),
-                                            &path, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_decode_soft_path_value(p.get(), GNegativeIndex.data(),
+                                                GNegativeIndex.size(), &path,
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(uasset_package_decode_soft_path_value(p.get(), GOutOfRangeIndex.data(),
-                                            GOutOfRangeIndex.size(), &path,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
-    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(), &path,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+                                                GOutOfRangeIndex.size(), &path,
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(),
+                                                &path, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(std::memcmp(sentinel.data(), &path, sizeof(path)) == 0);
     const uint8_t* bytes = nullptr;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(p.get(), 0, &bytes, &size, nullptr) == UASSET_OK && bytes &&
-          size == golden.size() && std::memcmp(bytes, golden.data(), size) == 0);
+    CHECK(uasset_package_get_export_payload(p.get(), 0, &bytes, &size, nullptr) == UASSET_OK &&
+          bytes && size == golden.size() && std::memcmp(bytes, golden.data(), size) == 0);
 
     /* Synthetic context validation after the real roundtrip, never writing
      * this deliberately inconsistent header/table back to a package. */
     --p->package.summary.soft_object_paths_count;
-    CHECK(uasset_package_decode_soft_path_value(p.get(), GIndexBytes.data(), GIndexBytes.size(), &path,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_decode_soft_path_value(p.get(), GIndexBytes.data(), GIndexBytes.size(),
+                                                &path, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
     CHECK(std::memcmp(sentinel.data(), &path, sizeof(path)) == 0);
 }
 
@@ -231,8 +238,8 @@ void pre_list_indexed_table_and_malformed() {
 
         const std::array<uint8_t, 4> selected = wire_word(1U, swapped);
         uasset_soft_path_value path{};
-        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
-                                                nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(),
+                                                    &path, nullptr) == UASSET_OK);
         CHECK(path.table_index == 1 && path.package_name.index == NTargetPackage &&
               path.package_name.number == 1 && path.asset_name.index == NTargetAsset &&
               path.asset_name.number == 2 && path.sub_path.length == 6 && path.sub_path.data &&
@@ -240,23 +247,28 @@ void pre_list_indexed_table_and_malformed() {
         uasset_string_release(&path.sub_path);
 
         const std::array<uint8_t, 4> out_of_range = wire_word(GOutOfRangeIndexValue, swapped);
-        CHECK(uasset_package_decode_soft_path_value(p.get(), out_of_range.data(), out_of_range.size(),
-                                                &path, nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), out_of_range.data(),
+                                                    out_of_range.size(), &path,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         const std::array<uint8_t, 4> negative = wire_word(UINT32_MAX, swapped);
-        CHECK(uasset_package_decode_soft_path_value(p.get(), negative.data(), negative.size(), &path,
-                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), negative.data(), negative.size(),
+                                                    &path,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), 3U, &path, nullptr) ==
               UASSET_ERROR_MALFORMED_PROPERTY);
         std::array<uint8_t, 5> trailing{};
         std::memcpy(trailing.data(), selected.data(), selected.size());
-        CHECK(uasset_package_decode_soft_path_value(p.get(), trailing.data(), trailing.size(), &path,
-                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), trailing.data(), trailing.size(),
+                                                    &path,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         p->package.summary.soft_object_paths_count = 1;
-        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
-                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(),
+                                                    &path,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         p->package.summary.soft_object_paths_count = -1;
-        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
-                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_package_decode_soft_path_value(p.get(), selected.data(), selected.size(),
+                                                    &path,
+                                                    nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         p->package.summary.soft_object_paths_count = 2;
     }
 }
@@ -267,11 +279,12 @@ void raw_layout_boundary() {
         return;
     uasset_soft_path_value path{};
     p->package.summary.versions.ue5 = GFirstModernPath - 1;
-    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(), &path,
-                                            nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
+    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(),
+                                                &path,
+                                                nullptr) == UASSET_ERROR_UNSUPPORTED_VERSION);
     p->package.summary.versions.ue5 = GFirstModernPath;
-    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(), &path,
-                                            nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_soft_path_value(p.get(), GInlineNull.data(), GInlineNull.size(),
+                                                &path, nullptr) == UASSET_OK);
     CHECK(path.table_index == -1 && path.sub_path.length == 0);
     uasset_string_release(&path.sub_path);
 }

@@ -110,8 +110,9 @@ UASSET_API uasset_status uasset_property_value_get_conversion_diagnostic(
  * error may be NULL.
  */
 UASSET_API uasset_status uasset_package_decode_property_value_as(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_value_type_desc* destination_type, uasset_property_value** out_value, uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_type_desc* destination_type,
+    uasset_property_value** out_value, uasset_error* error);
 
 /**
  * Decode and convert one tagged property value with optional enum schemas.
@@ -121,9 +122,10 @@ UASSET_API uasset_status uasset_package_decode_property_value_as(
  * options may be NULL, matching the base function behavior. error may be NULL.
  */
 UASSET_API uasset_status uasset_package_decode_property_value_as_with_options(
-    const uasset_package* package, const uasset_tagged_stream_range* range, uint32_t property_ordinal,
-    const uasset_value_type_desc* destination_type, const uasset_value_decode_options* options,
-    uasset_property_value** out_value, uasset_error* error);
+    const uasset_package* package, const uasset_tagged_stream_range* range,
+    uint32_t property_ordinal, const uasset_value_type_desc* destination_type,
+    const uasset_value_decode_options* options, uasset_property_value** out_value,
+    uasset_error* error);
 
 #ifdef __cplusplus
 }

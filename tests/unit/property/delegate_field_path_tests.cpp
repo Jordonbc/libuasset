@@ -1,7 +1,7 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/delegates.h>
 #include <libuasset/advanced/property/field_path.h>
 
@@ -102,8 +102,8 @@ Owner make_package(int32_t ue5 = 1018, bool with_exports = false) {
         entry.class_index = -2;
         entry.object_name.index = N_HOLDER;
         entry.first_export_dependency = -1;
-        CHECK(uasset_package_add_export(p.get(), &entry, holder_payload, sizeof(holder_payload), &index,
-                                    nullptr) == UASSET_OK);
+        CHECK(uasset_package_add_export(p.get(), &entry, holder_payload, sizeof(holder_payload),
+                                        &index, nullptr) == UASSET_OK);
     }
     return p;
 }
@@ -145,8 +145,8 @@ struct PayloadProbeState {
 };
 
 uasset_status decode_payload_probe(void* user_data, const uint8_t* data, size_t available_size,
-                               uasset_delegate_payload_value* out_value, size_t* consumed,
-                               uasset_error* error) {
+                                   uasset_delegate_payload_value* out_value, size_t* consumed,
+                                   uasset_error* error) {
     (void)data;
     (void)error;
     const PayloadProbeState* state = static_cast<const PayloadProbeState*>(user_data);
@@ -182,8 +182,8 @@ StreamFixture make_stream(std::vector<uint8_t> stream, int32_t ue5 = 1018) {
     entry.script_serialization_start_offset = static_cast<int64_t>(begin);
     entry.script_serialization_end_offset = static_cast<int64_t>(end);
     uint32_t index = 0;
-    CHECK(uasset_package_add_export(result.owner.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == UASSET_OK);
+    CHECK(uasset_package_add_export(result.owner.get(), &entry, payload.data(), payload.size(),
+                                    &index, nullptr) == UASSET_OK);
     result.bytes = std::move(payload);
     result.export_index = index;
     result.range = {begin, end - begin, index, 1};
@@ -197,15 +197,15 @@ void test_delegate_single_versions() {
     uasset_script_delegate_value out{};
     auto decode = [&](const std::vector<uint8_t>& bytes, const uasset_delegate_payload_hook* hook) {
         size_t consumed = 0;
-        return uasset_package_decode_script_delegate(p.get(), bytes.data(), bytes.size(), hook, &out,
-                                                 &consumed, nullptr);
+        return uasset_package_decode_script_delegate(p.get(), bytes.data(), bytes.size(), hook,
+                                                     &out, &consumed, nullptr);
     };
     const std::vector<uint8_t> base = delegate_record(0, 0); /* unbound */
 
     /* Before v262: 12 bytes, no marker. */
     CHECK(decode(base, nullptr) == UASSET_OK);
-    CHECK(out.is_unbound == 1 && out.reference_kind == UASSET_REFERENCE_NULL && out.table_index == -1 &&
-          out.has_payload_marker == 0 && out.compact_payload_suffix == 0);
+    CHECK(out.is_unbound == 1 && out.reference_kind == UASSET_REFERENCE_NULL &&
+          out.table_index == -1 && out.has_payload_marker == 0 && out.compact_payload_suffix == 0);
     uasset_script_delegate_value_release(&out);
     std::vector<uint8_t> trailing = base;
     trailing.push_back(0);
@@ -255,8 +255,8 @@ void test_delegate_multicast_validation() {
     valid.insert(valid.end(), second.begin(), second.end());
     uasset_delegate_list_value* list = nullptr;
     auto decode_list = [&](const std::vector<uint8_t>& bytes) {
-        return uasset_package_decode_multicast_delegate(p.get(), bytes.data(), bytes.size(), nullptr,
-                                                    &list, nullptr);
+        return uasset_package_decode_multicast_delegate(p.get(), bytes.data(), bytes.size(),
+                                                        nullptr, &list, nullptr);
     };
     CHECK(decode_list(valid) == UASSET_OK && list != nullptr);
     CHECK(uasset_delegate_list_count(list) == 1U);
@@ -280,7 +280,8 @@ void test_delegate_multicast_validation() {
     CHECK(decode_list(extra) == UASSET_ERROR_MALFORMED_PROPERTY);
     std::vector<uint8_t> zero;
     word(zero, 0);
-    CHECK(decode_list(zero) == UASSET_OK && list != nullptr && uasset_delegate_list_count(list) == 0U);
+    CHECK(decode_list(zero) == UASSET_OK && list != nullptr &&
+          uasset_delegate_list_count(list) == 0U);
     uasset_delegate_list_release(list);
     list = nullptr;
 
@@ -291,7 +292,8 @@ void test_delegate_multicast_validation() {
     const std::vector<uint8_t> item = delegate_record(1, N_FUNC);
     v262.insert(v262.end(), item.begin(), item.end());
     word(v262, 0);
-    CHECK(decode_list(v262) == UASSET_OK && list != nullptr && uasset_delegate_list_count(list) == 1U);
+    CHECK(decode_list(v262) == UASSET_OK && list != nullptr &&
+          uasset_delegate_list_count(list) == 1U);
     uasset_delegate_list_release(list);
     list = nullptr;
     std::vector<uint8_t> payload = v262;
@@ -315,16 +317,17 @@ void test_delegate_tagged_properties() {
     fixture.owner->package.summary.custom_versions.set(GFortnite, 263);
 
     uasset_script_delegate_value single{};
-    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr, &single,
-                                           nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr,
+                                               &single, nullptr) == UASSET_OK);
     CHECK(single.is_unbound == 1);
     uasset_script_delegate_value_release(&single);
     /* Asking for a multicast property through the single getter is unsupported. */
-    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 1, nullptr, &single,
-                                           nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 1, nullptr,
+                                               &single,
+                                               nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
     uasset_delegate_list_value* list = nullptr;
     CHECK(uasset_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 1,
-                                                     nullptr, &list, nullptr) == UASSET_OK &&
+                                                         nullptr, &list, nullptr) == UASSET_OK &&
           list != nullptr);
     CHECK(uasset_delegate_list_count(list) == 0U);
     const uasset_script_delegate_value* entry = nullptr;
@@ -332,15 +335,15 @@ void test_delegate_tagged_properties() {
     uasset_delegate_list_release(list);
     list = nullptr;
     CHECK(uasset_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 2,
-                                                     nullptr, &list, nullptr) == UASSET_OK &&
+                                                         nullptr, &list, nullptr) == UASSET_OK &&
           list != nullptr);
     CHECK(uasset_delegate_list_count(list) == 0U);
     CHECK(uasset_delegate_list_get(list, 0, &entry, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_delegate_list_release(list);
     list = nullptr;
     CHECK(uasset_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 0,
-                                                     nullptr, &list,
-                                                     nullptr) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+                                                         nullptr, &list, nullptr) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
 }
 
 void test_field_path_values() {
@@ -399,7 +402,7 @@ void test_field_path_values() {
 
     uasset_field_path_value* path = nullptr;
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 0, &path,
-                                             nullptr) == UASSET_OK &&
+                                                 nullptr) == UASSET_OK &&
           path != nullptr);
     uasset_field_path_view view{};
     CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK);
@@ -413,18 +416,20 @@ void test_field_path_values() {
     path = nullptr;
 
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 1, &path,
-                                             nullptr) == UASSET_OK &&
+                                                 nullptr) == UASSET_OK &&
           path != nullptr);
-    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK && view.segment_count == 0U &&
-          view.segments == nullptr && (view.flags & UASSET_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
+    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK &&
+          view.segment_count == 0U && view.segments == nullptr &&
+          (view.flags & UASSET_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
           view.owner_package_index == 0 && view.path_length == 0U);
     uasset_field_path_release(path);
     path = nullptr;
 
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 2, &path,
-                                             nullptr) == UASSET_OK &&
+                                                 nullptr) == UASSET_OK &&
           path != nullptr);
-    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK && view.segment_count == 0U &&
+    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK &&
+          view.segment_count == 0U &&
           (view.flags & UASSET_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
           view.owner_package_index == 1 && view.path != nullptr && view.path_length == 0U &&
           view.path[0] == '\0');
@@ -432,24 +437,24 @@ void test_field_path_values() {
     path = nullptr;
 
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 3, &path,
-                                             nullptr) == UASSET_OK &&
+                                                 nullptr) == UASSET_OK &&
           path != nullptr);
-    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK && view.segment_count == 0U &&
-          view.owner_package_index == 0);
+    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK &&
+          view.segment_count == 0U && view.owner_package_index == 0);
     uasset_field_path_release(path);
     path = nullptr;
 
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 4, &path,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 5, &path,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 6, &path,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(uasset_package_get_field_path_property(fixture.owner.get(), &fixture.range, 7, &path,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
 
     /* Pre-owner-gate versions (FMB < 33 and Release < 30) omit owner. */
@@ -469,10 +474,11 @@ void test_field_path_values() {
     CHECK(uasset_package_field_path_owner_serialized(pre_fixture.owner.get(), &gate, nullptr) ==
               UASSET_OK &&
           gate == 0);
-    CHECK(uasset_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0, &path,
-                                             nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0,
+                                                 &path, nullptr) == UASSET_OK &&
           path != nullptr);
-    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK && view.segment_count == 2U &&
+    CHECK(uasset_field_path_get_view(path, &view, nullptr) == UASSET_OK &&
+          view.segment_count == 2U &&
           (view.flags & UASSET_FIELD_PATH_FLAG_OWNER_SERIALIZED) == 0U && view.path_length == 9U &&
           std::string(view.path, view.path_length) == "SegA.SegB");
     uasset_field_path_release(path);
@@ -483,8 +489,9 @@ void test_field_path_values() {
               UASSET_OK &&
           gate == 1);
     /* A pre-gate stream now has four trailing bytes where owner is required. */
-    CHECK(uasset_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0, &path,
-                                             nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+    CHECK(uasset_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0,
+                                                 &path,
+                                                 nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
 }
 
 void test_delegate_legacy_tag() {
@@ -497,8 +504,8 @@ void test_delegate_legacy_tag() {
     if (!fixture.owner)
         return;
     uasset_script_delegate_value out{};
-    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr, &out,
-                                           nullptr) == UASSET_OK);
+    CHECK(uasset_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr,
+                                               &out, nullptr) == UASSET_OK);
     CHECK(out.is_unbound == 1);
     uasset_script_delegate_value_release(&out);
 }
@@ -517,7 +524,7 @@ void test_delegate_zero_consumed_payload() {
     uasset_script_delegate_value out{};
     size_t consumed = 0;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), &hook, &out,
-                                            &consumed, nullptr) == UASSET_OK &&
+                                                &consumed, nullptr) == UASSET_OK &&
           consumed == record.size());
     CHECK(out.has_payload == 1U && out.reserved0 == 1U && out.compact_payload_suffix == 1U &&
           out.payload_schema_kind == 3U && out.payload_scalar == 11U);
@@ -530,7 +537,7 @@ void test_delegate_zero_consumed_payload() {
     out = uasset_script_delegate_value{};
     consumed = 0;
     CHECK(uasset_package_decode_script_delegate(p.get(), with_byte.data(), with_byte.size(), &hook,
-                                            &out, &consumed, nullptr) == UASSET_OK &&
+                                                &out, &consumed, nullptr) == UASSET_OK &&
           consumed == with_byte.size());
     CHECK(out.has_payload == 1U && out.reserved0 == 0U && out.payload_schema_kind == 4U &&
           out.payload_scalar == 12U);

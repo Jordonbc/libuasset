@@ -1,5 +1,5 @@
-#include <libuasset/advanced/world/world_ownership_validation.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/world/world_ownership_validation.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -9,10 +9,10 @@
 #include <utility>
 #include <vector>
 
+#include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "api/advanced/world/world_partition_validation_internal.h"
 #include <libuasset/advanced/objects/object_graph.h>
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/world/world.h>
@@ -53,30 +53,32 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
     return tagged_error(error, code, message, GSection);
 }
 
-bool get_export_entry(const uasset_package* package, uint32_t export_index, uasset_export_info& out) {
+bool get_export_entry(const uasset_package* package, uint32_t export_index,
+                      uasset_export_info& out) {
     std::memset(&out, 0, sizeof(out));
-    return uasset_package_get_export(const_cast<uasset_package*>(package), export_index, &out, nullptr) ==
-           UASSET_OK;
+    return uasset_package_get_export(const_cast<uasset_package*>(package), export_index, &out,
+                                     nullptr) == UASSET_OK;
 }
 
-bool get_import_entry(const uasset_package* package, uint32_t import_index, uasset_import_info& out) {
+bool get_import_entry(const uasset_package* package, uint32_t import_index,
+                      uasset_import_info& out) {
     std::memset(&out, 0, sizeof(out));
-    return uasset_package_get_import(const_cast<uasset_package*>(package), import_index, &out, nullptr) ==
-           UASSET_OK;
+    return uasset_package_get_import(const_cast<uasset_package*>(package), import_index, &out,
+                                     nullptr) == UASSET_OK;
 }
 
 bool classify_reference(const uasset_package* package, int32_t package_index,
                         uasset_reference_kind& out_kind, int32_t& out_resolved) {
     out_kind = UASSET_REFERENCE_INVALID;
     out_resolved = -1;
-    return uasset_package_classify_reference(const_cast<uasset_package*>(package), package_index, &out_kind,
-                                         &out_resolved, nullptr) == UASSET_OK;
+    return uasset_package_classify_reference(const_cast<uasset_package*>(package), package_index,
+                                             &out_kind, &out_resolved, nullptr) == UASSET_OK;
 }
 
 bool package_is_external_actor_package(const uasset_package* package) {
     OwnedUassetString name;
-    if (uasset_package_get_package_name(const_cast<uasset_package*>(package), name.out(), nullptr) !=
-        UASSET_OK) {
+    if (uasset_package_get_package_name(const_cast<uasset_package*>(package), name.out(),
+                                        nullptr) != UASSET_OK) {
         return false;
     }
     std::string package_name;
@@ -97,8 +99,8 @@ bool package_is_external_actor_package(const uasset_package* package) {
     if (status != UASSET_OK) {
         return false;
     }
-    return kind == UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS || kind == UASSET_OFPA_PACKAGE_CONTENT_BUNDLE ||
-           kind == UASSET_OFPA_PACKAGE_EDL;
+    return kind == UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS ||
+           kind == UASSET_OFPA_PACKAGE_CONTENT_BUNDLE || kind == UASSET_OFPA_PACKAGE_EDL;
 }
 
 void add_finding(uasset_world_ownership_report& report, uasset_world_ownership_finding_kind kind,
@@ -148,7 +150,7 @@ void validate_outer_chains(const uasset_package* package, const uasset_object_gr
         }
         uint32_t count = 0U;
         if (uasset_object_graph_get_outer_chain(graph, static_cast<int32_t>(index) + 1, nullptr, 0U,
-                                            &count, nullptr) != UASSET_OK) {
+                                                &count, nullptr) != UASSET_OK) {
             add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC, index,
                         static_cast<int32_t>(index) + 1, entry.outer_index,
                         UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
@@ -173,8 +175,8 @@ void validate_outer_chains(const uasset_package* package, const uasset_object_gr
             continue;
         }
         uint32_t count = 0U;
-        if (uasset_object_graph_get_outer_chain(graph, package_index, nullptr, 0U, &count, nullptr) !=
-            UASSET_OK) {
+        if (uasset_object_graph_get_outer_chain(graph, package_index, nullptr, 0U, &count,
+                                                nullptr) != UASSET_OK) {
             add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC,
                         UASSET_WORLD_OWNERSHIP_NO_EXPORT, package_index, entry.outer_index,
                         UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
@@ -187,8 +189,8 @@ void validate_world_export(const uasset_package* package, const uasset_object_gr
                            uint32_t export_index, uasset_world_ownership_report& report) {
     uasset_world_prefix_info prefix;
     std::memset(&prefix, 0, sizeof(prefix));
-    if (uasset_package_decode_world_prefix(const_cast<uasset_package*>(package), export_index, &prefix,
-                                       nullptr) != UASSET_OK ||
+    if (uasset_package_decode_world_prefix(const_cast<uasset_package*>(package), export_index,
+                                           &prefix, nullptr) != UASSET_OK ||
         prefix.has_persistent_level == 0U) {
         return;
     }
@@ -202,14 +204,16 @@ void validate_world_export(const uasset_package* package, const uasset_object_gr
         return;
     }
     if (kind == UASSET_REFERENCE_NULL) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING, export_index,
-                    static_cast<int32_t>(export_index) + 1, 0, UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
+        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING,
+                    export_index, static_cast<int32_t>(export_index) + 1, 0,
+                    UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
                     "UWorld PersistentLevel reference is null");
         return;
     }
     if (kind == UASSET_REFERENCE_IMPORT) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, export_index,
-                    static_cast<int32_t>(export_index) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
+                    export_index, static_cast<int32_t>(export_index) + 1, ref,
+                    UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
                     "UWorld PersistentLevel references an external imported package");
         return;
     }
@@ -229,8 +233,8 @@ void validate_level_export(const uasset_package* package, const uasset_object_gr
         int32_t outer_resolved = -1;
         if (classify_reference(package, entry.outer_index, outer_kind, outer_resolved)) {
             if (outer_kind == UASSET_REFERENCE_NULL) {
-                add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD, export_index,
-                            static_cast<int32_t>(export_index) + 1, entry.outer_index,
+                add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD,
+                            export_index, static_cast<int32_t>(export_index) + 1, entry.outer_index,
                             UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
                             "ULevel export outer is null rather than a UWorld export");
             } else if (outer_kind == UASSET_REFERENCE_IMPORT) {
@@ -268,8 +272,9 @@ void validate_level_export(const uasset_package* package, const uasset_object_gr
         return;
     }
     if (kind == UASSET_REFERENCE_IMPORT) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, export_index,
-                    static_cast<int32_t>(export_index) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
+                    export_index, static_cast<int32_t>(export_index) + 1, ref,
+                    UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
                     "ULevel WorldSettings references an external imported package");
         return;
     }
@@ -297,10 +302,10 @@ void validate_actor_reference(const uasset_package* package, const uasset_object
         return;
     }
     if (kind == UASSET_REFERENCE_IMPORT) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
-                    static_cast<int32_t>(actor_export) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
-                    std::string("AActor ") + field_name +
-                        " references an external imported package");
+        add_finding(
+            report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
+            static_cast<int32_t>(actor_export) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
+            std::string("AActor ") + field_name + " references an external imported package");
         return;
     }
     const uint32_t target_export = static_cast<uint32_t>(resolved);
@@ -311,8 +316,9 @@ void validate_actor_reference(const uasset_package* package, const uasset_object
     }
 }
 
-void validate_actor_component_reference(const uasset_package* package, const uasset_object_graph* graph,
-                                        uint32_t actor_export, const char* field_name, int32_t ref,
+void validate_actor_component_reference(const uasset_package* package,
+                                        const uasset_object_graph* graph, uint32_t actor_export,
+                                        const char* field_name, int32_t ref,
                                         uasset_world_ownership_report& report) {
     uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
     int32_t resolved = -1;
@@ -327,16 +333,16 @@ void validate_actor_component_reference(const uasset_package* package, const uas
         return;
     }
     if (kind == UASSET_REFERENCE_IMPORT) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
-                    static_cast<int32_t>(actor_export) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
-                    std::string("AActor ") + field_name +
-                        " references an external imported package");
+        add_finding(
+            report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
+            static_cast<int32_t>(actor_export) + 1, ref, UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
+            std::string("AActor ") + field_name + " references an external imported package");
         return;
     }
     const uint32_t target_export = static_cast<uint32_t>(resolved);
     if (!export_class_is_or_derives(package, graph, target_export, GActorComponentClassPath)) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT, actor_export,
-                    static_cast<int32_t>(actor_export) + 1, ref, target_export, false,
+        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT,
+                    actor_export, static_cast<int32_t>(actor_export) + 1, ref, target_export, false,
                     std::string("AActor ") + field_name + " target is not a component export");
     }
 }
@@ -390,29 +396,31 @@ void validate_actor_export(const uasset_package* package, const uasset_object_gr
         uasset_actor_fields_release(fields);
     }
     uasset_actor_member_arrays* arrays = nullptr;
-    if (uasset_package_decode_actor_member_arrays(package, export_index, &arrays, nullptr) == UASSET_OK &&
+    if (uasset_package_decode_actor_member_arrays(package, export_index, &arrays, nullptr) ==
+            UASSET_OK &&
         arrays != nullptr) {
         uasset_actor_member_arrays_info info;
         std::memset(&info, 0, sizeof(info));
         if (uasset_actor_member_arrays_get_info(arrays, &info, nullptr) == UASSET_OK) {
             for (uint32_t index = 0U; index < info.children_count; ++index) {
                 int32_t ref = 0;
-                if (uasset_actor_member_arrays_get_child(arrays, index, &ref, nullptr) == UASSET_OK) {
+                if (uasset_actor_member_arrays_get_child(arrays, index, &ref, nullptr) ==
+                    UASSET_OK) {
                     validate_actor_reference(package, graph, export_index, "Children", ref, report);
                 }
             }
             for (uint32_t index = 0U; index < info.instance_components_count; ++index) {
                 int32_t ref = 0;
-                if (uasset_actor_member_arrays_get_instance_component(arrays, index, &ref, nullptr) ==
-                    UASSET_OK) {
+                if (uasset_actor_member_arrays_get_instance_component(arrays, index, &ref,
+                                                                      nullptr) == UASSET_OK) {
                     validate_actor_component_reference(package, graph, export_index,
                                                        "InstanceComponents", ref, report);
                 }
             }
             for (uint32_t index = 0U; index < info.blueprint_created_components_count; ++index) {
                 int32_t ref = 0;
-                if (uasset_actor_member_arrays_get_blueprint_created_component(arrays, index, &ref,
-                                                                           nullptr) == UASSET_OK) {
+                if (uasset_actor_member_arrays_get_blueprint_created_component(
+                        arrays, index, &ref, nullptr) == UASSET_OK) {
                     validate_actor_component_reference(package, graph, export_index,
                                                        "BlueprintCreatedComponents", ref, report);
                 }
@@ -436,13 +444,13 @@ void validate_component_outer(const uasset_package* package, const uasset_object
     }
     if (outer_kind == UASSET_REFERENCE_NULL) {
         add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR, export_index,
-                    static_cast<int32_t>(export_index) + 1, 0, UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
-                    "UActorComponent outer is null rather than an actor subobject chain");
+                    static_cast<int32_t>(export_index) + 1, 0, UASSET_WORLD_OWNERSHIP_NO_EXPORT,
+                    false, "UActorComponent outer is null rather than an actor subobject chain");
         return;
     }
     if (outer_kind == UASSET_REFERENCE_IMPORT) {
-        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, export_index,
-                    static_cast<int32_t>(export_index) + 1, entry.outer_index,
+        add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
+                    export_index, static_cast<int32_t>(export_index) + 1, entry.outer_index,
                     UASSET_WORLD_OWNERSHIP_NO_EXPORT, true,
                     "UActorComponent outer references an external imported package");
         return;
@@ -499,8 +507,8 @@ void validate_component_export(const uasset_package* package, const uasset_objec
                                uint32_t export_index, uasset_world_ownership_report& report) {
     validate_component_outer(package, graph, export_index, report);
     uasset_actor_component_member_arrays* arrays = nullptr;
-    if (uasset_package_decode_actor_component_member_arrays(package, export_index, &arrays, nullptr) !=
-            UASSET_OK ||
+    if (uasset_package_decode_actor_component_member_arrays(package, export_index, &arrays,
+                                                            nullptr) != UASSET_OK ||
         arrays == nullptr) {
         return;
     }
@@ -510,12 +518,13 @@ void validate_component_export(const uasset_package* package, const uasset_objec
         for (uint32_t index = 0U; index < info.asset_user_data_count; ++index) {
             int32_t ref = 0;
             if (uasset_actor_component_member_arrays_get_asset_user_data(arrays, index, &ref,
-                                                                     nullptr) != UASSET_OK) {
+                                                                         nullptr) != UASSET_OK) {
                 continue;
             }
             uasset_reference_kind kind = UASSET_REFERENCE_INVALID;
             int32_t resolved = -1;
-            if (!classify_reference(package, ref, kind, resolved) || kind == UASSET_REFERENCE_INVALID) {
+            if (!classify_reference(package, ref, kind, resolved) ||
+                kind == UASSET_REFERENCE_INVALID) {
                 add_finding(report, UASSET_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, export_index,
                             static_cast<int32_t>(export_index) + 1, ref,
                             UASSET_WORLD_OWNERSHIP_NO_EXPORT, false,
@@ -549,13 +558,14 @@ void validate_component_export(const uasset_package* package, const uasset_objec
 } // namespace
 
 uasset_status uasset_package_validate_world_ownership(const uasset_package* package,
-                                              uasset_world_ownership_report** out_report,
-                                              uasset_error* error) {
+                                                      uasset_world_ownership_report** out_report,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
             if (package == nullptr || out_report == nullptr) {
-                return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Package and output are required");
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
             }
             uasset_object_graph* raw_graph = nullptr;
             const uasset_status graph_status =
@@ -567,8 +577,10 @@ uasset_status uasset_package_validate_world_ownership(const uasset_package* pack
                 raw_graph, &uasset_object_graph_release);
             uasset_world_ownership_report report;
             report.summary.struct_size = sizeof(report.summary);
-            report.summary.export_count = uasset_package_export_count(const_cast<uasset_package*>(package));
-            report.summary.import_count = uasset_package_import_count(const_cast<uasset_package*>(package));
+            report.summary.export_count =
+                uasset_package_export_count(const_cast<uasset_package*>(package));
+            report.summary.import_count =
+                uasset_package_import_count(const_cast<uasset_package*>(package));
             const bool external_actor_package = package_is_external_actor_package(package);
             report.summary.package_is_external_actor_package = external_actor_package ? 1U : 0U;
 
@@ -608,7 +620,8 @@ uint32_t uasset_world_ownership_report_finding_count(const uasset_world_ownershi
 }
 
 uasset_status uasset_world_ownership_report_get_summary(const uasset_world_ownership_report* report,
-                                                uasset_world_ownership_summary* out, uasset_error* error) {
+                                                        uasset_world_ownership_summary* out,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -623,10 +636,9 @@ uasset_status uasset_world_ownership_report_get_summary(const uasset_world_owner
         GSection, "Unexpected world ownership summary read failure");
 }
 
-uasset_status uasset_world_ownership_report_get_finding(const uasset_world_ownership_report* report,
-                                                uint32_t index,
-                                                uasset_world_ownership_finding_info* out_info,
-                                                uasset_string* out_detail, uasset_error* error) {
+uasset_status uasset_world_ownership_report_get_finding(
+    const uasset_world_ownership_report* report, uint32_t index,
+    uasset_world_ownership_finding_info* out_info, uasset_string* out_detail, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

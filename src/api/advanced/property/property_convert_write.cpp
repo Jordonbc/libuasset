@@ -8,19 +8,20 @@
 #include <string>
 #include <vector>
 
-#include "api/common/c_api_hook_error.h"
+#include "api/advanced/property/c_api_values_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
 
+#include "core/numeric_types.h"
 #include "core/parse_limits.h"
 #include "core/versioning.h"
+#include "property/numeric_scalar_codec.h"
 #include "property/properties.h"
 #include "property/property_values.h"
 #include "property/property_values_convert_internal.h"
 #include "property/property_values_detail.h"
-#include "property/values_internal.h"
 #include "schema/enum_schema.h"
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/ftext.h>
@@ -37,7 +38,9 @@ constexpr std::size_t GMaxNumericByteCount = 8U;
 
 using libuasset::DecodedPropertyValue;
 using libuasset::DecodedValueNode;
+using libuasset::EnumSchemaDefinition;
 using libuasset::EnumSchemaIndex;
+using libuasset::EnumSchemaMember;
 using libuasset::EnumSchemaResolver;
 using libuasset::Error;
 using libuasset::ErrorCategory;
@@ -94,7 +97,7 @@ Status collect_type_nodes(const Package& package, const PropertyTypeSpec& spec,
                                   "Destination type tree child count exceeds int32", GSection));
     }
     nodes.push_back(uasset_property_type_node{{name->index, name->number},
-                                          static_cast<std::int32_t>(spec.children.size())});
+                                              static_cast<std::int32_t>(spec.children.size())});
     for (const PropertyTypeSpec& child : spec.children) {
         const Status nested = collect_type_nodes(package, child, nodes);
         if (!nested)
@@ -105,9 +108,9 @@ Status collect_type_nodes(const Package& package, const PropertyTypeSpec& spec,
 
 /** Extracts the schema referenced by an enum destination. */
 uasset_status resolve_enum_writer_schema(const Package& package, const EnumSchemaResolver& resolver,
-                                     const PropertyTypeSpec& destination,
-                                     const uasset_enum_schema*& schema_out, EnumSchemaIndex& index,
-                                     uasset_error* error) {
+                                         const PropertyTypeSpec& destination,
+                                         EnumSchemaDefinition& schema_out, EnumSchemaIndex& index,
+                                         uasset_error* error) {
     if (!resolver.present()) {
         return fail(error, UASSET_ERROR_SCHEMA_UNRESOLVED,
                     "Enum writer conversion requires a caller enum schema resolver");
@@ -118,31 +121,29 @@ uasset_status resolve_enum_writer_schema(const Package& package, const EnumSchem
     }
     const std::string path =
         libuasset::value_detail::render_property_type(destination.children.front());
-    const uasset_enum_schema* schema = nullptr;
-    uasset_error callback_error{};
-    const uasset_status callback =
-        resolver.callback(resolver.user_data, path.c_str(), &schema, &callback_error);
-    if (callback != UASSET_OK) {
-        return set_error(error, libuasset::c_api_detail::hook_error_from_status(
-                                    callback, callback_error, GSection, 0U));
+    const ValueResult<std::optional<EnumSchemaDefinition>> schema =
+        resolver.callback(resolver.user_data, path, 0U, GSection, package.limits);
+    if (!schema) {
+        return set_error(error, schema.error());
     }
-    if (schema == nullptr) {
+
+    if (!schema->has_value()) {
         return fail(error, UASSET_ERROR_SCHEMA_UNRESOLVED,
                     "Enum writer conversion resolver supplied no schema for the destination path");
     }
     const Status built =
-        libuasset::build_enum_schema_index(schema, package.limits, index, GSection);
+        libuasset::build_enum_schema_index(**schema, package.limits, index, GSection);
     if (!built)
         return set_error(error, built.error());
     const Status valid = libuasset::validate_conversion_schema(index, GSection);
     if (!valid)
         return set_error(error, valid.error());
-    schema_out = schema;
+    schema_out = **schema;
     return UASSET_OK;
 }
 
 /** Builds canonical stored enum entry text for a converted numeric value. */
-Status canonical_enum_name(const EnumSchemaIndex& index, const uasset_enum_schema& schema,
+Status canonical_enum_name(const EnumSchemaIndex& index, const EnumSchemaDefinition& schema,
                            std::int64_t value, std::string& out) {
     if (index.is_flags) {
         if (value == 0) {
@@ -155,8 +156,8 @@ Status canonical_enum_name(const EnumSchemaIndex& index, const uasset_enum_schem
         }
         std::uint64_t remaining = static_cast<std::uint64_t>(value);
         bool first = true;
-        for (std::uint32_t member_index = 0U; member_index < schema.member_count; ++member_index) {
-            const ::uasset_enum_member& member = schema.members[member_index];
+        for (std::size_t member_index = 0U; member_index < schema.members.size(); ++member_index) {
+            const EnumSchemaMember& member = schema.members[member_index];
             if (member.value == 0)
                 continue;
             const std::uint64_t bits = static_cast<std::uint64_t>(member.value);
@@ -175,8 +176,8 @@ Status canonical_enum_name(const EnumSchemaIndex& index, const uasset_enum_schem
         }
         return {};
     }
-    for (std::uint32_t member_index = 0U; member_index < schema.member_count; ++member_index) {
-        const ::uasset_enum_member& member = schema.members[member_index];
+    for (std::size_t member_index = 0U; member_index < schema.members.size(); ++member_index) {
+        const EnumSchemaMember& member = schema.members[member_index];
         if (member.value == value) {
             out = member.name;
             return {};
@@ -187,15 +188,18 @@ Status canonical_enum_name(const EnumSchemaIndex& index, const uasset_enum_schem
 }
 
 /** Encodes a converted source string as a Base-history FText value. */
-uasset_status encode_text_conversion_value(uasset_package* handle, const DecodedPropertyValue& document,
-                                       const DecodedValueNode& node,
-                                       std::vector<std::uint8_t>& value_out, uasset_error* error) {
-    if (node.kind != UASSET_VALUE_TEXT) {
-        return fail(error, UASSET_ERROR_INTERNAL, "Converted TextProperty node has an unexpected kind");
+uasset_status encode_text_conversion_value(uasset_package* handle,
+                                           const DecodedPropertyValue& document,
+                                           const DecodedValueNode& node,
+                                           std::vector<std::uint8_t>& value_out,
+                                           uasset_error* error) {
+    if (node.kind != libuasset::GValueKindText) {
+        return fail(error, UASSET_ERROR_INTERNAL,
+                    "Converted TextProperty node has an unexpected kind");
     }
     std::string text;
     bool found = false;
-    for (std::uint32_t child = node.first_child; child != UASSET_VALUE_NO_INDEX;
+    for (std::uint32_t child = node.first_child; child != libuasset::GValueNoIndex;
          child = document.nodes[child].next_sibling) {
         const DecodedValueNode& field = document.nodes[child];
         if (field.property_name_text.offset > document.text_pool.size() ||
@@ -225,14 +229,14 @@ uasset_status encode_text_conversion_value(uasset_package* handle, const Decoded
         uasset_ftext_encode_desc* none_desc = nullptr;
         uasset_status none_status = uasset_ftext_encode_desc_create(0U, &none_desc, error);
         if (none_status == UASSET_OK) {
-            none_status =
-                uasset_ftext_encode_desc_set_history(none_desc, UASSET_FTEXT_ENCODE_HISTORY_NONE, error);
+            none_status = uasset_ftext_encode_desc_set_history(
+                none_desc, UASSET_FTEXT_ENCODE_HISTORY_NONE, error);
         }
         std::uint8_t* none_bytes = nullptr;
         std::size_t none_size = 0U;
         if (none_status == UASSET_OK) {
-            none_status =
-                uasset_package_encode_ftext(handle, none_desc, nullptr, &none_bytes, &none_size, error);
+            none_status = uasset_package_encode_ftext(handle, none_desc, nullptr, &none_bytes,
+                                                      &none_size, error);
         }
         uasset_ftext_encode_desc_release(none_desc);
         if (none_status != UASSET_OK)
@@ -286,7 +290,8 @@ uasset_status encode_text_conversion_value(uasset_package* handle, const Decoded
     if (status == UASSET_OK)
         status = uasset_ftext_encode_desc_create(0U, &desc, error);
     if (status == UASSET_OK)
-        status = uasset_ftext_encode_desc_set_history(desc, UASSET_FTEXT_ENCODE_HISTORY_BASE, error);
+        status =
+            uasset_ftext_encode_desc_set_history(desc, UASSET_FTEXT_ENCODE_HISTORY_BASE, error);
     if (status == UASSET_OK)
         status = uasset_ftext_encode_desc_set_base(desc, name_space, key, source, nullptr, error);
     std::uint8_t* encoded = nullptr;
@@ -306,15 +311,15 @@ uasset_status encode_text_conversion_value(uasset_package* handle, const Decoded
 
 /** Encodes the converted leaf value and its destination tag descriptor. */
 uasset_status encode_converted_value(uasset_package* handle, const Package& package,
-                                 const PropertyTypeSpec& destination,
-                                 const DecodedPropertyValue& document,
-                                 const EnumSchemaResolver& resolver,
-                                 std::vector<std::uint8_t>& value_out, uasset_error* error) {
+                                     const PropertyTypeSpec& destination,
+                                     const DecodedPropertyValue& document,
+                                     const EnumSchemaResolver& resolver,
+                                     std::vector<std::uint8_t>& value_out, uasset_error* error) {
     if (document.nodes.empty()) {
         return fail(error, UASSET_ERROR_INTERNAL, "Converted snapshot has no root node");
     }
     const DecodedValueNode& node = document.nodes.front();
-    if (node.kind == UASSET_VALUE_UNKNOWN) {
+    if (node.kind == libuasset::GValueKindUnknown) {
         return fail(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     "Converted value remains unsupported for writing");
     }
@@ -330,16 +335,17 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
                         "Converted numeric node does not match destination type");
         }
         std::uint8_t bytes[GMaxNumericByteCount]{};
-        const uasset_status encoded =
-            uasset_numeric_encode(&node.numeric, swapped ? 1U : 0U, bytes, numeric.width, error);
-        if (encoded != UASSET_OK)
-            return encoded;
+        const libuasset::NumericType* type = libuasset::numeric_type(numeric.kind);
+        const Status encoded = encode_numeric_scalar(
+            *type, swapped, node.numeric, std::span<std::uint8_t>(bytes).first(numeric.width));
+        if (!encoded)
+            return set_error(error, encoded.error());
         value_out.assign(bytes, bytes + numeric.width);
         return UASSET_OK;
     }
     if (destination.name == "ByteProperty") {
         if (destination.children.empty()) {
-            if (node.kind != UASSET_VALUE_UINT8) {
+            if (node.kind != libuasset::GValueKindUint8) {
                 return fail(error, UASSET_ERROR_INTERNAL,
                             "Converted plain byte node has an unexpected kind");
             }
@@ -371,7 +377,7 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
     }
 
     if (destination.name == "StrProperty") {
-        if (node.kind != UASSET_VALUE_FSTRING) {
+        if (node.kind != libuasset::GValueKindFstring) {
             return fail(error, UASSET_ERROR_INTERNAL,
                         "Converted StrProperty node has an unexpected kind");
         }
@@ -380,7 +386,7 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
             return fail(error, UASSET_ERROR_INTERNAL, "Converted string text span is invalid");
         }
         FString converted;
-        if (node.string_form == UASSET_VALUE_STRING_FORM_ANSI) {
+        if (node.string_form == libuasset::GValueStringFormAnsi) {
             if (text.empty()) {
                 converted = FString::empty();
             } else {
@@ -388,7 +394,7 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
                 converted.encoded_as_zero_length = false;
                 converted.ansi = text;
             }
-        } else if (node.string_form == UASSET_VALUE_STRING_FORM_UTF16) {
+        } else if (node.string_form == libuasset::GValueStringFormUtf16) {
             const ValueResult<std::u16string> wide = libuasset::utf8_to_utf16(text);
             if (!wide) {
                 return set_error(error, wide.error());
@@ -412,7 +418,8 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
         return UASSET_OK;
     }
     if (destination.name == "Utf8StrProperty" || destination.name == "AnsiStrProperty") {
-        if (node.kind != UASSET_VALUE_UTF8_STRING && node.kind != UASSET_VALUE_ANSI_STRING) {
+        if (node.kind != libuasset::GValueKindUtf8String &&
+            node.kind != libuasset::GValueKindAnsiString) {
             return fail(error, UASSET_ERROR_INTERNAL,
                         "Converted compact string node has an unexpected kind");
         }
@@ -431,7 +438,7 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
         return UASSET_OK;
     }
     if (destination.name == "NameProperty") {
-        if (node.kind != UASSET_VALUE_NAME) {
+        if (node.kind != libuasset::GValueKindName) {
             return fail(error, UASSET_ERROR_INTERNAL,
                         "Converted NameProperty node has an unexpected kind");
         }
@@ -450,18 +457,19 @@ uasset_status encode_converted_value(uasset_package* handle, const Package& pack
         return UASSET_OK;
     }
     // EnumProperty or enum-backed ByteProperty.
-    if (node.kind != UASSET_VALUE_ENUM || node.numeric.kind != UASSET_NUMERIC_INT64) {
+    if (node.kind != libuasset::GValueKindEnum ||
+        node.numeric.kind != libuasset::NumericKind::int64) {
         return fail(error, UASSET_ERROR_INTERNAL,
                     "Converted enum node does not carry a resolved numeric value");
     }
-    const uasset_enum_schema* schema = nullptr;
+    EnumSchemaDefinition schema;
     EnumSchemaIndex index;
     const uasset_status resolved =
         resolve_enum_writer_schema(package, resolver, destination, schema, index, error);
     if (resolved != UASSET_OK)
         return resolved;
     std::string name;
-    const Status canonical = canonical_enum_name(index, *schema, node.numeric.value.i64, name);
+    const Status canonical = canonical_enum_name(index, schema, node.numeric.value.i64, name);
     if (!canonical)
         return set_error(error, canonical.error());
     const ValueResult<NameRef> reference = find_existing_name(package, name);
@@ -487,8 +495,9 @@ void guid_bytes(const Guid& guid, std::uint8_t out[GGuidByteCount]) {
 
 /** Builds the destination tag descriptor while preserving slot identity fields. */
 uasset_status build_destination_tag(const Package& package, const PropertyTypeSpec& destination,
-                                const TaggedPropertyTag& source, uasset_property_tag_desc& out,
-                                std::vector<uasset_property_type_node>& nodes, uasset_error* error) {
+                                    const TaggedPropertyTag& source, uasset_property_tag_desc& out,
+                                    std::vector<uasset_property_type_node>& nodes,
+                                    uasset_error* error) {
     out = {};
     out.struct_size = sizeof(out);
     out.name = {source.name.index, source.name.number};
@@ -554,12 +563,10 @@ uasset_status build_destination_tag(const Package& package, const PropertyTypeSp
 
 } // namespace
 
-uasset_status uasset_package_convert_property_value(uasset_package* package,
-                                            const uasset_tagged_stream_range* range,
-                                            std::uint32_t ordinal,
-                                            const uasset_value_type_desc* destination_type,
-                                            const uasset_value_decode_options* options,
-                                            uasset_property_value** out_converted, uasset_error* error) {
+uasset_status uasset_package_convert_property_value(
+    uasset_package* package, const uasset_tagged_stream_range* range, std::uint32_t ordinal,
+    const uasset_value_type_desc* destination_type, const uasset_value_decode_options* options,
+    uasset_property_value** out_converted, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -573,12 +580,14 @@ uasset_status uasset_package_convert_property_value(uasset_package* package,
                             "Tagged range export index is outside the export table");
             }
             const ValueResult<PropertyTypeSpec> destination =
-                libuasset::value_detail::parse_value_type_descriptor(destination_type,
-                                                                     source.limits);
+                libuasset::c_api_detail::parse_public_value_type_descriptor(destination_type,
+                                                                            source.limits);
             if (!destination)
                 return set_error(error, destination.error());
+            libuasset::c_api_detail::PublicEnumSchemaResolver resolver_state;
             EnumSchemaResolver resolver;
-            const uasset_status option_status = parse_value_decode_options(options, resolver, error);
+            const uasset_status option_status =
+                parse_value_decode_options(options, resolver_state, resolver, error);
             if (option_status != UASSET_OK)
                 return option_status;
             uasset_property_value* snapshot = nullptr;
@@ -592,7 +601,7 @@ uasset_status uasset_package_convert_property_value(uasset_package* package,
                 return fail(error, UASSET_ERROR_INTERNAL, "Converted snapshot is empty");
             }
             const DecodedValueNode& root = snapshot->document.nodes.front();
-            if ((root.flags & UASSET_VALUE_FLAG_CONVERTED) == 0U) {
+            if ((root.flags & libuasset::GValueFlagConverted) == 0U) {
                 if (out_converted != nullptr)
                     *out_converted = owner.release();
                 return UASSET_OK;

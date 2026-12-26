@@ -1,7 +1,7 @@
 #include <libuasset/advanced/objects/object_payload.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -95,7 +95,8 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
         import.class_package.index = name_indices[1U];
         import.class_name.index = name_indices[2U];
         import.object_name.index = package_name_index;
-        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK || index != 0U) {
+        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK ||
+            index != 0U) {
             uasset_package_release(out->package);
             out->package = NULL;
             return 0;
@@ -103,7 +104,8 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
         import.class_name.index = declared_class_index;
         import.object_name.index = class_object_index;
         import.outer_index = -1;
-        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK || index != 1U) {
+        if (uasset_package_add_import(out->package, &import, &index, NULL) != UASSET_OK ||
+            index != 1U) {
             uasset_package_release(out->package);
             out->package = NULL;
             return 0;
@@ -131,7 +133,8 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     return 1;
 }
 
-static int expect_status(uasset_status actual, uasset_status expected, const char* label, int line) {
+static int expect_status(uasset_status actual, uasset_status expected, const char* label,
+                         int line) {
     if (actual != expected) {
         fprintf(stderr, "line %d (%s): status %d, expected %d\n", line, label, (int)actual,
                 (int)expected);
@@ -160,8 +163,8 @@ static int test_ordinary_object(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode ordinary object", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode ordinary object", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
@@ -210,8 +213,8 @@ static int test_exact_uclass(void) {
     if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 0, 0U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode exact UClass", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode exact UClass", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
@@ -227,7 +230,8 @@ static int test_exact_uclass(void) {
         return 0;
     }
     memset(&path, 0, sizeof(path));
-    if (uasset_object_payload_get_class_path(object, &path, NULL) != UASSET_OK || path.length != 0U) {
+    if (uasset_object_payload_get_class_path(object, &path, NULL) != UASSET_OK ||
+        path.length != 0U) {
         fprintf(stderr, "exact UClass path mismatch\n");
         uasset_string_release(&path);
         uasset_object_payload_release(object);
@@ -256,17 +260,18 @@ static int test_cdo_body(void) {
                       0x10U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode CDO", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode CDO", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK || !info.is_class_default_object ||
-        info.script_offset != 2U || info.script_size != 9U || info.marker_offset != 0U ||
-        info.marker_size != 0U || !info.has_script_block || info.has_lazy_marker ||
-        info.has_lazy_guid || info.prefix_size != 2U || info.native_tail_offset != 11U ||
-        info.native_tail_size != 1U || info.object_flags != 0x10U) {
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        !info.is_class_default_object || info.script_offset != 2U || info.script_size != 9U ||
+        info.marker_offset != 0U || info.marker_size != 0U || !info.has_script_block ||
+        info.has_lazy_marker || info.has_lazy_guid || info.prefix_size != 2U ||
+        info.native_tail_offset != 11U || info.native_tail_size != 1U ||
+        info.object_flags != 0x10U) {
         fprintf(stderr, "CDO framing mismatch line %d\n", __LINE__);
         uasset_object_payload_release(object);
         uasset_package_release(f.package);
@@ -294,8 +299,8 @@ static int test_blueprint_generated_class(void) {
                       (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode BGC", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode BGC", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
@@ -427,7 +432,8 @@ static int test_preservation_roundtrip(void) {
         return 0;
     }
     memset(&error, 0, sizeof(error));
-    if (uasset_package_write_memory(f.package, NULL, &written, &written_size, &error) != UASSET_OK) {
+    if (uasset_package_write_memory(f.package, NULL, &written, &written_size, &error) !=
+        UASSET_OK) {
         fprintf(stderr, "write memory failed: %s\n", error.message);
         uasset_package_release(f.package);
         return 0;
@@ -445,20 +451,21 @@ static int test_preservation_roundtrip(void) {
         fprintf(stderr, "reopen failed: %s\n", error.message);
         return 0;
     }
-    if (uasset_package_get_export_payload(reopened, 0U, &stored, &stored_size, &error) != UASSET_OK ||
+    if (uasset_package_get_export_payload(reopened, 0U, &stored, &stored_size, &error) !=
+            UASSET_OK ||
         stored_size != pos || memcmp(stored, payload, pos) != 0) {
         fprintf(stderr, "payload changed across write/reopen\n");
         uasset_package_release(reopened);
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(reopened, 0U, &object, &error), UASSET_OK,
-                       "decode reopened object", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(reopened, 0U, &object, &error),
+                       UASSET_OK, "decode reopened object", __LINE__)) {
         uasset_package_release(reopened);
         return 0;
     }
     memset(&info, 0, sizeof(info));
-    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK || info.script_offset != 1U ||
-        info.marker_offset != 10U || info.native_tail_offset != 14U ||
+    if (uasset_object_payload_get_info(object, &info, NULL) != UASSET_OK ||
+        info.script_offset != 1U || info.marker_offset != 10U || info.native_tail_offset != 14U ||
         info.native_tail_size != 1U) {
         fprintf(stderr, "reopened framing mismatch\n");
         uasset_object_payload_release(object);
@@ -488,8 +495,8 @@ static int test_guid_remap(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode remap object", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode remap object", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
@@ -503,7 +510,7 @@ static int test_guid_remap(void) {
     entry.to_words[2] = 3U;
     entry.to_words[3] = 4U;
     if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              NULL) != UASSET_OK ||
+                                                  NULL) != UASSET_OK ||
         !remapped || selected != 0U || words[0] != 1U || words[3] != 4U) {
         fprintf(stderr, "guid remap match failed\n");
         uasset_object_payload_release(object);
@@ -514,7 +521,7 @@ static int test_guid_remap(void) {
     remapped = 1U;
     selected = 0U;
     if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              NULL) != UASSET_OK ||
+                                                  NULL) != UASSET_OK ||
         remapped || selected != UINT32_MAX || words[0] != 0x11223344U) {
         fprintf(stderr, "guid remap mismatch failed\n");
         uasset_object_payload_release(object);
@@ -532,7 +539,7 @@ static int test_guid_remap(void) {
     selected = 7U;
     memset(&error, 0, sizeof(error));
     if (uasset_object_payload_classify_guid_remap(object, &entry, 1U, words, &remapped, &selected,
-                                              &error) != UASSET_ERROR_INVALID_ARGUMENT ||
+                                                  &error) != UASSET_ERROR_INVALID_ARGUMENT ||
         words[0] != 77U || remapped != 7U || selected != 7U) {
         fprintf(stderr, "zero remap target refusal failed\n");
         uasset_object_payload_release(object);
@@ -560,8 +567,8 @@ static int test_field_payload(void) {
                       0U, "Class")) {
         return 0;
     }
-    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                       "decode UField payload", __LINE__)) {
+    if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                       UASSET_OK, "decode UField payload", __LINE__)) {
         uasset_package_release(f.package);
         return 0;
     }
@@ -608,8 +615,8 @@ static int test_identity_rejections(void) {
                           (int64_t)script_end, 0U, cases[i].declared_class_name)) {
             return 0;
         }
-        if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL), UASSET_OK,
-                           "decode wrong identity", __LINE__)) {
+        if (!expect_status(uasset_package_decode_object_payload(f.package, 0U, &object, NULL),
+                           UASSET_OK, "decode wrong identity", __LINE__)) {
             uasset_package_release(f.package);
             return 0;
         }

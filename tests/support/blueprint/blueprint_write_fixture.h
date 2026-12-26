@@ -142,8 +142,8 @@ static void expected_pin(wire_buf* w, int32_t owning, uint32_t a, uint32_t b, ui
 }
 
 static uasset_blueprint_pin_desc pin_desc(int32_t owning, uint32_t a, uint32_t b, uint32_t c,
-                                      uint32_t d, uint32_t pin_name, uint8_t direction,
-                                      uint32_t cat, uint32_t sub) {
+                                          uint32_t d, uint32_t pin_name, uint8_t direction,
+                                          uint32_t cat, uint32_t sub) {
     uasset_blueprint_pin_desc p;
     memset(&p, 0, sizeof p);
     p.struct_size = (uint32_t)sizeof p;

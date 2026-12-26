@@ -1,9 +1,9 @@
 #pragma once
 
-#include <libuasset/advanced/property/frame_time.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/frame_time.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -213,7 +213,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK) {
             return fixture;
         }
     }
@@ -242,7 +243,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(kUe4Version);

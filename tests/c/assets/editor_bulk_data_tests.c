@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/bulk_editor.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -84,9 +84,10 @@ static void test_editor_bulk_branches(void) {
     CHECK(info.branch == UASSET_EDITOR_BULK_BRANCH_SIDECAR_LEGACY &&
           info.payload_at_offset_in_file == 1U);
 
-    build_editor_prefix(
-        record, UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED | UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER,
-        0, 12);
+    build_editor_prefix(record,
+                        UASSET_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
+                            UASSET_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER,
+                        0, 12);
     memset(&info, 0, sizeof(info));
     CHECK(uasset_editor_bulk_classify(0U, record, 48U, 48U, &info, &consumed, NULL) == UASSET_OK);
     CHECK(consumed == 48U && info.branch == UASSET_EDITOR_BULK_BRANCH_TRAILER &&
@@ -116,12 +117,13 @@ static void test_legacy_conversion_flags(void) {
     CHECK(uasset_editor_bulk_legacy_conversion_flags(0U, 0U, &flags, NULL) == UASSET_OK);
     CHECK(flags == (UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
                     UASSET_EDITOR_BULK_FLAG_DISABLE_PAYLOAD_COMPRESSION));
-    CHECK(uasset_editor_bulk_legacy_conversion_flags(UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB, 1U, &flags,
-                                                 NULL) == UASSET_OK);
+    CHECK(uasset_editor_bulk_legacy_conversion_flags(UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB, 1U,
+                                                     &flags, NULL) == UASSET_OK);
     CHECK(flags == (UASSET_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
                     UASSET_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED |
                     UASSET_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED));
-    CHECK(uasset_editor_bulk_legacy_conversion_flags(0U, 0U, NULL, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_editor_bulk_legacy_conversion_flags(0U, 0U, NULL, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
 }
 
 static void test_bulk_payload_borrow(void) {
@@ -152,7 +154,7 @@ static void test_bulk_payload_borrow(void) {
     export_info.first_export_dependency = -1;
     uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
-                                NULL) == UASSET_OK);
+                                    NULL) == UASSET_OK);
 
     uasset_bulk_record_info record;
     memset(&record, 0, sizeof(record));
@@ -170,8 +172,8 @@ static void test_bulk_payload_borrow(void) {
           data[3] == 0xDDU);
     const uint8_t* export_data = NULL;
     size_t export_size = 0U;
-    CHECK(uasset_package_get_export_payload(package, export_index, &export_data, &export_size, NULL) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package, export_index, &export_data, &export_size,
+                                            NULL) == UASSET_OK);
     CHECK(export_size == sizeof(payload) && data == export_data + 20U);
 
     record.size_on_disk = 0;
@@ -189,7 +191,8 @@ static void test_bulk_payload_borrow(void) {
               UASSET_ERROR_MALFORMED_STRUCTURE &&
           data == sentinel_data && size == 77U);
     record.size_on_disk = 4;
-    record.flags = UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    record.flags =
+        UASSET_BULK_FLAG_FORCE_INLINE_PAYLOAD | UASSET_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
     CHECK(uasset_package_get_bulk_payload(package, export_index, &record, 0U, &data, &size, NULL) ==
               UASSET_ERROR_UNSUPPORTED_COMPRESSION &&
           data == sentinel_data && size == 77U);

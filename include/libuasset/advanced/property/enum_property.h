@@ -116,8 +116,10 @@ typedef struct uasset_enum_resolved_value {
  * Schema member names and entry names are bounded by the library name-length
  * limit. The schema requires at least one member with a non-empty unique name.
  * Out is unchanged on error. error may be NULL. */
-UASSET_API uasset_status uasset_enum_resolve_name(const char* entry_name, const uasset_enum_schema* schema,
-                                      uasset_enum_resolved_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_enum_resolve_name(const char* entry_name,
+                                                  const uasset_enum_schema* schema,
+                                                  uasset_enum_resolved_value* out,
+                                                  uasset_error* error);
 
 /** Read one stored enum property and resolve its entry name with caller schema.
  *
@@ -203,38 +205,42 @@ UASSET_API uasset_status uasset_package_get_numeric_enum_property_converted(
  * values are eight-byte FName references and use the enum value codec.
  * Out remains unchanged on failure; error may be NULL. */
 UASSET_API uasset_status uasset_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out,
-                                      uasset_error* error);
+                                                  uasset_error* error);
 
 /** Encode exactly one plain ByteProperty value byte. The destination must be
  * exactly one byte and remains unchanged on failure; error may be NULL. */
-UASSET_API uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_byte_value_encode(uint8_t value, uint8_t* out, size_t size,
+                                                  uasset_error* error);
 
 /** Decode one stored enum entry value: the exact eight-byte FName reference
  * used by strong EnumProperty and enum-backed ByteProperty values. Name index
  * must refer to an existing package name-table entry and the signed suffix is
  * preserved. Entry membership is not resolved. Out remains unchanged on
  * failure; error may be NULL. */
-UASSET_API uasset_status uasset_enum_value_decode(uasset_package* package, const uint8_t* data, size_t size,
-                                      uasset_name_ref* out, uasset_error* error);
+UASSET_API uasset_status uasset_enum_value_decode(uasset_package* package, const uint8_t* data,
+                                                  size_t size, uasset_name_ref* out,
+                                                  uasset_error* error);
 
 /** Encode one stored enum entry value using the package's byte order and
  * existing name table. Size must be exactly eight bytes; the name table is
  * never mutated. Output remains unchanged on failure; error may be NULL. */
-UASSET_API uasset_status uasset_enum_value_encode(uasset_package* package, uasset_name_ref value, uint8_t* out,
-                                      size_t size, uasset_error* error);
+UASSET_API uasset_status uasset_enum_value_encode(uasset_package* package, uasset_name_ref value,
+                                                  uint8_t* out, size_t size, uasset_error* error);
 
 /** Read a plain one-byte ByteProperty, as distinguished by the stored type
  * tree or legacy EnumName. A one-byte size alone is not sufficient. Out
  * remains unchanged on failure. */
 UASSET_API uasset_status uasset_package_get_byte_property(uasset_package* package,
-                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                              uint8_t* out, uasset_error* error);
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal, uint8_t* out,
+                                                          uasset_error* error);
 
 /** Edit only the existing payload byte of a plain ByteProperty. Enum-backed
  * byte tags are never edited by this function. */
 UASSET_API uasset_status uasset_package_set_byte_property(uasset_package* package,
-                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                              uint8_t value, uasset_error* error);
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal, uint8_t value,
+                                                          uasset_error* error);
 
 /** Read the exact FName stored by a strong EnumProperty or enum-backed
  * ByteProperty. Also exposes the serialized enum type path and, for modern
@@ -244,8 +250,10 @@ UASSET_API uasset_status uasset_package_set_byte_property(uasset_package* packag
  * stored. Unsupported or ambiguous forms and old numeric conversions are not
  * decoded. Out remains unchanged on failure. */
 UASSET_API uasset_status uasset_package_get_enum_property(uasset_package* package,
-                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                              uasset_stored_enum_value* out, uasset_error* error);
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          uasset_stored_enum_value* out,
+                                                          uasset_error* error);
 
 /** Replace a stored enum entry with an existing name-table reference.
  * The supplied kind and entry are used; descriptor metadata fields are
@@ -253,8 +261,10 @@ UASSET_API uasset_status uasset_package_get_enum_property(uasset_package* packag
  * is loaded; callers must validate semantic membership separately. Does not
  * resize the value or change surrounding bytes, tags or the name table. */
 UASSET_API uasset_status uasset_package_set_enum_property(uasset_package* package,
-                                              const uasset_tagged_stream_range* range, uint32_t ordinal,
-                                              uasset_stored_enum_value value, uasset_error* error);
+                                                          const uasset_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          uasset_stored_enum_value value,
+                                                          uasset_error* error);
 
 #ifdef __cplusplus
 }

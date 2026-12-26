@@ -8,13 +8,13 @@ extern "C" {
 #endif
 
 /**
-* In-package FName reference: a name-table index plus a disambiguating number.
-*/
+ * In-package FName reference: a name-table index plus a disambiguating number.
+ */
 typedef struct uasset_name_ref {
-/** Name table index; must be non-negative. */
-int32_t index;
-/** FName number suffix; zero for an unsuffixed name. */
-int32_t number;
+    /** Name table index; must be non-negative. */
+    int32_t index;
+    /** FName number suffix; zero for an unsuffixed name. */
+    int32_t number;
 } uasset_name_ref;
 
 #ifdef __cplusplus

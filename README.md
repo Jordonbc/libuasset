@@ -472,8 +472,8 @@ uses synthetic packages, not an Unreal Editor interoperability test.
 ordinary semantic workflow: version/error helpers, open/create/release,
 canonical export-path and object metadata/lookup, reference classification,
 diagnostics and validation, immutable property snapshots with decoded value
-trees and typed edits (same-size scalars/text plus proof-gated FString
-resizing), and serialization, together with `uasset_error`,
+trees and typed edits (same-size scalars/text/references plus proof-gated
+FString resizing), and serialization, together with `uasset_error`,
 `uasset_string`, `uasset_validation_mode`, option structures and the opaque
 `uasset_package` handle. It declares open/write options directly.
 
@@ -522,9 +522,15 @@ Decode one ordinal with `uasset_property_snapshot_decode` into a
 `uasset_value_tree_get_node` and copy text with `uasset_value_tree_get_text`.
 Apply one typed edit with `uasset_property_snapshot_apply_edit` using a
 `uasset_property_edit`: Bool, signed or unsigned integer, floating point,
-string or existing package name. The stored property type must match; fixed
-scalars and names are same-size in-place edits. Different-size FString edits
-use the verified proof-gated resizing path above (ordinary fully framed
+string, existing package name or existing object reference. The stored property
+type must match; fixed scalars, names and references are same-size in-place
+edits. `UASSET_PROPERTY_EDIT_REFERENCE` replaces matching top-level object,
+class, interface, weak or lazy reference tags using `text` as a canonical object
+path resolved within the package, or `NULL` for null; lazy references accept
+only null or an unchanged value. Decoding a reference with
+`uasset_value_tree_get_text(..., UASSET_VALUE_TEXT_REFERENCE, ...)` resolves its
+stored path (empty for null). Different-size FString edits use the verified
+proof-gated resizing path above (ordinary fully framed
 `UObject`, no opaque/unknown siblings, writer preservation proof); nested
 containers and unsupported encodings fail closed. After decoding a value tree,
 `uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree,
@@ -546,11 +552,13 @@ arbitrary object/schema editor. The ordinal helpers in
 `uasset_package_get_property_name`, and plain Bool/Int32 accessors) remain
 available for advanced ordinal workflows.
 
-#### C11 example: discover, lookup, decode, edit, save and reopen
+#### C11 example: discover, lookup, resolve, edit, save and reopen
 
 This example includes only `<libuasset/libuasset.h>` and uses the semantic API.
 Replace `export_path` and `property_name` with an export and top-level integer
-property from your package, then pass input and output `.uasset` paths:
+property from your package, then pass input and output `.uasset` paths. The
+same workflow resolves an existing object path and replaces a top-level
+reference, or clears it with `edit.text = NULL`: see below the example.
 
 ```c
 #include <libuasset/libuasset.h>
@@ -730,11 +738,78 @@ cleanup:
 }
 ```
 
+To edit a reference through the same simple API, select an existing export or
+import path with `uasset_package_find_object_by_path` (or resolve a package
+index with `uasset_package_resolve_reference`), then apply a same-size
+`UASSET_PROPERTY_EDIT_REFERENCE` to a fresh snapshot of the property. The
+fragment below is C11-compatible against the actual simple header (`uasset_object_kind`,
+`uasset_lookup_result` and `uasset_property_edit` are declared there; no advanced
+header is needed). The target path must already exist in the package; no table
+entry is added or reindexed. A lazily encoded reference accepts only its current
+path or null:
+
+```c
+static int edit_reference(uasset_package* package, const char* export_path,
+                          const char* property_name, const char* target_path) {
+    uasset_property_snapshot* snapshot = NULL;
+    uasset_error error = {0};
+    uasset_lookup_result lookup = UASSET_LOOKUP_ABSENT;
+    uasset_object_kind kind = UASSET_OBJECT_EXPORT;
+    uint32_t object_index = 0;
+    uint32_t matches = 0;
+    uint32_t export_index = 0;
+    uint32_t ordinal = 0;
+    uint8_t found = 0;
+    int ok = 0;
+    if (!check(uasset_package_find_export_by_path(package, export_path, &found,
+                                                  &export_index, &error),
+              &error, "find export") ||
+        !found) {
+        return 0;
+    }
+    if (target_path != NULL &&
+        (!check(uasset_package_find_object_by_path(package, target_path, &lookup,
+                                                  &kind, &object_index, &matches, &error),
+               &error, "find reference target") ||
+         lookup != UASSET_LOOKUP_FOUND)) {
+        fprintf(stderr, "reference target not unique or absent: %s\n", target_path);
+        return 0;
+    }
+    if (!check(uasset_package_read_properties(package, export_index, &snapshot, &error),
+               &error, "read properties") ||
+        !locate_property(snapshot, property_name, &ordinal)) {
+        goto cleanup;
+    }
+    uasset_property_edit edit = {0};
+    edit.struct_size = sizeof(edit);
+    edit.kind = UASSET_PROPERTY_EDIT_REFERENCE;
+    edit.text = target_path; /* NULL clears to a null reference. */
+    if (!check(uasset_property_snapshot_apply_edit(package, snapshot, ordinal, &edit,
+                                                   &error),
+               &error, "edit reference")) {
+        goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    uasset_property_snapshot_release(snapshot);
+    return ok;
+}
+```
+
+Use a fresh snapshot for each edit; after `edit_reference` succeeds, write and
+reopen the package as in the example above. Reference edits are limited to the
+matching top-level tags described above: they resolve the requested path to an
+existing import or export and preserve the stored index width, tag and
+neighbors. They do not rewrite external objects, insert/reindex package entries
+or edit lazy GUID annotations; unsupported layouts fail with
+`UASSET_ERROR_UNSUPPORTED_OPERATION`.
+
 Specialist and low-level APIs live under
 `<libuasset/advanced/<domain>/>` (`package`, `property`, `schema`, `objects`,
 `blueprint`, `world`, `assets`, `validation`). Each advanced header is
-self-contained, starts with `<libuasset/libuasset.h>`, and is installed with
-the mirror `src/api/advanced/<domain>/` implementation hierarchy. Include the
+self-contained, includes `<libuasset/libuasset.h>` directly (often after
+sibling advanced headers), and is installed with the mirror
+`src/api/advanced/<domain>/` implementation hierarchy. Include the
 feature-specific advanced headers explicitly for codecs, metadata sections and
 property discovery. Internal C++ headers and the development CLI are not
 consumer interfaces. The remaining simple API surface and nearby advanced
@@ -1238,14 +1313,22 @@ and configures downstream consumer builds under
 system/environment package search disabled. The strict C11 consumer compiles
 every installed public header independently as C11 and C++23, links and runs
 against the canonical `libuasset::libuasset` static target, and repeats for
-the non-canonical shared variant (`libuasset::libuasset_shared`). It also
-extracts the C11 example from `README.md` and compiles/links it as
+the non-canonical shared variant (`libuasset::libuasset_shared`). This
+installed consumer's source intentionally includes only the simple library
+header, plus repository test support for the synthetic fixture (a separate
+C++23 test object, not a library header); simple-only behavior is also covered
+by the separate simple API tests. The C11 example in `README.md` is extracted
+and compiled/linked verbatim as
 `libuasset_readme_example` (compile/link only; placeholder paths/properties are
-not executed). Temporary work directories are cleaned on exit; the persistent
-producer directory remains under `build/install-consumer/` for reuse;
-`just clean-verify` removes the managed verification/install-consumer
-directories. This check validates only when rerun and does not modify system
-prefixes.
+not executed). The `architecture-definitive-*` install log (verified
+26 Dec 2026, not a release sign-off) passed this check, including
+`consumer.run` and README-example compile/link on both variants; the
+semantic reference-edit workflow is covered by its passing test.
+Temporary work directories are
+cleaned on exit; the persistent producer directory remains under
+`build/install-consumer/` for reuse; `just clean-verify` removes the managed
+verification/install-consumer directories. This check validates only when
+rerun and does not modify system prefixes.
 
 The install exports `libuasset::libuasset`, public headers (including generated
 `version.h`), package config/version files, and the CLI when built. Product
@@ -1274,6 +1357,15 @@ buffer/record fixtures and package round-trip/mutation/model tests). Shared
 fixtures live under `tests/support/<domain>/`.
 The `unit.package.golden_packages` test also writes the F1/F5/F6 fixture files used by
 the CLI regression scripts.
+
+ABI integration tests intentionally include advanced headers alongside the
+simple header to exercise the specialist C ABI surface; their presence is not
+a simple-only assertion. Simple-only regression stays in tests that include only
+`<libuasset/libuasset.h>` (including `tests/c/package/simple_*_tests.c`); the
+installed consumer source records the same boundary. Separately, the
+`tests/c/public_headers/<domain>/` translation units include one advanced
+header each, and the install consumer compiles every installed public header
+alone as strict C11 and C++23.
 
 ```sh
 cmake --build --preset default --target build-tests   # or just test
@@ -1404,19 +1496,17 @@ not change the normal Debug/Release presets or increase normal CI time.
   extensible custom-version registry is internally synchronized. Performance is
   not specified.
 - **Recorded verification evidence (synthetic fixtures; latest ledger in
-  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)):** `architecture-matrix-*`
-  logs record **541/541** in Debug, shared, Clang and combined sanitizer runs,
-  including nested numeric editing and container-schema resolution, plus 7/7
-  extended and a Release build. Target-container tests (17/17) passed in
-  `build/debug/Testing/Temporary/LastTest.log` after the latest container edits.
-  The full **542**-test matrix, README-example install compile/link, and
-  FText/export-metadata extraction have not yet been rerun as a final matrix.
-  The latest two install logs (`architecture-install-stable-1.log`/`-2.log`)
-  predate the README-example target and passed installed-header checks plus
-  canonical static/shared consumer link/run. The manual 74-package corpus
-  reported in IMPLEMENTATION_STATUS is not reproducible from this checkout.
-  Synthetic logs do not establish Unreal Editor interoperability, Windows/MSVC,
-  big-endian hosts or exhaustive fuzz coverage.
+  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)):** the latest
+  `architecture-definitive-*` logs verified 26 Dec 2026 (not a release sign-off)
+record **545/545** Debug, shared, Clang and combined sanitizer tests,
+  **7/7** extended tests, a Release
+  build exit 0, the semantic reference-edit workflow test, and a two-variant install log that compiled/ran the installed consumer
+  and compiled/linked the README C11 example on both canonical static and shared
+  targets. Earlier `architecture-release-*`, `architecture-matrix-*` logs (541/541) and targeted
+  container tests (17/17) are historical checkpoints. Final architecture boundary audit and seam work remain ongoing.
+  The manual 74-package corpus reported in IMPLEMENTATION_STATUS is not
+  reproducible from this checkout.
+  Synthetic logs do not establish Unreal Editor interoperability, Windows/MSVC, big-endian hosts or exhaustive fuzz coverage.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
   are the recorded verification platform. Selected Windows x64 MinGW builds
   and header checks were cross-compiled; Windows runtime and MSVC are
@@ -1427,6 +1517,65 @@ not change the normal Debug/Release presets or increase normal CI time.
 - **Testing dependencies** are confined to `tests/` and never linked by
   production targets; see `third_party/README.md` for BLAKE3, simdutf,
   CityHash, MD5 and RapidCheck pins and acquisition policy.
+
+## Architecture
+
+This section, with the API and preservation rules above and `Layout` below,
+is the canonical architecture record; there is no `docs/ARCHITECTURE.md`.
+
+### Dependency direction and seams
+
+Public API adapters translate C ABI values into the private C++23 domains:
+`src/api/simple/` owns the ordinary semantic workflow, `src/api/advanced/<domain>/`
+owns specialist adapters, and `src/api/common/` owns shared error/status mapping,
+owned-output allocation, option parsing and edit-owner lifetime tokens. The
+handle in `src/api/common/c_api_internal.h` wraps `libuasset::Package` and a weak
+owner marker that invalidates package-bound snapshots across close/reopen. A
+private domain may include `src/api/common/` only for public callback/error
+bridging; it never includes `src/api/simple/` or `src/api/advanced/` headers.
+Cross-domain calls use declared private headers, not copied codec logic.
+
+`src/core/` supplies errors, limits, versioning and the private wrappers around
+pinned third-party algorithms. `src/format/` supplies binary I/O/types, section
+parse helpers, compressed-buffer framing and SavedHash helpers. `src/package/`
+owns `Package`, summaries, sections, tables, input validation, preservation,
+offset-table/trailer/bulk handling and writer planning/validation. `src/property/`
+owns tagged streams, value trees, containers, FText and proof-gated property
+edits. `src/schema/` owns schema lists, registry/resolution, matching and
+external-schema context. `src/objects/` owns object payloads, native-object
+encoding and object graphs. `src/blueprint/` owns reflected Blueprint metadata,
+pins, variables and wire helpers. `src/world/` owns World Partition descriptors,
+naming and world validation. `src/assets/` owns asset payload writing, animation
+decoding and DataTable nested validation. `src/validation/` owns semantic,
+dependency, export-index, alignment and layered validation reports. Concrete
+cross-domain consumers include property/container work through
+`property/object_values.h` and `property/object_value_edit.h`, asset writers
+through `assets/asset_payload_write.h` and `objects/object_payload.h`, and
+world naming through `core/cityhash64.h` and `core/md5.h`.
+
+The C ABI is the only public interface: `include/libuasset/libuasset.h` is the
+self-contained simple surface, and `include/libuasset/advanced/<domain>/` holds
+specialist headers. The CLI in `tools/cli/` calls that C ABI and does not own
+package parsing or validation. `tests/` exercises the same library and CLI
+through synthetic fixtures; `tests/support/` is compiled into the single test
+executable, not a production library.
+
+### Dependency snapshot
+
+`third_party/CMakeLists.txt` configures production dependencies for every build
+and RapidCheck only under `BUILD_TESTING`. BLAKE3 `1.8.2` (commit
+`df610ddc3b93841ffc59a87e3da659a15910eb46`) is a private portable-C object
+library and first checks for a system `BLAKE3::blake3` or `blake3` target.
+simdutf `v9.6.0` (commit `63c6779587cefaf043442fb248c594b71557336c`), CityHash
+(`f5dc54147fcce12cefd16548c8e760d68ac04226`, the post-v1.1 compatible
+revision) and mackron/md5 (`ad235f907f1c3e6d29e98c6051778432e4da9b2d`) are
+pinned `FetchContent` private object libraries; CityHash deliberately does not
+accept a system package. RapidCheck
+(`2c3c4365aca21ef4e612768fdc95b1ce8b39a651`) is the testing-only fallback after
+`find_package(rapidcheck CONFIG QUIET)`. No upstream sources or licence texts
+are vendored. Pins, licences, acquisition and verification rules are in
+`third_party/README.md`; wrappers live in `src/core/{blake3,base64,cityhash64,md5}.*`
+and never expose third-party types or headers through the public ABI.
 
 ## Layout
 

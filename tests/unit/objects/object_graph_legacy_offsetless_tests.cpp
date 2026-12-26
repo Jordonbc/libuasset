@@ -1,8 +1,8 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/objects/object_payload.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -157,8 +157,8 @@ bool save_and_reopen(uasset_package* source, PackageOwner& out_package) {
         std::fprintf(stderr, "write: %s\n", error.message);
         return false;
     }
-    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(data,
-                                                                             uasset_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&uasset_buffer_release)> holder(
+        data, uasset_buffer_release);
     uasset_error open_error{};
     uasset_package* opened = uasset_package_open_memory(data, size, nullptr, &open_error);
     if (opened == nullptr) {
@@ -212,8 +212,8 @@ PackageOwner make_test_package(std::int32_t ue5, bool swapped,
         entry.script_serialization_start_offset = spec.script_start;
         entry.script_serialization_end_offset = spec.script_end;
         std::uint32_t export_index = 0U;
-        CHECK(uasset_package_add_export(source.get(), &entry, spec.payload.data(), spec.payload.size(),
-                                    &export_index, nullptr) == UASSET_OK &&
+        CHECK(uasset_package_add_export(source.get(), &entry, spec.payload.data(),
+                                        spec.payload.size(), &export_index, nullptr) == UASSET_OK &&
               export_index == index);
     }
     PackageOwner package(nullptr, uasset_package_release);
@@ -322,8 +322,8 @@ void test_legacy_object_edges(std::int32_t ue5, bool swapped) {
 
     uasset_object_payload_info boundaries{};
     std::uint8_t found = 0U;
-    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found, &error) ==
-          UASSET_OK);
+    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found,
+                                                            &error) == UASSET_OK);
     CHECK(found == 1U && boundaries.family == UASSET_OBJECT_PAYLOAD_OBJECT &&
           boundaries.has_script_block == 1U && boundaries.script_offset == 0U &&
           boundaries.script_size == script_size && boundaries.marker_offset == script_size &&
@@ -333,8 +333,8 @@ void test_legacy_object_edges(std::int32_t ue5, bool swapped) {
     options.struct_size = sizeof(options);
     options.duplicate_archive = 1U;
     uasset_object_graph* duplicate = nullptr;
-    CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate, &error) ==
-              UASSET_OK &&
+    CHECK(uasset_package_build_object_graph_with_options(package.get(), &options, &duplicate,
+                                                         &error) == UASSET_OK &&
           duplicate != nullptr);
     if (duplicate != nullptr) {
         CHECK(uasset_object_graph_edge_count(duplicate) == 2U);
@@ -410,8 +410,8 @@ void test_legacy_exact_uclass(bool swapped) {
 
     uasset_object_payload_info boundaries{};
     std::uint8_t found = 0U;
-    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found, &error) ==
-          UASSET_OK);
+    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found,
+                                                            &error) == UASSET_OK);
     CHECK(found == 1U && boundaries.family == UASSET_OBJECT_PAYLOAD_EXACT_UCLASS &&
           boundaries.has_script_block == 0U && boundaries.marker_offset == 0U &&
           boundaries.marker_size == marker_size && boundaries.native_tail_offset == marker_size);
@@ -420,15 +420,16 @@ void test_legacy_exact_uclass(bool swapped) {
     CHECK(uasset_object_graph_export_edge_count(graph, 0U) == 7U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, kObjectImportRef,
                              0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION, kSelfExportRef,
-                             0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 0U) ==
+          1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION,
+                             kSelfExportRef, 0U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, kObjectImportRef,
                              0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS, kObjectImportRef,
-                             0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY, kSelfExportRef,
-                             0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS,
+                             kObjectImportRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY,
+                             kSelfExportRef, 0U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_DEFAULT_OBJECT, 0, 0U) ==
           1U);
 
@@ -509,7 +510,7 @@ void test_legacy_malformed_frames(bool swapped) {
         uasset_object_payload_info boundaries{};
         std::uint8_t found = 0U;
         CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found,
-                                                            &error) == UASSET_OK);
+                                                                &error) == UASSET_OK);
         CHECK(found == 0U);
         uasset_object_graph_release(graph);
     }
@@ -655,8 +656,8 @@ void test_forged_exact_uclass_script_offsets(bool swapped) {
     CHECK(uasset_object_graph_export_edge_count(graph, 0U) == 0U);
     uasset_object_payload_info boundaries{};
     std::uint8_t found = 0U;
-    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found, &error) ==
-          UASSET_OK);
+    CHECK(uasset_object_graph_get_export_payload_boundaries(graph, 0U, &boundaries, &found,
+                                                            &error) == UASSET_OK);
     CHECK(found == 0U);
     uasset_object_graph_release(graph);
 }

@@ -116,7 +116,8 @@ std::vector<std::uint8_t> write_package_bytes(uasset_package* package) {
     uasset_write_options_init(&options);
     std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, &options, &bytes, &size, nullptr);
+    const uasset_status status =
+        uasset_package_write_memory(package, &options, &bytes, &size, nullptr);
     CHECK(status == UASSET_OK && bytes != nullptr && size != 0U);
     if (status != UASSET_OK || bytes == nullptr) {
         return {};
@@ -127,8 +128,9 @@ std::vector<std::uint8_t> write_package_bytes(uasset_package* package) {
 }
 
 uasset_package* reopen(const std::vector<std::uint8_t>& bytes, const uasset_parse_limits* limits,
-                   uasset_error* error) {
-    return uasset_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, limits, error);
+                       uasset_error* error) {
+    return uasset_package_open_memory_with_limits(bytes.data(), bytes.size(), nullptr, limits,
+                                                  error);
 }
 
 std::vector<std::uint8_t> make_schema_bytes() {
@@ -152,14 +154,14 @@ void test_data_table_default_and_limits(const std::vector<std::uint8_t>& bytes,
     if (rows != nullptr) {
         uasset_schema_list* schema = nullptr;
         std::size_t consumed = 0U;
-        CHECK(uasset_package_decode_schema_list(package, schema_bytes.data(), schema_bytes.size(), 1U,
-                                            &schema, &consumed, nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_schema_list(package, schema_bytes.data(), schema_bytes.size(),
+                                                1U, &schema, &consumed, nullptr) == UASSET_OK);
         CHECK(schema != nullptr && consumed == schema_bytes.size() &&
               uasset_schema_list_node_count(schema) == kSchemaNodeCount);
         if (schema != nullptr) {
             uasset_data_table_row_values* values = nullptr;
             CHECK(uasset_package_decode_data_table_row_values(package, rows, 0U, schema, &values,
-                                                          nullptr) == UASSET_OK);
+                                                              nullptr) == UASSET_OK);
             CHECK(values != nullptr && uasset_data_table_row_values_count(values) == 2U);
             uasset_data_table_row_values_release(values);
             uasset_schema_list_release(schema);
@@ -176,7 +178,8 @@ void test_data_table_default_and_limits(const std::vector<std::uint8_t>& bytes,
     if (package != nullptr) {
         rows = nullptr;
         uasset_error error{};
-        const uasset_status status = uasset_package_decode_data_table_rows(package, 0U, &rows, &error);
+        const uasset_status status =
+            uasset_package_decode_data_table_rows(package, 0U, &rows, &error);
         CHECK(status == UASSET_ERROR_MALFORMED_PROPERTY && rows == nullptr);
         CHECK(std::strcmp(error.category, "malformed-property") == 0);
         uasset_package_release(package);
@@ -204,7 +207,8 @@ void test_data_table_row_count_and_pretruncation_limits() {
         if (loaded != nullptr) {
             uasset_data_table_rows* rows = nullptr;
             uasset_error error{};
-            const uasset_status status = uasset_package_decode_data_table_rows(loaded, 0U, &rows, &error);
+            const uasset_status status =
+                uasset_package_decode_data_table_rows(loaded, 0U, &rows, &error);
             CHECK(status == UASSET_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
             CHECK(std::strcmp(error.category, "malformed-structure") == 0);
             uasset_package_release(loaded);

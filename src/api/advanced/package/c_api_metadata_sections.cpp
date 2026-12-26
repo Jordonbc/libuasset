@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/metadata.h>
-#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
 #include <array>
@@ -10,9 +10,9 @@
 #include <string>
 #include <utility>
 
+#include "api/advanced/property/soft_path_decode_internal.h"
 #include "package/package.h"
 #include "package/package_export_metadata.h"
-#include "property/soft_path_decoded_internal.h"
 
 #include "api/common/c_api_diagnostic_detail.h"
 #include "api/common/c_api_error_guard.h"
@@ -93,9 +93,10 @@ uint32_t uasset_package_asset_registry_object_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_asset_registry_object(uasset_package* package, uint32_t index,
-                                               uasset_string* out_object_path,
-                                               uasset_string* out_class_name, uint32_t* out_tag_count,
-                                               uasset_error* error) {
+                                                       uasset_string* out_object_path,
+                                                       uasset_string* out_class_name,
+                                                       uint32_t* out_tag_count,
+                                                       uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected asset registry object read failure",
         [&]() -> uasset_status {
@@ -121,7 +122,8 @@ uasset_status uasset_package_get_asset_registry_object(uasset_package* package, 
             if (path_status != UASSET_OK) {
                 return path_status;
             }
-            const uasset_status class_status = make_uasset_string(class_name, class_result.out(), error);
+            const uasset_status class_status =
+                make_uasset_string(class_name, class_result.out(), error);
             if (class_status != UASSET_OK) {
                 return class_status;
             }
@@ -133,8 +135,8 @@ uasset_status uasset_package_get_asset_registry_object(uasset_package* package, 
 }
 
 uasset_status uasset_package_get_asset_registry_tag(uasset_package* package, uint32_t object_index,
-                                            uint32_t tag_index, uasset_string* out_key,
-                                            uasset_string* out_value, uasset_error* error) {
+                                                    uint32_t tag_index, uasset_string* out_key,
+                                                    uasset_string* out_value, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected asset registry tag read failure",
         [&]() -> uasset_status {
@@ -162,8 +164,9 @@ uasset_status uasset_package_get_asset_registry_tag(uasset_package* package, uin
         });
 }
 
-uasset_status uasset_asset_registry_describe_extra_dependency_flags(uint32_t flags, uasset_string* out_flags,
-                                                            uasset_error* error) {
+uasset_status uasset_asset_registry_describe_extra_dependency_flags(uint32_t flags,
+                                                                    uasset_string* out_flags,
+                                                                    uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected extra dependency flag formatting failure",
         [&]() -> uasset_status {
@@ -209,11 +212,14 @@ uint32_t uasset_package_asset_registry_extra_dependency_count(uasset_package* pa
                      package->package.asset_registry.dependency.extra_package_dependencies.size());
 }
 
-uasset_status uasset_package_get_asset_registry_extra_dependency(uasset_package* package, uint32_t index,
-                                                         uasset_name_ref* out_name, uint32_t* out_flags,
-                                                         uasset_error* error) {
+uasset_status uasset_package_get_asset_registry_extra_dependency(uasset_package* package,
+                                                                 uint32_t index,
+                                                                 uasset_name_ref* out_name,
+                                                                 uint32_t* out_flags,
+                                                                 uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata-sections", "Unexpected extra dependency read failure", [&]() -> uasset_status {
+        error, "metadata-sections", "Unexpected extra dependency read failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr || out_flags == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
@@ -241,8 +247,8 @@ uint32_t uasset_package_metadata_object_count(uasset_package* package) {
 }
 
 uasset_status uasset_package_get_metadata_object(uasset_package* package, uint32_t index,
-                                         uasset_string* out_object_path, uint32_t* out_tag_count,
-                                         uasset_error* error) {
+                                                 uasset_string* out_object_path,
+                                                 uint32_t* out_tag_count, uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -262,7 +268,7 @@ uasset_status uasset_package_get_metadata_object(uasset_package* package, uint32
                                          "Metadata object index is out of range");
             }
             const std::string path =
-                format_soft_object_path(package->package, entries[index].object_path);
+                libuasset::format_soft_object_path(package->package, entries[index].object_path);
             const uasset_status status = make_uasset_string(path, out_object_path, error);
             if (status != UASSET_OK) {
                 return status;
@@ -274,7 +280,8 @@ uasset_status uasset_package_get_metadata_object(uasset_package* package, uint32
 }
 
 uasset_status uasset_package_get_metadata_object_key(uasset_package* package, uint32_t index,
-                                             uasset_soft_path_decoded* out_key, uasset_error* error) {
+                                                     uasset_soft_path_decoded* out_key,
+                                                     uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -311,8 +318,9 @@ uasset_status uasset_package_get_metadata_object_key(uasset_package* package, ui
 }
 
 uasset_status uasset_package_get_metadata_object_tag(uasset_package* package, uint32_t object_index,
-                                             uint32_t tag_index, uasset_string* out_key,
-                                             uasset_string* out_value, uasset_error* error) {
+                                                     uint32_t tag_index, uasset_string* out_key,
+                                                     uasset_string* out_value,
+                                                     uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -356,8 +364,9 @@ uint32_t uasset_package_metadata_root_count(uasset_package* package) {
                : static_cast<uint32_t>(package->package.metadata.root_entries.size());
 }
 
-uasset_status uasset_package_get_metadata_root(uasset_package* package, uint32_t index, uasset_string* out_key,
-                                       uasset_string* out_value, uasset_error* error) {
+uasset_status uasset_package_get_metadata_root(uasset_package* package, uint32_t index,
+                                               uasset_string* out_key, uasset_string* out_value,
+                                               uasset_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -395,11 +404,14 @@ uint32_t uasset_package_searchable_name_entry_count(uasset_package* package) {
                : static_cast<uint32_t>(package->package.searchable_names.entries.size());
 }
 
-uasset_status uasset_package_get_searchable_name_entry(uasset_package* package, uint32_t entry_index,
-                                               int32_t* out_package_index, uint32_t* out_name_count,
-                                               uasset_error* error) {
+uasset_status uasset_package_get_searchable_name_entry(uasset_package* package,
+                                                       uint32_t entry_index,
+                                                       int32_t* out_package_index,
+                                                       uint32_t* out_name_count,
+                                                       uasset_error* error) {
     return guard_c_api_operation(
-        error, "metadata-sections", "Unexpected searchable name entry failure", [&]() -> uasset_status {
+        error, "metadata-sections", "Unexpected searchable name entry failure",
+        [&]() -> uasset_status {
             if (package == nullptr || out_package_index == nullptr || out_name_count == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
@@ -419,8 +431,8 @@ uasset_status uasset_package_get_searchable_name_entry(uasset_package* package, 
 }
 
 uasset_status uasset_package_get_searchable_name(uasset_package* package, uint32_t entry_index,
-                                         uint32_t name_index, uasset_string* out_name,
-                                         uasset_error* error) {
+                                                 uint32_t name_index, uasset_string* out_name,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected searchable name failure", [&]() -> uasset_status {
             if (package == nullptr || out_name == nullptr) {
@@ -450,9 +462,10 @@ uint32_t uasset_package_thumbnail_count(uasset_package* package) {
                               : static_cast<uint32_t>(package->package.thumbnails.entries.size());
 }
 
-uasset_status uasset_package_get_thumbnail(uasset_package* package, uint32_t index, uasset_thumbnail_info* out_info,
-                                   uasset_string* out_object_class_name, uasset_string* out_object_path,
-                                   uasset_error* error) {
+uasset_status uasset_package_get_thumbnail(uasset_package* package, uint32_t index,
+                                           uasset_thumbnail_info* out_info,
+                                           uasset_string* out_object_class_name,
+                                           uasset_string* out_object_path, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected thumbnail read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_object_class_name == nullptr ||
@@ -490,9 +503,11 @@ uasset_status uasset_package_get_thumbnail(uasset_package* package, uint32_t ind
         });
 }
 
-uasset_status uasset_package_get_world_tile_info(uasset_package* package, uasset_world_tile_info* out_info,
-                                         uasset_string* out_layer_name,
-                                         uasset_string* out_parent_tile_package_name, uasset_error* error) {
+uasset_status uasset_package_get_world_tile_info(uasset_package* package,
+                                                 uasset_world_tile_info* out_info,
+                                                 uasset_string* out_layer_name,
+                                                 uasset_string* out_parent_tile_package_name,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected world tile read failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_layer_name == nullptr ||
@@ -539,7 +554,8 @@ uasset_status uasset_package_get_world_tile_info(uasset_package* package, uasset
 }
 
 uasset_status uasset_package_get_world_tile_lod(uasset_package* package, uint32_t index,
-                                        uasset_world_tile_lod_info* out_info, uasset_error* error) {
+                                                uasset_world_tile_lod_info* out_info,
+                                                uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected world tile LOD failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -565,8 +581,8 @@ uasset_status uasset_package_get_world_tile_lod(uasset_package* package, uint32_
         });
 }
 
-uasset_status uasset_package_get_trailer_info(uasset_package* package, uasset_trailer_info* out_info,
-                                      uasset_error* error) {
+uasset_status uasset_package_get_trailer_info(uasset_package* package,
+                                              uasset_trailer_info* out_info, uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected trailer info failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr) {
@@ -592,8 +608,9 @@ uasset_status uasset_package_get_trailer_info(uasset_package* package, uasset_tr
 }
 
 uasset_status uasset_package_get_trailer_entry(uasset_package* package, uint32_t index,
-                                       uasset_trailer_entry_info* out_info,
-                                       uasset_string* out_access_mode_name, uasset_error* error) {
+                                               uasset_trailer_entry_info* out_info,
+                                               uasset_string* out_access_mode_name,
+                                               uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected trailer entry failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_access_mode_name == nullptr) {
@@ -628,9 +645,10 @@ uasset_status uasset_package_get_trailer_entry(uasset_package* package, uint32_t
 }
 
 uasset_status uasset_package_get_export_metadata(uasset_package* package, uint32_t export_index,
-                                         uasset_export_metadata* out_metadata,
-                                         uasset_string* out_parent_class,
-                                         uasset_string* out_generated_class, uasset_error* error) {
+                                                 uasset_export_metadata* out_metadata,
+                                                 uasset_string* out_parent_class,
+                                                 uasset_string* out_generated_class,
+                                                 uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected export metadata failure", [&]() -> uasset_status {
             if (package == nullptr || out_metadata == nullptr || out_parent_class == nullptr ||
@@ -651,10 +669,10 @@ uasset_status uasset_package_get_export_metadata(uasset_package* package, uint32
             staged.struct_size = static_cast<std::uint32_t>(sizeof(uasset_export_metadata));
             staged.parent_class_state = export_metadata_state(extracted.parent_class_state);
             staged.generated_class_state = export_metadata_state(extracted.generated_class_state);
-            const uasset_status status = make_uasset_strings(
-                {{&extracted.parent_class_path, out_parent_class},
-                 {&extracted.generated_class_path, out_generated_class}},
-                error);
+            const uasset_status status =
+                make_uasset_strings({{&extracted.parent_class_path, out_parent_class},
+                                     {&extracted.generated_class_path, out_generated_class}},
+                                    error);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -664,9 +682,11 @@ uasset_status uasset_package_get_export_metadata(uasset_package* package, uint32
 }
 
 uasset_status uasset_package_get_diagnostic_detail(uasset_package* package, uint32_t index,
-                                           uasset_diagnostic_info* out_info, uasset_string* out_category,
-                                           uasset_string* out_section, uasset_string* out_message,
-                                           uasset_error* error) {
+                                                   uasset_diagnostic_info* out_info,
+                                                   uasset_string* out_category,
+                                                   uasset_string* out_section,
+                                                   uasset_string* out_message,
+                                                   uasset_error* error) {
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected diagnostic detail failure", [&]() -> uasset_status {
             if (package == nullptr || out_info == nullptr || out_category == nullptr ||
@@ -690,10 +710,11 @@ uasset_status uasset_package_get_diagnostic_detail(uasset_package* package, uint
             uasset_string staged_category{};
             uasset_string staged_section{};
             uasset_string staged_message{};
-            const uasset_status status = make_uasset_strings({{&category, &staged_category},
-                                                      {&diagnostic.section, &staged_section},
-                                                      {&message, &staged_message}},
-                                                     error);
+            const uasset_status status =
+                make_uasset_strings({{&category, &staged_category},
+                                     {&diagnostic.section, &staged_section},
+                                     {&message, &staged_message}},
+                                    error);
             if (status != UASSET_OK) {
                 return status;
             }

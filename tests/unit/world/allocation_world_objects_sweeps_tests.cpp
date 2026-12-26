@@ -42,7 +42,8 @@ void test_world_decoder_sweeps() {
             sweep_checked_case<PrefixOutputs>(
                 "uasset_package_decode_world_prefix",
                 [&package](PrefixOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_world_prefix(package.get(), 0U, &outputs.info, error);
+                    return uasset_package_decode_world_prefix(package.get(), 0U, &outputs.info,
+                                                              error);
                 },
                 NoopCleanup{});
         }
@@ -57,8 +58,9 @@ void test_world_decoder_sweeps() {
             sweep_checked_case<NativeOutputs>(
                 "uasset_package_decode_world_native",
                 [&package](NativeOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_world_native(
-                        package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &outputs.native, error);
+                    return uasset_package_decode_world_native(package.get(), 0U,
+                                                              UASSET_WORLD_ARCHIVE_NON_LOADING,
+                                                              &outputs.native, error);
                 },
                 [](NativeOutputs& outputs) { uasset_world_native_release(outputs.native); });
         }
@@ -74,7 +76,7 @@ void test_world_decoder_sweeps() {
                 "uasset_package_decode_world_members",
                 [&package](MembersOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_world_members(package.get(), 0U, &outputs.members,
-                                                           error);
+                                                               error);
                 },
                 [](MembersOutputs& outputs) { uasset_world_members_release(outputs.members); });
         }
@@ -90,7 +92,7 @@ void test_world_decoder_sweeps() {
                 "uasset_package_decode_level_reflected",
                 [&package](LevelInfoOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_level_reflected(package.get(), 0U, &outputs.info,
-                                                             error);
+                                                                 error);
                 },
                 NoopCleanup{});
             struct ExtrasOutputs {
@@ -100,9 +102,11 @@ void test_world_decoder_sweeps() {
                 "uasset_package_decode_level_reflected_extras",
                 [&package](ExtrasOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_level_reflected_extras(package.get(), 0U,
-                                                                    &outputs.extras, error);
+                                                                        &outputs.extras, error);
                 },
-                [](ExtrasOutputs& outputs) { uasset_level_reflected_extras_release(outputs.extras); });
+                [](ExtrasOutputs& outputs) {
+                    uasset_level_reflected_extras_release(outputs.extras);
+                });
         }
     }
 }
@@ -118,7 +122,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<ActorOutputs>(
                 "uasset_package_decode_actor_fields",
                 [&package](ActorOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_actor_fields(package.get(), 0U, &outputs.actor, error);
+                    return uasset_package_decode_actor_fields(package.get(), 0U, &outputs.actor,
+                                                              error);
                 },
                 [](ActorOutputs& outputs) { uasset_actor_fields_release(outputs.actor); });
         }
@@ -134,7 +139,7 @@ void test_actor_and_umg_decoder_sweeps() {
                 "uasset_package_decode_actor_component_fields",
                 [&package](ComponentFieldsOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_actor_component_fields(package.get(), 0U,
-                                                                    &outputs.info, error);
+                                                                        &outputs.info, error);
                 },
                 NoopCleanup{});
         }
@@ -149,8 +154,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<MemberArraysOutputs>(
                 "uasset_package_decode_actor_member_arrays",
                 [&package](MemberArraysOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_actor_member_arrays(package.get(), 0U, &outputs.arrays,
-                                                                 error);
+                    return uasset_package_decode_actor_member_arrays(package.get(), 0U,
+                                                                     &outputs.arrays, error);
                 },
                 [](MemberArraysOutputs& outputs) {
                     uasset_actor_member_arrays_release(outputs.arrays);
@@ -167,8 +172,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<ComponentArraysOutputs>(
                 "uasset_package_decode_actor_component_member_arrays",
                 [&package](ComponentArraysOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_actor_component_member_arrays(package.get(), 0U,
-                                                                           &outputs.arrays, error);
+                    return uasset_package_decode_actor_component_member_arrays(
+                        package.get(), 0U, &outputs.arrays, error);
                 },
                 [](ComponentArraysOutputs& outputs) {
                     uasset_actor_component_member_arrays_release(outputs.arrays);
@@ -186,7 +191,7 @@ void test_actor_and_umg_decoder_sweeps() {
                 "uasset_package_decode_umg_widget_tree",
                 [&package](TreeOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_umg_widget_tree(package.get(), 0U, &outputs.tree,
-                                                             error);
+                                                                 error);
                 },
                 [](TreeOutputs& outputs) { uasset_umg_widget_tree_release(outputs.tree); });
         }
@@ -201,8 +206,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<TreeRefOutputs>(
                 "uasset_package_decode_umg_widget_tree_ref",
                 [&package](TreeRefOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_umg_widget_tree_ref(package.get(), 0U, &outputs.info,
-                                                                 error);
+                    return uasset_package_decode_umg_widget_tree_ref(package.get(), 0U,
+                                                                     &outputs.info, error);
                 },
                 NoopCleanup{});
         }
@@ -222,9 +227,9 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<DataLayerOutputs>(
                 "uasset_package_decode_data_layer_instance",
                 [&package](DataLayerOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_data_layer_instance(package.get(), 0U, &outputs.info,
-                                                                 &outputs.state_name,
-                                                                 &outputs.cvar_name, error);
+                    return uasset_package_decode_data_layer_instance(
+                        package.get(), 0U, &outputs.info, &outputs.state_name, &outputs.cvar_name,
+                        error);
                 },
                 [](DataLayerOutputs& outputs) {
                     uasset_string_release(&outputs.state_name);
@@ -242,8 +247,8 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<WorldDataLayersOutputs>(
                 "uasset_package_decode_world_data_layers",
                 [&package](WorldDataLayersOutputs& outputs, uasset_error* error) {
-                    return uasset_package_decode_world_data_layers(package.get(), 0U, &outputs.fields,
-                                                               error);
+                    return uasset_package_decode_world_data_layers(package.get(), 0U,
+                                                                   &outputs.fields, error);
                 },
                 [](WorldDataLayersOutputs& outputs) {
                     uasset_world_data_layers_release(outputs.fields);
@@ -261,7 +266,7 @@ void test_level_field_decoder_sweeps() {
                 "uasset_package_decode_level_streaming",
                 [&package](StreamingOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_level_streaming(package.get(), 0U, &outputs.fields,
-                                                             error);
+                                                                 error);
                 },
                 [](StreamingOutputs& outputs) { uasset_level_streaming_release(outputs.fields); });
         }
@@ -279,8 +284,8 @@ void test_level_field_decoder_sweeps() {
                 "uasset_package_decode_world_settings",
                 [&package](SettingsOutputs& outputs, uasset_error* error) {
                     return uasset_package_decode_world_settings(package.get(), 0U, &outputs.info,
-                                                            &outputs.version_found,
-                                                            &outputs.version, error);
+                                                                &outputs.version_found,
+                                                                &outputs.version, error);
                 },
                 NoopCleanup{});
         }
@@ -312,8 +317,8 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<ClassifyOutputs>(
                 "uasset_package_classify_world_partition",
                 [&package](ClassifyOutputs& outputs, uasset_error* error) {
-                    return uasset_package_classify_world_partition(package.get(), 0U, &outputs.status,
-                                                               error);
+                    return uasset_package_classify_world_partition(package.get(), 0U,
+                                                                   &outputs.status, error);
                 },
                 NoopCleanup{});
         }
@@ -327,8 +332,8 @@ void test_world_native_exact_probes() {
         return;
     }
     uasset_world_native* native = nullptr;
-    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING, &native,
-                                         nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_world_native(package.get(), 0U, UASSET_WORLD_ARCHIVE_NON_LOADING,
+                                             &native, nullptr) == UASSET_OK);
     if (native == nullptr) {
         return;
     }
@@ -385,17 +390,19 @@ void test_world_members_exact_probes() {
     });
     check_zero_alloc("uasset_world_members_get_streaming_level", [members](uasset_error* error) {
         int32_t ref = 0;
-        const uasset_status status = uasset_world_members_get_streaming_level(members, 0U, &ref, error);
-        CHECK(status == UASSET_OK && ref == -1);
-        return status;
-    });
-    check_zero_alloc("uasset_world_members_get_extra_referenced_object", [members](uasset_error* error) {
-        int32_t ref = 0;
         const uasset_status status =
-            uasset_world_members_get_extra_referenced_object(members, 0U, &ref, error);
+            uasset_world_members_get_streaming_level(members, 0U, &ref, error);
         CHECK(status == UASSET_OK && ref == -1);
         return status;
     });
+    check_zero_alloc(
+        "uasset_world_members_get_extra_referenced_object", [members](uasset_error* error) {
+            int32_t ref = 0;
+            const uasset_status status =
+                uasset_world_members_get_extra_referenced_object(members, 0U, &ref, error);
+            CHECK(status == UASSET_OK && ref == -1);
+            return status;
+        });
     check_zero_alloc("uasset_world_members_get_layer", [members](uasset_error* error) {
         int32_t ref = 0;
         const uasset_status status = uasset_world_members_get_layer(members, 0U, &ref, error);
@@ -412,7 +419,8 @@ void test_level_extras_exact_probes() {
         return;
     }
     uasset_level_reflected_extras* extras = nullptr;
-    CHECK(uasset_package_decode_level_reflected_extras(package.get(), 0U, &extras, nullptr) == UASSET_OK);
+    CHECK(uasset_package_decode_level_reflected_extras(package.get(), 0U, &extras, nullptr) ==
+          UASSET_OK);
     if (extras == nullptr) {
         return;
     }
@@ -425,15 +433,16 @@ void test_level_extras_exact_probes() {
             CHECK(status == UASSET_OK && data != nullptr && size > 0U);
             return status;
         });
-    check_zero_alloc(
-        "uasset_level_reflected_extras_get_static_navigable_geometry", [extras](uasset_error* error) {
-            const uint8_t* data = nullptr;
-            size_t size = 0U;
-            const uasset_status status = uasset_level_reflected_extras_get_static_navigable_geometry(
-                extras, &data, &size, error);
-            CHECK(status == UASSET_OK && data != nullptr && size == 3U);
-            return status;
-        });
+    check_zero_alloc("uasset_level_reflected_extras_get_static_navigable_geometry",
+                     [extras](uasset_error* error) {
+                         const uint8_t* data = nullptr;
+                         size_t size = 0U;
+                         const uasset_status status =
+                             uasset_level_reflected_extras_get_static_navigable_geometry(
+                                 extras, &data, &size, error);
+                         CHECK(status == UASSET_OK && data != nullptr && size == 3U);
+                         return status;
+                     });
     check_zero_alloc("uasset_level_reflected_extras_get_world_partition_runtime_cell_path",
                      [extras](uasset_error* error) {
                          uasset_string path{};
@@ -453,7 +462,8 @@ void test_actor_exact_probes() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             uasset_actor_fields* actor = nullptr;
-            CHECK(uasset_package_decode_actor_fields(package.get(), 0U, &actor, nullptr) == UASSET_OK);
+            CHECK(uasset_package_decode_actor_fields(package.get(), 0U, &actor, nullptr) ==
+                  UASSET_OK);
             if (actor != nullptr) {
                 check_zero_alloc("uasset_actor_fields_get_info", [actor](uasset_error* error) {
                     uasset_actor_fields_info info{};
@@ -463,7 +473,8 @@ void test_actor_exact_probes() {
                 });
                 check_zero_alloc("uasset_actor_fields_get_tag", [actor](uasset_error* error) {
                     uasset_name_ref name{};
-                    const uasset_status status = uasset_actor_fields_get_tag(actor, 0U, &name, error);
+                    const uasset_status status =
+                        uasset_actor_fields_get_tag(actor, 0U, &name, error);
                     CHECK(status == UASSET_OK);
                     return status;
                 });
@@ -477,7 +488,7 @@ void test_actor_exact_probes() {
         if (package != nullptr) {
             uasset_actor_component_member_arrays* arrays = nullptr;
             CHECK(uasset_package_decode_actor_component_member_arrays(package.get(), 0U, &arrays,
-                                                                  nullptr) == UASSET_OK);
+                                                                      nullptr) == UASSET_OK);
             if (arrays != nullptr) {
                 check_zero_alloc(
                     "uasset_actor_component_member_arrays_get_info", [arrays](uasset_error* error) {
@@ -508,27 +519,31 @@ void test_actor_exact_probes() {
             CHECK(uasset_package_decode_actor_member_arrays(package.get(), 0U, &arrays, nullptr) ==
                   UASSET_OK);
             if (arrays != nullptr) {
-                check_zero_alloc("uasset_actor_member_arrays_get_info", [arrays](uasset_error* error) {
-                    uasset_actor_member_arrays_info info{};
-                    const uasset_status status = uasset_actor_member_arrays_get_info(arrays, &info, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
-                check_zero_alloc("uasset_actor_member_arrays_get_child", [arrays](uasset_error* error) {
-                    int32_t ref = 0;
-                    const uasset_status status =
-                        uasset_actor_member_arrays_get_child(arrays, 0U, &ref, error);
-                    CHECK(status == UASSET_OK && ref == 1);
-                    return status;
-                });
+                check_zero_alloc("uasset_actor_member_arrays_get_info",
+                                 [arrays](uasset_error* error) {
+                                     uasset_actor_member_arrays_info info{};
+                                     const uasset_status status =
+                                         uasset_actor_member_arrays_get_info(arrays, &info, error);
+                                     CHECK(status == UASSET_OK);
+                                     return status;
+                                 });
                 check_zero_alloc(
-                    "uasset_actor_member_arrays_get_instance_component", [arrays](uasset_error* error) {
+                    "uasset_actor_member_arrays_get_child", [arrays](uasset_error* error) {
                         int32_t ref = 0;
                         const uasset_status status =
-                            uasset_actor_member_arrays_get_instance_component(arrays, 0U, &ref, error);
-                        CHECK(status == UASSET_OK && ref == 0);
+                            uasset_actor_member_arrays_get_child(arrays, 0U, &ref, error);
+                        CHECK(status == UASSET_OK && ref == 1);
                         return status;
                     });
+                check_zero_alloc("uasset_actor_member_arrays_get_instance_component",
+                                 [arrays](uasset_error* error) {
+                                     int32_t ref = 0;
+                                     const uasset_status status =
+                                         uasset_actor_member_arrays_get_instance_component(
+                                             arrays, 0U, &ref, error);
+                                     CHECK(status == UASSET_OK && ref == 0);
+                                     return status;
+                                 });
                 check_zero_alloc("uasset_actor_member_arrays_get_blueprint_created_component",
                                  [arrays](uasset_error* error) {
                                      int32_t ref = 0;
@@ -538,30 +553,33 @@ void test_actor_exact_probes() {
                                      CHECK(status == UASSET_OK && ref == 2);
                                      return status;
                                  });
-                check_zero_alloc("uasset_actor_member_arrays_get_layer", [arrays](uasset_error* error) {
-                    uasset_name_ref name{};
-                    const uasset_status status =
-                        uasset_actor_member_arrays_get_layer(arrays, 0U, &name, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
                 check_zero_alloc(
-                    "uasset_actor_member_arrays_get_data_layer_asset_info", [arrays](uasset_error* error) {
-                        uasset_actor_soft_path_info info{};
-                        const uasset_status status = uasset_actor_member_arrays_get_data_layer_asset_info(
-                            arrays, 0U, &info, error);
+                    "uasset_actor_member_arrays_get_layer", [arrays](uasset_error* error) {
+                        uasset_name_ref name{};
+                        const uasset_status status =
+                            uasset_actor_member_arrays_get_layer(arrays, 0U, &name, error);
                         CHECK(status == UASSET_OK);
                         return status;
                     });
-                check_zero_alloc(
-                    "uasset_actor_member_arrays_get_data_layer_asset_path", [arrays](uasset_error* error) {
-                        uasset_string path{};
-                        const uasset_status status = uasset_actor_member_arrays_get_data_layer_asset_path(
-                            arrays, 0U, &path, error);
-                        CHECK(status == UASSET_OK);
-                        uasset_string_release(&path);
-                        return status;
-                    });
+                check_zero_alloc("uasset_actor_member_arrays_get_data_layer_asset_info",
+                                 [arrays](uasset_error* error) {
+                                     uasset_actor_soft_path_info info{};
+                                     const uasset_status status =
+                                         uasset_actor_member_arrays_get_data_layer_asset_info(
+                                             arrays, 0U, &info, error);
+                                     CHECK(status == UASSET_OK);
+                                     return status;
+                                 });
+                check_zero_alloc("uasset_actor_member_arrays_get_data_layer_asset_path",
+                                 [arrays](uasset_error* error) {
+                                     uasset_string path{};
+                                     const uasset_status status =
+                                         uasset_actor_member_arrays_get_data_layer_asset_path(
+                                             arrays, 0U, &path, error);
+                                     CHECK(status == UASSET_OK);
+                                     uasset_string_release(&path);
+                                     return status;
+                                 });
                 uasset_actor_member_arrays_release(arrays);
             }
         }
@@ -574,21 +592,24 @@ void test_umg_data_layer_streaming_exact_probes() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             uasset_umg_widget_tree* tree = nullptr;
-            CHECK(uasset_package_decode_umg_widget_tree(package.get(), 0U, &tree, nullptr) == UASSET_OK);
+            CHECK(uasset_package_decode_umg_widget_tree(package.get(), 0U, &tree, nullptr) ==
+                  UASSET_OK);
             if (tree != nullptr) {
                 check_zero_alloc("uasset_umg_widget_tree_get_info", [tree](uasset_error* error) {
                     uasset_umg_widget_tree_info info{};
-                    const uasset_status status = uasset_umg_widget_tree_get_info(tree, &info, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
-                check_zero_alloc("uasset_umg_widget_tree_get_all_widget", [tree](uasset_error* error) {
-                    int32_t ref = 0;
                     const uasset_status status =
-                        uasset_umg_widget_tree_get_all_widget(tree, 0U, &ref, error);
+                        uasset_umg_widget_tree_get_info(tree, &info, error);
                     CHECK(status == UASSET_OK);
                     return status;
                 });
+                check_zero_alloc(
+                    "uasset_umg_widget_tree_get_all_widget", [tree](uasset_error* error) {
+                        int32_t ref = 0;
+                        const uasset_status status =
+                            uasset_umg_widget_tree_get_all_widget(tree, 0U, &ref, error);
+                        CHECK(status == UASSET_OK);
+                        return status;
+                    });
                 uasset_umg_widget_tree_release(tree);
             }
         }
@@ -601,20 +622,23 @@ void test_umg_data_layer_streaming_exact_probes() {
             CHECK(uasset_package_decode_world_data_layers(package.get(), 0U, &fields, nullptr) ==
                   UASSET_OK);
             if (fields != nullptr) {
-                check_zero_alloc("uasset_world_data_layers_get_info", [fields](uasset_error* error) {
-                    uasset_world_data_layers_info info{};
-                    const uasset_status status = uasset_world_data_layers_get_info(fields, &info, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
-                check_zero_alloc(
-                    "uasset_world_data_layers_get_data_layer_instance", [fields](uasset_error* error) {
-                        int32_t ref = 0;
-                        const uasset_status status =
-                            uasset_world_data_layers_get_data_layer_instance(fields, 0U, &ref, error);
-                        CHECK(status == UASSET_OK && ref == -1);
-                        return status;
-                    });
+                check_zero_alloc("uasset_world_data_layers_get_info",
+                                 [fields](uasset_error* error) {
+                                     uasset_world_data_layers_info info{};
+                                     const uasset_status status =
+                                         uasset_world_data_layers_get_info(fields, &info, error);
+                                     CHECK(status == UASSET_OK);
+                                     return status;
+                                 });
+                check_zero_alloc("uasset_world_data_layers_get_data_layer_instance",
+                                 [fields](uasset_error* error) {
+                                     int32_t ref = 0;
+                                     const uasset_status status =
+                                         uasset_world_data_layers_get_data_layer_instance(
+                                             fields, 0U, &ref, error);
+                                     CHECK(status == UASSET_OK && ref == -1);
+                                     return status;
+                                 });
                 uasset_world_data_layers_release(fields);
             }
         }
@@ -624,38 +648,43 @@ void test_umg_data_layer_streaming_exact_probes() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             uasset_level_streaming_fields* fields = nullptr;
-            CHECK(uasset_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) == UASSET_OK);
+            CHECK(uasset_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) ==
+                  UASSET_OK);
             if (fields != nullptr) {
                 check_zero_alloc("uasset_level_streaming_get_info", [fields](uasset_error* error) {
                     uasset_level_streaming_info info{};
-                    const uasset_status status = uasset_level_streaming_get_info(fields, &info, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
-                check_zero_alloc("uasset_level_streaming_get_lod_name", [fields](uasset_error* error) {
-                    uasset_name_ref name{};
                     const uasset_status status =
-                        uasset_level_streaming_get_lod_name(fields, 0U, &name, error);
+                        uasset_level_streaming_get_info(fields, &info, error);
                     CHECK(status == UASSET_OK);
                     return status;
                 });
                 check_zero_alloc(
-                    "uasset_level_streaming_get_world_asset_subpath", [fields](uasset_error* error) {
-                        uasset_string subpath{};
+                    "uasset_level_streaming_get_lod_name", [fields](uasset_error* error) {
+                        uasset_name_ref name{};
                         const uasset_status status =
-                            uasset_level_streaming_get_world_asset_subpath(fields, &subpath, error);
-                        CHECK(status == UASSET_OK && subpath.data != nullptr);
-                        uasset_string_release(&subpath);
+                            uasset_level_streaming_get_lod_name(fields, 0U, &name, error);
+                        CHECK(status == UASSET_OK);
                         return status;
                     });
-                check_zero_alloc("uasset_level_streaming_get_transform_raw", [fields](uasset_error* error) {
-                    const uint8_t* data = nullptr;
-                    size_t size = 0U;
-                    const uasset_status status =
-                        uasset_level_streaming_get_transform_raw(fields, &data, &size, error);
-                    CHECK(status == UASSET_OK);
-                    return status;
-                });
+                check_zero_alloc("uasset_level_streaming_get_world_asset_subpath",
+                                 [fields](uasset_error* error) {
+                                     uasset_string subpath{};
+                                     const uasset_status status =
+                                         uasset_level_streaming_get_world_asset_subpath(
+                                             fields, &subpath, error);
+                                     CHECK(status == UASSET_OK && subpath.data != nullptr);
+                                     uasset_string_release(&subpath);
+                                     return status;
+                                 });
+                check_zero_alloc(
+                    "uasset_level_streaming_get_transform_raw", [fields](uasset_error* error) {
+                        const uint8_t* data = nullptr;
+                        size_t size = 0U;
+                        const uasset_status status =
+                            uasset_level_streaming_get_transform_raw(fields, &data, &size, error);
+                        CHECK(status == UASSET_OK);
+                        return status;
+                    });
                 uasset_level_streaming_release(fields);
             }
         }

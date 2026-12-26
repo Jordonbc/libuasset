@@ -1,8 +1,8 @@
 #include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/summary_metadata.h>
-#include <libuasset/advanced/package/name_table.h>
-#include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/validation/validation_report.h>
 #include <libuasset/libuasset.h>
 
@@ -396,13 +396,14 @@ bool build_duplicate_map_package_bytes(std::vector<std::uint8_t>& bytes) {
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     if (uasset_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
-                              &error) != UASSET_OK) {
+                                  &error) != UASSET_OK) {
         uasset_package_release(package);
         return false;
     }
     uint8_t* written = nullptr;
     std::size_t size = 0U;
-    const uasset_status status = uasset_package_write_memory(package, nullptr, &written, &size, &error);
+    const uasset_status status =
+        uasset_package_write_memory(package, nullptr, &written, &size, &error);
     uasset_package_release(package);
     if (status != UASSET_OK || written == nullptr) {
         return false;
@@ -422,7 +423,8 @@ void test_suppress_open_retains_findings_for_reports() {
     uasset_open_options options;
     uasset_open_options_init(&options);
     options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS);
-    uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    uasset_package* package =
+        uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -437,8 +439,8 @@ void test_suppress_open_retains_findings_for_reports() {
         uasset_string category{};
         uasset_string section{};
         uasset_string message{};
-        if (uasset_package_get_diagnostic_detail(package, index, &diagnostic_info, &category, &section,
-                                             &message, &error) == UASSET_OK &&
+        if (uasset_package_get_diagnostic_detail(package, index, &diagnostic_info, &category,
+                                                 &section, &message, &error) == UASSET_OK &&
             message.data != nullptr &&
             std::string(message.data, message.length).find("Duplicate map key") !=
                 std::string::npos) {
@@ -458,7 +460,8 @@ void test_suppress_open_retains_findings_for_reports() {
         for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
             uasset_validation_finding_info finding{};
             uasset_string message{};
-            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) == UASSET_OK);
+            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) ==
+                  UASSET_OK);
             if (message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {
@@ -480,14 +483,15 @@ void test_suppress_open_retains_findings_for_reports() {
     report_options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT);
     report = nullptr;
     CHECK(uasset_package_validate_layers_with_options(package, nullptr, &report_options, &report,
-                                                  &error) == UASSET_OK);
+                                                      &error) == UASSET_OK);
     CHECK(report != nullptr);
     if (report != nullptr) {
         bool found_error = false;
         for (std::uint32_t index = 0U; index < uasset_validation_report_count(report); ++index) {
             uasset_validation_finding_info finding{};
             uasset_string message{};
-            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) == UASSET_OK);
+            CHECK(uasset_validation_report_get(report, index, &finding, &message, &error) ==
+                  UASSET_OK);
             if (message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {
@@ -504,7 +508,7 @@ void test_suppress_open_retains_findings_for_reports() {
         CHECK(found_error);
         uasset_validation_layer_info semantic{};
         CHECK(uasset_validation_report_layer_info(report, UASSET_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                              &semantic, nullptr) == UASSET_OK);
+                                                  &semantic, nullptr) == UASSET_OK);
         CHECK(semantic.outcome == static_cast<std::uint32_t>(UASSET_VALIDATION_OUTCOME_ERROR));
         uasset_validation_report_release(report);
     }
@@ -519,7 +523,8 @@ void test_public_open_validation_modes() {
     }
     uasset_error error{};
     {
-        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+        uasset_package* package =
+            uasset_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
             uasset_package_info info{};
@@ -532,7 +537,8 @@ void test_public_open_validation_modes() {
         uasset_open_options options;
         uasset_open_options_init(&options);
         options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_STRICT);
-        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_package* package =
+            uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
         CHECK(error.code == UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(std::string(error.category) == "malformed-property");
@@ -546,8 +552,10 @@ void test_public_open_validation_modes() {
     {
         uasset_open_options options;
         uasset_open_options_init(&options);
-        options.validation_mode = static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS);
-        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        options.validation_mode =
+            static_cast<std::uint8_t>(UASSET_VALIDATION_MODE_SUPPRESS_WARNINGS);
+        uasset_package* package =
+            uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package != nullptr);
         if (package != nullptr) {
             bool found_duplicate = false;
@@ -557,8 +565,9 @@ void test_public_open_validation_modes() {
                 uasset_string category{};
                 uasset_string section{};
                 uasset_string message{};
-                if (uasset_package_get_diagnostic_detail(package, diagnostic_index, &info, &category,
-                                                     &section, &message, &error) == UASSET_OK &&
+                if (uasset_package_get_diagnostic_detail(package, diagnostic_index, &info,
+                                                         &category, &section, &message,
+                                                         &error) == UASSET_OK &&
                     message.data != nullptr &&
                     std::string(message.data, message.length).find("Duplicate map key") !=
                         std::string::npos) {
@@ -576,7 +585,8 @@ void test_public_open_validation_modes() {
         uasset_open_options options;
         uasset_open_options_init(&options);
         options.validation_mode = 99U;
-        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_package* package =
+            uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
         CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::string(error.category) == "invalid-argument");
@@ -586,7 +596,8 @@ void test_public_open_validation_modes() {
         uasset_open_options options;
         uasset_open_options_init(&options);
         options.struct_size = static_cast<std::uint32_t>(sizeof(uasset_open_options) - 1U);
-        uasset_package* package = uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+        uasset_package* package =
+            uasset_package_open_memory(bytes.data(), bytes.size(), &options, &error);
         CHECK(package == nullptr);
         CHECK(error.code == UASSET_ERROR_INVALID_ARGUMENT);
         CHECK(std::string(error.category) == "invalid-argument");
@@ -616,7 +627,7 @@ void test_public_round_trip_duplicate_map_diagnostic() {
     export_info.script_serialization_start_offset = 0;
     export_info.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     CHECK(uasset_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
-                                &error) == UASSET_OK);
+                                    &error) == UASSET_OK);
     uint8_t* bytes = nullptr;
     std::size_t size = 0U;
     CHECK(uasset_package_write_memory(package, nullptr, &bytes, &size, &error) == UASSET_OK);
@@ -635,7 +646,7 @@ void test_public_round_trip_duplicate_map_diagnostic() {
             uasset_string section{};
             uasset_string message{};
             if (uasset_package_get_diagnostic_detail(reopened, diagnostic_index, &info, &category,
-                                                 &section, &message, &error) == UASSET_OK &&
+                                                     &section, &message, &error) == UASSET_OK &&
                 message.data != nullptr &&
                 std::string(message.data, message.length).find("Duplicate map key") !=
                     std::string::npos) {

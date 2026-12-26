@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/container_write.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/container_write.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,13 +23,14 @@
     } while (0)
 
 static int expect_value(const uasset_container_write_schema_step* schema, size_t schema_count,
-                        const uasset_container_write_node* nodes, size_t node_count, uint8_t swapped,
-                        const uasset_package* package, const uint8_t* expected, size_t expected_size) {
+                        const uasset_container_write_node* nodes, size_t node_count,
+                        uint8_t swapped, const uasset_package* package, const uint8_t* expected,
+                        size_t expected_size) {
     uint8_t* encoded = NULL;
     size_t size = 0U;
     uasset_error error = {0};
-    const uasset_status status = uasset_encode_container_value(schema, schema_count, nodes, node_count,
-                                                       swapped, package, &encoded, &size, &error);
+    const uasset_status status = uasset_encode_container_value(
+        schema, schema_count, nodes, node_count, swapped, package, &encoded, &size, &error);
     if (status != UASSET_OK)
         fprintf(stderr, "encode: %s\n", error.message);
     REQUIRE(status == UASSET_OK && error.code == UASSET_OK);
@@ -41,14 +42,14 @@ static int expect_value(const uasset_container_write_schema_step* schema, size_t
 }
 
 static int expect_failure(const uasset_container_write_schema_step* schema, size_t schema_count,
-                          const uasset_container_write_node* nodes, size_t node_count, uint8_t swapped,
-                          const uasset_package* package, uasset_status expected) {
+                          const uasset_container_write_node* nodes, size_t node_count,
+                          uint8_t swapped, const uasset_package* package, uasset_status expected) {
     uint8_t sentinel = 0xA9U;
     uint8_t* encoded = &sentinel;
     size_t size = 89U;
     uasset_error error = {0};
-    const uasset_status status = uasset_encode_container_value(schema, schema_count, nodes, node_count,
-                                                       swapped, package, &encoded, &size, &error);
+    const uasset_status status = uasset_encode_container_value(
+        schema, schema_count, nodes, node_count, swapped, package, &encoded, &size, &error);
     REQUIRE(status == expected && error.code == expected);
     REQUIRE(encoded == &sentinel && size == 89U && sentinel == 0xA9U);
     return 1;
@@ -57,7 +58,8 @@ static int expect_failure(const uasset_container_write_schema_step* schema, size
 /* Independently authored golden bytes discern 4-byte optional presence from
  * the one-byte Bool, and leave a NaN payload untouched by numeric encoding. */
 static int fixed_vectors(void) {
-    const uasset_container_write_schema_step bool_schema[] = {{ARRAY, 0}, {OPTIONAL, 0}, {BOOLEAN, 0}};
+    const uasset_container_write_schema_step bool_schema[] = {
+        {ARRAY, 0}, {OPTIONAL, 0}, {BOOLEAN, 0}};
     uasset_container_write_node bool_nodes[] = {
         {.kind = ARRAY, .child_count = 3U},    {.kind = OPTIONAL},
         {.kind = OPTIONAL, .child_count = 1U}, {.kind = BOOLEAN, .value.boolean = 0U},
@@ -93,12 +95,13 @@ static int fixed_vectors(void) {
 
     const uasset_container_write_schema_step name_schema[] = {{OPTIONAL, 0}, {NAME, 0}};
     uasset_container_write_node name_nodes[] = {{.kind = OPTIONAL, .child_count = 1U},
-                                            {.kind = NAME, .value.name = {1, -101}}};
+                                                {.kind = NAME, .value.name = {1, -101}}};
     const uint8_t le_name[] = {1, 0, 0, 0, 1, 0, 0, 0, 0x9B, 0xFF, 0xFF, 0xFF};
     uasset_package* package = uasset_package_create(NULL);
     REQUIRE(package != NULL);
     uint32_t index = 0U;
-    REQUIRE(uasset_package_add_name(package, "ExistingName", &index, NULL) == UASSET_OK && index == 1U);
+    REQUIRE(uasset_package_add_name(package, "ExistingName", &index, NULL) == UASSET_OK &&
+            index == 1U);
     REQUIRE(expect_value(name_schema, LENGTH(name_schema), name_nodes, LENGTH(name_nodes), 0U,
                          package, le_name, sizeof le_name));
     REQUIRE(expect_failure(name_schema, LENGTH(name_schema), name_nodes, LENGTH(name_nodes), 1U,
@@ -139,8 +142,8 @@ static size_t put_fname(uint8_t* data, size_t position, uint32_t index) {
     return put_word(data, put_word(data, position, index), 0U);
 }
 
-static int replay_opened_package(const uasset_container_write_schema_step* schema, size_t schema_count,
-                                 const uint8_t* value, size_t size) {
+static int replay_opened_package(const uasset_container_write_schema_step* schema,
+                                 size_t schema_count, const uint8_t* value, size_t size) {
     enum {
         NONE,
         CORE,
@@ -176,7 +179,8 @@ static int replay_opened_package(const uasset_container_write_schema_step* schem
     REQUIRE(package != NULL);
     uint32_t index = 0U;
     for (unsigned i = CORE; i < LENGTH(name_text); ++i) {
-        REQUIRE(uasset_package_add_name(package, name_text[i], &index, NULL) == UASSET_OK && index == i);
+        REQUIRE(uasset_package_add_name(package, name_text[i], &index, NULL) == UASSET_OK &&
+                index == i);
     }
     uasset_import_info import = {0};
     import.class_package.index = CORE;
@@ -209,11 +213,13 @@ static int replay_opened_package(const uasset_container_write_schema_step* schem
     REQUIRE(package != NULL);
     const uint8_t* actual = NULL;
     size_t actual_size = 0U;
-    REQUIRE(uasset_package_get_export_payload(package, 0U, &actual, &actual_size, NULL) == UASSET_OK);
+    REQUIRE(uasset_package_get_export_payload(package, 0U, &actual, &actual_size, NULL) ==
+            UASSET_OK);
     REQUIRE(actual != NULL && actual_size == pos && memcmp(actual, payload, pos) == 0);
 
     uasset_string_container* snapshot = NULL;
-    REQUIRE(uasset_package_read_string_container(package, &range, 0U, &snapshot, NULL) == UASSET_OK);
+    REQUIRE(uasset_package_read_string_container(package, &range, 0U, &snapshot, NULL) ==
+            UASSET_OK);
     uasset_package_release(package);
     uasset_buffer_release(saved);
     uasset_container_write_node replay[10] = {0};
@@ -227,9 +233,10 @@ static int replay_opened_package(const uasset_container_write_schema_step* schem
         replay[i].child_count = node.layout.child_count;
         if (node.layout.kind == STRING) {
             uasset_container_fstring_wire_view wire = {0};
-            REQUIRE(uasset_string_container_get_fstring_wire(snapshot, i, &wire, NULL) == UASSET_OK);
+            REQUIRE(uasset_string_container_get_fstring_wire(snapshot, i, &wire, NULL) ==
+                    UASSET_OK);
             REQUIRE(uasset_fstring_decode(wire.swapped, wire.data, wire.size,
-                                      &copied_strings[string_count], NULL) == UASSET_OK);
+                                          &copied_strings[string_count], NULL) == UASSET_OK);
             replay[i].value.fstring = copied_strings[string_count++];
         }
     }
@@ -255,18 +262,19 @@ static int string_vectors(void) {
     uasset_fstring_value* strings[4] = {0};
     REQUIRE(uasset_fstring_create(&views[0], &strings[0], NULL) == UASSET_OK);
     REQUIRE(uasset_fstring_create(&views[1], &strings[1], NULL) == UASSET_OK);
-    REQUIRE(uasset_fstring_decode(0U, legacy_empty, sizeof legacy_empty, &strings[2], NULL) == UASSET_OK);
+    REQUIRE(uasset_fstring_decode(0U, legacy_empty, sizeof legacy_empty, &strings[2], NULL) ==
+            UASSET_OK);
     REQUIRE(uasset_fstring_create(&views[2], &strings[3], NULL) == UASSET_OK);
     uasset_container_write_node nodes[] = {{.kind = ARRAY, .child_count = 3U},
-                                       {.kind = OPTIONAL},
-                                       {.kind = OPTIONAL, .child_count = 1U},
-                                       {.kind = ARRAY},
-                                       {.kind = OPTIONAL, .child_count = 1U},
-                                       {.kind = ARRAY, .child_count = 4U},
-                                       {.kind = STRING, .value.fstring = strings[0]},
-                                       {.kind = STRING, .value.fstring = strings[1]},
-                                       {.kind = STRING, .value.fstring = strings[2]},
-                                       {.kind = STRING, .value.fstring = strings[3]}};
+                                           {.kind = OPTIONAL},
+                                           {.kind = OPTIONAL, .child_count = 1U},
+                                           {.kind = ARRAY},
+                                           {.kind = OPTIONAL, .child_count = 1U},
+                                           {.kind = ARRAY, .child_count = 4U},
+                                           {.kind = STRING, .value.fstring = strings[0]},
+                                           {.kind = STRING, .value.fstring = strings[1]},
+                                           {.kind = STRING, .value.fstring = strings[2]},
+                                           {.kind = STRING, .value.fstring = strings[3]}};
     static const uint8_t le[] = {
         3,    0,    0,    0,    0,    0, 0, 0, 1, 0, 0, 0,    0,    0, 0,    0,    1,
         0,    0,    0,    4,    0,    0, 0, 3, 0, 0, 0, 0xE9, 0xFF, 0, 0xFD, 0xFF, 0xFF,
@@ -280,7 +288,7 @@ static int string_vectors(void) {
     uint8_t* owned = NULL;
     size_t owned_size = 0U;
     REQUIRE(uasset_encode_container_value(schema, LENGTH(schema), nodes, LENGTH(nodes), 0U, NULL,
-                                      &owned, &owned_size, NULL) == UASSET_OK);
+                                          &owned, &owned_size, NULL) == UASSET_OK);
     nodes[6].value.fstring = NULL;
     REQUIRE(expect_failure(schema, LENGTH(schema), nodes, LENGTH(nodes), 0U, NULL,
                            UASSET_ERROR_INVALID_ARGUMENT));
@@ -297,32 +305,41 @@ static int string_vectors(void) {
 static int invalid_structure(void) {
     const uasset_container_write_schema_step schema[] = {{OPTIONAL, 0}, {BOOLEAN, 0}};
     uasset_container_write_node nodes[] = {{.kind = OPTIONAL, .child_count = 1U},
-                                       {.kind = BOOLEAN, .value.boolean = 1U},
-                                       {.kind = BOOLEAN}};
-    REQUIRE(expect_failure(NULL, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+                                           {.kind = BOOLEAN, .value.boolean = 1U},
+                                           {.kind = BOOLEAN}};
+    REQUIRE(
+        expect_failure(NULL, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     REQUIRE(expect_failure(schema, 1U, nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(expect_failure(schema, LENGTH(schema), NULL, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 0U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 2U, 2U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 1U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 3U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), NULL, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 0U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 2U, 2U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 1U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 3U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     nodes[0].child_count = 2U;
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 3U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 3U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     nodes[0].child_count = 1U;
     uint8_t* out = NULL;
     size_t size = 7U;
     REQUIRE(uasset_encode_container_value(schema, LENGTH(schema), nodes, 2U, 0U, NULL, NULL, &size,
-                                      NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                          NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
             size == 7U);
     REQUIRE(uasset_encode_container_value(schema, LENGTH(schema), nodes, 2U, 0U, NULL, &out, NULL,
-                                      NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
+                                          NULL) == UASSET_ERROR_INVALID_ARGUMENT &&
             out == NULL);
 
     nodes[1].kind = NAME;
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     nodes[1].kind = BOOLEAN;
     nodes[1].child_count = 1U;
-    REQUIRE(expect_failure(schema, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+    REQUIRE(
+        expect_failure(schema, LENGTH(schema), nodes, 2U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     nodes[0].child_count = 0U;
     const uasset_container_write_schema_step bad_schemas[][2] = {
         {{UASSET_FIXED_CONTAINER_MAP, 0}, {BOOLEAN, 0}},
@@ -334,7 +351,8 @@ static int invalid_structure(void) {
         {{OPTIONAL, UASSET_NUMERIC_INT32}, {BOOLEAN, 0}},
         {{OPTIONAL, 0}, {NUMERIC, UINT32_MAX}}};
     for (unsigned i = 0U; i < LENGTH(bad_schemas); ++i) {
-        REQUIRE(expect_failure(bad_schemas[i], 2U, nodes, 1U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
+        REQUIRE(
+            expect_failure(bad_schemas[i], 2U, nodes, 1U, 0U, NULL, UASSET_ERROR_INVALID_ARGUMENT));
     }
     return 1;
 }
@@ -361,14 +379,15 @@ static int limits(void) {
                          sizeof deep_golden));
     deep[32].kind = OPTIONAL;
     deep[33] = (uasset_container_write_schema_step){BOOLEAN, 0};
-    REQUIRE(
-        expect_failure(deep, LENGTH(deep), &unset, 1U, 0U, NULL, UASSET_ERROR_UNSUPPORTED_OPERATION));
+    REQUIRE(expect_failure(deep, LENGTH(deep), &unset, 1U, 0U, NULL,
+                           UASSET_ERROR_UNSUPPORTED_OPERATION));
 
     const size_t node_limit = 65536U;
     uasset_container_write_node* nodes = calloc(node_limit + 1U, sizeof *nodes);
     uint8_t* golden = calloc(node_limit + 3U, 1U);
     REQUIRE(nodes != NULL && golden != NULL);
-    nodes[0] = (uasset_container_write_node){.kind = ARRAY, .child_count = (uint32_t)node_limit - 1U};
+    nodes[0] =
+        (uasset_container_write_node){.kind = ARRAY, .child_count = (uint32_t)node_limit - 1U};
     for (size_t i = 1U; i < node_limit; ++i)
         nodes[i].kind = BOOLEAN;
     golden[0] = golden[1] = 0xFFU;
@@ -409,12 +428,13 @@ static int limits(void) {
     uint8_t* encoded = NULL;
     size_t size = 0U;
     REQUIRE(uasset_encode_container_value(string_schema, 2U, nodes, 3U, 0U, NULL, &encoded, &size,
-                                      NULL) == UASSET_OK &&
+                                          NULL) == UASSET_OK &&
             size == wire_limit + 4U);
     REQUIRE(encoded[8] == 0xE9U && encoded[8 + wire_limit / 2U] == 0xE9U);
     uasset_buffer_release(encoded);
     nodes[0].child_count = 3U;
-    REQUIRE(expect_failure(string_schema, 2U, nodes, 4U, 0U, NULL, UASSET_ERROR_UNSUPPORTED_OPERATION));
+    REQUIRE(
+        expect_failure(string_schema, 2U, nodes, 4U, 0U, NULL, UASSET_ERROR_UNSUPPORTED_OPERATION));
     uasset_fstring_release(large);
     uasset_fstring_release(empty);
     free(nodes);

@@ -1,5 +1,5 @@
-#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/package/name_types.h>
+#include <libuasset/advanced/property/object_properties.h>
 #include <libuasset/advanced/property/tagged.h>
 #include <libuasset/advanced/world/world_composition.h>
 
@@ -85,8 +85,8 @@ std::uint64_t minimum_tile_bytes(std::uint32_t flags) noexcept {
 
 /** Decodes one FWorldCompositionTile from an already-open reader. */
 uasset_status decode_composition_tile(libuasset::BinaryReader& reader, std::uint32_t flags,
-                                  const libuasset::ParseLimits& limits,
-                                  uasset_world_composition_tile& decoded, uasset_error* error) {
+                                      const libuasset::ParseLimits& limits,
+                                      uasset_world_composition_tile& decoded, uasset_error* error) {
     const std::size_t max_lod_count =
         libuasset::bounded_limit(libuasset::effective_max_entries(limits), GMaxLodCount);
     std::memset(&decoded.info, 0, sizeof(decoded.info));
@@ -101,8 +101,8 @@ uasset_status decode_composition_tile(libuasset::BinaryReader& reader, std::uint
     status = reader.read_i32(decoded.info.position_x);
     status = status ? reader.read_i32(decoded.info.position_y) : status;
     if (!status) {
-        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, "World tile position is truncated",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                            "World tile position is truncated", GSection);
     }
     if (has_3d) {
         status = reader.read_i32(decoded.info.position_z);
@@ -180,8 +180,8 @@ uasset_status decode_composition_tile(libuasset::BinaryReader& reader, std::uint
     decoded.info.lod_count = static_cast<std::uint32_t>(lod_count);
     status = reader.read_i32(decoded.info.z_order);
     if (!status) {
-        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, "World tile ZOrder is truncated",
-                            GSection);
+        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                            "World tile ZOrder is truncated", GSection);
     }
     std::int32_t lod_name_count = 0;
     status = reader.read_i32(lod_name_count);
@@ -212,8 +212,9 @@ uasset_status decode_composition_tile(libuasset::BinaryReader& reader, std::uint
 }
 /** Decodes the persisted tile array using configured entry limits. */
 uasset_status decode_tiles_with_limits(libuasset::BinaryReader& reader, std::uint32_t flags,
-                                   const libuasset::ParseLimits& limits,
-                                   uasset_world_composition_tiles& decoded, uasset_error* error) {
+                                       const libuasset::ParseLimits& limits,
+                                       uasset_world_composition_tiles& decoded,
+                                       uasset_error* error) {
     std::int32_t tile_count = 0;
     libuasset::Status status = reader.read_i32(tile_count);
     const std::size_t max_tiles =
@@ -230,7 +231,8 @@ uasset_status decode_tiles_with_limits(libuasset::BinaryReader& reader, std::uin
     decoded.tiles.reserve(static_cast<std::size_t>(tile_count));
     for (std::int32_t index = 0; index < tile_count; ++index) {
         uasset_world_composition_tile tile;
-        const uasset_status tile_status = decode_composition_tile(reader, flags, limits, tile, error);
+        const uasset_status tile_status =
+            decode_composition_tile(reader, flags, limits, tile, error);
         if (tile_status != UASSET_OK)
             return tile_status;
         decoded.tiles.push_back(std::move(tile));
@@ -238,9 +240,10 @@ uasset_status decode_tiles_with_limits(libuasset::BinaryReader& reader, std::uin
     return UASSET_OK;
 }
 } // namespace
-uasset_status uasset_world_composition_tile_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                           uint32_t flags, uasset_world_composition_tile** out_tile,
-                                           size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_world_composition_tile_decode(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, uint32_t flags,
+                                                   uasset_world_composition_tile** out_tile,
+                                                   size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -271,9 +274,10 @@ uasset_status uasset_world_composition_tile_decode(uint8_t swapped, const uint8_
         },
         GSection, "Unexpected world composition tile decode failure");
 }
-uasset_status uasset_world_composition_tiles_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uint32_t flags, uasset_world_composition_tiles** out_tiles,
-                                            size_t* out_consumed, uasset_error* error) {
+uasset_status uasset_world_composition_tiles_decode(uint8_t swapped, const uint8_t* data,
+                                                    size_t size, uint32_t flags,
+                                                    uasset_world_composition_tiles** out_tiles,
+                                                    size_t* out_consumed, uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -306,7 +310,8 @@ uasset_status uasset_world_composition_tiles_decode(uint8_t swapped, const uint8
         GSection, "Unexpected world composition tiles decode failure");
 }
 uasset_status uasset_world_composition_tile_package_name(const uasset_world_composition_tile* tile,
-                                                 uasset_name_ref* out_name, uasset_error* error) {
+                                                         uasset_name_ref* out_name,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -321,7 +326,8 @@ uasset_status uasset_world_composition_tile_package_name(const uasset_world_comp
         GSection, "Unexpected world composition package name read failure");
 }
 uasset_status uasset_world_composition_tile_info(const uasset_world_composition_tile* tile,
-                                         uasset_world_tile_info_data* out, uasset_error* error) {
+                                                 uasset_world_tile_info_data* out,
+                                                 uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -335,8 +341,9 @@ uasset_status uasset_world_composition_tile_info(const uasset_world_composition_
         GSection, "Unexpected world tile info read failure");
 }
 uasset_status uasset_world_composition_tile_get_lod_info(const uasset_world_composition_tile* tile,
-                                                 uint32_t index, uasset_world_tile_lod_info* out,
-                                                 uasset_error* error) {
+                                                         uint32_t index,
+                                                         uasset_world_tile_lod_info* out,
+                                                         uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -360,7 +367,8 @@ uasset_status uasset_world_composition_tile_get_lod_info(const uasset_world_comp
 }
 
 uasset_status uasset_world_composition_tile_layer_name(const uasset_world_composition_tile* tile,
-                                               uasset_string* out_name, uasset_error* error) {
+                                                       uasset_string* out_name,
+                                                       uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -374,7 +382,8 @@ uasset_status uasset_world_composition_tile_layer_name(const uasset_world_compos
 }
 
 uasset_status uasset_world_composition_tile_parent_name(const uasset_world_composition_tile* tile,
-                                                uasset_string* out_name, uasset_error* error) {
+                                                        uasset_string* out_name,
+                                                        uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -391,8 +400,9 @@ uint32_t uasset_world_composition_tile_lod_name_count(const uasset_world_composi
     return tile == nullptr ? 0U : static_cast<uint32_t>(tile->lod_names.size());
 }
 
-uasset_status uasset_world_composition_tile_lod_name(const uasset_world_composition_tile* tile, uint32_t index,
-                                             uasset_name_ref* out_name, uasset_error* error) {
+uasset_status uasset_world_composition_tile_lod_name(const uasset_world_composition_tile* tile,
+                                                     uint32_t index, uasset_name_ref* out_name,
+                                                     uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -415,8 +425,9 @@ uint32_t uasset_world_composition_tiles_count(const uasset_world_composition_til
     return tiles == nullptr ? 0U : static_cast<uint32_t>(tiles->tiles.size());
 }
 uasset_status uasset_world_composition_tiles_get_tile(const uasset_world_composition_tiles* tiles,
-                                              uint32_t index, uasset_world_composition_tile** out_tile,
-                                              uasset_error* error) {
+                                                      uint32_t index,
+                                                      uasset_world_composition_tile** out_tile,
+                                                      uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {
@@ -424,7 +435,8 @@ uasset_status uasset_world_composition_tiles_get_tile(const uasset_world_composi
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Tile array, index and output are required", GSection);
             }
-            uasset_world_composition_tile* handle = new uasset_world_composition_tile(tiles->tiles[index]);
+            uasset_world_composition_tile* handle =
+                new uasset_world_composition_tile(tiles->tiles[index]);
             *out_tile = handle;
             return UASSET_OK;
         },
@@ -434,9 +446,10 @@ uasset_status uasset_world_composition_tiles_get_tile(const uasset_world_composi
 void uasset_world_composition_tiles_release(uasset_world_composition_tiles* tiles) {
     delete tiles;
 }
-uasset_status uasset_package_decode_world_composition_tiles(const uasset_package* package,
-                                                    uasset_world_composition_tiles** out_tiles,
-                                                    uasset_error* error) {
+uasset_status
+uasset_package_decode_world_composition_tiles(const uasset_package* package,
+                                              uasset_world_composition_tiles** out_tiles,
+                                              uasset_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> uasset_status {

@@ -1,6 +1,6 @@
 #include "api/common/c_api_internal.h"
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/property/delegates.h>
 #include <libuasset/advanced/property/ftext.h>
 #include <libuasset/advanced/property/soft_path.h>
@@ -104,7 +104,7 @@ Owner make_package(int32_t ue4 = 522, int32_t ue5 = 1018, bool swapped = false,
     e.object_name.index = N_HOLDER;
     e.first_export_dependency = -1;
     CHECK(uasset_package_add_export(p.get(), &e, holder_payload, sizeof(holder_payload), &index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     return p;
 }
 
@@ -123,8 +123,8 @@ std::string get_string(const uasset_property_value* value, uint32_t index) {
     return out;
 }
 
-bool find_type(const uasset_property_value* value, const std::string& type_name, uint32_t* out_index,
-               uasset_value_node_info* out_info) {
+bool find_type(const uasset_property_value* value, const std::string& type_name,
+               uint32_t* out_index, uasset_value_node_info* out_info) {
     for (uint32_t i = 0; i < uasset_property_value_node_count(value); ++i) {
         uasset_value_node_info info{};
         if (uasset_property_value_get_node(value, i, &info, nullptr) != UASSET_OK)
@@ -168,7 +168,8 @@ struct KeyState {
 
 /** Custom synthetic key schema: 1-byte length + bytes. */
 uasset_status decode_custom_key(void* user_data, const uint8_t* data, size_t available,
-                            size_t* consumed, uasset_string* out_key_text, uasset_error* error) {
+                                size_t* consumed, uasset_string* out_key_text,
+                                uasset_error* error) {
     KeyState& state = *static_cast<KeyState*>(user_data);
     ++state.calls;
     if (state.fail_on_second && state.calls == 2) {
@@ -231,8 +232,8 @@ void test_named_format_key_hook() {
         uasset_property_value* decoded = nullptr;
         size_t consumed = 0;
         uasset_error error{};
-        const uasset_status status = uasset_package_decode_ftext_value(p.get(), value.data(), value.size(),
-                                                               &g, &decoded, &consumed, &error);
+        const uasset_status status = uasset_package_decode_ftext_value(
+            p.get(), value.data(), value.size(), &g, &decoded, &consumed, &error);
         if (status != UASSET_OK) {
             std::fprintf(stderr, "NamedFormat hook decode: %s\n", error.message);
         }
@@ -262,8 +263,8 @@ void test_named_format_key_hook() {
         uasset_ftext_decode_gates no_hook = gates();
         uasset_property_value* sentinel = reinterpret_cast<uasset_property_value*>(1);
         CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &no_hook,
-                                            &sentinel, &consumed,
-                                            nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                &sentinel, &consumed,
+                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
               sentinel == reinterpret_cast<uasset_property_value*>(1));
 
         /* Callback error propagates and releases any callback text. */
@@ -277,8 +278,8 @@ void test_named_format_key_hook() {
         fail_gates.named_format_hook = &fail_hook;
         decoded = nullptr;
         CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &fail_gates,
-                                            &decoded, &consumed,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                &decoded, &consumed,
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
 
         /* Oversize consumed is malformed. */
@@ -289,9 +290,9 @@ void test_named_format_key_hook() {
         uasset_ftext_decode_gates oversize_gates = gates();
         oversize_gates.named_format_hook = &oversize_hook;
         decoded = nullptr;
-        CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &oversize_gates,
-                                            &decoded, &consumed,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+        CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(),
+                                                &oversize_gates, &decoded, &consumed,
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
 
         /* Invalid hook descriptors are rejected. */
@@ -299,11 +300,13 @@ void test_named_format_key_hook() {
         bad_hook.struct_size = 1U;
         g.named_format_hook = &bad_hook;
         CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                            &consumed, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                &consumed,
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
         bad_hook.struct_size = sizeof(bad_hook);
         bad_hook.decode = nullptr;
         CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                            &consumed, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                &consumed,
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     }
 }
 
@@ -314,8 +317,8 @@ struct PayloadState {
 
 /** Custom synthetic delegate payload: u32 magic, u64 scalar, u16 len, bytes. */
 uasset_status decode_custom_payload(void* user_data, const uint8_t* data, size_t available,
-                                uasset_delegate_payload_value* out_value, size_t* consumed,
-                                uasset_error* error) {
+                                    uasset_delegate_payload_value* out_value, size_t* consumed,
+                                    uasset_error* error) {
     PayloadState& state = *static_cast<PayloadState*>(user_data);
     ++state.calls;
     if (state.reject) {
@@ -382,7 +385,7 @@ void test_delegate_payload_hook() {
     uasset_script_delegate_value out{};
     size_t consumed = 0;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), &hook, &out,
-                                            &consumed, nullptr) == UASSET_OK &&
+                                                &consumed, nullptr) == UASSET_OK &&
           consumed == record.size());
     CHECK(out.has_payload == 1U && out.payload_schema_kind == 7U &&
           out.payload_scalar == 0x1122334455667788ULL && out.payload_text.data != nullptr &&
@@ -393,8 +396,8 @@ void test_delegate_payload_hook() {
     uasset_script_delegate_value sentinel{};
     sentinel.struct_size = 77U;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), nullptr,
-                                            &sentinel, &consumed,
-                                            nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                &sentinel, &consumed,
+                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           sentinel.struct_size == 77U);
 
     /* Callback rejection propagates an error. */
@@ -405,15 +408,16 @@ void test_delegate_payload_hook() {
     uasset_script_delegate_value untouched{};
     untouched.struct_size = 55U;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), &reject_hook,
-                                            &untouched, &consumed,
-                                            nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
+                                                &untouched, &consumed,
+                                                nullptr) == UASSET_ERROR_MALFORMED_PROPERTY &&
           untouched.struct_size == 55U);
 
     /* Invalid hook descriptor. */
     uasset_delegate_payload_hook bad = hook;
     bad.struct_size = 1U;
     CHECK(uasset_package_decode_script_delegate(p.get(), record.data(), record.size(), &bad, &out,
-                                            &consumed, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                &consumed,
+                                                nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
 
     /* v263 compact suffix form with payload and multicast list ownership. */
     p->package.summary.custom_versions.set(GFortnite, 263);
@@ -429,7 +433,7 @@ void test_delegate_payload_hook() {
     uasset_delegate_payload_hook list_hook = hook;
     list_hook.user_data = &list_state;
     CHECK(uasset_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),
-                                               &list_hook, &list, nullptr) == UASSET_OK &&
+                                                   &list_hook, &list, nullptr) == UASSET_OK &&
           list != nullptr);
     CHECK(uasset_delegate_list_count(list) == 1U);
     const uasset_script_delegate_value* entry = nullptr;
@@ -440,8 +444,9 @@ void test_delegate_payload_hook() {
     CHECK(uasset_delegate_list_get(list, 1, &entry, nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
     uasset_delegate_list_release(list);
     list = nullptr;
-    CHECK(uasset_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(), nullptr,
-                                               &list, nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(uasset_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),
+                                                   nullptr, &list,
+                                                   nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED);
     CHECK(list == nullptr);
 }
 
@@ -462,8 +467,8 @@ void test_argument_data_uint_width() {
     uasset_property_value* decoded = nullptr;
     size_t consumed = 0;
     CHECK(uasset_package_decode_ftext_argument_data(p.get(), bytes32.data(), bytes32.size(),
-                                                &explicit_gates, &decoded, &consumed,
-                                                nullptr) == UASSET_OK &&
+                                                    &explicit_gates, &decoded, &consumed,
+                                                    nullptr) == UASSET_OK &&
           decoded != nullptr);
     if (decoded != nullptr) {
         bool saw_u32 = false;
@@ -481,8 +486,8 @@ void test_argument_data_uint_width() {
     u64(bytes64, 0x1122334455667788ULL);
     explicit_gates.argument_data_uint64_support = UASSET_FTEXT_GATE_PRESENT;
     CHECK(uasset_package_decode_ftext_argument_data(p.get(), bytes64.data(), bytes64.size(),
-                                                &explicit_gates, &decoded, &consumed,
-                                                nullptr) == UASSET_OK &&
+                                                    &explicit_gates, &decoded, &consumed,
+                                                    nullptr) == UASSET_OK &&
           decoded != nullptr);
     if (decoded != nullptr) {
         bool saw_u64 = false;
@@ -498,8 +503,8 @@ void test_argument_data_uint_width() {
     }
     explicit_gates.argument_data_uint64_support = UASSET_FTEXT_GATE_AUTO;
     CHECK(uasset_package_decode_ftext_argument_data(p.get(), bytes64.data(), bytes64.size(),
-                                                &explicit_gates, &decoded, &consumed,
-                                                nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                    &explicit_gates, &decoded, &consumed,
+                                                    nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
           decoded == nullptr);
 }
 
@@ -516,8 +521,8 @@ void test_remaining_histories_and_options() {
             g.currency_code_present = UASSET_FTEXT_GATE_PRESENT;
         uasset_property_value* decoded = nullptr;
         size_t consumed = 0;
-        const uasset_status status = uasset_package_decode_ftext_value(p.get(), value.data(), value.size(),
-                                                               &g, &decoded, &consumed, nullptr);
+        const uasset_status status = uasset_package_decode_ftext_value(
+            p.get(), value.data(), value.size(), &g, &decoded, &consumed, nullptr);
         if (status != UASSET_OK || decoded == nullptr || consumed != value.size())
             return false;
         uasset_value_node_info info{};
@@ -624,8 +629,9 @@ void test_remaining_histories_and_options() {
         word(options, 4U, swapped);
         uasset_number_formatting_options decoded{};
         size_t consumed = 0;
-        CHECK(uasset_ftext_decode_number_formatting_options(p.get(), options.data(), options.size(), 1U,
-                                                        &decoded, &consumed, nullptr) == UASSET_OK &&
+        CHECK(uasset_ftext_decode_number_formatting_options(p.get(), options.data(), options.size(),
+                                                            1U, &decoded, &consumed,
+                                                            nullptr) == UASSET_OK &&
               consumed == options.size() && decoded.always_sign == 1U &&
               decoded.use_grouping == 1U && decoded.rounding_mode == 6U &&
               decoded.minimum_integral_digits == 1U && decoded.maximum_fractional_digits == 4U);
@@ -636,9 +642,9 @@ void test_remaining_histories_and_options() {
                   nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
         std::vector<uint8_t> bad_bool = options;
         bad_bool[0] = 2U;
-        CHECK(uasset_ftext_decode_number_formatting_options(p.get(), bad_bool.data(), bad_bool.size(),
-                                                        1U, &decoded, &consumed,
-                                                        nullptr) == UASSET_ERROR_MALFORMED_PROPERTY);
+        CHECK(uasset_ftext_decode_number_formatting_options(
+                  p.get(), bad_bool.data(), bad_bool.size(), 1U, &decoded, &consumed, nullptr) ==
+              UASSET_ERROR_MALFORMED_PROPERTY);
         CHECK(uasset_ftext_decode_number_formatting_options(
                   p.get(), options.data(), options.size() - 2U, 1U, &decoded, &consumed, nullptr) ==
               UASSET_ERROR_MALFORMED_PROPERTY);
@@ -672,7 +678,7 @@ void test_get_ftext_property_value() {
     entry.script_serialization_end_offset = static_cast<int64_t>(end);
     uint32_t export_index = 0;
     CHECK(uasset_package_add_export(p.get(), &entry, stream.data(), stream.size(), &export_index,
-                                nullptr) == UASSET_OK);
+                                    nullptr) == UASSET_OK);
     const uasset_tagged_stream_range range{begin, end - begin, export_index, 1};
     uasset_property_value* decoded = nullptr;
     uasset_error error{};
@@ -705,7 +711,7 @@ void test_flag_masking_diagnostics() {
     uasset_property_value* decoded = nullptr;
     size_t consumed = 0;
     CHECK(uasset_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                        &consumed, nullptr) == UASSET_OK &&
+                                            &consumed, nullptr) == UASSET_OK &&
           decoded != nullptr);
     if (decoded != nullptr) {
         uasset_value_node_info info{};
@@ -714,7 +720,8 @@ void test_flag_masking_diagnostics() {
         CHECK(uasset_property_value_diagnostic_count(decoded) > 0U);
         uasset_severity severity = UASSET_SEVERITY_ERROR;
         uasset_string message{};
-        CHECK(uasset_property_value_get_diagnostic(decoded, 0U, &severity, &message, nullptr) == UASSET_OK);
+        CHECK(uasset_property_value_get_diagnostic(decoded, 0U, &severity, &message, nullptr) ==
+              UASSET_OK);
         CHECK(severity == UASSET_SEVERITY_INFO &&
               std::string(message.data, message.length).find("stored flags 29") !=
                   std::string::npos &&
@@ -724,7 +731,8 @@ void test_flag_masking_diagnostics() {
         uasset_property_value_release(decoded);
     }
     uint32_t masked = 0;
-    CHECK(uasset_ftext_mask_save_only_flags(0x1dU, &masked, nullptr) == UASSET_OK && masked == 0x09U);
+    CHECK(uasset_ftext_mask_save_only_flags(0x1dU, &masked, nullptr) == UASSET_OK &&
+          masked == 0x09U);
 }
 } // namespace
 

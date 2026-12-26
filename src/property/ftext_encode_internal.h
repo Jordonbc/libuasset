@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <libuasset/advanced/package/name_types.h>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -10,27 +9,41 @@
 #include "core/error.h"
 #include "format/binary_types.h"
 #include "package/package.h"
+#include "property/ftext_constants.h"
+#include "property/ftext_number_codec.h"
 #include "property/ftext_value_internal.h"
-#include <libuasset/advanced/property/fstring.h>
-#include <libuasset/advanced/property/ftext.h>
 
 namespace libuasset::ftext_encode_detail {
 
-/** Maximum caller-supplied encoded sub-record size accepted by the encoder. */
-inline constexpr std::size_t GMaxEncodeBytes = 16U << 20;
-/** Maximum formatted argument count accepted in one FText history. */
-inline constexpr std::size_t GMaxFormattedArguments = 4096U;
+/** Maximum array/argument counts accepted by the structured encoder. */
+inline constexpr std::size_t GMaxEncodeBytes = ftext_detail::GTextMaxEncodedBytes;
+inline constexpr std::size_t GMaxFormattedArguments = ftext_detail::GTextMaxFormattedArguments;
 /** Known FText ETextFlag bitmask accepted by the encoder. */
-inline constexpr std::uint32_t GKnownFlags = 0x1fU;
+inline constexpr std::uint32_t GKnownFlags = ftext_detail::GTextFlagKnownMask;
 /** Save-only FText flags masked on persistent save. */
-inline constexpr std::uint32_t GSaveOnlyFlags =
-    UASSET_FTEXT_FLAG_CONVERTED_PROPERTY | UASSET_FTEXT_FLAG_INITIALIZED_FROM_STRING;
+inline constexpr std::uint32_t GSaveOnlyFlags = ftext_detail::GTextFlagSaveOnlyMask;
 /** Culture-invariant FText flag. */
-inline constexpr std::uint32_t GCultureInvariantFlag = UASSET_FTEXT_FLAG_CULTURE_INVARIANT;
+inline constexpr std::uint32_t GCultureInvariantFlag = ftext_detail::GTextFlagCultureInvariant;
 /** History type selecting the non-serialized invariant branch. */
-inline constexpr std::int32_t GHistoryNone = UASSET_FTEXT_ENCODE_HISTORY_NONE;
+inline constexpr std::int32_t GHistoryNone = ftext_detail::GTextHistoryNone;
+/** History types accepted by the structured encoder. */
+inline constexpr std::int32_t GHistoryBase = ftext_detail::GTextHistoryBase;
+inline constexpr std::int32_t GHistoryNamedFormat = ftext_detail::GTextHistoryNamedFormat;
+inline constexpr std::int32_t GHistoryOrderedFormat = ftext_detail::GTextHistoryOrderedFormat;
+inline constexpr std::int32_t GHistoryArgumentFormat = ftext_detail::GTextHistoryArgumentFormat;
+inline constexpr std::int32_t GHistoryAsNumber = ftext_detail::GTextHistoryAsNumber;
+inline constexpr std::int32_t GHistoryAsPercent = ftext_detail::GTextHistoryAsPercent;
+inline constexpr std::int32_t GHistoryAsCurrency = ftext_detail::GTextHistoryAsCurrency;
+inline constexpr std::int32_t GHistoryAsDate = ftext_detail::GTextHistoryAsDate;
+inline constexpr std::int32_t GHistoryAsTime = ftext_detail::GTextHistoryAsTime;
+inline constexpr std::int32_t GHistoryAsDateTime = ftext_detail::GTextHistoryAsDateTime;
+inline constexpr std::int32_t GHistoryTransform = ftext_detail::GTextHistoryTransform;
+inline constexpr std::int32_t GHistoryStringTableEntry = ftext_detail::GTextHistoryStringTableEntry;
+inline constexpr std::int32_t GHistoryTextGenerator = ftext_detail::GTextHistoryTextGenerator;
 /** Highest supported FText history type. */
-inline constexpr std::int32_t GHistoryMax = UASSET_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR;
+inline constexpr std::int32_t GHistoryMax = GHistoryTextGenerator;
+/** Maximum number formatting rounding mode. */
+inline constexpr std::uint8_t GRoundingModeMaximum = ftext_detail::GTextRoundingModeMaximum;
 
 /** Logical section name reported by FText encoding failures. */
 inline constexpr const char* GSection = "ftext-encode";
@@ -38,10 +51,10 @@ inline constexpr const char* GSection = "ftext-encode";
 /** Internal layout gates in the same representation as the decoder. */
 using Gate = ftext_detail::DecodeGates;
 
-/** Caller-facing FText encoding description storage. */
+/** Internal FText encoding description storage. */
 struct EncodeDesc {
     std::uint32_t flags = 0U;
-    std::int32_t history = UASSET_FTEXT_ENCODE_HISTORY_NONE;
+    std::int32_t history = GHistoryNone;
     bool has_none_invariant = false;
     FString none_invariant;
     bool has_base = false;
@@ -57,7 +70,7 @@ struct EncodeDesc {
     bool has_currency_code = false;
     FString currency_code;
     bool has_options = false;
-    uasset_number_formatting_options options{};
+    ftext_detail::NumberFormattingOptions options{};
     bool has_number_source = false;
     std::vector<std::uint8_t> number_source;
     FString culture_name;
@@ -73,10 +86,10 @@ struct EncodeDesc {
     std::vector<std::uint8_t> transform_source;
     std::uint8_t transform_type = 0U;
     bool has_table = false;
-    uasset_name_ref table_id{};
+    NameRef table_id{};
     FString table_key;
     bool has_generator = false;
-    uasset_name_ref generator_id{};
+    NameRef generator_id{};
     std::vector<std::uint8_t> generator_contents;
 };
 
@@ -85,12 +98,6 @@ inline Error encode_error(ErrorCategory category, std::string message) {
     return make_error(category, std::move(message), GSection);
 }
 
-/** Parses public gate values into the internal gate representation. */
-Status parse_gates(const uasset_ftext_decode_gates* source, Gate& gates);
-
-/** Copies a public FString value into an internal FString representation. */
-uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& out, uasset_error* error);
-
 /** Validates a serialized FString against package string limits. */
 Status validate_fstring_limits(const FString& value, const ParseLimits& limits);
 
@@ -98,7 +105,7 @@ Status validate_fstring_limits(const FString& value, const ParseLimits& limits);
 Status write_fstring_field(BinaryWriter& writer, const FString& value, const ParseLimits& limits);
 
 /** Writes one validated FName reference. */
-Status write_name_ref_field(BinaryWriter& writer, const Package& package, uasset_name_ref reference);
+Status write_name_ref_field(BinaryWriter& writer, const Package& package, NameRef reference);
 
 /** Validates a nested FText wire record with the shared gates and depth. */
 Status validate_nested_text(const Package& package, std::span<const std::uint8_t> wire,
@@ -115,19 +122,8 @@ Status validate_argument_data(const Package& package, std::span<const std::uint8
 /** Resolves a tri-state gate, failing closed when unresolved. */
 Status resolve_encode_gate(std::uint8_t gate, const char* message, bool& out);
 
-/** Encodes one FNumberFormattingOptions record using a resolved AlwaysSign flag. */
-Status write_number_options(BinaryWriter& writer, const uasset_number_formatting_options& options,
-                            bool always_sign_serialized);
-
-/** Validates the public FNumberFormattingOptions structure and its limits. */
-Status validate_number_options(const uasset_number_formatting_options& options);
-
-/** Returns the description storage for a public opaque description handle. */
-const EncodeDesc& desc_value(const uasset_ftext_encode_desc* desc);
+/** Serializes one complete structured FText record with the shared gates. */
+Status write_text_record(const Package& package, const EncodeDesc& desc, const Gate& gates,
+                         BinaryWriter& writer, std::size_t depth);
 
 } // namespace libuasset::ftext_encode_detail
-
-/** Opaque caller encoding description holding the internal tree. */
-struct uasset_ftext_encode_desc {
-    libuasset::ftext_encode_detail::EncodeDesc value;
-};

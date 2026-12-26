@@ -134,7 +134,8 @@ std::string string_text(const uasset_string& value) {
     return std::string(value.data, value.length);
 }
 
-bool dependency_contains(const uasset_package* package, uasset_dependency_class kind, const char* name) {
+bool dependency_contains(const uasset_package* package, uasset_dependency_class kind,
+                         const char* name) {
     const uint32_t count = uasset_package_dependency_count(package, kind);
     for (uint32_t index = 0U; index < count; ++index) {
         uasset_string value;
@@ -149,8 +150,8 @@ bool dependency_contains(const uasset_package* package, uasset_dependency_class 
     return false;
 }
 
-bool has_finding(const uasset_soft_dependency_report* report, uint32_t kind, const char* package_name,
-                 uint32_t flags, uint32_t entry_index) {
+bool has_finding(const uasset_soft_dependency_report* report, uint32_t kind,
+                 const char* package_name, uint32_t flags, uint32_t entry_index) {
     const uint32_t count = uasset_soft_dependency_report_count(report);
     for (uint32_t index = 0U; index < count; ++index) {
         uasset_soft_dependency_finding_info info;
@@ -159,7 +160,8 @@ bool has_finding(const uasset_soft_dependency_report* report, uint32_t kind, con
         uasset_string detail;
         std::memset(&name, 0, sizeof(name));
         std::memset(&detail, 0, sizeof(detail));
-        if (uasset_soft_dependency_report_get(report, index, &info, &name, &detail, nullptr) != UASSET_OK) {
+        if (uasset_soft_dependency_report_get(report, index, &info, &name, &detail, nullptr) !=
+            UASSET_OK) {
             continue;
         }
         const bool matches = info.struct_size == sizeof(info) && info.kind == kind &&
@@ -183,8 +185,10 @@ void test_existing_dependency_normalization_and_classes() {
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_HARD, "/Game/HardOther"));
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_HARD, "/Script/CoreUObject"));
 
-    CHECK(uasset_package_dependency_count(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION) == 2U);
-    CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
+    CHECK(uasset_package_dependency_count(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION) ==
+          2U);
+    CHECK(
+        dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Shared"));
     CHECK(!dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Self"));
 
@@ -198,7 +202,8 @@ void test_existing_dependency_normalization_and_classes() {
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_HARD, "/Game/Shared"));
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Shared"));
     // Missing external targets remain reported without error; no external package is loaded.
-    CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
+    CHECK(
+        dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
     CHECK(dependency_contains(&handle, UASSET_DEPENDENCY_SOFT_OBJECT_PATH, "/Game/SoftPath"));
 }
 
@@ -215,22 +220,24 @@ void test_soft_dependency_findings() {
     }
     CHECK(uasset_soft_dependency_report_count(report) == 14U);
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_EMPTY_DECLARATION, "", 0x1U, 2U));
-    CHECK(
-        has_finding(report, UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/Game/SoftDecl", 0x1U, 3U));
-    CHECK(
-        has_finding(report, UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/game/softdecl", 0x1U, 4U));
+    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/Game/SoftDecl", 0x1U,
+                      3U));
+    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/game/softdecl", 0x1U,
+                      4U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_SELF_REFERENCE, "/Game/Self", 0x1U, 5U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_SELF_REFERENCE, "/Game/Self", 0x2U, 6U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_PATH_WITHOUT_PACKAGE, "", 0x2U, 3U));
-    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/SoftPath", 0x2U,
-                      0U));
+    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/SoftPath",
+                      0x2U, 0U));
+    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy", 0x2U,
+                      4U));
+    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy2", 0x2U,
+                      5U));
     CHECK(
-        has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy", 0x2U, 4U));
-    CHECK(
-        has_finding(report, UASSET_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy2", 0x2U, 5U));
-    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftDecl", 0x1U, 0U));
+        has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftDecl", 0x1U, 0U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/Shared", 0x5U, 1U));
-    CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftPath", 0x2U, 2U));
+    CHECK(
+        has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftPath", 0x2U, 2U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/Legacy", 0x2U, 3U));
     CHECK(has_finding(report, UASSET_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/Legacy2", 0x2U, 4U));
 
@@ -243,10 +250,10 @@ void test_soft_dependency_findings() {
     uasset_error access_error;
     std::memset(&access_error, 0, sizeof(access_error));
     CHECK(uasset_soft_dependency_report_get(report, 99U, &sentinel_info, &name, &detail,
-                                        &access_error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &access_error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_info.kind == 0x5A5A5A5AU);
     CHECK(uasset_soft_dependency_report_get(nullptr, 0U, &sentinel_info, &name, &detail,
-                                        &access_error) == UASSET_ERROR_INVALID_ARGUMENT);
+                                            &access_error) == UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_soft_dependency_report_count(nullptr) == 0U);
     uasset_soft_dependency_report_release(nullptr);
     uasset_soft_dependency_report_release(report);
@@ -331,7 +338,8 @@ void test_clean_and_error_invariants() {
     report = reinterpret_cast<uasset_soft_dependency_report*>(static_cast<std::uintptr_t>(1U));
     CHECK(uasset_package_validate_soft_dependencies(nullptr, &report, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(report == reinterpret_cast<uasset_soft_dependency_report*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(report ==
+          reinterpret_cast<uasset_soft_dependency_report*>(static_cast<std::uintptr_t>(1U)));
     CHECK(uasset_package_validate_soft_dependencies(&empty_handle, nullptr, &error) ==
           UASSET_ERROR_INVALID_ARGUMENT);
 }

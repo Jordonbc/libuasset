@@ -1,8 +1,8 @@
 #include <libuasset/advanced/objects/object_graph.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
-#include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -150,7 +150,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     package->package.summary.byte_swapped = swapped;
     package->package.byte_swapped = swapped;
     CHECK(uasset_package_declare_custom_version(package.get(), kCoreKey, kCoreFPropertiesVersion,
-                                            nullptr) == UASSET_OK);
+                                                nullptr) == UASSET_OK);
     for (std::uint32_t index = 0U; index < N_NAME_COUNT; ++index) {
         std::uint32_t added = 0U;
         CHECK(uasset_package_add_name(package.get(), GNames[index], &added, nullptr) == UASSET_OK);
@@ -178,7 +178,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     entry.script_serialization_end_offset = exact_uclass ? 0 : script_end;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == UASSET_OK &&
+                                    &export_index, nullptr) == UASSET_OK &&
           export_index == 0U);
     return package;
 }
@@ -197,7 +197,7 @@ void add_cdo_export(uasset_package* package, bool swapped) {
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
     CHECK(uasset_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
-                                nullptr) == UASSET_OK &&
+                                    nullptr) == UASSET_OK &&
           export_index == 1U);
 }
 
@@ -252,8 +252,8 @@ void test_native_struct(bool swapped) {
     }
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size,
+                                            nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
     uasset_object_graph* graph = nullptr;
     CHECK(uasset_package_build_object_graph(package.get(), &graph, nullptr) == UASSET_OK &&
@@ -267,9 +267,10 @@ void test_native_struct(bool swapped) {
                              0U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kImportObjectRef, 0U) ==
           1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 1U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_OBJECT, kImportObjectRef,
-                             1U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 1U) ==
+          1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_OBJECT,
+                             kImportObjectRef, 1U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_SECONDARY_OBJECT,
                              kSelfExportRef, 1U) == 1U);
     check_native_edge_fields(graph);
@@ -314,8 +315,8 @@ void test_native_class(bool swapped) {
     add_cdo_export(package.get(), swapped);
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-          UASSET_OK);
+    CHECK(uasset_package_get_export_payload(package.get(), 0U, &before_data, &before_size,
+                                            nullptr) == UASSET_OK);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
     uasset_object_graph* graph = nullptr;
     CHECK(uasset_package_build_object_graph(package.get(), &graph, nullptr) == UASSET_OK &&
@@ -328,22 +329,23 @@ void test_native_class(bool swapped) {
     CHECK(uasset_object_graph_export_edge_count(graph, 1U) == 0U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, kImportObjectRef,
                              0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION, kSelfExportRef,
-                             0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 0U) ==
+          1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION,
+                             kSelfExportRef, 0U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, kImportObjectRef,
                              0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS, kImportObjectRef,
-                             0U) == 1U);
-    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY, kSelfExportRef,
-                             0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS,
+                             kImportObjectRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY,
+                             kSelfExportRef, 0U) == 1U);
     CHECK(count_native_edges(graph, UASSET_OBJECT_GRAPH_NATIVE_FIELD_CLASS_DEFAULT_OBJECT,
                              kCdoExportRef, 0U) == 1U);
     check_native_edge_fields(graph);
     std::uint32_t cdo_index = 0U;
     std::uint8_t found = 0U;
     CHECK(uasset_object_graph_find_class_default_object(graph, kSelfExportRef, &cdo_index, &found,
-                                                    nullptr) == UASSET_OK &&
+                                                        nullptr) == UASSET_OK &&
           found == 1U && cdo_index == 1U);
     std::int32_t cdo_class = 0;
     found = 0U;

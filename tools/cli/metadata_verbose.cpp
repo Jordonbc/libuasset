@@ -714,7 +714,7 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
             diagnostic.severity == UASSET_SEVERITY_ERROR
                 ? TextStyle::error
                 : (diagnostic.severity == UASSET_SEVERITY_WARNING ? TextStyle::warning
-                                                              : TextStyle::value);
+                                                                  : TextStyle::value);
         write_item(out, style, line, role);
     }
     std::vector<std::string> unsupported;

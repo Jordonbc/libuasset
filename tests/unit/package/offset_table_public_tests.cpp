@@ -1,6 +1,6 @@
 #include <libuasset/advanced/package/metadata_sections.h>
-#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/libuasset.h>
 
 #include <algorithm>
@@ -87,7 +87,8 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     CHECK(uasset_package_offset_table_range_count(package.get()) == 1U);
     uasset_offset_table_range_info table_range{};
     std::memset(&table_range, 0xA5, sizeof(table_range));
-    CHECK(uasset_package_get_offset_table_range(package.get(), 0U, &table_range, &error) == UASSET_OK);
+    CHECK(uasset_package_get_offset_table_range(package.get(), 0U, &table_range, &error) ==
+          UASSET_OK);
     CHECK(table_range.struct_size == static_cast<std::uint32_t>(sizeof(table_range)));
     CHECK(table_range.reserved0 == 0U);
     CHECK(table_range.offset == test_fixtures::kF1SummarySize);
@@ -95,11 +96,12 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
 
     const std::vector<std::uint8_t> replacement(replacement_size, kReplacementByte);
     CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0, 0, &error) == UASSET_OK);
+                                            replacement.size(), 0, 0, &error) == UASSET_OK);
     CHECK(uasset_package_validate(package.get(), 0U, &error) == UASSET_OK);
     data = nullptr;
     size = 0;
-    const uasset_status result = uasset_package_write_memory(package.get(), nullptr, &data, &size, &error);
+    const uasset_status result =
+        uasset_package_write_memory(package.get(), nullptr, &data, &size, &error);
     const CBuffer resized(data, uasset_buffer_release);
     CHECK(result == UASSET_OK);
     if (result != UASSET_OK || data == nullptr) {
@@ -115,7 +117,7 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0;
     CHECK(uasset_package_get_export_payload(reopened.get(), kFirstExport, &payload, &payload_size,
-                                        &error) == UASSET_OK);
+                                            &error) == UASSET_OK);
     CHECK(payload != nullptr && std::ranges::equal(std::span(payload, payload_size), replacement));
     CHECK(size + test_fixtures::kF1PayloadSize == input.size() + replacement_size);
     const std::size_t spot_start = test_fixtures::kF1SummarySize;
@@ -128,7 +130,8 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
         CHECK(uasset_package_get_offset_table_row(reopened.get(), kPayloadRowIndex, &row, &error) ==
               UASSET_OK);
         uasset_export_info exported{};
-        CHECK(uasset_package_get_export(reopened.get(), kFirstExport, &exported, &error) == UASSET_OK);
+        CHECK(uasset_package_get_export(reopened.get(), kFirstExport, &exported, &error) ==
+              UASSET_OK);
         CHECK(row.offset == kOriginalPayload &&
               row.offset == static_cast<std::uint64_t>(exported.serial_offset) &&
               row.size == replacement_size &&
@@ -159,7 +162,7 @@ void check_public_spot_resize_refusal(std::vector<std::uint8_t> bytes) {
     const std::vector<std::uint8_t> replacement(test_fixtures::kF1PayloadSize + 1U,
                                                 kReplacementByte);
     CHECK(uasset_package_set_export_payload(package.get(), kFirstExport, replacement.data(),
-                                        replacement.size(), 0, 0, &error) == UASSET_OK);
+                                            replacement.size(), 0, 0, &error) == UASSET_OK);
     uasset_write_options options;
     uasset_write_options_init(&options);
     options.verify_after_write = 0;

@@ -1,7 +1,7 @@
 #include <libuasset/advanced/package/limits.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/property/enum_property.h>
 
 #include <stdio.h>
@@ -72,7 +72,8 @@ static uasset_stored_enum_value enum_value(uint32_t kind, int32_t index, int32_t
     return result;
 }
 
-static uasset_package* fixture(const uint8_t* payload, size_t n, const uasset_tagged_stream_range* range) {
+static uasset_package* fixture(const uint8_t* payload, size_t n,
+                               const uasset_tagged_stream_range* range) {
     const char* names[] = {"None",
                            "/Script/CoreUObject",
                            "Package",
@@ -133,7 +134,8 @@ static void enum_schema_members_are_independent_of_tag_limit(void) {
     uasset_parse_limits_init(&limits);
     limits.max_property_tags = 1U;
     uasset_error error = {0};
-    uasset_package* loaded = uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, &error);
+    uasset_package* loaded =
+        uasset_package_open_memory_with_limits(bytes, count, NULL, &limits, &error);
     CHECK(loaded != NULL);
     if (loaded != NULL) {
         static const uasset_enum_member members[] = {
@@ -147,7 +149,7 @@ static void enum_schema_members_are_independent_of_tag_limit(void) {
         uasset_stored_enum_value raw_value = {0};
         uasset_enum_resolved_value resolved = {0};
         CHECK(uasset_package_get_enum_property_resolved(loaded, &range, 0U, &schema, &raw_value,
-                                                    &resolved, &error) == UASSET_OK);
+                                                        &resolved, &error) == UASSET_OK);
         CHECK(resolved.resolution == UASSET_ENUM_RESOLUTION_MEMBER && resolved.value == 0);
         uasset_package_release(loaded);
     }
@@ -169,8 +171,8 @@ static uasset_package* reopen(uasset_package* p) {
 static void same(uasset_package* p, const uint8_t* raw, size_t n) {
     const uint8_t* view = NULL;
     size_t size = 0;
-    CHECK(uasset_package_get_export_payload(p, 0, &view, &size, NULL) == UASSET_OK && view && size == n &&
-          memcmp(view, raw, n) == 0);
+    CHECK(uasset_package_get_export_payload(p, 0, &view, &size, NULL) == UASSET_OK && view &&
+          size == n && memcmp(view, raw, n) == 0);
 }
 
 static void roundtrip(void) {
@@ -200,33 +202,37 @@ static void roundtrip(void) {
     CHECK(uasset_package_get_enum_property(p, &range, 1, &out, NULL) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION &&
           out.kind == 0);
-    CHECK(uasset_package_get_byte_property(p, &range, 2, &b, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(uasset_package_get_byte_property(p, &range, 2, &b, NULL) ==
+              UASSET_ERROR_UNSUPPORTED_OPERATION &&
           b == 0xff);
-    CHECK(uasset_package_set_byte_property(p, &range, 2, 0x38, NULL) == UASSET_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(uasset_package_set_byte_property(p, &range, 2, 0x38, NULL) ==
+          UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(uasset_package_get_enum_property(p, &range, 2, &out, NULL) == UASSET_OK &&
-          out.kind == UASSET_ENUM_BYTE_BACKED && out.entry.index == ENTRY && out.entry.number == 0 &&
-          out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH && out.enum_path.number == 0 &&
-          out.has_underlying_type == 0);
+          out.kind == UASSET_ENUM_BYTE_BACKED && out.entry.index == ENTRY &&
+          out.entry.number == 0 && out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH &&
+          out.enum_path.number == 0 && out.has_underlying_type == 0);
     CHECK(uasset_package_get_enum_property(p, &range, 3, &out, NULL) == UASSET_OK &&
-          out.kind == UASSET_ENUM_STRONG && out.entry.index == UNKNOWN_ENTRY && out.entry.number == 9 &&
-          out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH && out.enum_path.number == 0 &&
-          out.has_underlying_type == 1 && out.underlying_type.index == INT_TYPE &&
-          out.underlying_type.number == 0);
+          out.kind == UASSET_ENUM_STRONG && out.entry.index == UNKNOWN_ENTRY &&
+          out.entry.number == 9 && out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH &&
+          out.enum_path.number == 0 && out.has_underlying_type == 1 &&
+          out.underlying_type.index == INT_TYPE && out.underlying_type.number == 0);
     uasset_string enum_text = {0};
     CHECK(uasset_package_resolve_name(p, out.enum_path, &enum_text, NULL) == UASSET_OK &&
           enum_text.data != NULL && strcmp(enum_text.data, "/Script/Test.EState") == 0);
     uasset_string_release(&enum_text);
     uasset_string underlying_text = {0};
-    CHECK(uasset_package_resolve_name(p, out.underlying_type, &underlying_text, NULL) == UASSET_OK &&
+    CHECK(uasset_package_resolve_name(p, out.underlying_type, &underlying_text, NULL) ==
+              UASSET_OK &&
           underlying_text.data != NULL && strcmp(underlying_text.data, "IntProperty") == 0);
     uasset_string_release(&underlying_text);
     const uasset_stored_enum_value for_byte = enum_value(UASSET_ENUM_BYTE_BACKED, UNKNOWN_ENTRY, 4);
     const uasset_stored_enum_value for_strong = enum_value(UASSET_ENUM_STRONG, 0, 0);
-    CHECK(uasset_package_set_enum_property(p, &range, 3, for_byte, NULL) == UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_enum_property(p, &range, 3, for_byte, NULL) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_set_enum_property(p, &range, 0, for_strong, NULL) ==
           UASSET_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(uasset_package_set_enum_property(p, &range, 3, enum_value(UASSET_ENUM_STRONG, 999, 0), NULL) ==
-          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_set_enum_property(p, &range, 3, enum_value(UASSET_ENUM_STRONG, 999, 0),
+                                           NULL) == UASSET_ERROR_INVALID_ARGUMENT);
     same(p, raw, n);
     CHECK(uasset_package_set_byte_property(p, &range, 1, 0xbc, NULL) == UASSET_OK);
     CHECK(uasset_package_set_enum_property(p, &range, 2, for_byte, NULL) == UASSET_OK);
@@ -269,8 +275,8 @@ static void reject(uint8_t type, uint8_t children, uint8_t path, uint8_t underly
         uasset_stored_enum_value out = {0};
         CHECK(uasset_package_get_enum_property(p, &range, 0, &out, NULL) == want && out.kind == 0 &&
               out.entry.index == 0);
-        CHECK(uasset_package_set_enum_property(p, &range, 0, enum_value(UASSET_ENUM_STRONG, 0, 0), NULL) ==
-              want);
+        CHECK(uasset_package_set_enum_property(p, &range, 0, enum_value(UASSET_ENUM_STRONG, 0, 0),
+                                               NULL) == want);
     } else {
         uint8_t out = 99;
         CHECK(uasset_package_get_byte_property(p, &range, 0, &out, NULL) == want && out == 99);

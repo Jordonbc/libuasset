@@ -64,8 +64,8 @@ void test_strproperty_allocation_error_propagation(const uasset_blueprint_graph*
         uasset_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> uasset_status {
-            return uasset_blueprint_graph_get_string(node_graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT,
-                                                 &outputs.value, &error);
+            return uasset_blueprint_graph_get_string(
+                node_graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT, &outputs.value, &error);
         });
         end_injection();
         CHECK(!result.escaped_exception);
@@ -98,7 +98,8 @@ void test_strproperty_allocation_error_propagation(const uasset_blueprint_graph*
     CHECK(live_allocations() == baseline);
 }
 
-void test_graph_getters(const uasset_blueprint_graph* graph, const uasset_blueprint_graph* node_graph) {
+void test_graph_getters(const uasset_blueprint_graph* graph,
+                        const uasset_blueprint_graph* node_graph) {
     sweep_case<GraphInfoOutputs>(
         "uasset_blueprint_graph_get_info",
         [graph](GraphInfoOutputs& o, uasset_error* e) {
@@ -155,7 +156,8 @@ void test_graph_getters(const uasset_blueprint_graph* graph, const uasset_bluepr
     sweep_case<CountOutputs>(
         "uasset_blueprint_graph_ref_array_count",
         [graph](CountOutputs& o, uasset_error* e) {
-            return uasset_blueprint_graph_ref_array_count(graph, UASSET_BLUEPRINT_FIELD_NODES, &o.count, e);
+            return uasset_blueprint_graph_ref_array_count(graph, UASSET_BLUEPRINT_FIELD_NODES,
+                                                          &o.count, e);
         },
         [](const CountOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -167,15 +169,16 @@ void test_graph_getters(const uasset_blueprint_graph* graph, const uasset_bluepr
     sweep_case<RefOutputs>(
         "uasset_blueprint_graph_ref_array_get",
         [graph](RefOutputs& o, uasset_error* e) {
-            return uasset_blueprint_graph_ref_array_get(graph, UASSET_BLUEPRINT_FIELD_NODES, 0U, &o.ref, e);
+            return uasset_blueprint_graph_ref_array_get(graph, UASSET_BLUEPRINT_FIELD_NODES, 0U,
+                                                        &o.ref, e);
         },
         [](const RefOutputs&, const SweepResult&) {}, [](RefOutputs&) {});
 
     sweep_case<StringOutputs>(
         "uasset_blueprint_graph_get_string",
         [node_graph](StringOutputs& o, uasset_error* e) {
-            return uasset_blueprint_graph_get_string(node_graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT,
-                                                 &o.value, e);
+            return uasset_blueprint_graph_get_string(
+                node_graph, UASSET_BLUEPRINT_FIELD_NODE_COMMENT, &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { uasset_string_release(&o.value); });
@@ -208,7 +211,7 @@ int main() {
         "uasset_blueprint_decode_graph",
         [&fixture](GraphPointerOutputs& o, uasset_error* e) {
             return uasset_blueprint_decode_graph(fixture.package.package, fixture.graph_export,
-                                             &fixture.format, &o.graph, e);
+                                                 &fixture.format, &o.graph, e);
         },
         [](const GraphPointerOutputs& o, const SweepResult& r) {
             if (r.status == UASSET_OK) {
@@ -220,10 +223,10 @@ int main() {
     uasset_error error{};
     uasset_blueprint_graph* graph = nullptr;
     uasset_blueprint_graph* node_graph = nullptr;
-    CHECK(uasset_blueprint_decode_graph(fixture.package.package, fixture.graph_export, &fixture.format,
-                                    &graph, &error) == UASSET_OK);
-    CHECK(uasset_blueprint_decode_graph(fixture.package.package, fixture.node_export, &fixture.format,
-                                    &node_graph, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_graph(fixture.package.package, fixture.graph_export,
+                                        &fixture.format, &graph, &error) == UASSET_OK);
+    CHECK(uasset_blueprint_decode_graph(fixture.package.package, fixture.node_export,
+                                        &fixture.format, &node_graph, &error) == UASSET_OK);
     if (graph != nullptr && node_graph != nullptr) {
         test_graph_getters(graph, node_graph);
     }

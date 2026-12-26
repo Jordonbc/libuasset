@@ -1,7 +1,7 @@
-#include <libuasset/advanced/property/container_semantics.h>
-#include <libuasset/advanced/package/raw.h>
-#include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/name_table.h>
+#include <libuasset/advanced/package/object_tables.h>
+#include <libuasset/advanced/package/raw.h>
+#include <libuasset/advanced/property/container_semantics.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -98,7 +98,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream) {
     }
     std::uint32_t index = 0U;
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) != UASSET_OK) {
+        if (uasset_package_add_name(fixture.owner.get(), GNames[name], &index, nullptr) !=
+            UASSET_OK) {
             return fixture;
         }
     }
@@ -127,7 +128,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     if (uasset_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
-                              fixture.payload.size(), &index, nullptr) != UASSET_OK) {
+                                  fixture.payload.size(), &index, nullptr) != UASSET_OK) {
         return fixture;
     }
     fixture.owner->package.summary.versions.ue4 = static_cast<std::int32_t>(kUe4Version);
@@ -180,8 +181,8 @@ bool test_legacy_byte_container_schema() {
         CHECK(fixture.owner != nullptr);
 
         uasset_property_value* ambiguous = nullptr;
-        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &ambiguous,
-                                               nullptr) == UASSET_OK &&
+        CHECK(uasset_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U,
+                                                   &ambiguous, nullptr) == UASSET_OK &&
               ambiguous != nullptr);
         const uasset_value_node_info unknown = node_at(ambiguous, 0U);
         CHECK(unknown.kind == UASSET_VALUE_UNKNOWN && unknown.value_size == 5U);
@@ -192,13 +193,13 @@ bool test_legacy_byte_container_schema() {
         array_schema.child_count = 1U;
         array_schema.children = &byte_schema;
         uasset_property_value* decoded = nullptr;
-        CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                            &array_schema, &decoded,
-                                                            nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range,
+                                                                0U, &array_schema, &decoded,
+                                                                nullptr) == UASSET_OK);
         CHECK(decoded != nullptr);
         const uasset_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
-              root.value_size == 5U);
+        CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 1U &&
+              root.child_count == 1U && root.value_size == 5U);
         const uasset_value_node_info element = node_at(decoded, root.first_child);
         CHECK(element.kind == UASSET_VALUE_UINT8 && element.byte_value == kPlainByteValue &&
               element.role == UASSET_VALUE_ROLE_ELEMENT && element.value_size == 1U);
@@ -221,13 +222,13 @@ bool test_legacy_byte_container_schema() {
         array_schema.child_count = 1U;
         array_schema.children = &byte_schema;
         uasset_property_value* decoded = nullptr;
-        CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                            &array_schema, &decoded,
-                                                            nullptr) == UASSET_OK);
+        CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range,
+                                                                0U, &array_schema, &decoded,
+                                                                nullptr) == UASSET_OK);
         CHECK(decoded != nullptr);
         const uasset_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
-              root.value_size == 12U);
+        CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 1U &&
+              root.child_count == 1U && root.value_size == 12U);
         const uasset_value_node_info element = node_at(decoded, root.first_child);
         CHECK(element.kind == UASSET_VALUE_ENUM && element.has_name_ref != 0U &&
               element.name_ref.index == static_cast<std::int32_t>(N_EVALUE) &&
@@ -262,14 +263,15 @@ bool test_legacy_nested_container_schema() {
     outer_schema.children = &inner_schema;
     uasset_property_value* decoded = nullptr;
     CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &outer_schema, &decoded, nullptr) == UASSET_OK);
+                                                            &outer_schema, &decoded,
+                                                            nullptr) == UASSET_OK);
     CHECK(decoded != nullptr);
     const uasset_value_node_info root = node_at(decoded, 0U);
     CHECK(root.kind == UASSET_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
           root.value_size == 16U);
     const uasset_value_node_info inner = node_at(decoded, root.first_child);
-    CHECK(inner.kind == UASSET_VALUE_ARRAY && inner.element_count == 2U && inner.child_count == 2U &&
-          inner.value_size == 12U);
+    CHECK(inner.kind == UASSET_VALUE_ARRAY && inner.element_count == 2U &&
+          inner.child_count == 2U && inner.value_size == 12U);
     const uasset_value_node_info first = node_at(decoded, inner.first_child);
     CHECK(first.kind == UASSET_VALUE_INT32 && first.numeric.value.i32 == kNestedFirstInteger);
     const uasset_value_node_info second = node_at(decoded, first.next_sibling);
@@ -299,36 +301,37 @@ bool test_schema_mismatch_and_failure_invariants() {
         reinterpret_cast<uasset_property_value*>(static_cast<std::uintptr_t>(1U));
     uasset_property_value* output = sentinel;
     CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &array_int_schema, &output,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                            &array_int_schema, &output, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
+          output == sentinel);
+    output = sentinel;
+    CHECK(uasset_package_decode_container_value_with_schema(
+              fixture.owner.get(), &fixture.range, 0U, &missing_child_schema, &output, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
+          output == sentinel);
+    output = sentinel;
+    CHECK(uasset_package_decode_container_value_with_schema(
+              fixture.owner.get(), &fixture.range, 0U, &not_container_schema, &output, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     output = sentinel;
     CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &missing_child_schema, &output,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
-          output == sentinel);
-    output = sentinel;
-    CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &not_container_schema, &output,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
-          output == sentinel);
-    output = sentinel;
-    CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &byte_schema, &output,
-                                                        nullptr) == UASSET_ERROR_SCHEMA_UNRESOLVED &&
+                                                            &byte_schema, &output, nullptr) ==
+              UASSET_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &byte_schema, nullptr,
-                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
-    CHECK(uasset_package_decode_container_value_with_schema(nullptr, &fixture.range, 0U, &byte_schema,
-                                                        &output,
-                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                            &byte_schema, nullptr, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
+    CHECK(uasset_package_decode_container_value_with_schema(nullptr, &fixture.range, 0U,
+                                                            &byte_schema, &output, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     CHECK(uasset_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        nullptr, &output,
-                                                        nullptr) == UASSET_ERROR_INVALID_ARGUMENT);
+                                                            nullptr, &output, nullptr) ==
+          UASSET_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) == UASSET_OK &&
+    CHECK(uasset_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
+              UASSET_OK &&
           bytes != nullptr && size == fixture.payload.size() &&
           std::memcmp(bytes, fixture.payload.data(), size) == 0);
 
@@ -346,7 +349,7 @@ bool test_schema_mismatch_and_failure_invariants() {
     CHECK(scalar.owner != nullptr);
     output = sentinel;
     CHECK(uasset_package_decode_container_value_with_schema(scalar.owner.get(), &scalar.range, 0U,
-                                                        &byte_schema, &output, nullptr) ==
+                                                            &byte_schema, &output, nullptr) ==
               UASSET_ERROR_UNSUPPORTED_OPERATION &&
           output == sentinel);
     return true;

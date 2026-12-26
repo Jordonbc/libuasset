@@ -45,21 +45,18 @@ typedef struct uasset_tagged_transform_value {
  * member lengths return MALFORMED_PROPERTY. Unsupported tag forms or type
  * trees return UNSUPPORTED_OPERATION. On failure out is unchanged.
  * error may be NULL. */
-UASSET_API uasset_status uasset_package_get_tagged_transform(uasset_package* package,
-                                                 const uasset_tagged_stream_range* outer,
-                                                 uint32_t property_index,
-                                                 uasset_tagged_transform_value* out, uasset_error* error);
+UASSET_API uasset_status uasset_package_get_tagged_transform(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t property_index,
+    uasset_tagged_transform_value* out, uasset_error* error);
 
 /** Replace exactly one already serialized member selected by a single
  * UASSET_TRANSFORM_* value. Its kind and component width must match the stored
  * member. An omitted/skipped member cannot be inserted. This never changes
  * the export's byte length, any tag, or any other member bytes. No mutation
  * occurs on error; persist with the normal package writer. error may be NULL. */
-UASSET_API uasset_status uasset_package_set_tagged_transform_member(uasset_package* package,
-                                                        const uasset_tagged_stream_range* outer,
-                                                        uint32_t property_index, uint32_t member,
-                                                        const uasset_float_struct_value* value,
-                                                        uasset_error* error);
+UASSET_API uasset_status uasset_package_set_tagged_transform_member(
+    uasset_package* package, const uasset_tagged_stream_range* outer, uint32_t property_index,
+    uint32_t member, const uasset_float_struct_value* value, uasset_error* error);
 
 #ifdef __cplusplus
 }
