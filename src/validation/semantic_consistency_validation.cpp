@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "validation/semantic_consistency_validation.h"
 
 #include <cstdint>

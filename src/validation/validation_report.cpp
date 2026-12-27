@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "validation/validation_report.h"
 
 #include <array>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/world_partition_validation_scan.h"
 
 #include <cstddef>

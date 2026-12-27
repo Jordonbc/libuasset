@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "schema/class_schema.h"
 
 #include <cstddef>

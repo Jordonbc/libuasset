@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/world_partition_native_decode.h"
 
 #include "core/parse_limits.h"

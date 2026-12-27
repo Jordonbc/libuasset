@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/tagged_reconstruction_proof.h"
 
 #include <string_view>

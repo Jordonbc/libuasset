@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/reference_value_codec.h"
 
 #include <algorithm>

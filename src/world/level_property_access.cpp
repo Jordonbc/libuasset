@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/level_property_access.h"
 
 #include <cmath>

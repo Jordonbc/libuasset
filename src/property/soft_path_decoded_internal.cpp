@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/soft_path_decoded_internal.h"
 
 #include <utility>

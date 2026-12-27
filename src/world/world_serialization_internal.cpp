@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/world_serialization_internal.h"
 
 #include <limits>

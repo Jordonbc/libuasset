@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "validation/soft_dependency_validation.h"
 
 #include <string_view>

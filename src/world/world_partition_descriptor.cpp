@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/world_partition_descriptor.h"
 
 #include <array>

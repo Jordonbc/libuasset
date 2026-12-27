@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "schema/struct_schema_resolution_internal.h"
 
 #include <cstdint>

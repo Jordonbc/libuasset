@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/top_level_asset_path_value.h"
 
 #include <cstddef>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "world/world_reflected_codec.h"
 
 #include "format/binary_io.h"
