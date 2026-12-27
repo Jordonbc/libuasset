@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/api/c_abi_acceptance_fixture.h"
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/package/raw.h>

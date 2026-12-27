@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/blueprint/animation_blueprint.h>
 
 #include <cstdint>

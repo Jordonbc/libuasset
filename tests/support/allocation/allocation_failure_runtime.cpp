@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/allocation/allocation_failure_support.h"
 
 /**

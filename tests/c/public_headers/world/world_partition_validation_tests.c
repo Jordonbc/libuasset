@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/world/world_partition_validation.h>
 
 static uasset_status exists_probe(void* user_data, const char* package_path, uint8_t* out_exists,

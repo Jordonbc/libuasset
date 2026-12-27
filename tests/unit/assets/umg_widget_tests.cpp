@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/umg.h>
 #include <libuasset/advanced/package/name_table.h>
 #include <libuasset/advanced/package/object_tables.h>

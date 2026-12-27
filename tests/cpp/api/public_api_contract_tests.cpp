@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/libuasset.h>
 
 #include <libuasset/advanced/assets/ai_input_assets.h>

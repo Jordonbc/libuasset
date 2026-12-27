@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/objects/native_object.h>
 #include <libuasset/advanced/objects/object_graph.h>
 #include <libuasset/advanced/package/custom_versions.h>

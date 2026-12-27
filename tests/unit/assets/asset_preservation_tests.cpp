@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/asset_preservation.h>
 #include <libuasset/advanced/package/bulk_data.h>
 #include <libuasset/advanced/package/custom_versions.h>

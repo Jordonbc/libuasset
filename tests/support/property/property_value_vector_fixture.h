@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef PROPERTY_VALUE_VECTOR_FIXTURE_H
 #define PROPERTY_VALUE_VECTOR_FIXTURE_H
 

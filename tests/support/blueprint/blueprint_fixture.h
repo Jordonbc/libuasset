@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef LIBUASSET_BLUEPRINT_FIXTURE_H
 #define LIBUASSET_BLUEPRINT_FIXTURE_H
 

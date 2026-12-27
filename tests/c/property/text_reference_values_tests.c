@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/property/property_value_fixture.h"
 
 #include <libuasset/advanced/property/delegates.h>

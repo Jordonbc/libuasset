@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/package/package_scale_probe.h"
 
 namespace {

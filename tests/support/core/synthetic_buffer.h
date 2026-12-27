@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #pragma once
 
 // Test-only synthetic state machine used to exercise RapidCheck's stateful

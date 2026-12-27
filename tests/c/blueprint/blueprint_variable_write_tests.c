@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/blueprint/blueprint_fixture.h"
 #include "support/blueprint/blueprint_write_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint_object_write.h>

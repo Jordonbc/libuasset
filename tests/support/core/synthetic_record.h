@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #pragma once
 
 // Test-only synthetic record format used to exercise the testing infrastructure.

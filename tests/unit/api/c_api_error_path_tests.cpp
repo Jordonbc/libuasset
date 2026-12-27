@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/audio_assets.h>
 #include <libuasset/advanced/objects/object_graph.h>
 #include <libuasset/advanced/package/name_table.h>

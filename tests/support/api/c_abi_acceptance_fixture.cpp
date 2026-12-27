@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "c_abi_acceptance_fixture.h"
 
 #include <cstddef>

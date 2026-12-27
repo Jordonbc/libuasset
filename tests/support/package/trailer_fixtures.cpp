@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/package/trailer_fixtures.h"
 
 #include <span>

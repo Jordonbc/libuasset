@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef LIBUASSET_TESTS_TEST_REGISTRY_H
 #define LIBUASSET_TESTS_TEST_REGISTRY_H
 

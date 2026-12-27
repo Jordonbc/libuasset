@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/capabilities.h>
 #include <libuasset/advanced/package/limits.h>
 #include <libuasset/advanced/package/name_table.h>

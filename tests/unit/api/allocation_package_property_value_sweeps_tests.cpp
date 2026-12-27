@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/property/value_convert.h>
 #include <libuasset/advanced/property/values.h>
 #include <libuasset/libuasset.h>

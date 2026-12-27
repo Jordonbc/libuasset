@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "core/error.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"

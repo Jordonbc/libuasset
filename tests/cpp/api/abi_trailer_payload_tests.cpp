@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/package/trailer.h>

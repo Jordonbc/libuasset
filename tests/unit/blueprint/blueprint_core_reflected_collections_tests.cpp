@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/common/c_api_internal.h"
 #include "support/blueprint/blueprint_fixture.h"
 #include <libuasset/advanced/blueprint/blueprint.h>

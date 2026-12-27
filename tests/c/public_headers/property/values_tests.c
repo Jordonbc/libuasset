@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/property/values.h>
 
 static uasset_status unused_resolver(void* user_data, const char* enum_path,

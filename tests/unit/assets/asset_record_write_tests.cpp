@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/common/c_api_internal.h"
 #include <libuasset/advanced/assets/data_asset.h>
 #include <libuasset/advanced/assets/data_table.h>
