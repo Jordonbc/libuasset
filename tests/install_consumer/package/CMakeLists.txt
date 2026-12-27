@@ -68,8 +68,8 @@ endif()
 endforeach()
 
 set(LIBUASSET_CONSUMER_SOURCE "${CMAKE_CURRENT_LIST_DIR}/consumer.c")
-# LIBUASSET_REPO_ROOT is used here for the fixture and below for README.md. The
-# installed package remains the only libuasset include path and library link.
+# LIBUASSET_REPO_ROOT is used here for the fixture and below for the C example.
+# The installed package remains the only libuasset include path and library link.
 # Compile the shared synthetic C ABI fixture from repository test support as a
 # separate object library, so the consumer stays strict C11 while only the
 # fixture is C++ and no second executable or fixture copy is introduced. No
@@ -92,35 +92,16 @@ $<TARGET_OBJECTS:libuasset_install_consumer_fixture>)
 target_include_directories(libuasset_install_consumer PRIVATE
 "${LIBUASSET_REPO_ROOT}/tests")
 
-# Compile and link the README C11 example verbatim against the installed
-# package. Its placeholder export/property values are not runnable, so only
-# strict C11 compilation and linking are checked here.
-set(_readme "${LIBUASSET_REPO_ROOT}/README.md")
-if(NOT LIBUASSET_REPO_ROOT OR NOT EXISTS "${_readme}")
-message(FATAL_ERROR "README.md not found: ${_readme}")
+# Compile and link the existing C example verbatim against the installed
+# package as strict C11.
+set(_example_source "${LIBUASSET_REPO_ROOT}/Examples/validate_package.c")
+if(NOT LIBUASSET_REPO_ROOT OR NOT EXISTS "${_example_source}")
+message(FATAL_ERROR
+"Example source not found under ${LIBUASSET_REPO_ROOT}: ${_example_source}")
 endif()
-file(READ "${_readme}" _readme_content)
-string(FIND "${_readme_content}" "#### C11 example: discover, lookup, resolve, edit, save and reopen\n"
-_readme_heading)
-if(_readme_heading EQUAL -1)
-message(FATAL_ERROR "README C11 example heading not found")
-endif()
-string(SUBSTRING "${_readme_content}" ${_readme_heading} -1 _readme_tail)
-string(FIND "${_readme_tail}" "```c\n" _readme_open)
-if(_readme_open EQUAL -1)
-message(FATAL_ERROR "README C11 example code block not found")
-endif()
-math(EXPR _readme_start "${_readme_open} + 5")
-string(SUBSTRING "${_readme_tail}" ${_readme_start} -1 _readme_code_tail)
-string(FIND "${_readme_code_tail}" "\n```" _readme_close)
-if(_readme_close EQUAL -1)
-message(FATAL_ERROR "README C11 example code block is not closed")
-endif()
-string(SUBSTRING "${_readme_code_tail}" 0 ${_readme_close} _readme_example)
-set(_readme_source "${CMAKE_CURRENT_BINARY_DIR}/readme_example.c")
-file(WRITE "${_readme_source}" "${_readme_example}\n")
-add_executable(libuasset_readme_example "${_readme_source}")
-target_link_libraries(libuasset_readme_example PRIVATE ${_library_target})
+add_executable(libuasset_install_example_validate_package "${_example_source}")
+target_link_libraries(libuasset_install_example_validate_package
+PRIVATE ${_library_target})
 
 # Discover every installed public header, including generated version.h.
 file(GLOB_RECURSE _public_headers
@@ -169,8 +150,8 @@ add_library(libuasset_header_cpp_checks OBJECT ${_header_cpp_sources})
 target_link_libraries(libuasset_header_cpp_checks PRIVATE ${_library_target})
 
 target_link_libraries(libuasset_install_consumer PRIVATE ${_library_target})
-foreach(_target IN ITEMS libuasset_install_consumer libuasset_readme_example
-libuasset_header_checks)
+foreach(_target IN ITEMS libuasset_install_consumer
+libuasset_install_example_validate_package libuasset_header_checks)
 set_target_properties(${_target} PROPERTIES
 C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 endforeach()
