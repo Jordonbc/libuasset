@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/animation_sequence_bounds.h>
 #include <libuasset/advanced/package/asset_preservation.h>
 #include <libuasset/advanced/package/export_prefix.h>

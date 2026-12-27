@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/data_table.h>
 #include <libuasset/advanced/package/raw.h>
 #include <libuasset/advanced/schema/external_schema.h>

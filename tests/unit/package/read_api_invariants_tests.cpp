@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/objects/object_payload.h>
 #include <libuasset/advanced/package/alignment_inspection.h>
 #include <libuasset/advanced/package/name_table.h>

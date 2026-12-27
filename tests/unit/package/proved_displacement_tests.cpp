@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/package/raw.h>

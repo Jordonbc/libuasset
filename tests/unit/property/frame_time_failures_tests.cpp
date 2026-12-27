@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/property/frame_time_stream_fixture.h"
 
 bool expect_frame_time_failure(const FrameTimeOptions& options, bool modern, bool swapped,

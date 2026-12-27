@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/package/binary_primitives.h>
 #include <libuasset/advanced/package/compressed_buffer.h>

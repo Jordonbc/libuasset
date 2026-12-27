@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/property/ftext_encode_fixture.h"
 #include <libuasset/advanced/property/ftext.h>
 

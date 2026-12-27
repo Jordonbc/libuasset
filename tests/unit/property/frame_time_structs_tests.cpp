@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/property/frame_time_stream_fixture.h"
 #include <libuasset/advanced/package/raw.h>
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/blueprint/blueprint_objects.h>
 #include <libuasset/advanced/property/ftext.h>

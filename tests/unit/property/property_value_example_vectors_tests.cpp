@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/package/golden_packages.h"
 #include "support/property/property_value_vector_fixture.h"
 

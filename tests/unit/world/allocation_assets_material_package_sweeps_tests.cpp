@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/allocation/allocation_assets_package_fixtures.h"
 
 #include <libuasset/advanced/assets/animation_sequence_bounds.h>

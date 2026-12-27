@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "support/allocation/allocation_assets_ai_table_fixtures.h"
 #include "support/allocation/allocation_assets_data_inspection_fixtures.h"
 #include <libuasset/advanced/package/name_types.h>
