@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/property/soft_path.h>

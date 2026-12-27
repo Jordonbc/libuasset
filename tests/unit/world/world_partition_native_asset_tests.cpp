@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/world/world_partition.h>
