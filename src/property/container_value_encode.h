@@ -9,7 +9,6 @@
 #include "core/error.h"
 #include "core/numeric_types.h"
 #include "package/package.h"
-#include <libuasset/libuasset.h>
 
 namespace libuasset {
 
@@ -72,17 +71,19 @@ enum class ContainerEditOperation : std::uint32_t {
 
 enum class ContainerEditFlag : std::uint32_t { none = 0U, removal_list = 1U << 0 };
 
-/** Private struct-element callback contract (canonical public signatures). */
-using ContainerStructDecodeCallback = uasset_status (*)(void* user, const uasset_package* package,
-                                                        std::uint8_t swapped, const void* schema,
-                                                        const std::uint8_t* data, std::size_t size,
-                                                        std::size_t* out_consumed,
-                                                        uasset_error* error);
-using ContainerStructEncodeCallback = uasset_status (*)(void* user, const uasset_package* package,
-                                                        std::uint8_t swapped, const void* schema,
-                                                        const void* context,
-                                                        const std::uint8_t** out_data,
-                                                        std::size_t* out_size, uasset_error* error);
+/** Private opaque package handle used only to forward struct callbacks. */
+struct PackageCallbackHandle;
+
+/** Private struct-element callback contract operating on internal types. */
+using ContainerStructDecodeCallback = Status (*)(void* user, const PackageCallbackHandle* package,
+                                                 std::uint8_t swapped, const void* schema,
+                                                 const std::uint8_t* data, std::size_t size,
+                                                 std::size_t* out_consumed);
+
+using ContainerStructEncodeCallback = Status (*)(void* user, const PackageCallbackHandle* package,
+                                                 std::uint8_t swapped, const void* schema,
+                                                 const void* context, const std::uint8_t** out_data,
+                                                 std::size_t* out_size);
 
 struct ContainerStructCodec {
     void* user = nullptr;
@@ -90,9 +91,6 @@ struct ContainerStructCodec {
     ContainerStructDecodeCallback decode = nullptr;
     ContainerStructEncodeCallback encode = nullptr;
 };
-
-/** Private opaque package handle used only to forward struct callbacks. */
-struct PackageCallbackHandle;
 
 /** Shared default limits for container value operations. */
 inline constexpr std::size_t GDefaultMaxContainerDepth = 32U;

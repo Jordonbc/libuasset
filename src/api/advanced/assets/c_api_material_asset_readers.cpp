@@ -1,5 +1,6 @@
 #include <libuasset/advanced/assets/material_asset_readers.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -9,14 +10,14 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "assets/asset_wire_codecs.h"
+#include "assets/material_field_decode.h"
 #include "package/package.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/property/object_properties.h>
 
 namespace {
 
-using libuasset::BinaryReader;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_error_status;
@@ -29,25 +30,25 @@ constexpr const char* kMaterialSection = "material-asset-readers";
 constexpr const char* kAssetImportDataClassPath = "/Script/Engine.AssetImportData";
 /** Documented base asset-user-data class path. */
 constexpr const char* kAssetUserDataBaseClassPath = "/Script/Engine.AssetUserData";
-/** Size of a generic bool32 field in bytes. */
-constexpr std::size_t kBool32Size = 4U;
-/** Size of a packed FColor uint32 word in bytes. */
-constexpr std::size_t kColorWordSize = 4U;
 
-/** Calls existing FString import-data decoder while allowing a skipped text output. */
+/** Decodes the optional JSON FString while allowing a skipped text output. */
 uasset_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t size,
                                  uint8_t has_json_blob_gate, uasset_string* out_json,
                                  size_t* out_consumed, uasset_error* error) {
-    if (out_json != nullptr) {
-        return uasset_asset_import_data_decode(swapped, data, size, has_json_blob_gate, out_json,
-                                               out_consumed, error);
+    const ValueResult<std::string> json = libuasset::asset_wire::decode_import_data_json(
+        swapped != 0U, std::span<const std::uint8_t>(data, size),
+        has_json_blob_gate != 0U, *out_consumed, kMaterialSection);
+    if (!json) {
+        return set_error(error, json.error());
     }
-    uasset_string temporary;
-    std::memset(&temporary, 0, sizeof(temporary));
-    const uasset_status status = uasset_asset_import_data_decode(
-        swapped, data, size, has_json_blob_gate, &temporary, out_consumed, error);
-    uasset_string_release(&temporary);
-    return status;
+    if (out_json != nullptr) {
+        const uasset_status status =
+            libuasset::c_api_detail::make_uasset_string(*json, out_json, error);
+        if (status != UASSET_OK) {
+            return status;
+        }
+    }
+    return UASSET_OK;
 }
 
 } // namespace
@@ -62,27 +63,21 @@ uasset_status uasset_material_force_nanite_usage_decode(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kMaterialSection);
             }
+            const ValueResult<libuasset::asset_wire::MaterialFieldBoolDecode> decoded =
+                libuasset::asset_wire::decode_material_force_nanite_usage(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size),
+                    has_nanite_force_usage_gate != 0U, kMaterialSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
             uasset_material_force_nanite_usage_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            if (has_nanite_force_usage_gate == 0U) {
-                *out = result;
-                *out_consumed = 0U;
-                return UASSET_OK;
-            }
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-            bool force_nanite = false;
-            const libuasset::Status status = reader.read_bool32(force_nanite);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "bForceNaniteUsage bool is truncated or invalid",
-                                    kMaterialSection);
-            }
-            result.has_field = 1U;
-            result.force_nanite_usage = force_nanite ? 1U : 0U;
-            result.opaque_tail_offset = reader.position();
+            result.has_field = decoded->has_field ? 1U : 0U;
+            result.force_nanite_usage = decoded->value ? 1U : 0U;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
             *out = result;
-            *out_consumed = kBool32Size;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         kMaterialSection, "Unexpected bForceNaniteUsage decode failure");
@@ -98,27 +93,21 @@ uasset_status uasset_material_expression_legacy_color_decode(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", kMaterialSection);
             }
+            const ValueResult<libuasset::asset_wire::MaterialFieldWordDecode> decoded =
+                libuasset::asset_wire::decode_material_expression_legacy_color(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size),
+                    has_legacy_color_input != 0U, kMaterialSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
             uasset_material_expression_legacy_color_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            if (has_legacy_color_input == 0U) {
-                *out = result;
-                *out_consumed = 0U;
-                return UASSET_OK;
-            }
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-            std::uint32_t color_word = 0U;
-            const libuasset::Status status = reader.read_u32(color_word);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Legacy expression-input FColor word is truncated",
-                                    kMaterialSection);
-            }
-            result.has_color_constant = 1U;
-            result.color_word = color_word;
-            result.opaque_tail_offset = reader.position();
+            result.has_color_constant = decoded->has_value ? 1U : 0U;
+            result.color_word = decoded->value;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
             *out = result;
-            *out_consumed = kColorWordSize;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         kMaterialSection, "Unexpected legacy expression color decode failure");
@@ -178,30 +167,31 @@ uasset_status uasset_package_decode_material_shader_maps(
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
-            std::uint32_t block_count = 0U;
-            std::uint64_t consumed = 0U;
-            const uasset_status decode_status = uasset_material_shader_maps_decode(
-                source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), out_blocks, capacity,
-                &block_count, &consumed, error);
-            if (decode_status != UASSET_OK) {
-                return decode_status;
+            const ValueResult<libuasset::asset_wire::ShaderMapsDecodeResult> decoded =
+                libuasset::asset_wire::decode_material_shader_maps(
+                    source.byte_swapped, tail, libuasset::ParseLimits{}, kMaterialSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
-            if (out_blocks != nullptr) {
-                const std::uint32_t written = block_count < capacity ? block_count : capacity;
+            if (out_blocks != nullptr && capacity != 0U) {
+                const std::uint32_t written =
+                    std::min(decoded->block_count, capacity);
                 for (std::uint32_t index = 0U; index < written; ++index) {
-                    out_blocks[index].offset += frame.native_tail_offset;
+                    out_blocks[index].offset = frame.native_tail_offset + decoded->blocks[index].offset;
+                    out_blocks[index].size = decoded->blocks[index].size;
                 }
             }
             uasset_material_shader_maps_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.has_shader_map_blocks = 1U;
-            result.block_count = block_count;
+            result.block_count = decoded->block_count;
             result.native_tail_offset = frame.native_tail_offset;
             result.native_tail_size = static_cast<std::uint64_t>(tail.size());
-            result.consumed_size = consumed;
-            result.opaque_tail_offset = frame.native_tail_offset + consumed;
-            result.opaque_tail_size = static_cast<std::uint64_t>(tail.size()) - consumed;
+            result.consumed_size = decoded->consumed;
+            result.opaque_tail_offset = frame.native_tail_offset + decoded->consumed;
+            result.opaque_tail_size =
+                static_cast<std::uint64_t>(tail.size()) - decoded->consumed;
             *out = result;
             return UASSET_OK;
         },

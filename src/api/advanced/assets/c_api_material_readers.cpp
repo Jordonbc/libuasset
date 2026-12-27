@@ -10,16 +10,14 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "core/versioning.h"
+#include "assets/material_field_decode.h"
 #include "package/package.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
-#include "property/properties.h"
 
 namespace {
 
 using libuasset::Package;
-using libuasset::TaggedPropertyStream;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
@@ -42,48 +40,24 @@ uasset_status decode_cached_stream(const uasset_package* package, const uint8_t*
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, input and outputs are required", GSection);
             }
+            const Package& source = package->package;
+            const ValueResult<libuasset::asset_wire::MaterialCachedStreamDecode> decoded =
+                libuasset::asset_wire::decode_material_cached_stream(
+                    source, std::span<const std::uint8_t>(data, size),
+                    has_saved_cached_data_gate != 0U, GSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
             uasset_material_cached_stream_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<uint32_t>(sizeof(result));
-            if (has_saved_cached_data_gate == 0U) {
-                *out = result;
-                *out_consumed = 0U;
-                return UASSET_OK;
-            }
-            const Package& source = package->package;
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           source.byte_swapped);
-            bool saved = false;
-            const libuasset::Status bool_status = reader.read_bool32(saved);
-            if (!bool_status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Material cached-data bool is truncated or invalid", GSection);
-            }
-            result.has_saved_cached_data = 1U;
-            result.saved_cached_data = saved ? 1U : 0U;
-            size_t consumed = static_cast<size_t>(reader.position());
-            if (saved) {
-                const libuasset::VersionView versions(source.summary.versions,
-                                                      source.summary.custom_versions);
-                libuasset::Diagnostics diagnostics;
-                ValueResult<TaggedPropertyStream> stream = libuasset::parse_tagged_property_stream(
-                    std::span<const std::uint8_t>(data + consumed, size - consumed), false,
-                    versions, source.names, source.limits, diagnostics, source.byte_swapped, false);
-                if (!stream) {
-                    return set_error(error, stream.error());
-                }
-                if (stream->consumed_size == 0U || stream->consumed_size > size - consumed) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                        "Material cached tagged struct stream has invalid extent",
-                                        GSection);
-                }
-                result.has_cached_stream = 1U;
-                result.cached_stream_offset = static_cast<uint64_t>(consumed);
-                result.cached_stream_length = stream->consumed_size;
-                consumed += static_cast<size_t>(stream->consumed_size);
-            }
+            result.has_saved_cached_data = decoded->has_saved_cached_data ? 1U : 0U;
+            result.saved_cached_data = decoded->saved_cached_data ? 1U : 0U;
+            result.has_cached_stream = decoded->has_cached_stream ? 1U : 0U;
+            result.cached_stream_offset = decoded->cached_stream_offset;
+            result.cached_stream_length = decoded->cached_stream_length;
             *out = result;
-            *out_consumed = consumed;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GSection, "Unexpected material cached stream decode failure");

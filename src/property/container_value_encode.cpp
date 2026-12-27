@@ -408,11 +408,13 @@ class Encoder {
         }
         const std::uint8_t* data = nullptr;
         std::size_t size = 0U;
-        const uasset_status status = type.struct_codec.encode(
-            type.struct_codec.user, reinterpret_cast<const uasset_package*>(context_.handle),
-            context_.swapped ? 1U : 0U, type.struct_codec.schema, value.struct_context, &data,
-            &size, nullptr);
-        if (status != UASSET_OK || (size > 0U && data == nullptr)) {
+        const Status status = type.struct_codec.encode(
+            type.struct_codec.user, context_.handle, context_.swapped ? 1U : 0U,
+            type.struct_codec.schema, value.struct_context, &data, &size);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (size > 0U && data == nullptr) {
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Struct encode hook failed"));
         }

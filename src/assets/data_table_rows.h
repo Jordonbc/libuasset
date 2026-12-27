@@ -38,6 +38,14 @@ struct DataTableRowRange {
     std::uint64_t stream_length = 0U;
 };
 
+/** One encoded DataTable row name and tagged stream for Data section framing. */
+struct DataTableEncodedRow {
+    /** Row name FName reference already validated against the package name table. */
+    NameRef name;
+    /** Exact encoded tagged stream bytes including its None terminator. */
+    std::span<const std::uint8_t> stream;
+};
+
 /** Decoded DataTable rows plus the optional top-level RowStruct reference. */
 struct DataTableRowsData {
     /** Export index whose payload contains the decoded rows. */
@@ -92,6 +100,11 @@ using DataTableSchemaMatcher = Status (*)(void* context, const Package& payload_
 ValueResult<DataTableHeaderData> decode_data_table_header(const Package& package,
                                                           std::uint32_t export_index,
                                                           const char* section = "data-table-rows");
+
+/** Encodes NumRows plus each row's FName and tagged stream in package byte order. */
+ValueResult<std::vector<std::uint8_t>>
+encode_data_table_rows(bool byte_swapped, std::span<const DataTableEncodedRow> rows,
+                       const char* section = "data-table-rows");
 
 /** Decodes a UDataTable export's RowStruct reference and tagged row framing. */
 ValueResult<DataTableRowsData> decode_data_table_rows(const Package& package,

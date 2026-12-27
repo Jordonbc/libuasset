@@ -1,11 +1,12 @@
 #include <libuasset/advanced/assets/asset_types.h>
 
 #include <cstring>
+#include <span>
 #include <string>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "assets/material_field_decode.h"
 #include "package/package.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/property/object_properties.h>
@@ -33,28 +34,22 @@ uasset_status uasset_material_instance_prefix_decode(uint8_t swapped, const uint
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
+            const ValueResult<libuasset::asset_wire::MaterialInstancePrefixDecode> decoded =
+                libuasset::asset_wire::decode_material_instance_prefix(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size),
+                    has_saved_cached_data_gate != 0U, GSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
             uasset_material_instance_prefix_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
-            if (has_saved_cached_data_gate != 0U) {
-                libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                               swapped != 0U);
-                bool saved = false;
-                const libuasset::Status status = reader.read_bool32(saved);
-                if (!status) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "bSavedCachedData bool is truncated or invalid", GSection);
-                }
-                result.has_saved_cached_data = 1U;
-                result.saved_cached_data = saved ? 1U : 0U;
-                result.has_opaque_cached_data = saved ? 1U : 0U;
-                result.opaque_tail_offset = reader.position();
-                *out_consumed = static_cast<size_t>(reader.position());
-            } else {
-                result.opaque_tail_offset = 0U;
-                *out_consumed = 0U;
-            }
+            result.has_saved_cached_data = decoded->has_saved_cached_data ? 1U : 0U;
+            result.saved_cached_data = decoded->saved_cached_data ? 1U : 0U;
+            result.has_opaque_cached_data = decoded->has_opaque_cached_data ? 1U : 0U;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
             *out = result;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GSection, "Unexpected material instance prefix decode failure");

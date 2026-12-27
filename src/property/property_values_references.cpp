@@ -13,6 +13,7 @@ namespace libuasset::value_detail {
 namespace {
 
 constexpr std::size_t GNameWireBytes = 8U;
+constexpr std::size_t GMulticastCountBytes = 4U;
 
 /** Fills a soft path node from one parsed SoftObjectPath entry. */
 Status fill_soft_path_node(DecodeState& state, DecodedValueNode& node, const SoftObjectPath& path,
@@ -189,7 +190,10 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
     if (!created)
         return std::unexpected(created.error());
     state.doc.nodes[*created].element_count = static_cast<std::uint64_t>(decoded->size());
-    std::uint64_t cursor = count_start;
+    const Status counted = reader.skip(GMulticastCountBytes);
+    if (!counted)
+        return std::unexpected(value_error(counted.error()));
+    std::uint64_t cursor = reader.position();
     for (const delegate_detail::DecodedMulticastEntry& entry : *decoded) {
         const std::uint64_t target = count_start + entry.wire_offset;
         if (target < cursor || target > count_start + available) {

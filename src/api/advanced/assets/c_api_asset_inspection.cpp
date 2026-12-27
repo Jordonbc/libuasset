@@ -6,7 +6,9 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "assets/asset_wire_codecs.h"
+#include "assets/data_table_rows.h"
+#include "assets/texture_native.h"
 #include "package/package.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/property/object_properties.h>
@@ -18,7 +20,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 constexpr const char* GSection = "asset-types";
 constexpr const char* GLayoutSection = "asset-export-layout";
-constexpr std::uint32_t GSoundFlagCooked = 0x1U;
 
 /** Returns true when [offset, offset+length) remains inside total. */
 bool span_within(std::uint64_t offset, std::uint64_t length, std::uint64_t total) noexcept {
@@ -202,28 +203,17 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
             };
             switch (classification.family) {
             case UASSET_ASSET_FAMILY_DATA_TABLE: {
-                uasset_object_property_frame data_frame;
-                std::memset(&data_frame, 0, sizeof(data_frame));
-                uasset_tagged_property_list* data_list = nullptr;
-                if (uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                          export_index, &data_frame, &data_list,
-                                                          nullptr) == UASSET_OK) {
-                    uasset_tagged_property_list_release(data_list);
-                    if (data_frame.native_tail_offset + 4U <= payload.size()) {
-                        libuasset::BinaryReader reader(payload, source.byte_swapped);
-                        libuasset::Status seek = reader.seek(data_frame.native_tail_offset);
-                        std::int32_t rows = 0;
-                        if (seek && reader.read_i32(rows) && rows >= 0) {
-                            result.has_data_table_section = 1U;
-                            result.data_table_row_count = rows;
-                            result.data_table_offset = data_frame.native_tail_offset;
-                            result.data_table_size = payload.size() - data_frame.native_tail_offset;
-                            result.has_opaque_native_block = 1U;
-                            result.opaque_native_offset = data_frame.native_tail_offset;
-                            result.opaque_native_size = result.data_table_size;
-                            result.opaque_is_cooked_only = 0U;
-                        }
-                    }
+                const ValueResult<libuasset::DataTableHeaderData> header =
+                    libuasset::decode_data_table_header(source, export_index, GSection);
+                if (header) {
+                    result.has_data_table_section = 1U;
+                    result.data_table_row_count = header->num_rows;
+                    result.data_table_offset = header->data_offset;
+                    result.data_table_size = header->data_size;
+                    result.has_opaque_native_block = 1U;
+                    result.opaque_native_offset = header->data_offset;
+                    result.opaque_native_size = header->data_size;
+                    result.opaque_is_cooked_only = 0U;
                 }
                 if (!result.has_opaque_native_block) {
                     mark_tail_opaque(false);
@@ -232,52 +222,35 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
             }
             case UASSET_ASSET_FAMILY_TEXTURE:
             case UASSET_ASSET_FAMILY_TEXTURE2D: {
-                if (tail_size >= 6U && tail_data != nullptr) {
-                    libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
-                    std::uint8_t global_flags = 0U;
-                    std::uint8_t class_flags = 0U;
-                    bool cooked = false;
-                    libuasset::Status status = reader.read_u8(global_flags);
-                    status = status ? reader.read_u8(class_flags) : status;
-                    status = status ? reader.read_bool32(cooked) : status;
-                    if (status) {
-                        result.has_strip_flags = 1U;
-                        result.global_strip_flags = global_flags;
-                        result.class_strip_flags = class_flags;
-                        result.has_cooked_flag = 1U;
-                        result.is_cooked = cooked ? 1U : 0U;
-                        mark_tail_opaque(cooked);
-                        result.opaque_is_cooked_only = cooked ? 1U : 0U;
-                    } else {
-                        mark_tail_opaque(classification.reject_if_cooked != 0U);
-                    }
+                const ValueResult<libuasset::Texture2DNativePrefix> decoded =
+                    libuasset::decode_texture2d_header_prefix(
+                        source.byte_swapped, std::span<const std::uint8_t>(tail_data, tail_size));
+                if (decoded) {
+                    result.has_strip_flags = 1U;
+                    result.global_strip_flags = decoded->strip.global_flags;
+                    result.class_strip_flags = decoded->strip.class_flags;
+                    result.has_cooked_flag = 1U;
+                    result.is_cooked = decoded->b_cooked;
+                    mark_tail_opaque(decoded->b_cooked != 0U);
+                    result.opaque_is_cooked_only = decoded->b_cooked;
                 } else {
                     mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }
                 break;
             }
             case UASSET_ASSET_FAMILY_STATIC_MESH: {
-                if (tail_size >= 6U && tail_data != nullptr) {
-                    libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
-                    std::uint8_t global_flags = 0U;
-                    std::uint8_t class_flags = 0U;
-                    bool cooked = false;
-                    libuasset::Status status = reader.read_u8(global_flags);
-                    status = status ? reader.read_u8(class_flags) : status;
-                    status = status ? reader.read_bool32(cooked) : status;
-                    if (status) {
-                        result.has_strip_flags = 1U;
-                        result.global_strip_flags = global_flags;
-                        result.class_strip_flags = class_flags;
-                        result.has_cooked_flag = 1U;
-                        result.is_cooked = cooked ? 1U : 0U;
-                        mark_tail_opaque(cooked);
-                        result.opaque_is_cooked_only = cooked ? 1U : 0U;
-                    } else {
-                        mark_tail_opaque(classification.reject_if_cooked != 0U);
-                    }
+                const ValueResult<libuasset::asset_wire::StaticMeshPrefix> decoded =
+                    libuasset::asset_wire::decode_static_mesh_header_prefix(
+                        source.byte_swapped, std::span<const std::uint8_t>(tail_data, tail_size),
+                        GSection);
+                if (decoded) {
+                    result.has_strip_flags = 1U;
+                    result.global_strip_flags = decoded->global_strip_flags;
+                    result.class_strip_flags = decoded->class_strip_flags;
+                    result.has_cooked_flag = 1U;
+                    result.is_cooked = decoded->b_cooked ? 1U : 0U;
+                    mark_tail_opaque(decoded->b_cooked);
+                    result.opaque_is_cooked_only = decoded->b_cooked ? 1U : 0U;
                 } else {
                     mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }
@@ -304,21 +277,18 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
                 break;
             }
             case UASSET_ASSET_FAMILY_ANIM_SEQUENCE: {
-                if (tail_size >= 4U && tail_data != nullptr) {
-                    libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
-                    bool compressed = false;
-                    if (reader.read_bool32(compressed)) {
-                        result.has_anim_compressed_flag = 1U;
-                        result.anim_compressed = compressed ? 1U : 0U;
-                        const std::size_t opaque_offset = tail + 4U;
-                        if (payload.size() > opaque_offset) {
-                            result.has_opaque_native_block = 1U;
-                            result.opaque_native_offset = opaque_offset;
-                            result.opaque_native_size = payload.size() - opaque_offset;
-                        }
-                    } else {
-                        mark_tail_opaque(false);
+                const ValueResult<bool> compressed =
+                    libuasset::asset_wire::decode_anim_sequence_compressed_flag(
+                        source.byte_swapped, std::span<const std::uint8_t>(tail_data, tail_size),
+                        GSection);
+                if (compressed) {
+                    result.has_anim_compressed_flag = 1U;
+                    result.anim_compressed = *compressed ? 1U : 0U;
+                    const std::size_t opaque_offset = tail + 4U;
+                    if (payload.size() > opaque_offset) {
+                        result.has_opaque_native_block = 1U;
+                        result.opaque_native_offset = opaque_offset;
+                        result.opaque_native_size = payload.size() - opaque_offset;
                     }
                 } else {
                     mark_tail_opaque(false);
@@ -326,19 +296,16 @@ uasset_status uasset_package_inspect_asset_export(const uasset_package* package,
                 break;
             }
             case UASSET_ASSET_FAMILY_SOUND_WAVE: {
-                if (tail_size >= 4U && tail_data != nullptr) {
-                    libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
-                    std::uint32_t flags = 0U;
-                    if (reader.read_u32(flags)) {
-                        result.has_sound_wave_flags = 1U;
-                        result.sound_wave_flags = flags;
-                        result.has_cooked_flag = 1U;
-                        result.is_cooked = (flags & GSoundFlagCooked) != 0U ? 1U : 0U;
-                        mark_tail_opaque(result.is_cooked != 0U);
-                    } else {
-                        mark_tail_opaque(classification.reject_if_cooked != 0U);
-                    }
+                const ValueResult<libuasset::asset_wire::SoundWavePrefix> decoded =
+                    libuasset::asset_wire::decode_sound_wave_prefix(
+                        source.byte_swapped, std::span<const std::uint8_t>(tail_data, tail_size),
+                        false, GSection);
+                if (decoded) {
+                    result.has_sound_wave_flags = 1U;
+                    result.sound_wave_flags = decoded->flags.flags;
+                    result.has_cooked_flag = 1U;
+                    result.is_cooked = decoded->flags.is_cooked ? 1U : 0U;
+                    mark_tail_opaque(result.is_cooked != 0U);
                 } else {
                     mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }

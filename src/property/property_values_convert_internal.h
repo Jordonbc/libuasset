@@ -124,4 +124,42 @@ Status convert_numeric_to_enum(ConvertContext const& context, DecodedValueNode& 
 Status validate_enum_noop_conversion(const ConvertContext& context, const PropertyTypeSpec& stored,
                                      const PropertyTypeSpec& destination, std::uint64_t offset);
 
+/**
+* Resolves, validates and builds the enum schema for one converted destination.
+* Fails when no resolver is present, the destination lacks an enum type path,
+* the resolver returns no schema, or the schema is invalid.
+*/
+Status resolve_enum_conversion_schema(const Package& package, const EnumSchemaResolver& resolver,
+const PropertyTypeSpec& destination, EnumSchemaDefinition& schema_out,
+EnumSchemaIndex& index);
+
+/**
+* Builds canonical stored enum entry text for a converted numeric value.
+* Returns schema_unresolved when a flag value cannot be expressed canonically.
+*/
+Status canonical_enum_entry_name(const EnumSchemaIndex& index,
+const EnumSchemaDefinition& schema, std::int64_t value,
+std::string& out);
+
+/**
+* Validates a converted destination descriptor and encodes the converted leaf
+* value bytes using the shared scalar, string, name, enum and text codecs.
+* The document's root node must carry a resolved converted value.
+*/
+Status encode_converted_property_value(const Package& package,
+const PropertyTypeSpec& destination,
+const DecodedPropertyValue& document,
+const EnumSchemaResolver& resolver,
+std::vector<std::uint8_t>& value_out);
+
+/**
+* Builds the destination tag descriptor for a converted property, preserving
+* the source slot identity fields and rejecting unsupported source framing.
+* Modern tags emit the complete destination type tree; legacy tags emit the
+* legacy type/enum names. All required names must already exist.
+*/
+Status build_converted_property_tag(const Package& package,
+const PropertyTypeSpec& destination,
+const TaggedPropertyTag& source, ConvertedPropertyTag& out);
+
 } // namespace libuasset::value_detail

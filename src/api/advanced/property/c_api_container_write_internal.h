@@ -7,6 +7,7 @@
 #include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/container_write.h>
 
+#include "api/common/c_api_hook_error.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_numeric_internal.h"
 #include "format/binary_types.h"
@@ -113,10 +114,38 @@ inline void translate_legacy_tag(const uasset_typed_container_legacy_tag& tag,
 inline container_detail::ContainerStructCodec
 translate_struct_codec(const uasset_typed_container_struct_codec& codec) {
     container_detail::ContainerStructCodec translated;
-    translated.user = codec.user;
+    translated.user = const_cast<uasset_typed_container_struct_codec*>(&codec);
     translated.schema = codec.schema;
-    translated.decode = codec.decode;
-    translated.encode = codec.encode;
+    if (codec.decode != nullptr) {
+translated.decode = [](void* user, const container_detail::PackageCallbackHandle* package,
+std::uint8_t swapped, const void* schema, const std::uint8_t* data,
+std::size_t size, std::size_t* out_consumed) -> Status {
+const auto* source = static_cast<const uasset_typed_container_struct_codec*>(user);
+uasset_error error{};
+const uasset_status status = source->decode(
+source->user, reinterpret_cast<const uasset_package*>(package), swapped, schema,
+data, size, out_consumed, &error);
+if (status != UASSET_OK) {
+return std::unexpected(hook_error_from_status(status, error, "container-semantics", 0U));
+}
+return {};
+};
+}
+    if (codec.encode != nullptr) {
+translated.encode = [](void* user, const container_detail::PackageCallbackHandle* package,
+std::uint8_t swapped, const void* schema, const void* context,
+const std::uint8_t** out_data, std::size_t* out_size) -> Status {
+const auto* source = static_cast<const uasset_typed_container_struct_codec*>(user);
+uasset_error error{};
+const uasset_status status = source->encode(
+source->user, reinterpret_cast<const uasset_package*>(package), swapped, schema,
+context, out_data, out_size, &error);
+if (status != UASSET_OK) {
+return std::unexpected(hook_error_from_status(status, error, "container-semantics", 0U));
+}
+return {};
+};
+}
     return translated;
 }
 

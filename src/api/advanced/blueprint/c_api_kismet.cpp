@@ -1,14 +1,12 @@
 #include <libuasset/advanced/blueprint/kismet.h>
 
-#include <cstring>
 #include <memory>
 #include <new>
-#include <span>
 #include <vector>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "blueprint/kismet_codec.h"
 #include <libuasset/advanced/objects/native_object.h>
 
 /** Owned Kismet bytecode framing snapshot. */
@@ -38,11 +36,8 @@ struct uasset_kismet_bytecode {
 namespace {
 
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "kismet";
-constexpr uint64_t kInt32Bytes = 4U;
-constexpr uint64_t kNameBytes = 8U;
 
 /** Releases an owned decoded native object handle. */
 struct NativeObjectDeleter {
@@ -55,77 +50,21 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
     return libuasset::c_api_detail::tagged_error(error, code, message, GSection);
 }
 
-/** Computes and verifies payload-relative script size and bytecode offsets. */
-bool derive_offsets(const libuasset::Package& package, uint32_t export_index,
-                    const uasset_native_object_info& info, const std::vector<uint8_t>& bytes,
-                    uasset_kismet_bytecode& snapshot) {
-    std::span<const std::uint8_t> payload;
-    if (!package.get_export_payload(export_index, payload)) {
-        return false;
-    }
-    uint64_t tail = 0U;
-    if (info.kind == UASSET_NATIVE_OBJECT_STRUCT) {
-        tail = info.has_struct_flags != 0U ? kInt32Bytes : 0U;
-    } else if (info.kind == UASSET_NATIVE_OBJECT_FUNCTION) {
-        tail = kInt32Bytes; /* FunctionFlags */
-        if (info.has_rep_offset != 0U) {
-            tail += 2U;
-        }
-        if (info.has_event_graph != 0U) {
-            tail += kInt32Bytes + kInt32Bytes;
-        }
-    } else if (info.kind == UASSET_NATIVE_OBJECT_CLASS) {
-        tail = kInt32Bytes +
-               static_cast<uint64_t>(info.func_map_count) * (kNameBytes + kInt32Bytes) +
-               kInt32Bytes + /* ClassFlags */
-               kInt32Bytes + /* ClassWithin */
-               kNameBytes +  /* ClassConfigName */
-               kInt32Bytes +
-               static_cast<uint64_t>(info.interface_count) *
-                   (kInt32Bytes + kInt32Bytes + kInt32Bytes) +
-               kInt32Bytes + /* ClassGeneratedBy */
-               kInt32Bytes + /* bDeprecatedForceScriptOrder bool32 */
-               kNameBytes +  /* dummy FName */
-               (info.has_is_cooked != 0U ? kInt32Bytes : 0U) + kInt32Bytes /* CDO ref */;
-    } else {
-        return false;
-    }
-    if (info.trailing_offset < tail || info.trailing_offset > payload.size()) {
-        return false;
-    }
-    const uint64_t bytecode_end = info.trailing_offset - tail;
-    const uint64_t serialized = info.serialized_script_size;
-    if (bytecode_end < serialized || bytecode_end - serialized < 2U * kInt32Bytes) {
-        return false;
-    }
-    const uint64_t bytecode_offset = bytecode_end - serialized;
-    const uint64_t sizes_offset = bytecode_offset - 2U * kInt32Bytes;
-    if (sizes_offset < info.native_tail_offset || bytecode_end > payload.size()) {
-        return false;
-    }
-    libuasset::BinaryReader reader(payload.subspan(static_cast<std::size_t>(sizes_offset),
-                                                   static_cast<std::size_t>(2U * kInt32Bytes)),
-                                   package.byte_swapped);
-    std::int32_t stored_buffer_size = 0;
-    std::int32_t stored_serialized_size = 0;
-    if (!reader.read_i32(stored_buffer_size) || !reader.read_i32(stored_serialized_size)) {
-        return false;
-    }
-    if (stored_buffer_size < 0 || stored_serialized_size < 0 ||
-        static_cast<uint32_t>(stored_buffer_size) != info.script_bytecode_size ||
-        static_cast<uint32_t>(stored_serialized_size) != info.serialized_script_size) {
-        return false;
-    }
-    if (bytes.size() != serialized || payload.size() < bytecode_end ||
-        (bytes.size() != 0U &&
-         std::memcmp(payload.data() + bytecode_offset, bytes.data(), bytes.size()) != 0)) {
-        return false;
-    }
-    snapshot.offset_known = 1U;
-    snapshot.sizes_offset = sizes_offset;
-    snapshot.bytecode_offset = bytecode_offset;
-    snapshot.bytecode_end_offset = bytecode_end;
-    return true;
+/** Converts public native object info into the private layout summary. */
+libuasset::NativeObjectInfo layout_info(const uasset_native_object_info& info) noexcept {
+    libuasset::NativeObjectInfo result{};
+    result.kind = static_cast<libuasset::NativeObjectKind>(info.kind);
+    result.native_tail_offset = info.native_tail_offset;
+    result.trailing_offset = info.trailing_offset;
+    result.script_bytecode_size = info.script_bytecode_size;
+    result.serialized_script_size = info.serialized_script_size;
+    result.func_map_count = info.func_map_count;
+    result.interface_count = info.interface_count;
+    result.has_struct_flags = info.has_struct_flags != 0U;
+    result.has_rep_offset = info.has_rep_offset != 0U;
+    result.has_event_graph = info.has_event_graph != 0U;
+    result.has_is_cooked = info.has_is_cooked != 0U;
+    return result;
 }
 
 } // namespace
@@ -168,8 +107,15 @@ uasset_status uasset_kismet_decode_bytecode(uasset_package* package, uint32_t ex
                 if (bytes != nullptr && size != 0U) {
                     snapshot->bytes.assign(bytes, bytes + size);
                 }
-                (void)derive_offsets(package->package, export_index, info, snapshot->bytes,
-                                     *snapshot);
+                libuasset::blueprint_kismet::BytecodeOffsets offsets{};
+                if (libuasset::blueprint_kismet::derive_bytecode_offsets(
+                        package->package, export_index, layout_info(info), snapshot->bytes,
+                        offsets)) {
+                    snapshot->offset_known = 1U;
+                    snapshot->sizes_offset = offsets.sizes_offset;
+                    snapshot->bytecode_offset = offsets.bytecode_offset;
+                    snapshot->bytecode_end_offset = offsets.bytecode_end_offset;
+                }
                 *out = snapshot.release();
                 return UASSET_OK;
             } catch (const std::bad_alloc&) {

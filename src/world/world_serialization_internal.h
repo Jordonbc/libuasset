@@ -4,9 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "core/error.h"
+#include "format/binary_io.h"
 #include "format/binary_types.h"
 #include "package/package.h"
 #include "package/package_tables.h"
@@ -105,5 +108,15 @@ encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping);
 ValueResult<std::vector<std::uint8_t>>
 encode_wp_cell_streaming_data(const Package& package, const FString& package_name,
                               const SoftObjectPath& world_asset);
+
+struct WpCellStreamingDataDecoded {
+std::string package_name;
+std::string world_asset;
+std::size_t consumed = 0U;
+};
+
+/** Decodes FWorldPartitionRuntimeCellStreamingData from a package-bound stream. */
+ValueResult<WpCellStreamingDataDecoded>
+decode_wp_cell_streaming_data(const Package& package, BinaryReader& reader);
 
 } // namespace libuasset

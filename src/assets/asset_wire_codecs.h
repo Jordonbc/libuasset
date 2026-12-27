@@ -191,6 +191,16 @@ struct StaticMeshPrefix {
     std::size_t consumed = 0;
 };
 
+/** Decodes the UStaticMesh strip-flags and bCooked prefix without the remaining body prefix. */
+ValueResult<StaticMeshPrefix> decode_static_mesh_header_prefix(bool byte_swapped,
+                                                               std::span<const std::uint8_t> bytes,
+                                                               const char* section = GWireSection);
+
+/** Decodes the UAnimSequence bSerializeCompressedData flag prefix. */
+ValueResult<bool> decode_anim_sequence_compressed_flag(bool byte_swapped,
+                                                       std::span<const std::uint8_t> bytes,
+                                                       const char* section = GWireSection);
+
 /** Decodes the UStaticMesh prefix and opaque-tail boundary. */
 ValueResult<StaticMeshPrefix> decode_static_mesh_prefix(bool byte_swapped,
                                                         std::span<const std::uint8_t> bytes,

@@ -92,6 +92,36 @@ inline constexpr std::uint32_t GValueStringFormAnsiCompact = 4U;
 /** Private sentinel for a node with no parent, child or sibling. */
 inline constexpr std::uint32_t GValueNoIndex = UINT32_MAX;
 
+/** Private destination type-node record emitted for a converted property tag. */
+struct PropertyTypeNode {
+/** Type name reference in the package name table. */
+NameRef name{};
+/** Serialized child count, or the underlying width sentinel for enum children. */
+std::int32_t parameter_count = 0;
+};
+
+/** Private converted destination tag fields preserving source slot identity. */
+struct ConvertedPropertyTag {
+/** Stored property name. */
+NameRef property_name{};
+/** True when the stored array index is preserved. */
+bool has_array_index = false;
+/** Stored array index. */
+std::int32_t array_index = 0;
+/** True when the stored property GUID is preserved. */
+bool has_property_guid = false;
+/** Stored property GUID bytes. */
+std::uint8_t property_guid[16] = {};
+/** Modern complete type-tree nodes (empty for legacy tags). */
+std::vector<PropertyTypeNode> type_nodes;
+/** Legacy destination type name (unset for modern tags). */
+NameRef legacy_type{};
+/** True when a legacy enum name is emitted. */
+bool has_legacy_enum_name = false;
+/** Legacy enum type name. */
+NameRef legacy_enum_name{};
+};
+
 /** Maximum saved bytes for one decoded property value snapshot. */
 inline constexpr std::size_t GValueMaxBytes = 8U << 20;
 /** Maximum nodes materialized for one decoded property value tree. */

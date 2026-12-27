@@ -265,6 +265,27 @@ encode_wp_cell_streaming_data(const Package& package, const FString& package_nam
     return writer.take_bytes();
 }
 
+ValueResult<WpCellStreamingDataDecoded>
+decode_wp_cell_streaming_data(const Package& package, BinaryReader& reader) {
+const ParseLimits& limits = package.limits;
+ValueResult<FString> package_name = reader.read_fstring(limits);
+if (!package_name) {
+return std::unexpected(package_name.error());
+}
+const VersionView versions(package.summary.versions, package.summary.custom_versions);
+Diagnostics diagnostics;
+ValueResult<SoftObjectPath> world_asset =
+read_soft_object_path(reader, versions, package.names, limits, diagnostics);
+if (!world_asset) {
+return std::unexpected(world_asset.error());
+}
+WpCellStreamingDataDecoded decoded;
+decoded.package_name = package_name->to_utf8();
+decoded.world_asset = format_soft_object_path(package, *world_asset);
+decoded.consumed = static_cast<std::size_t>(reader.position());
+return decoded;
+}
+
 ValueResult<std::vector<std::uint8_t>>
 encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping) {
     if (mapping.package == nullptr || mapping.container_rotation == nullptr ||

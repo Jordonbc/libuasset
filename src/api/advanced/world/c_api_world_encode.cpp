@@ -6,23 +6,24 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
-#include <set>
 #include <span>
-#include <tuple>
 #include <vector>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "core/base64.h"
 #include "core/parse_limits.h"
 #include "package/package.h"
 #include "package/package_tables.h"
+#include "world/world_encode_codec.h"
+#include "world/world_partition_descriptor.h"
 #include "world/world_serialization_internal.h"
 
 namespace {
 
+using libuasset::ActorMetaDataVersion;
 using libuasset::Error;
 using libuasset::FString;
+using libuasset::Guid;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
@@ -327,18 +328,13 @@ uasset_status uasset_actor_metadata_encode(const uint8_t* descriptor, size_t des
                                     "Descriptor, versions and output are required", GSection);
             }
             if (version_count > GMaxActorMetadataVersions ||
-                version_count > static_cast<uint32_t>(std::numeric_limits<std::int32_t>::max())) {
+                version_count >
+                    static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "ActorMetaData version count exceeds limit", GSection);
             }
-            std::vector<std::uint8_t> bytes;
-            bytes.reserve(4U + static_cast<size_t>(version_count) * 20U + descriptor_size);
-            auto append_u32 = [&bytes](std::uint32_t value) {
-                for (std::uint32_t index = 0U; index < 4U; ++index)
-                    bytes.push_back(static_cast<std::uint8_t>(value >> (8U * index)));
-            };
-            append_u32(version_count);
-            std::set<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>> seen;
+            std::vector<ActorMetaDataVersion> entries;
+            entries.reserve(version_count);
             for (uint32_t index = 0U; index < version_count; ++index) {
                 const uasset_actor_metadata_version& entry = versions[index];
                 if (entry.struct_size != sizeof(entry)) {
@@ -346,26 +342,21 @@ uasset_status uasset_actor_metadata_encode(const uint8_t* descriptor, size_t des
                                         "Invalid uasset_actor_metadata_version struct_size",
                                         GSection);
                 }
-                if (entry.version < 0) {
-                    return tagged_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
-                                        "ActorMetaData custom version is negative", GSection);
-                }
-                const std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> key(
-                    entry.key_words[0], entry.key_words[1], entry.key_words[2], entry.key_words[3]);
-                if (!seen.emplace(key).second) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "ActorMetaData custom version key is duplicated", GSection);
-                }
-                for (const std::uint32_t word : entry.key_words) {
-                    append_u32(word);
-                }
-                append_u32(static_cast<std::uint32_t>(entry.version));
+                ActorMetaDataVersion converted;
+                converted.key = Guid{entry.key_words[0], entry.key_words[1], entry.key_words[2],
+                                     entry.key_words[3]};
+                converted.version = entry.version;
+                entries.push_back(converted);
             }
-            if (descriptor_size != 0U) {
-                bytes.insert(bytes.end(), descriptor, descriptor + descriptor_size);
+            const std::span<const std::uint8_t> descriptor_bytes =
+                descriptor == nullptr ? std::span<const std::uint8_t>()
+                                      : std::span<const std::uint8_t>(descriptor, descriptor_size);
+            ValueResult<std::string> encoded =
+                libuasset::encode_actor_metadata_base64(descriptor_bytes, entries);
+            if (!encoded) {
+                return set_error(error, encoded.error());
             }
-            const std::string encoded = libuasset::encode_base64(bytes);
-            return make_uasset_string(encoded, out_base64, error);
+            return make_uasset_string(*encoded, out_base64, error);
         },
         GSection, "Unexpected ActorMetaData encode failure");
 }

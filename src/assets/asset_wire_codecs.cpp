@@ -374,9 +374,9 @@ libuasset::asset_wire::decode_material_interface_prefix(bool byte_swapped,
 }
 
 libuasset::ValueResult<libuasset::asset_wire::StaticMeshPrefix>
-libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
-                                                 std::span<const std::uint8_t> bytes,
-                                                 bool has_nav_collision_ref, const char* section) {
+libuasset::asset_wire::decode_static_mesh_header_prefix(bool byte_swapped,
+                                                        std::span<const std::uint8_t> bytes,
+                                                        const char* section) {
     BinaryReader reader(bytes, byte_swapped);
     StaticMeshPrefix result;
     Status status = reader.read_u8(result.global_strip_flags);
@@ -392,6 +392,22 @@ libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
         return malformed("StaticMesh bCooked is truncated or invalid", section);
     }
     result.b_cooked = cooked;
+    result.opaque_tail_offset = reader.position();
+    result.consumed = static_cast<std::size_t>(reader.position());
+    return result;
+}
+
+libuasset::ValueResult<libuasset::asset_wire::StaticMeshPrefix>
+libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
+                                                 std::span<const std::uint8_t> bytes,
+                                                 bool has_nav_collision_ref, const char* section) {
+    ValueResult<StaticMeshPrefix> header =
+        decode_static_mesh_header_prefix(byte_swapped, bytes, section);
+    if (!header) {
+        return std::unexpected(header.error());
+    }
+    StaticMeshPrefix result = *header;
+    BinaryReader reader(bytes.subspan(result.consumed), byte_swapped);
     if (!reader.read_i32(result.body_setup_ref)) {
         return malformed("StaticMesh BodySetup reference is truncated", section);
     }
@@ -409,9 +425,19 @@ libuasset::asset_wire::decode_static_mesh_prefix(bool byte_swapped,
     result.lighting_guid_words[1] = lighting_guid.b;
     result.lighting_guid_words[2] = lighting_guid.c;
     result.lighting_guid_words[3] = lighting_guid.d;
-    result.opaque_tail_offset = reader.position();
-    result.consumed = static_cast<std::size_t>(reader.position());
+    result.opaque_tail_offset = result.consumed + reader.position();
+    result.consumed = static_cast<std::size_t>(result.opaque_tail_offset);
     return result;
+}
+
+libuasset::ValueResult<bool> libuasset::asset_wire::decode_anim_sequence_compressed_flag(
+    bool byte_swapped, std::span<const std::uint8_t> bytes, const char* section) {
+    BinaryReader reader(bytes, byte_swapped);
+    bool compressed = false;
+    if (!reader.read_bool32(compressed)) {
+        return malformed("AnimSequence bSerializeCompressedData is truncated or invalid", section);
+    }
+    return compressed;
 }
 
 libuasset::ValueResult<libuasset::asset_wire::SoundWavePrefix>

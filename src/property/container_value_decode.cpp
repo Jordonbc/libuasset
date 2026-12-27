@@ -642,12 +642,11 @@ class Decoder {
         const std::uint8_t* data = context_handle_data(reader_.position());
         const std::size_t remaining = static_cast<std::size_t>(reader_.remaining());
         std::size_t consumed = 0U;
-        const uasset_status status = type.struct_codec.decode(
-            type.struct_codec.user, reinterpret_cast<const uasset_package*>(context_.handle),
-            context_.swapped ? 1U : 0U, type.struct_codec.schema, data, remaining, &consumed,
-            nullptr);
-        if (status != UASSET_OK) {
-            return std::unexpected(malformed("Struct decode hook rejected the element"));
+        const Status status = type.struct_codec.decode(
+            type.struct_codec.user, context_.handle, context_.swapped ? 1U : 0U,
+            type.struct_codec.schema, data, remaining, &consumed);
+        if (!status) {
+            return std::unexpected(status.error());
         }
         if (consumed > remaining) {
             return std::unexpected(malformed("Struct decode hook consumed past the value region"));

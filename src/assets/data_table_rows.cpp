@@ -1,6 +1,7 @@
 #include "assets/data_table_rows.h"
 
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -391,6 +392,22 @@ decode_data_table_header(const Package& package, std::uint32_t export_index, con
                                           "Export payload is unavailable", section));
     }
     return decode_data_table_header_from_frame(package, *frame, payload, section);
+}
+
+ValueResult<std::vector<std::uint8_t>>
+encode_data_table_rows(bool byte_swapped, std::span<const DataTableEncodedRow> rows,
+                       const char* section) {
+    if (rows.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "DataTable row count exceeds supported bounds", section));
+    }
+    BinaryWriter writer(byte_swapped);
+    writer.write_i32(static_cast<std::int32_t>(rows.size()));
+    for (const DataTableEncodedRow& row : rows) {
+        writer.write_name_ref(row.name);
+        writer.write_bytes(row.stream);
+    }
+    return writer.take_bytes();
 }
 
 ValueResult<DataTableRowsData> decode_data_table_rows(const Package& package,

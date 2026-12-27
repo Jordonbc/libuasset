@@ -12,7 +12,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "assets/asset_animation_decode.h"
-#include "format/binary_io.h"
+#include "assets/asset_wire_codecs.h"
 #include "package/package.h"
 #include "package/package_object_class.h"
 #include <libuasset/advanced/property/object_properties.h>
@@ -321,14 +321,16 @@ uasset_status uasset_package_decode_anim_sequence_compressed(
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "AnimSequence bSerializeCompressedData is truncated", GSection);
             }
-            libuasset::BinaryReader reader(
-                payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
-                source.byte_swapped);
-            bool compressed = false;
-            if (!reader.read_bool32(compressed)) {
+            const ValueResult<bool> compressed_flag =
+                libuasset::asset_wire::decode_anim_sequence_compressed_flag(
+                    source.byte_swapped,
+                    payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
+                    GSection);
+            if (!compressed_flag) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "AnimSequence bSerializeCompressedData is invalid", GSection);
             }
+            const bool compressed = *compressed_flag;
             uasset_anim_sequence_compressed_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<uint32_t>(sizeof(result));

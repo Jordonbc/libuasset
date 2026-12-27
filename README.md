@@ -486,7 +486,9 @@ Ownership and lifetime rules are part of the public contract:
   `uasset_package_release`; API calls borrow it. `uasset_error` may be `NULL`,
   is cleared on success and carries a bounded diagnostic on failure. Owned
   `uasset_string` results are released with `uasset_string_release`; memory
-  write buffers use `uasset_buffer_release`. Struct-size-tagged outputs such
+  write buffers use `uasset_buffer_release`. A `uasset_dependency_snapshot*`
+  is caller-owned, released with `uasset_dependency_snapshot_release`, and may
+  outlive the package. Struct-size-tagged outputs such
   as `uasset_package_metadata`, `uasset_object_metadata`,
   `uasset_property_info` and decoded value nodes own or describe their nested
   data as documented by each field.
@@ -532,8 +534,13 @@ class, interface, weak or lazy reference tags using `text` as a canonical object
 path resolved within the package, or `NULL` for null; lazy references accept
 only null or an unchanged value. Decoding a reference with
 `uasset_value_tree_get_text(..., UASSET_VALUE_TEXT_REFERENCE, ...)` resolves its
-stored path (empty for null). Different-size FString edits use the verified
-proof-gated resizing path above (ordinary fully framed
+stored path (empty for null). `uasset_package_classify_reference` and
+`uasset_package_resolve_reference` classify and resolve raw package indices
+against the local import/export tables. `uasset_package_read_dependencies`
+builds a package-independent immutable snapshot of deduplicated external hard
+and soft dependencies without loading external packages; release it with
+`uasset_dependency_snapshot_release`. Different-size FString edits use the
+verified proof-gated resizing path above (ordinary fully framed
 `UObject`, no opaque/unknown siblings, writer preservation proof); nested
 containers and unsupported encodings fail closed. After decoding a value tree,
 `uasset_property_snapshot_apply_nested_numeric_edit(package, snapshot, tree,
@@ -846,8 +853,10 @@ package APIs are:
  `uasset_package_get_export_path`, `uasset_package_find_export_by_path` (ASCII
  case-insensitive matching without redirects or external loading) and
  `uasset_object_paths_equal`.
-- References, diagnostics and validation: `uasset_package_classify_reference`,
-  `uasset_package_resolve_reference`,
+- References, dependencies, diagnostics and validation:
+  `uasset_package_classify_reference`, `uasset_package_resolve_reference`,
+  `uasset_package_read_dependencies`, `uasset_dependency_snapshot_release`,
+  `uasset_dependency_snapshot_count`/`uasset_dependency_snapshot_get`,
   `uasset_package_diagnostic_count`/`uasset_package_get_diagnostic`,
   `uasset_package_validate`.
 - The simple property semantic API described above and serialization:
@@ -1323,10 +1332,11 @@ C++23 test object, not a library header); simple-only behavior is also covered
 by the separate simple API tests. The C11 example in `README.md` is extracted
 and compiled/linked verbatim as
 `libuasset_readme_example` (compile/link only; placeholder paths/properties are
-not executed). The `architecture-definitive-*` install log (verified
-26 Dec 2026, not a release sign-off) passed this check, including
+not executed). The earlier `architecture-definitive-*` install log (verified
+26 Dec 2026, historical, not a release sign-off) passed this check, including
 `consumer.run` and README-example compile/link on both variants; the
-semantic reference-edit workflow is covered by its passing test.
+semantic reference-edit workflow is covered by its passing test. The final
+verification matrix has not been run for the final tree.
 Temporary work directories are
 cleaned on exit; the persistent producer directory remains under
 `build/install-consumer/` for reuse; `just clean-verify` removes the managed
@@ -1537,25 +1547,30 @@ owner marker that invalidates package-bound snapshots across close/reopen. A
 private domain may include `src/api/common/` only for public callback/error
 bridging; it never includes `src/api/simple/` or `src/api/advanced/` headers.
 Cross-domain calls use declared private headers, not copied codec logic.
+Codec responsibilities are settled in the private domains; API adapters only
+validate/bridge public values and delegate wire work.
 
 `src/core/` supplies errors, limits, versioning and the private wrappers around
 pinned third-party algorithms. `src/format/` supplies binary I/O/types, section
 parse helpers, compressed-buffer framing and SavedHash helpers. `src/package/`
 owns `Package`, summaries, sections, tables, input validation, preservation,
 offset-table/trailer/bulk handling and writer planning/validation. `src/property/`
-owns tagged streams, value trees, containers, FText and proof-gated property
-edits. `src/schema/` owns schema lists, registry/resolution, matching and
-external-schema context. `src/objects/` owns object payloads, native-object
-encoding and object graphs. `src/blueprint/` owns reflected Blueprint metadata,
-pins, variables and wire helpers. `src/world/` owns World Partition descriptors,
-naming and world validation. `src/assets/` owns asset payload writing, animation
-decoding, `data_table_rows` and `texture_native` decoding, and DataTable nested
-validation. `src/validation/` owns semantic,
-dependency, export-index, alignment and layered validation reports. Concrete
-cross-domain consumers include property/container work through
-`property/object_values.h` and `property/object_value_edit.h`, asset writers
-through `assets/asset_payload_write.h` and `objects/object_payload.h`, and
-world naming through `core/cityhash64.h` and `core/md5.h`.
+owns tagged streams, value trees, containers, FText, scalar/string/name/enum/
+bool/compact-string/core-struct/reference value codecs, conversion/write
+encoding and proof-gated property edits. `src/schema/` owns schema lists,
+registry/resolution, matching, external-schema context and immutable-struct
+field decoding. `src/objects/` owns object payloads, native-object encoding and
+object graphs. `src/blueprint/` owns reflected Blueprint metadata, pins,
+variables, wire helpers and Kismet bytecode framing. `src/world/` owns World
+Partition descriptors, naming, world validation, and composition/reflected/
+native world encode codecs. `src/assets/` owns asset payload writing, animation
+decoding, material field/cached-stream decoding, data-table row and
+`texture_native` decoding, and DataTable nested validation. `src/validation/`
+owns semantic, dependency, export-index, alignment and layered validation
+reports. Concrete cross-domain consumers include property/container work
+through `property/object_values.h` and `property/object_value_edit.h`, asset
+writers through `assets/asset_payload_write.h` and `objects/object_payload.h`,
+and world naming through `core/cityhash64.h` and `core/md5.h`.
 
 The C ABI is the only public interface: `include/libuasset/libuasset.h` is the
 self-contained simple surface, and `include/libuasset/advanced/<domain>/` holds

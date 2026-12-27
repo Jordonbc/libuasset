@@ -21,6 +21,7 @@
 #include "world/world_partition_descriptor.h"
 #include "world/world_partition_metadata.h"
 #include "world/world_partition_naming.h"
+#include "world/world_serialization_internal.h"
 
 namespace {
 
@@ -413,9 +414,8 @@ uasset_level_instance_id_hash_policy(const uint8_t* container_id, size_t contain
                     ? std::span<const std::uint8_t>()
                     : std::span<const std::uint8_t>(package_short_name_bytes,
                                                     package_short_name_size);
-            *out_hash =
-                libuasset::level_instance_id_hash_policy(container, name, package_name,
-                                                         is_game_world != 0U);
+            *out_hash = libuasset::level_instance_id_hash_policy(container, name, package_name,
+                                                                 is_game_world != 0U);
             return UASSET_OK;
         },
         GSection, "Unexpected FLevelInstanceID hash policy failure");
@@ -658,37 +658,26 @@ uasset_status uasset_package_decode_world_partition_cell_streaming_data(
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
             libuasset::BinaryReader reader(bytes, source.byte_swapped);
-            libuasset::ParseLimits limits = source.limits;
-            ValueResult<libuasset::FString> package_name = reader.read_fstring(limits);
-            if (!package_name) {
-                return set_error(error, package_name.error());
+                        ValueResult<libuasset::WpCellStreamingDataDecoded> decoded =
+                libuasset::decode_wp_cell_streaming_data(source, reader);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
-            const libuasset::VersionView versions(source.summary.versions,
-                                                  source.summary.custom_versions);
-            libuasset::Diagnostics diagnostics;
-            ValueResult<libuasset::SoftObjectPath> world_asset = libuasset::read_soft_object_path(
-                reader, versions, source.names, limits, diagnostics);
-            if (!world_asset) {
-                return set_error(error, world_asset.error());
-            }
-            const std::string package_utf8 = package_name->to_utf8();
-            const std::string asset_utf8 = libuasset::format_soft_object_path(source, *world_asset);
             OwnedUassetString owned_package_name;
             const uasset_status first =
-                make_uasset_string(package_utf8, owned_package_name.out(), error);
+                make_uasset_string(decoded->package_name, owned_package_name.out(), error);
             if (first != UASSET_OK) {
                 return first;
             }
             OwnedUassetString owned_world_asset;
             const uasset_status second =
-                make_uasset_string(asset_utf8, owned_world_asset.out(), error);
+                make_uasset_string(decoded->world_asset, owned_world_asset.out(), error);
             if (second != UASSET_OK) {
                 return second;
             }
-            const size_t consumed = static_cast<size_t>(reader.position());
             *out_package_name = owned_package_name.release();
             *out_world_asset = owned_world_asset.release();
-            *out_consumed = consumed;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GSection, "Unexpected cell streaming data failure");
