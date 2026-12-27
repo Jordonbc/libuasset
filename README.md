@@ -1,7 +1,7 @@
 # libuasset
 
 ![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square)
-![C11 API](https://img.shields.io/badge/C-11-555555?style=flat-square)
+![C11 API](https://img.shields.io/badge/API-C11-555555?style=flat-square)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-brightgreen?style=flat-square)](LICENSE)
 
 A standalone C/C++ library for inspecting, validating, editing and writing
