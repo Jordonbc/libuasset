@@ -1,10 +1,22 @@
 #include <libuasset/advanced/world/level_fields.h>
+#include <libuasset/advanced/world/world_levels.h>
 
 #include <cstring>
+#include <optional>
 #include <string>
 
-#include "api/advanced/world/level_property_access.h"
-#include <libuasset/advanced/world/world_levels.h>
+#include "api/common/c_api_internal.h"
+#include "api/common/c_api_tagged_internal.h"
+#include "world/level_property_access.h"
+
+namespace {
+
+constexpr const char* GSection = "world-settings";
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
+
+} // namespace
 
 uasset_status uasset_package_decode_world_settings(
     const uasset_package* package, uint32_t export_index, uasset_world_settings_info* out_info,
@@ -22,30 +34,29 @@ uasset_status uasset_package_decode_world_settings(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
-            PropertyAccessor accessor(source, export_index);
-            uasset_status status = accessor.open(package, error);
-            if (status != UASSET_OK) {
-                return status;
+            libuasset::LevelPropertyAccessor accessor(source, export_index);
+            libuasset::Status accessor_status = accessor.open();
+            if (!accessor_status) {
+                return set_error(error, accessor_status.error());
             }
             uasset_world_settings_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             auto decode_object = [&](const char* field, std::uint8_t& has,
                                      std::int32_t& out_ref) -> uasset_status {
-                uasset_property_value* value = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                const uasset_status local = accessor.decode(field, &value, found, error);
-                if (local != UASSET_OK) {
-                    return local;
+                const libuasset::Status local = accessor.decode_field(field, value, found);
+                if (!local) {
+                    return set_error(error, local.error());
                 }
                 if (!found) {
                     return UASSET_OK;
                 }
-                uasset_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                const libuasset::DecodedValueNode* root = nullptr;
+                libuasset::Status node_status = libuasset::value_root(*value, root);
                 std::int32_t ref = 0;
-                node_status = node_status ? node_object_ref(info, ref) : node_status;
-                uasset_property_value_release(value);
+                node_status = node_status ? libuasset::value_object_ref(*root, ref) : node_status;
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
@@ -53,8 +64,8 @@ uasset_status uasset_package_decode_world_settings(
                 out_ref = ref;
                 return UASSET_OK;
             };
-            status = decode_object("WorldPartition", result.has_world_partition,
-                                   result.world_partition_ref);
+            uasset_status status = decode_object("WorldPartition", result.has_world_partition,
+                                                 result.world_partition_ref);
             if (status != UASSET_OK) {
                 return status;
             }
@@ -75,20 +86,17 @@ uasset_status uasset_package_decode_world_settings(
             }
             auto decode_number_field = [&](const char* field, std::uint8_t& has,
                                            double& out_value) -> uasset_status {
-                uasset_property_value* value = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                const uasset_status local = accessor.decode(field, &value, found, error);
-                if (local != UASSET_OK) {
-                    return local;
+                const libuasset::Status local = accessor.decode_field(field, value, found);
+                if (!local) {
+                    return set_error(error, local.error());
                 }
                 if (!found) {
                     return UASSET_OK;
                 }
-                uasset_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
                 double number = 0.0;
-                node_status = node_status ? node_number(value, info, number) : node_status;
-                uasset_property_value_release(value);
+                const libuasset::Status node_status = libuasset::value_number(*value, number);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
@@ -105,38 +113,32 @@ uasset_status uasset_package_decode_world_settings(
             if (status != UASSET_OK) {
                 return status;
             }
-            uasset_property_value* value = nullptr;
+            std::optional<libuasset::DecodedPropertyValue> value;
             bool found = false;
-            status = accessor.decode("bEnableWorldComposition", &value, found, error);
-            if (status != UASSET_OK) {
-                return status;
+            accessor_status = accessor.decode_field("bEnableWorldComposition", value, found);
+            if (!accessor_status) {
+                return set_error(error, accessor_status.error());
             }
             if (found) {
-                uasset_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
                 bool decoded_bool = false;
-                node_status = node_status ? node_bool(value, info, decoded_bool) : node_status;
-                uasset_property_value_release(value);
+                const libuasset::Status node_status = libuasset::value_bool(*value, decoded_bool);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
                 result.has_enable_world_composition = 1U;
                 result.enable_world_composition = decoded_bool ? 1U : 0U;
             }
-            value = nullptr;
+            value.reset();
             found = false;
-            status = accessor.decode("LevelInstancePivotOffset", &value, found, error);
-            if (status != UASSET_OK) {
-                return status;
+            accessor_status = accessor.decode_field("LevelInstancePivotOffset", value, found);
+            if (!accessor_status) {
+                return set_error(error, accessor_status.error());
             }
             if (found) {
                 result.has_level_instance_pivot_offset = 1U;
-                uasset_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
-                node_status = node_status ? node_vector(source, value, info, result.pivot_offset)
-                                          : node_status;
+                const libuasset::Status node_status =
+                    libuasset::value_vector(source, *value, result.pivot_offset);
                 result.pivot_offset_decoded = node_status ? 1U : 0U;
-                uasset_property_value_release(value);
             }
             std::uint8_t version_found = 0U;
             std::int32_t version = 0;

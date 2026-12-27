@@ -1,16 +1,33 @@
 #pragma once
 
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/container_write.h>
 
+#include "api/common/c_api_internal.h"
 #include "api/common/c_api_numeric_internal.h"
 #include "format/binary_types.h"
 #include "property/container_value_encode.h"
 
 namespace libuasset::c_api_detail {
+
+/** Translates one public FString into private pre-encoded wire bytes. */
+inline ValueResult<std::vector<std::uint8_t>>
+translate_fstring_wire(const uasset_fstring_value* value, bool swapped) {
+    if (value == nullptr) {
+        return {};
+    }
+    const ValueResult<std::vector<std::uint8_t>> encoded =
+        encode_public_fstring_wire(*value, swapped);
+    if (!encoded) {
+        return std::unexpected(container_detail::container_error(ErrorCategory::invalid_argument,
+                                                                 "Invalid FString value"));
+    }
+    return *encoded;
+}
 
 /** Translates a public unary schema step kind into the private container kind. */
 inline container_detail::ContainerValueKind translate_unary_kind(std::uint32_t kind) noexcept {
@@ -30,8 +47,8 @@ translate_unary_schema(std::span<const uasset_container_write_schema_step> schem
 }
 
 /** Translates flat public value nodes into the private container model. */
-inline std::vector<container_detail::UnaryContainerValueNode>
-translate_unary_nodes(std::span<const uasset_container_write_node> nodes) {
+inline ValueResult<std::vector<container_detail::UnaryContainerValueNode>>
+translate_unary_nodes(std::span<const uasset_container_write_node> nodes, bool swapped) {
     std::vector<container_detail::UnaryContainerValueNode> result;
     result.reserve(nodes.size());
     for (const uasset_container_write_node& node : nodes) {
@@ -48,13 +65,18 @@ translate_unary_nodes(std::span<const uasset_container_write_node> nodes) {
         case container_detail::ContainerValueKind::name:
             translated.name = {node.value.name.index, node.value.name.number};
             break;
-        case container_detail::ContainerValueKind::fstring:
-            translated.fstring = node.value.fstring;
+        case container_detail::ContainerValueKind::fstring: {
+            const ValueResult<std::vector<std::uint8_t>> wire =
+                translate_fstring_wire(node.value.fstring, swapped);
+            if (!wire)
+                return std::unexpected(wire.error());
+            translated.fstring = std::move(*wire);
             break;
+        }
         default:
             break;
         }
-        result.push_back(translated);
+        result.push_back(std::move(translated));
     }
     return result;
 }
@@ -128,8 +150,8 @@ translate_container_schema(std::span<const uasset_typed_container_schema_step> s
 }
 
 /** Translates public typed-container value nodes into private nodes. */
-inline std::vector<container_detail::ContainerNodeValue>
-translate_container_nodes(std::span<const uasset_typed_container_node> nodes) {
+inline ValueResult<std::vector<container_detail::ContainerNodeValue>>
+translate_container_nodes(std::span<const uasset_typed_container_node> nodes, bool swapped) {
     std::vector<container_detail::ContainerNodeValue> result;
     result.reserve(nodes.size());
     for (const uasset_typed_container_node& node : nodes) {
@@ -153,9 +175,14 @@ translate_container_nodes(std::span<const uasset_typed_container_node> nodes) {
         case container_detail::ContainerValueKind::enum_value:
             translated.name = {node.value.name.index, node.value.name.number};
             break;
-        case container_detail::ContainerValueKind::fstring:
-            translated.fstring = node.value.fstring;
+        case container_detail::ContainerValueKind::fstring: {
+            const ValueResult<std::vector<std::uint8_t>> wire =
+                translate_fstring_wire(node.value.fstring, swapped);
+            if (!wire)
+                return std::unexpected(wire.error());
+            translated.fstring = std::move(*wire);
             break;
+        }
         case container_detail::ContainerValueKind::object:
             translated.package_index = node.value.package_index;
             break;
@@ -180,7 +207,7 @@ translate_container_nodes(std::span<const uasset_typed_container_node> nodes) {
         default:
             break;
         }
-        result.push_back(translated);
+        result.push_back(std::move(translated));
     }
     return result;
 }

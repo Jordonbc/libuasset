@@ -282,4 +282,28 @@ std::uint64_t guid_cityhash64(const std::uint32_t* words) noexcept {
     return cityhash64_16(bytes);
 }
 
+std::uint64_t level_instance_id_hash_policy(std::span<const std::uint8_t> container_id,
+                                            std::span<const std::uint8_t> actor_fname_bytes,
+                                            std::span<const std::uint8_t> package_short_name_bytes,
+                                            bool is_game_world) {
+    std::string seed_input;
+    if (!actor_fname_bytes.empty()) {
+        seed_input.assign(reinterpret_cast<const char*>(actor_fname_bytes.data()),
+                          actor_fname_bytes.size());
+    }
+    if (is_game_world && !package_short_name_bytes.empty()) {
+        seed_input.append(reinterpret_cast<const char*>(package_short_name_bytes.data()),
+                          package_short_name_bytes.size());
+    }
+    const std::span<const std::uint8_t> seed_bytes(
+        reinterpret_cast<const std::uint8_t*>(seed_input.data()), seed_input.size());
+    const std::uint64_t seed = cityhash64(seed_bytes);
+    return cityhash64_with_seed(container_id, seed);
+}
+
+std::uint64_t level_instance_id_hash(std::span<const std::uint8_t> container_id,
+                                     std::span<const std::uint8_t> actor_fname_bytes) {
+    return level_instance_id_hash_policy(container_id, actor_fname_bytes, {}, false);
+}
+
 } // namespace libuasset

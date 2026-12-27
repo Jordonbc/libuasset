@@ -154,6 +154,25 @@ class StructMapIndex {
 };
 
 /**
+ * Validates mapping entry count and pointer against package limits.
+ *
+ * Allows ABI boundaries to reject invalid counts before allocating or
+ * traversing entries and without duplicating limit diagnostics.
+ */
+Status validate_struct_map_count(const void* entries, std::uint32_t count,
+                                 const ParseLimits& limits);
+
+/**
+ * Validates one mapping entry ABI header.
+ *
+ * Rejects a mismatched struct_size and nonzero reserved padding so callers at
+ * the public boundary can fail before converting entries and private callers
+ * never skip reserved validation.
+ */
+Status validate_struct_map_entry_header(std::uint32_t struct_size, std::uint32_t expected_size,
+                                        std::span<const std::uint8_t> reserved);
+
+/**
  * Validates public mapping/expected-GUID entries and builds the lookup index.
  *
  * Every entry must use the current StructMapEntry size so

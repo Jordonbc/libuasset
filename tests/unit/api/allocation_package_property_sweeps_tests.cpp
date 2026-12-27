@@ -20,7 +20,7 @@
 #include "support/package/golden_packages.h"
 #include "support/property/property_value_fixture.h"
 #include "support/property/tagged_reconstruction_fixture.h"
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 using namespace allocation_test;
 

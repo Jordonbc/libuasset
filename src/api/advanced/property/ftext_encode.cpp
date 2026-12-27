@@ -57,68 +57,6 @@ using namespace libuasset::ftext_encode_detail;
 
 namespace {
 
-constexpr std::uint8_t GReservedCount = 7U;
-
-/** Report one validation failure as an internal error. */
-Status fail(ErrorCategory category, const char* message) {
-    return std::unexpected(encode_error(category, message));
-}
-
-bool valid_gate(std::uint8_t value) noexcept {
-    return value == ftext_detail::kGateAuto || value == ftext_detail::kGateAbsent ||
-           value == ftext_detail::kGatePresent;
-}
-
-Status parse_gates(const uasset_ftext_decode_gates* source, Gate& gates) {
-    gates = Gate{};
-    if (source == nullptr) {
-        return {};
-    }
-    if (source->struct_size != 0U && source->struct_size < sizeof(uasset_ftext_decode_gates)) {
-        return fail(ErrorCategory::invalid_argument,
-                    "uasset_ftext_decode_gates.struct_size is too small");
-    }
-    for (std::uint8_t index = 0U; index < GReservedCount; ++index) {
-        if (source->reserved[index] != 0U) {
-            return fail(ErrorCategory::invalid_argument,
-                        "uasset_ftext_decode_gates.reserved bytes must be zero");
-        }
-    }
-    const std::uint8_t values[] = {source->legacy_namespace_key,
-                                   source->argument_name_is_fstring,
-                                   source->argument_data_has_variant_type,
-                                   source->argument_data_int64_support,
-                                   source->options_always_sign,
-                                   source->currency_code_present,
-                                   source->argument_data_uint64_support};
-    for (const std::uint8_t value : values) {
-        if (!valid_gate(value)) {
-            return fail(ErrorCategory::invalid_argument,
-                        "uasset_ftext_decode_gates values must be 0, 1 or 2");
-        }
-    }
-    if (source->named_format_hook != nullptr) {
-        const uasset_ftext_named_format_hook* hook = source->named_format_hook;
-        if (hook->struct_size != 0U && hook->struct_size < sizeof(uasset_ftext_named_format_hook)) {
-            return fail(ErrorCategory::invalid_argument,
-                        "uasset_ftext_named_format_hook.struct_size is too small");
-        }
-        if (hook->decode == nullptr) {
-            return fail(ErrorCategory::invalid_argument,
-                        "uasset_ftext_named_format_hook.decode is required");
-        }
-    }
-    gates.legacy_namespace_key = source->legacy_namespace_key;
-    gates.argument_name_is_fstring = source->argument_name_is_fstring;
-    gates.argument_data_has_variant_type = source->argument_data_has_variant_type;
-    gates.argument_data_int64_support = source->argument_data_int64_support;
-    gates.options_always_sign = source->options_always_sign;
-    gates.currency_code_present = source->currency_code_present;
-    gates.argument_data_uint64_support = source->argument_data_uint64_support;
-    gates.named_format_key_decoder = bind_named_format_key_decoder(source->named_format_hook);
-    return {};
-}
-
 /** Copies a writer's final bytes into malloc-owned public storage. */
 uasset_status publish_bytes(BinaryWriter& writer, std::uint8_t** out_data, std::size_t* out_size,
                             uasset_error* error) {
@@ -174,7 +112,7 @@ uasset_status uasset_ftext_encode_record(const uasset_package* package, const st
                                                      "Package, input and outputs are required"));
             }
             ftext_detail::DecodeGates decode_gates{};
-            const Status parsed_gates = parse_gates(gates, decode_gates);
+            const Status parsed_gates = parse_ftext_decode_gates(gates, decode_gates);
             if (!parsed_gates) {
                 return set_error(error, parsed_gates.error());
             }
@@ -216,7 +154,7 @@ uasset_status uasset_package_encode_ftext(const uasset_package* package,
                                                      "required"));
             }
             Gate gates{};
-            const Status parsed = parse_gates(gates_in, gates);
+            const Status parsed = parse_ftext_decode_gates(gates_in, gates);
             if (!parsed) {
                 return set_error(error, parsed.error());
             }

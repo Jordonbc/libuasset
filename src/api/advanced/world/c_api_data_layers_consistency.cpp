@@ -17,6 +17,7 @@
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "world/world_partition_validation.h"
+#include "world/world_partition_validation_scan.h"
 #include <libuasset/advanced/world/level_fields.h>
 #include <libuasset/advanced/world/world_actor_members.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
@@ -24,17 +25,18 @@
 
 namespace {
 
+using libuasset::ActorDescriptorRecord;
+using libuasset::ActorDescriptorScan;
 using libuasset::Package;
 using libuasset::package_component_from_path;
+using libuasset::scan_package_actor_descriptors;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ActorDescriptorRecord;
-using libuasset::c_api_detail::ActorDescriptorScan;
 using libuasset::c_api_detail::class_ref_is_or_derives;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::OwnedUassetString;
 using libuasset::c_api_detail::resolve_name_text;
-using libuasset::c_api_detail::scan_package_actor_descriptors;
+using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::c_api_detail::translate_world_partition_versions;
 
@@ -318,10 +320,12 @@ uasset_status collect_actor_descriptors(const uasset_package* package,
         private_versions = translate_world_partition_versions(*versions);
         effective = &private_versions;
     }
-    uasset_status status = scan_package_actor_descriptors(package, effective, true, scan, error);
-    if (status != UASSET_OK) {
-        return status;
+    const libuasset::Status scanned =
+        scan_package_actor_descriptors(package->package, effective, true, scan);
+    if (!scanned) {
+        return set_error(error, scanned.error());
     }
+    uasset_status status = UASSET_OK;
     report.info.actor_registry_match_count = scan.match_count;
     report.info.descriptor_skipped_count = scan.skipped_count;
     for (const ActorDescriptorRecord& record : scan.decoded) {
@@ -338,7 +342,7 @@ uasset_status collect_actor_descriptors(const uasset_package* package,
             std::memset(&entry, 0, sizeof(entry));
             entry.source_kind = UASSET_DATA_LAYER_MEMBERSHIP_SOURCE_ACTOR_DESCRIPTOR;
             entry.source_export_index = GNoIndex;
-            entry.source_object_index = record.match_info.object_index;
+            entry.source_object_index = record.object_index;
             entry.source_ordinal = index;
             entry.soft_path_table_index = -1;
             entry.resolved_export_index = GNoIndex;

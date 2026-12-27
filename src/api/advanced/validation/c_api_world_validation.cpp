@@ -22,7 +22,7 @@
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
-#include "api/advanced/world/level_property_access.h"
+#include "world/level_property_access.h"
 
 struct uasset_level_instance_validation_report {
     uasset_level_instance_validation_summary summary{};
@@ -139,30 +139,27 @@ uasset_status uasset_package_validate_world_composition_consistency(
                                                                GWorldSettingsClassPath)) {
                     ++result.world_settings_export_count;
                     result.has_world_settings = 1U;
-                    PropertyAccessor accessor(source, export_index);
-                    uasset_status status = accessor.open(package, error);
-                    if (status != UASSET_OK) {
-                        return status;
+                    libuasset::LevelPropertyAccessor accessor(source, export_index);
+                    libuasset::Status accessor_status = accessor.open();
+                    if (!accessor_status) {
+                        return set_error(error, accessor_status.error());
                     }
-                    uasset_property_value* raw = nullptr;
+                    std::optional<libuasset::DecodedPropertyValue> value;
                     bool found = false;
-                    status = accessor.decode("bEnableWorldComposition", &raw, found, error);
-                    if (status != UASSET_OK) {
-                        return status;
+                    accessor_status =
+                        accessor.decode_field("bEnableWorldComposition", value, found);
+                    if (!accessor_status) {
+                        return set_error(error, accessor_status.error());
                     }
                     if (found) {
-                        const std::unique_ptr<uasset_property_value,
-                                              decltype(&uasset_property_value_release)>
-                            owner(raw, &uasset_property_value_release);
-                        uasset_value_node_info info;
-                        libuasset::Status node_status = node_info(raw, 0U, info);
-                        bool value = false;
-                        node_status = node_status ? node_bool(raw, info, value) : node_status;
+                        bool decoded = false;
+                        const libuasset::Status node_status =
+                            libuasset::value_bool(*value, decoded);
                         if (!node_status) {
                             return set_error(error, node_status.error());
                         }
                         result.has_enable_world_composition = 1U;
-                        result.enable_world_composition = value ? 1U : 0U;
+                        result.enable_world_composition = decoded ? 1U : 0U;
                     }
                 }
             }

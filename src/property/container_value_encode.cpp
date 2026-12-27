@@ -136,7 +136,7 @@ Status build_unary_value(const TypeSpec& type, std::span<const UnaryContainerVal
         out.name = node.name;
         return {};
     case ContainerValueKind::fstring:
-        if (node.fstring == nullptr) {
+        if (node.fstring.empty()) {
             return std::unexpected(unary_invalid("Missing FString value"));
         }
         out.fstring = node.fstring;
@@ -284,7 +284,7 @@ class Encoder {
         case ContainerValueKind::enum_value:
             return write_name(writer, value.name);
         case ContainerValueKind::fstring: {
-            if (value.fstring == nullptr) {
+            if (value.fstring.empty()) {
                 return std::unexpected(
                     container_error(ErrorCategory::invalid_argument, "Missing FString value"));
             }
@@ -292,20 +292,14 @@ class Encoder {
                 return std::unexpected(container_error(ErrorCategory::unsupported_operation,
                                                        "Container FString count exceeds budget"));
             }
-            const ValueResult<std::vector<std::uint8_t>> encoded =
-                encode_fstring_value(value.fstring, context_.swapped);
-            if (!encoded) {
-                return std::unexpected(
-                    container_error(ErrorCategory::invalid_argument, "Invalid FString value"));
-            }
-            if (encoded->size() > context_.limits.max_string_wire - string_wire_) {
+            if (value.fstring.size() > context_.limits.max_string_wire - string_wire_) {
                 return std::unexpected(
                     container_error(ErrorCategory::unsupported_operation,
                                     "Aggregate encoded FString bytes exceed the budget"));
             }
             ++string_count_;
-            string_wire_ += encoded->size();
-            return append(writer, {encoded->data(), encoded->size()});
+            string_wire_ += value.fstring.size();
+            return append(writer, value.fstring);
         }
         case ContainerValueKind::object: {
             if (context_.package == nullptr || context_.package->byte_swapped != context_.swapped) {

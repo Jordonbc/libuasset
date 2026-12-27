@@ -40,10 +40,12 @@ uasset_status uasset_encode_container_value(const uasset_container_write_schema_
             const Package* names = name_package != nullptr ? &name_package->package : nullptr;
             const std::vector<container_detail::UnaryContainerSchemaStep> steps =
                 translate_unary_schema({schema, schema_count});
-            const std::vector<container_detail::UnaryContainerValueNode> value_nodes =
-                translate_unary_nodes({nodes, node_count});
+            const ValueResult<std::vector<container_detail::UnaryContainerValueNode>> value_nodes =
+                translate_unary_nodes({nodes, node_count}, swapped != 0U);
+            if (!value_nodes)
+                return set_error(error, value_nodes.error());
             const ValueResult<std::vector<std::uint8_t>> encoded =
-                container_detail::encode_unary_container(steps, value_nodes, swapped != 0U, names);
+                container_detail::encode_unary_container(steps, *value_nodes, swapped != 0U, names);
             if (!encoded)
                 return set_error(error, encoded.error());
             std::uint8_t* buffer = static_cast<std::uint8_t*>(std::malloc(encoded->size()));

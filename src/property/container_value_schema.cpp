@@ -565,7 +565,7 @@ Status build_node(const TypeSpec& type, std::span<const ContainerNodeValue> node
         out.name = node.name;
         return {};
     case ContainerValueKind::fstring:
-        if (node.fstring == nullptr) {
+        if (node.fstring.empty()) {
             return std::unexpected(
                 container_error(ErrorCategory::invalid_argument, "Missing FString value"));
         }

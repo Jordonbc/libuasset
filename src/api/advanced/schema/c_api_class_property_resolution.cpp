@@ -18,6 +18,7 @@
 #include "package/package_util.h"
 #include "property/property_delta_internal.h"
 #include "schema/class_resolution_internal.h"
+#include "schema/external_schema_context.h"
 #include "schema/schema_node_view.h"
 
 namespace {
@@ -365,8 +366,15 @@ uasset_status uasset_package_resolve_class_properties(
             if ((request->flags & UASSET_CLASS_PROPERTY_USE_CLASS_REFERENCE) == 0U) {
                 class_reference = source.exports.entries()[request->export_index].class_index;
             }
+            std::optional<libuasset::external_schema_detail::ContextSchemaEnvironment>
+                context_environment;
+            if (request->context != nullptr) {
+                context_environment.emplace(*request->context);
+            }
+            const libuasset::SchemaResolutionEnvironment* environment =
+                context_environment.has_value() ? &*context_environment : nullptr;
             ClassResolutionResult resolution =
-                resolve_class_schema(source, class_reference, request->context, package);
+                resolve_class_schema(source, class_reference, environment, package);
             if (!resolution.ok) {
                 libuasset::Error failure = resolution.error;
                 if (failure.message.empty()) {
@@ -383,7 +391,7 @@ uasset_status uasset_package_resolve_class_properties(
                 const std::int32_t default_class_reference =
                     default_package.exports.entries()[default_source->export_index].class_index;
                 ClassResolutionResult default_class_resolution = resolve_class_schema(
-                    default_package, default_class_reference, request->context, default_handle);
+                    default_package, default_class_reference, environment, default_handle);
                 if (!default_class_resolution.ok) {
                     libuasset::Error failure = default_class_resolution.error;
                     if (failure.message.empty()) {

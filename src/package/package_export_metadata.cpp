@@ -16,7 +16,9 @@ namespace libuasset {
 
 namespace {
 
+constexpr const char* GSection = "export-prefix";
 constexpr std::uint64_t GReferenceValueSize = 4U;
+constexpr std::uint64_t GLazyMarkerGuidOffset = 4U;
 
 /**
  * Reads a serialized package index from a tag value region.
@@ -142,6 +144,60 @@ ExportClassMetadata extract_export_class_metadata(const Package& package,
     extract_reference_property(package, *parsed, stream_bytes, "GeneratedClass",
                                result.generated_class_state, result.generated_class_path);
     return result;
+}
+
+ValueResult<TaggedPropertyStream>
+parse_terminated_script_stream(const Package& package, std::span<const std::uint8_t> script_bytes) {
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    Diagnostics diagnostics;
+    ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(script_bytes, true, versions, package.names, package.limits,
+                                     diagnostics, package.byte_swapped, false);
+    if (!parsed) {
+        return parsed;
+    }
+    if (parsed->properties.empty() || !parsed->properties.back().terminator ||
+        parsed->terminator_offset > parsed->consumed_size) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Tagged script stream has no terminating None",
+                                          GSection));
+    }
+    return parsed;
+}
+
+ValueResult<LazyObjectMarker> read_lazy_object_marker(std::span<const std::uint8_t> payload,
+                                                      std::uint64_t offset, bool byte_swapped,
+                                                      const LazyMarkerMessages& messages) {
+    if (offset > payload.size()) {
+        return messages.beyond_payload_has_offset
+                   ? std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                messages.beyond_payload, messages.section, offset))
+                   : std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                messages.beyond_payload, messages.section));
+    }
+    BinaryReader reader(payload.subspan(static_cast<std::size_t>(offset)), byte_swapped);
+    bool present = false;
+    if (!reader.read_bool32(present)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property, messages.invalid_bool,
+                                          messages.section, offset));
+    }
+    LazyObjectMarker marker;
+    if (present) {
+        Guid guid{};
+        if (!reader.read_guid(guid)) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              messages.truncated_guid, messages.section,
+                                              offset + GLazyMarkerGuidOffset));
+        }
+        if (guid == Guid{}) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property, messages.zero_guid,
+                                              messages.section, offset + GLazyMarkerGuidOffset));
+        }
+        marker.words = {guid.a, guid.b, guid.c, guid.d};
+    }
+    marker.has_guid = present;
+    marker.end_offset = offset + reader.position();
+    return marker;
 }
 
 } // namespace libuasset

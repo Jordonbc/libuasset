@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "format/binary_io.h"
+#include "package/package_export_metadata.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
 
@@ -132,30 +133,22 @@ ValueResult<ObjectPayloadFamily> classify_family(const Package& package, const E
 Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset,
                         bool byte_swapped, std::uint64_t& out_end, bool& out_has_guid,
                         std::uint32_t (&out_words)[4]) {
-    if (offset > payload.size()) {
-        return std::unexpected(malformed("Lazy GUID marker starts beyond payload", offset));
-    }
-    BinaryReader reader(payload.subspan(static_cast<std::size_t>(offset)), byte_swapped);
-    bool has_guid = false;
-    const Status marker = reader.read_bool32(has_guid);
+    constexpr LazyMarkerMessages kMessages{GSection,
+                                           "Lazy GUID marker starts beyond payload",
+                                           "Missing or malformed lazy GUID marker",
+                                           "Truncated lazy GUID annotation",
+                                           "Lazy GUID annotation is zero",
+                                           true};
+    const ValueResult<LazyObjectMarker> marker =
+        read_lazy_object_marker(payload, offset, byte_swapped, kMessages);
     if (!marker) {
-        return std::unexpected(malformed("Missing or malformed lazy GUID marker", offset));
+        return std::unexpected(marker.error());
     }
-    if (has_guid) {
-        Guid guid;
-        if (!reader.read_guid(guid)) {
-            return std::unexpected(malformed("Truncated lazy GUID annotation", offset + 4U));
-        }
-        if (guid == Guid{}) {
-            return std::unexpected(malformed("Lazy GUID annotation is zero", offset + 4U));
-        }
-        out_words[0] = guid.a;
-        out_words[1] = guid.b;
-        out_words[2] = guid.c;
-        out_words[3] = guid.d;
+    out_end = marker->end_offset;
+    out_has_guid = marker->has_guid;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out_words[index] = marker->words[index];
     }
-    out_has_guid = has_guid;
-    out_end = offset + reader.position();
     return {};
 }
 

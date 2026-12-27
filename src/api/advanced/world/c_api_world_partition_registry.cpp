@@ -12,12 +12,12 @@
 #include "package/package.h"
 #include "world/world_partition_descriptor.h"
 #include "world/world_partition_metadata.h"
+#include "world/world_partition_registry.h"
 
 namespace {
 
 using libuasset::ActorMetaDataVersion;
 using libuasset::RegistryObjectEntry;
-using libuasset::RegistryTag;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
@@ -25,8 +25,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "world-partition-registry";
-constexpr const char* GActorMetaDataClassKey = "ActorMetaDataClass";
-constexpr const char* GActorMetaDataKey = "ActorMetaData";
 
 /** One discovered package-local registry object record. */
 struct MatchRecord {
@@ -55,50 +53,25 @@ uasset_status record_error(MatchRecord& record, uasset_status code,
 void inspect_tagged_object(std::uint32_t object_index, const RegistryObjectEntry& object,
                            MatchRecord& record) {
     record.object_index = object_index;
-    std::uint32_t class_tag_count = 0U;
-    std::uint32_t metadata_tag_count = 0U;
-    std::string class_text;
-    std::string metadata_text;
-    for (const RegistryTag& tag : object.tags) {
-        const std::string key = tag.key.to_utf8();
-        if (key == GActorMetaDataClassKey) {
-            ++class_tag_count;
-            if (class_tag_count == 1U) {
-                class_text = tag.value.to_utf8();
-            }
-        } else if (key == GActorMetaDataKey) {
-            ++metadata_tag_count;
-            if (metadata_tag_count == 1U) {
-                metadata_text = tag.value.to_utf8();
-            }
-        }
-    }
-    record.has_class_tag = class_tag_count != 0U;
-    record.has_metadata_tag = metadata_tag_count != 0U;
-    if (!record.has_class_tag && !record.has_metadata_tag) {
+    libuasset::RegistryMetadataClassification classification =
+        libuasset::classify_registry_metadata_tags(object.tags);
+    record.has_class_tag = classification.has_class_tag;
+    record.has_metadata_tag = classification.has_metadata_tag;
+    if (classification.state == libuasset::RegistryMetadataState::no_match) {
         return;
     }
-    if (class_tag_count == 1U) {
+    if (classification.has_single_class_tag) {
         record.has_class_path = true;
-        record.class_path = std::move(class_text);
+        record.class_path = std::move(classification.class_text);
     }
-    if (class_tag_count > 1U || metadata_tag_count > 1U) {
+    if (classification.state == libuasset::RegistryMetadataState::malformed) {
         (void)record_error(record, UASSET_ERROR_MALFORMED_STRUCTURE,
                            libuasset::ErrorCategory::malformed_structure,
-                           "Actor registry metadata tag key is duplicated");
-        return;
-    }
-    if (class_tag_count == 0U || metadata_tag_count == 0U) {
-        const char* message =
-            class_tag_count == 0U
-                ? "ActorMetaDataClass tag is missing while ActorMetaData is present"
-                : "ActorMetaData tag is missing while ActorMetaDataClass is present";
-        (void)record_error(record, UASSET_ERROR_MALFORMED_STRUCTURE,
-                           libuasset::ErrorCategory::malformed_structure, message);
+                           classification.message.c_str());
         return;
     }
     ValueResult<libuasset::ActorMetaDataParsed> parsed =
-        libuasset::parse_actor_metadata_base64(metadata_text);
+        libuasset::parse_actor_metadata_base64(classification.metadata_text);
     if (!parsed) {
         record.status = set_error(&record.match_error, parsed.error());
         record.match_error.no_output = 1U;

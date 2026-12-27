@@ -312,8 +312,8 @@ std::uint32_t StructMapIndex::mapping_flags(const StoredStructIdentity& stored,
     return flags;
 }
 
-Status build_struct_map_index(const StructMapEntry* entries, std::uint32_t count,
-                              const ParseLimits& limits, StructMapIndex& out) {
+Status validate_struct_map_count(const void* entries, std::uint32_t count,
+                                 const ParseLimits& limits) {
     if (count != 0U && entries == nullptr) {
         return invalid_entry("Struct map entries are required when count is nonzero");
     }
@@ -328,10 +328,35 @@ Status build_struct_map_index(const StructMapEntry* entries, std::uint32_t count
     if (count > GMaxStructMapEntries) {
         return invalid_entry("Struct map entry count exceeds the supported limit");
     }
+    return {};
+}
+
+Status validate_struct_map_entry_header(std::uint32_t struct_size, std::uint32_t expected_size,
+                                        std::span<const std::uint8_t> reserved) {
+    if (struct_size != expected_size) {
+        return invalid_entry("Struct map entry size mismatch");
+    }
+    for (const std::uint8_t byte : reserved) {
+        if (byte != 0U) {
+            return invalid_entry("Struct map entry reserved padding must be zero");
+        }
+    }
+    return {};
+}
+
+Status build_struct_map_index(const StructMapEntry* entries, std::uint32_t count,
+                              const ParseLimits& limits, StructMapIndex& out) {
+    const Status count_status = validate_struct_map_count(entries, count, limits);
+    if (!count_status) {
+        return count_status;
+    }
     for (std::uint32_t index = 0U; index < count; ++index) {
         const StructMapEntry& entry = entries[index];
-        if (entry.struct_size != sizeof(entry)) {
-            return invalid_entry("Struct map entry size mismatch");
+        const Status header_status = validate_struct_map_entry_header(
+            entry.struct_size, static_cast<std::uint32_t>(sizeof(entry)),
+            std::span<const std::uint8_t>(entry.reserved));
+        if (!header_status) {
+            return header_status;
         }
         if (entry.kind != GSchemaStructMapPath && entry.kind != GSchemaStructMapModernGuid &&
             entry.kind != GSchemaStructMapLegacyGuid &&

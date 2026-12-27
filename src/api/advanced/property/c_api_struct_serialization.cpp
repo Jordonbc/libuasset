@@ -24,8 +24,8 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
-using libuasset::property_detail::stock_struct_identity;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::property_detail::stock_struct_identity;
 
 /** Error section for struct serialization classification. */
 constexpr const char* GSection = "struct-serialization";

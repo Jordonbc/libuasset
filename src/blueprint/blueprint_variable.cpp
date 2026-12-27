@@ -1,19 +1,25 @@
 #include "blueprint/blueprint_variable.h"
 
+#include <initializer_list>
 #include <string_view>
 #include <utility>
 
+#include "blueprint/blueprint_encode.h"
 #include "blueprint/blueprint_value_node.h"
 #include "blueprint/blueprint_wire.h"
 #include "core/parse_limits.h"
+#include "core/versioning.h"
 #include "format/binary_io.h"
 #include "property/properties.h"
 #include "property/property_values_detail.h"
+#include "property/tagged_stream_writer.h"
+#include "property/typed_property_access.h"
 
 namespace libuasset::blueprint_variable {
-namespace {
 
 using namespace blueprint_wire;
+
+namespace {
 
 constexpr const char* GSection = "blueprint";
 constexpr const char* kVarName = "VarName";
@@ -147,6 +153,356 @@ bool root_is(const TaggedPropertyTag& tag, std::string_view root) {
 /** True for scalar repetition metadata fields that must not be indexed. */
 bool scalar_field_index_ok(const TaggedPropertyTag& tag) {
     return !tag.has_array_index || tag.array_index == 0;
+}
+
+constexpr const char* GWriteSection = "blueprint-variable-write";
+constexpr std::size_t GMaxMetadataEntries = 4096U;
+
+Error write_argument_error(const std::string& message) {
+    return make_error(ErrorCategory::invalid_argument, message, GWriteSection);
+}
+
+Error write_error(ErrorCategory category, const std::string& message) {
+    return make_error(category, message, GWriteSection);
+}
+
+NameRef require_name_text(const Package& package, const char* text) {
+    const std::string_view wanted(text);
+    const std::vector<NameEntry>& entries = package.names.entries();
+    for (std::size_t index = 0U; index < entries.size(); ++index) {
+        if (entries[index].name.to_utf8() == wanted) {
+            return NameRef{static_cast<std::int32_t>(index), 0};
+        }
+    }
+    return NameRef{-1, 0};
+}
+
+bool validate_name_ref(const Package& package, const NameRef& ref, std::string& message,
+                       const char* field) {
+    const Status status = package.names.validate_reference(ref, package.limits);
+    if (!status) {
+        message = std::string(field) + ": " + status.error().message;
+        return false;
+    }
+    return true;
+}
+
+bool validate_enum_path(const Package& package, const NameRef& ref, std::string& message) {
+    if (!validate_name_ref(package, ref, message, "ReplicationCondition enum path")) {
+        return false;
+    }
+    const ValueResult<std::string> text = package.names.resolve_utf8(ref);
+    if (!text || text->empty() || *text == "None") {
+        message = "ReplicationCondition enum path does not resolve to a non-None name";
+        return false;
+    }
+    return true;
+}
+
+ValueResult<std::vector<std::uint8_t>> write_fstring_bytes(const char* text, std::size_t size,
+                                                           bool swapped, const char* message) {
+    if (size > 0U && text == nullptr) {
+        return std::unexpected(write_argument_error(message));
+    }
+    const std::string_view view =
+        text == nullptr ? std::string_view() : std::string_view(text, size);
+    const ValueResult<FString> parsed = FString::from_utf8(view);
+    if (!parsed) {
+        return std::unexpected(write_argument_error(message));
+    }
+    BinaryWriter writer(swapped);
+    if (!writer.write_fstring(*parsed)) {
+        return std::unexpected(write_argument_error(message));
+    }
+    return writer.take_bytes();
+}
+
+ValueResult<std::vector<std::uint8_t>> write_name_bytes(const Package& package, const NameRef& ref,
+                                                        bool swapped, const char* field) {
+    std::string message;
+    if (!validate_name_ref(package, ref, message, field)) {
+        return std::unexpected(write_argument_error(message));
+    }
+    BinaryWriter writer(swapped);
+    writer.write_name_ref(ref);
+    return writer.take_bytes();
+}
+
+Status validate_text_record(const Package& package, const std::uint8_t* data, std::size_t size,
+                            bool swapped, const char* field) {
+    if (data == nullptr || size == 0U) {
+        return std::unexpected(
+            write_argument_error(std::string(field) + " FText record is missing"));
+    }
+    BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped);
+    value_detail::DecodeState state(package, package.limits);
+    PropertyTypeSpec type;
+    type.name = "TextProperty";
+    const ValueResult<std::uint32_t> root =
+        value_detail::decode_text_value(state, reader, 0U, type, GValueNoIndex, GValueRoleRoot, 0U);
+    if (!root) {
+        return std::unexpected(write_error(ErrorCategory::malformed_property,
+                                           std::string(field) + ": " + root.error().message));
+    }
+    if (reader.position() != size) {
+        return std::unexpected(
+            write_error(ErrorCategory::malformed_property,
+                        std::string(field) + ": FText record has trailing bytes"));
+    }
+    return {};
+}
+
+TypeNameNode type_tree_node(const NameRef& name,
+                            std::initializer_list<TypeNameNode> children = {}) {
+    TypeNameNode node;
+    node.name = name;
+    node.inner_count = static_cast<std::int32_t>(children.size());
+    node.children.assign(children);
+    return node;
+}
+
+PropertyTagDescriptor make_tag(const NameRef& name, TypeNameNode tree) {
+    PropertyTagDescriptor tag;
+    tag.name = name;
+    tag.type_tree = std::move(tree);
+    return tag;
+}
+
+Status append_encoded_entry(std::vector<std::uint8_t>& out, const PropertyTagDescriptor& tag,
+                            std::span<const std::uint8_t> value,
+                            const PropertyTagEncodingContext& context) {
+    std::vector<std::uint8_t> tag_bytes;
+    const ValueResult<PropertyTagLayout> layout =
+        encode_property_tag(tag, value.size(), context, tag_bytes);
+    if (!layout) {
+        return std::unexpected(layout.error());
+    }
+    out.insert(out.end(), tag_bytes.begin(), tag_bytes.end());
+    out.insert(out.end(), value.begin(), value.end());
+    return {};
+}
+
+ValueResult<std::vector<std::uint8_t>>
+encode_metadata_entry(const Package& package, const BlueprintFormat& format,
+                      const MetadataInput& entry, const NameRef& key_field,
+                      const NameRef& value_field, const NameRef& name_property,
+                      const NameRef& str_property) {
+    if (entry.value_size > 0U && entry.value == nullptr) {
+        return std::unexpected(write_argument_error("Missing metadata value bytes"));
+    }
+    ValueResult<std::vector<std::uint8_t>> key_bytes =
+        write_name_bytes(package, entry.key_ref, format.swapped, "MetaDataArray.Key");
+    if (!key_bytes) {
+        return std::unexpected(key_bytes.error());
+    }
+    ValueResult<std::vector<std::uint8_t>> metadata_text = write_fstring_bytes(
+        entry.value, entry.value_size, format.swapped, "Invalid MetaDataArray value FString");
+    if (!metadata_text) {
+        return std::unexpected(metadata_text.error());
+    }
+    const PropertyTagEncodingContext context{&package, nullptr};
+    const PropertyTagDescriptor key_tag = make_tag(key_field, type_tree_node(name_property));
+    const PropertyTagDescriptor value_tag = make_tag(value_field, type_tree_node(str_property));
+    std::vector<std::uint8_t> element_bytes;
+    const Status key_status = append_encoded_entry(element_bytes, key_tag, *key_bytes, context);
+    if (!key_status) {
+        return std::unexpected(key_status.error());
+    }
+    const Status value_status =
+        append_encoded_entry(element_bytes, value_tag, *metadata_text, context);
+    if (!value_status) {
+        return std::unexpected(value_status.error());
+    }
+    element_bytes.insert(element_bytes.end(), 8U, 0U);
+    return element_bytes;
+}
+
+ValueResult<std::vector<std::uint8_t>> encode_variable_impl(const Package& package,
+                                                            const BlueprintFormat& format,
+                                                            const VariableInput& input) {
+    if (package.summary.versions.ue5 < ue5_version::kPropertyTagCompleteTypeName) {
+        return std::unexpected(
+            write_error(ErrorCategory::unsupported_operation,
+                        "FBPVariableDescription legacy tag emission requires struct GUID metadata "
+                        "not supplied by the clean-room descriptor"));
+    }
+    if (package.byte_swapped != format.swapped) {
+        return std::unexpected(
+            write_argument_error("Blueprint format byte order must match the package byte order"));
+    }
+    if ((input.friendly_name_size > 0U && input.friendly_name == nullptr) ||
+        (input.default_value_size > 0U && input.default_value == nullptr)) {
+        return std::unexpected(write_argument_error("Missing variable string or metadata bytes"));
+    }
+    if (input.metadata.size() > GMaxMetadataEntries) {
+        return std::unexpected(
+            write_error(ErrorCategory::unsupported_operation,
+                        "FBPVariableDescription metadata count exceeds the entry cap"));
+    }
+    if (input.replication_condition_is_enum &&
+        (input.replication_condition_enum_type_path.index < 0 ||
+         input.replication_condition_enum_type_path.number != 0)) {
+        return std::unexpected(write_argument_error(
+            "Enum ReplicationCondition requires replication_condition_enum_type_path"));
+    }
+
+    const NameRef n_var_name_field = require_name_text(package, "VarName");
+    const NameRef n_var_guid_field = require_name_text(package, "VarGuid");
+    const NameRef n_var_type_field = require_name_text(package, "VarType");
+    const NameRef n_friendly_field = require_name_text(package, "FriendlyName");
+    const NameRef n_category_field = require_name_text(package, "Category");
+    const NameRef n_property_flags_field = require_name_text(package, "PropertyFlags");
+    const NameRef n_rep_notify_field = require_name_text(package, "RepNotifyFunc");
+    const NameRef n_replication_field = require_name_text(package, "ReplicationCondition");
+    const NameRef n_metadata_field = require_name_text(package, "MetaDataArray");
+    const NameRef n_default_field = require_name_text(package, "DefaultValue");
+    const NameRef n_name_property = require_name_text(package, "NameProperty");
+    const NameRef n_struct_property = require_name_text(package, "StructProperty");
+    const NameRef n_guid_type = require_name_text(package, "Guid");
+    const NameRef n_pin_type_name = require_name_text(package, "EdGraphPinType");
+    const NameRef n_text_property = require_name_text(package, "TextProperty");
+    const NameRef n_str_property = require_name_text(package, "StrProperty");
+    const NameRef n_uint64_property = require_name_text(package, "UInt64Property");
+    const NameRef n_byte_property = require_name_text(package, "ByteProperty");
+    const NameRef n_enum_property = require_name_text(package, "EnumProperty");
+    const NameRef n_array_property = require_name_text(package, "ArrayProperty");
+    const NameRef n_metadata_struct = require_name_text(package, "BPVariableMetaDataEntry");
+    const NameRef n_core_package = require_name_text(package, "/Script/CoreUObject");
+    const NameRef n_meta_key_field = require_name_text(package, "Key");
+    const NameRef n_meta_value_field = require_name_text(package, "Value");
+    const NameRef required_names[] = {
+        n_var_name_field,  n_var_guid_field,       n_var_type_field,   n_friendly_field,
+        n_category_field,  n_property_flags_field, n_rep_notify_field, n_replication_field,
+        n_metadata_field,  n_default_field,        n_name_property,    n_struct_property,
+        n_guid_type,       n_pin_type_name,        n_text_property,    n_str_property,
+        n_uint64_property, n_byte_property,        n_enum_property,    n_array_property,
+        n_metadata_struct, n_core_package,         n_meta_key_field,   n_meta_value_field};
+    for (const NameRef& ref : required_names) {
+        if (ref.index < 0) {
+            return std::unexpected(write_argument_error(
+                "Package name table lacks a required Blueprint variable type or field name"));
+        }
+    }
+
+    const TypeNameNode name_tree = type_tree_node(n_name_property);
+    const TypeNameNode guid_tree = type_tree_node(
+        n_struct_property, {type_tree_node(n_guid_type, {type_tree_node(n_core_package)})});
+    const TypeNameNode pin_tree = type_tree_node(
+        n_struct_property, {type_tree_node(n_pin_type_name, {type_tree_node(n_core_package)})});
+    const TypeNameNode text_tree = type_tree_node(n_text_property);
+    const TypeNameNode str_tree = type_tree_node(n_str_property);
+    const TypeNameNode uint64_tree = type_tree_node(n_uint64_property);
+    const TypeNameNode byte_tree = type_tree_node(n_byte_property);
+    const TypeNameNode metadata_tree = type_tree_node(
+        n_array_property,
+        {type_tree_node(n_struct_property,
+                        {type_tree_node(n_metadata_struct, {type_tree_node(n_core_package)})})});
+
+    std::vector<std::pair<PropertyTagDescriptor, std::vector<std::uint8_t>>> entries;
+    entries.reserve(10U);
+    auto add_entry = [&](const PropertyTagDescriptor& tag, std::vector<std::uint8_t> value) {
+        entries.emplace_back(tag, std::move(value));
+    };
+
+    ValueResult<std::vector<std::uint8_t>> value =
+        write_name_bytes(package, input.var_name_ref, format.swapped, "VarName");
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    add_entry(make_tag(n_var_name_field, name_tree), std::move(*value));
+
+    {
+        BinaryWriter writer(format.swapped);
+        writer.write_guid(input.var_guid);
+        add_entry(make_tag(n_var_guid_field, guid_tree), writer.take_bytes());
+    }
+    {
+        ValueResult<std::vector<std::uint8_t>> pin_value =
+            blueprint_encode::encode_pin_type(package, input.var_type_desc, format);
+        if (!pin_value) {
+            return std::unexpected(pin_value.error());
+        }
+        add_entry(make_tag(n_var_type_field, pin_tree), std::move(*pin_value));
+    }
+    value = write_fstring_bytes(input.friendly_name, input.friendly_name_size, format.swapped,
+                                "Invalid FriendlyName FString");
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    add_entry(make_tag(n_friendly_field, str_tree), std::move(*value));
+    {
+        const Status text_status = validate_text_record(
+            package, input.category_ftext, input.category_ftext_size, format.swapped, "Category");
+        if (!text_status) {
+            return std::unexpected(text_status.error());
+        }
+        std::vector<std::uint8_t> category(input.category_ftext,
+                                           input.category_ftext + input.category_ftext_size);
+        add_entry(make_tag(n_category_field, text_tree), std::move(category));
+    }
+    {
+        BinaryWriter writer(format.swapped);
+        writer.write_u64(input.property_flags);
+        add_entry(make_tag(n_property_flags_field, uint64_tree), writer.take_bytes());
+    }
+    value = write_name_bytes(package, input.rep_notify_ref, format.swapped, "RepNotifyFunc");
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    add_entry(make_tag(n_rep_notify_field, name_tree), std::move(*value));
+    {
+        if (input.replication_condition_is_enum) {
+            std::string message;
+            if (!validate_enum_path(package, input.replication_condition_enum_type_path, message)) {
+                return std::unexpected(write_argument_error(message));
+            }
+            const TypeNameNode enum_tree = type_tree_node(
+                n_enum_property, {type_tree_node(input.replication_condition_enum_type_path),
+                                  type_tree_node(n_byte_property)});
+            value = write_name_bytes(package, input.replication_condition_enum, format.swapped,
+                                     "ReplicationCondition");
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            add_entry(make_tag(n_replication_field, enum_tree), std::move(*value));
+        } else {
+            add_entry(make_tag(n_replication_field, byte_tree),
+                      std::vector<std::uint8_t>(1U, input.replication_condition));
+        }
+    }
+    {
+        std::vector<std::uint8_t> metadata_value;
+        BinaryWriter array_writer(format.swapped);
+        array_writer.write_i32(static_cast<std::int32_t>(input.metadata.size()));
+        for (const MetadataInput& entry : input.metadata) {
+            ValueResult<std::vector<std::uint8_t>> element =
+                encode_metadata_entry(package, format, entry, n_meta_key_field, n_meta_value_field,
+                                      n_name_property, n_str_property);
+            if (!element) {
+                return std::unexpected(element.error());
+            }
+            array_writer.write_bytes(*element);
+        }
+        metadata_value = array_writer.take_bytes();
+        add_entry(make_tag(n_metadata_field, metadata_tree), std::move(metadata_value));
+    }
+    value = write_fstring_bytes(input.default_value, input.default_value_size, format.swapped,
+                                "Invalid DefaultValue FString");
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    add_entry(make_tag(n_default_field, str_tree), std::move(*value));
+
+    const PropertyTagEncodingContext context{&package, nullptr};
+    std::vector<std::uint8_t> encoded;
+    for (const auto& entry : entries) {
+        const Status status = append_encoded_entry(encoded, entry.first, entry.second, context);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
+    encoded.insert(encoded.end(), 8U, 0U); /* None terminator FName */
+    return encoded;
 }
 
 /** Decodes one MetaDataArray element nested tagged stream. */
@@ -501,6 +857,11 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
 }
 
 } // namespace
+
+ValueResult<std::vector<std::uint8_t>>
+encode_variable(const Package& package, const BlueprintFormat& format, const VariableInput& input) {
+    return encode_variable_impl(package, format, input);
+}
 
 ValueResult<DecodedVariable> decode_variable(const Package& package,
                                              std::span<const std::uint8_t> data,

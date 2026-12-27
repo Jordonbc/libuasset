@@ -1,14 +1,12 @@
 #include "schema/class_resolution_internal.h"
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "objects/native_object.h"
 #include "package/package_tables.h"
-#include "schema/external_schema_context.h"
 #include "schema/struct_schema_resolution_internal.h"
 
 namespace libuasset::class_resolution_detail {
@@ -91,16 +89,12 @@ ClassResolutionResult class_failure(const SchemaGraphResult& graph,
 
 /** Resolves one root class schema and builds its nested StructProperty graph. */
 ClassResolutionResult resolve_class_graph(const Package& package, std::int32_t object_reference,
-                                          const uasset_external_schema_context* context,
+                                          const SchemaResolutionEnvironment* environment,
                                           const void* local_handle) {
     SchemaResolutionBudgets budgets;
-    std::optional<external_schema_detail::ContextSchemaEnvironment> environment_storage;
-    if (context != nullptr) {
-        environment_storage.emplace(*context);
-        budgets = environment_storage->schema_resolution_budgets();
+    if (environment != nullptr) {
+        budgets = environment->schema_resolution_budgets();
     }
-    const SchemaResolutionEnvironment* environment =
-        environment_storage.has_value() ? &*environment_storage : nullptr;
     SchemaPackageRef root_package;
     root_package.id = 0U;
     root_package.package = &package;
@@ -155,9 +149,9 @@ ClassResolutionResult resolve_class_graph(const Package& package, std::int32_t o
 } // namespace
 
 ClassResolutionResult resolve_class_schema(const Package& package, std::int32_t object_reference,
-                                           const uasset_external_schema_context* context,
+                                           const SchemaResolutionEnvironment* environment,
                                            const void* local_handle) {
-    return resolve_class_graph(package, object_reference, context, local_handle);
+    return resolve_class_graph(package, object_reference, environment, local_handle);
 }
 
 } // namespace libuasset::class_resolution_detail

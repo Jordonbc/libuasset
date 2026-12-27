@@ -6,17 +6,17 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "api/advanced/world/level_property_access.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
 #include "package/package.h"
 #include "package/package_tables.h"
+#include "world/level_property_access.h"
 
 struct uasset_world_members {
     uasset_world_members_info info{};
@@ -39,32 +39,26 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GWorldObjectsSection = "world-objects";
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
-constexpr std::size_t GGuidBytes = 16U;
-
-/** Owns a decoded property value for the duration of one field read. */
-using PropertyValueOwner = std::unique_ptr<uasset_property_value, void (*)(uasset_property_value*)>;
-
-/** Wraps a decoded value with the C release function. */
-PropertyValueOwner own_value(uasset_property_value* value) noexcept {
-    return PropertyValueOwner(value, &uasset_property_value_release);
-}
+constexpr std::size_t GGuidWords = 4U;
 
 /** Extracts an object reference from one named property when present. */
-uasset_status decode_object_ref_field(PropertyAccessor& accessor, const char* field, bool& found,
-                                      std::int32_t& out, uasset_error* error) {
+uasset_status decode_object_ref_field(libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                      bool& found, std::int32_t& out, uasset_error* error) {
     found = false;
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_node_info info;
-    const libuasset::Status node_status = node_info(raw, 0U, info);
+    if (!found) {
+        return UASSET_OK;
+    }
+    const libuasset::DecodedValueNode* root = nullptr;
+    const libuasset::Status node_status = libuasset::value_root(*value, root);
     if (!node_status) {
         return set_error(error, node_status.error());
     }
-    const libuasset::Status ref_status = node_object_ref(info, out);
+    const libuasset::Status ref_status = libuasset::value_object_ref(*root, out);
     if (!ref_status) {
         return set_error(error, ref_status.error());
     }
@@ -72,21 +66,23 @@ uasset_status decode_object_ref_field(PropertyAccessor& accessor, const char* fi
 }
 
 /** Extracts a Name/Enum reference from one named property when present. */
-uasset_status decode_name_ref_field(PropertyAccessor& accessor, const char* field, bool& found,
-                                    libuasset::NameRef& out, uasset_error* error) {
+uasset_status decode_name_ref_field(libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                    bool& found, libuasset::NameRef& out, uasset_error* error) {
     found = false;
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_node_info info;
-    const libuasset::Status node_status = node_info(raw, 0U, info);
+    if (!found) {
+        return UASSET_OK;
+    }
+    const libuasset::DecodedValueNode* root = nullptr;
+    const libuasset::Status node_status = libuasset::value_root(*value, root);
     if (!node_status) {
         return set_error(error, node_status.error());
     }
-    if (!node_name_ref(info, out)) {
+    if (!libuasset::value_name_ref(*root, out)) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Expected Name/Enum property value", GWorldObjectsSection);
     }
@@ -94,21 +90,18 @@ uasset_status decode_name_ref_field(PropertyAccessor& accessor, const char* fiel
 }
 
 /** Extracts a boolean scalar from one named property when present. */
-uasset_status decode_bool_field(PropertyAccessor& accessor, const char* field, bool& found,
-                                bool& out, uasset_error* error) {
+uasset_status decode_bool_field(libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                bool& found, bool& out, uasset_error* error) {
     found = false;
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_node_info info;
-    const libuasset::Status node_status = node_info(raw, 0U, info);
-    if (!node_status) {
-        return set_error(error, node_status.error());
+    if (!found) {
+        return UASSET_OK;
     }
-    const libuasset::Status bool_status = node_bool(raw, info, out);
+    const libuasset::Status bool_status = libuasset::value_bool(*value, out);
     if (!bool_status) {
         return set_error(error, bool_status.error());
     }
@@ -116,62 +109,76 @@ uasset_status decode_bool_field(PropertyAccessor& accessor, const char* field, b
 }
 
 /** Decodes one 16-byte FGuid struct property value. */
-uasset_status decode_guid_field(const uasset_package* package, PropertyAccessor& accessor,
-                                const char* field, bool& found, std::uint32_t out_words[4],
-                                uasset_error* error) {
+uasset_status decode_guid_field(const uasset_package* package,
+                                libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                bool& found, std::uint32_t out_words[4], uasset_error* error) {
     found = false;
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_wire_view wire;
-    std::memset(&wire, 0, sizeof(wire));
-    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK ||
-        wire.data == nullptr || wire.size != GGuidBytes) {
+    if (!found) {
+        return UASSET_OK;
+    }
+    const libuasset::DecodedValueNode* root = nullptr;
+    const libuasset::Status node_status = libuasset::value_root(*value, root);
+    if (!node_status) {
+        return set_error(error, node_status.error());
+    }
+    if (root->value_offset > value->value_bytes.size() ||
+        root->value_size > value->value_bytes.size() - root->value_offset) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "FGuid struct value is not sixteen wire bytes", GWorldObjectsSection);
     }
-    libuasset::BinaryReader reader(std::span<const std::uint8_t>(wire.data, GGuidBytes),
-                                   package->package.byte_swapped);
-    libuasset::Guid guid;
-    const libuasset::Status read = reader.read_guid(guid);
-    if (!read) {
+    std::uint32_t words[GGuidWords] = {};
+    const libuasset::Status guid_status = libuasset::decode_guid_wire(
+        package->package,
+        std::span<const std::uint8_t>(value->value_bytes.data() + root->value_offset,
+                                      root->value_size),
+        words);
+    if (!guid_status) {
+        if (guid_status.error().category == libuasset::ErrorCategory::malformed_property) {
+            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                                "FGuid struct value is not sixteen wire bytes",
+                                GWorldObjectsSection);
+        }
         return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, "FGuid value is truncated",
                             GWorldObjectsSection);
     }
-    out_words[0] = guid.a;
-    out_words[1] = guid.b;
-    out_words[2] = guid.c;
-    out_words[3] = guid.d;
+    for (std::size_t index = 0U; index < GGuidWords; ++index) {
+        out_words[index] = words[index];
+    }
     return UASSET_OK;
 }
 
 /** Decodes an ArrayProperty of object references into package indices. */
-uasset_status decode_object_array_field(PropertyAccessor& accessor, const char* field, bool& found,
+uasset_status decode_object_array_field(libuasset::LevelPropertyAccessor& accessor,
+                                        const char* field, bool& found,
                                         std::vector<std::int32_t>& out, uasset_error* error) {
     found = false;
     out.clear();
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_node_info info;
-    libuasset::Status node_status = node_info(raw, 0U, info);
+    if (!found) {
+        return UASSET_OK;
+    }
+    const libuasset::DecodedValueNode* root = nullptr;
+    libuasset::Status node_status = libuasset::value_root(*value, root);
     if (!node_status) {
         return set_error(error, node_status.error());
     }
-    if (info.kind != UASSET_VALUE_ARRAY) {
+    if (root->kind != libuasset::GValueKindArray) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Expected ArrayProperty of object references", GWorldObjectsSection);
     }
-    node_status =
-        for_each_child(raw, info, [&](std::uint32_t, const uasset_value_node_info& child) {
+    node_status = libuasset::for_each_child(
+        *value, *root, [&](std::uint32_t, const libuasset::DecodedValueNode& child) {
             std::int32_t ref = 0;
-            const libuasset::Status ref_status = node_object_ref(child, ref);
+            const libuasset::Status ref_status = libuasset::value_object_ref(child, ref);
             if (!ref_status) {
                 return ref_status;
             }
@@ -185,29 +192,32 @@ uasset_status decode_object_array_field(PropertyAccessor& accessor, const char* 
 }
 
 /** Decodes an ArrayProperty of Names into FName references. */
-uasset_status decode_name_array_field(PropertyAccessor& accessor, const char* field, bool& found,
-                                      std::vector<libuasset::NameRef>& out, uasset_error* error) {
+uasset_status decode_name_array_field(libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                      bool& found, std::vector<libuasset::NameRef>& out,
+                                      uasset_error* error) {
     found = false;
     out.clear();
-    uasset_property_value* raw = nullptr;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
+    std::optional<libuasset::DecodedPropertyValue> value;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    const PropertyValueOwner value = own_value(raw);
-    uasset_value_node_info info;
-    libuasset::Status node_status = node_info(raw, 0U, info);
+    if (!found) {
+        return UASSET_OK;
+    }
+    const libuasset::DecodedValueNode* root = nullptr;
+    libuasset::Status node_status = libuasset::value_root(*value, root);
     if (!node_status) {
         return set_error(error, node_status.error());
     }
-    if (info.kind != UASSET_VALUE_ARRAY) {
+    if (root->kind != libuasset::GValueKindArray) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "Expected ArrayProperty of FName values", GWorldObjectsSection);
     }
-    node_status =
-        for_each_child(raw, info, [&](std::uint32_t, const uasset_value_node_info& child) {
+    node_status = libuasset::for_each_child(
+        *value, *root, [&](std::uint32_t, const libuasset::DecodedValueNode& child) {
             libuasset::NameRef name;
-            if (!node_name_ref(child, name)) {
+            if (!libuasset::value_name_ref(child, name)) {
                 return libuasset::Status(std::unexpected(libuasset::make_error(
                     libuasset::ErrorCategory::malformed_property,
                     "Array element is not an FName value", GWorldObjectsSection)));
@@ -223,13 +233,17 @@ uasset_status decode_name_array_field(PropertyAccessor& accessor, const char* fi
 
 /** Validates export index and opens a property accessor. */
 uasset_status open_accessor(const uasset_package* package, uint32_t export_index,
-                            PropertyAccessor& accessor, uasset_error* error) {
+                            libuasset::LevelPropertyAccessor& accessor, uasset_error* error) {
     const libuasset::Package& source = package->package;
     if (export_index >= source.exports.entries().size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range",
                             GWorldObjectsSection);
     }
-    return accessor.open(package, error);
+    const libuasset::Status status = accessor.open();
+    if (!status) {
+        return set_error(error, status.error());
+    }
+    return UASSET_OK;
 }
 
 } // namespace
@@ -261,8 +275,8 @@ uasset_status uasset_package_decode_world_members(const uasset_package* package,
                                     "Export class is not /Script/Engine.World",
                                     GWorldObjectsSection);
             }
-            PropertyAccessor accessor(source, export_index);
-            const uasset_status open_status = accessor.open(package, error);
+            libuasset::LevelPropertyAccessor accessor(source, export_index);
+            const uasset_status open_status = open_accessor(package, export_index, accessor, error);
             if (open_status != UASSET_OK) {
                 return open_status;
             }
@@ -384,7 +398,7 @@ uasset_status uasset_package_discover_world_partition(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and outputs are required", GWorldObjectsSection);
             }
-            PropertyAccessor level_accessor(package->package, level_export_index);
+            libuasset::LevelPropertyAccessor level_accessor(package->package, level_export_index);
             uasset_status status =
                 open_accessor(package, level_export_index, level_accessor, error);
             if (status != UASSET_OK) {
@@ -416,7 +430,7 @@ uasset_status uasset_package_discover_world_partition(
                 if (classified.kind == libuasset::PackageIndexKind::local_export) {
                     is_local = 1U;
                     settings_export = static_cast<uint32_t>(classified.resolved_index);
-                    PropertyAccessor settings_accessor(source, settings_export);
+                    libuasset::LevelPropertyAccessor settings_accessor(source, settings_export);
                     status = open_accessor(package, settings_export, settings_accessor, error);
                     if (status != UASSET_OK) {
                         return status;
@@ -454,7 +468,7 @@ uasset_status uasset_package_decode_actor_fields(const uasset_package* package,
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GWorldObjectsSection);
             }
-            PropertyAccessor accessor(package->package, export_index);
+            libuasset::LevelPropertyAccessor accessor(package->package, export_index);
             uasset_status status = open_accessor(package, export_index, accessor, error);
             if (status != UASSET_OK) {
                 return status;
@@ -559,7 +573,7 @@ uasset_status uasset_actor_is_main_package_actor(const uasset_package* package,
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GWorldObjectsSection);
             }
-            PropertyAccessor accessor(package->package, export_index);
+            libuasset::LevelPropertyAccessor accessor(package->package, export_index);
             const uasset_status open_status = open_accessor(package, export_index, accessor, error);
             if (open_status != UASSET_OK) {
                 return open_status;
@@ -590,7 +604,7 @@ uasset_status uasset_package_decode_actor_component_fields(const uasset_package*
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GWorldObjectsSection);
             }
-            PropertyAccessor accessor(package->package, export_index);
+            libuasset::LevelPropertyAccessor accessor(package->package, export_index);
             uasset_status status = open_accessor(package, export_index, accessor, error);
             if (status != UASSET_OK) {
                 return status;
@@ -599,29 +613,28 @@ uasset_status uasset_package_decode_actor_component_fields(const uasset_package*
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             bool found = false;
-            uasset_property_value* raw = nullptr;
-            status = accessor.decode("CreationMethod", &raw, found, error);
-            if (status != UASSET_OK) {
-                return status;
+            std::optional<libuasset::DecodedPropertyValue> value;
+            libuasset::Status field_status = accessor.decode_field("CreationMethod", value, found);
+            if (!field_status) {
+                return set_error(error, field_status.error());
             }
             if (found) {
-                const PropertyValueOwner value = own_value(raw);
                 result.has_creation_method = 1U;
-                uasset_value_node_info info;
-                libuasset::Status node_status = node_info(raw, 0U, info);
-                if (!node_status) {
-                    return set_error(error, node_status.error());
+                const libuasset::DecodedValueNode* root = nullptr;
+                field_status = libuasset::value_root(*value, root);
+                if (!field_status) {
+                    return set_error(error, field_status.error());
                 }
                 libuasset::NameRef name;
-                if (node_name_ref(info, name)) {
+                if (libuasset::value_name_ref(*root, name)) {
                     result.has_creation_method_name = 1U;
                     result.creation_method_name.index = name.index;
                     result.creation_method_name.number = name.number;
                 } else {
                     std::int64_t numeric = 0;
-                    node_status = node_int(raw, info, numeric);
-                    if (!node_status) {
-                        return set_error(error, node_status.error());
+                    field_status = libuasset::value_int(*value, numeric);
+                    if (!field_status) {
+                        return set_error(error, field_status.error());
                     }
                     result.has_creation_method_numeric = 1U;
                     result.creation_method_numeric = numeric;

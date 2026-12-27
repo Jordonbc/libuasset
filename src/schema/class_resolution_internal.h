@@ -12,8 +12,6 @@
 #include "schema/struct_schema_resolution.h"
 #include "schema/struct_schema_resolution_internal.h"
 
-struct uasset_external_schema_context;
-
 namespace libuasset::class_resolution_detail {
 
 /** Shared nested StructProperty binding type used by class schema resolution. */
@@ -61,11 +59,11 @@ struct ClassResolutionResult {
  *
  * @param package Package containing the raw reference and local tables.
  * @param object_reference Raw package index (positive export, negative import).
- * @param context Optional external package context; null keeps local-only behavior.
+ * @param environment Optional external schema environment; null keeps local-only behavior.
  * @return Owned internal resolution result.
  */
 ClassResolutionResult resolve_class_schema(const Package& package, std::int32_t object_reference,
-                                           const uasset_external_schema_context* context,
+                                           const SchemaResolutionEnvironment* environment,
                                            const void* local_handle);
 
 } // namespace libuasset::class_resolution_detail

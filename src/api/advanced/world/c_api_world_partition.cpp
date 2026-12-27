@@ -403,20 +403,19 @@ uasset_level_instance_id_hash_policy(const uint8_t* container_id, size_t contain
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Container bytes and output are required", GSection);
             }
-            std::string seed_input;
-            if (actor_fname_size != 0U) {
-                seed_input.assign(reinterpret_cast<const char*>(actor_fname_bytes),
-                                  actor_fname_size);
-            }
-            if (is_game_world != 0U && package_short_name_size != 0U) {
-                seed_input.append(reinterpret_cast<const char*>(package_short_name_bytes),
-                                  package_short_name_size);
-            }
-            const std::span<const std::uint8_t> seed_bytes(
-                reinterpret_cast<const std::uint8_t*>(seed_input.data()), seed_input.size());
-            const std::uint64_t seed = libuasset::cityhash64(seed_bytes);
             const std::span<const std::uint8_t> container(container_id, container_size);
-            *out_hash = libuasset::cityhash64_with_seed(container, seed);
+            const std::span<const std::uint8_t> name =
+                actor_fname_bytes == nullptr
+                    ? std::span<const std::uint8_t>()
+                    : std::span<const std::uint8_t>(actor_fname_bytes, actor_fname_size);
+            const std::span<const std::uint8_t> package_name =
+                package_short_name_bytes == nullptr
+                    ? std::span<const std::uint8_t>()
+                    : std::span<const std::uint8_t>(package_short_name_bytes,
+                                                    package_short_name_size);
+            *out_hash =
+                libuasset::level_instance_id_hash_policy(container, name, package_name,
+                                                         is_game_world != 0U);
             return UASSET_OK;
         },
         GSection, "Unexpected FLevelInstanceID hash policy failure");

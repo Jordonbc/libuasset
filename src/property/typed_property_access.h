@@ -30,6 +30,10 @@ struct ParsedPropertyStreamView {
 ValueResult<ParsedPropertyStreamView> parse_property_stream_range(const Package& package,
                                                                   PropertyStreamRange range);
 
+/** Emits semantic diagnostics for one validated tagged property stream. */
+void collect_tagged_stream_diagnostics(const TaggedPropertyStream& stream, std::uint64_t base,
+                                       std::vector<Diagnostic>& out);
+
 /** Located inline bool bit in an export payload. */
 struct BoolPropertyField {
     std::span<const std::uint8_t> export_bytes;

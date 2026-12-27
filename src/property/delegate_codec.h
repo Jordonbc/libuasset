@@ -56,8 +56,8 @@ struct DecodedDelegateRecord {
     std::uint64_t payload_scalar = 0U;
     /** Optional owned decoded payload text. */
     std::optional<std::string> payload_text;
-/** Exact encoded record byte count. */
-std::size_t wire_size = 0U;
+    /** Exact encoded record byte count. */
+    std::size_t wire_size = 0U;
 };
 
 /** C-neutral caller delegate description for version-framed encoding. */
@@ -82,8 +82,8 @@ class DelegatePayloadDecoder {
 
 /** One decoded multicast entry with its exact wire extent. */
 struct DecodedMulticastEntry {
-DecodedDelegateRecord record;
-std::size_t wire_offset = 0U;
+    DecodedDelegateRecord record;
+    std::size_t wire_offset = 0U;
 };
 
 /** Error section/offset used for failures produced by the shared codec. */

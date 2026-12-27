@@ -8,13 +8,13 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
-#include "api/common/c_api_wire_words.h"
 #include "core/versioning.h"
+#include "format/wire_bits.h"
 
 namespace {
 
-using libuasset::c_api_detail::read_wire_word;
-using libuasset::c_api_detail::write_wire_word;
+using libuasset::read_wire_word;
+using libuasset::write_wire_word;
 
 /** Public API section name for float struct diagnostics. */
 constexpr const char* GSection = "float-struct";

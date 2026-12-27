@@ -11,12 +11,13 @@
 #include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "core/versioning.h"
 #include "package/package.h"
 #include "package/package_object_class.h"
 #include "world/world_partition_actor_descriptor.h"
 #include "world/world_partition_descriptor.h"
 #include "world/world_partition_metadata.h"
+#include "world/world_partition_validation.h"
+#include "world/world_partition_validation_scan.h"
 #include "world/world_partition_versions.h"
 
 struct uasset_wp_actor_descriptor {
@@ -33,11 +34,6 @@ using libuasset::c_api_detail::tagged_error;
 using libuasset::c_api_detail::translate_world_partition_versions;
 
 constexpr const char* GSection = "wp-actor-descriptor";
-
-/** Copies a GUID word array into a handle-owned helper. */
-bool same_guid(const libuasset::Guid& left, const libuasset::Guid& right) noexcept {
-    return left == right;
-}
 
 /** Copies a private FName reference into the public name struct. */
 uasset_name_ref to_public_name(const libuasset::NameRef& name) noexcept {
@@ -227,39 +223,10 @@ uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Metadata and outputs are required", GSection);
             }
-            uasset_world_partition_versions result;
-            std::memset(&result, 0, sizeof(result));
-            result.struct_size = sizeof(result);
-            for (const libuasset::ActorMetaDataVersion& entry : metadata->versions) {
-                if (same_guid(entry.key, libuasset::kFortniteMainBranchObjectVersionKey)) {
-                    result.fortnite_main = entry.version;
-                    result.has_fortnite_main = 1U;
-                } else if (same_guid(entry.key,
-                                     libuasset::kFortniteReleaseBranchCustomObjectVersionKey)) {
-                    result.fortnite_release = entry.version;
-                    result.has_fortnite_release = 1U;
-                } else if (same_guid(entry.key, libuasset::kReleaseObjectVersionKey)) {
-                    result.release = entry.version;
-                    result.has_release = 1U;
-                } else if (same_guid(entry.key, libuasset::kEditorObjectVersionKey)) {
-                    result.editor = entry.version;
-                    result.has_editor = 1U;
-                } else if (same_guid(entry.key, libuasset::kBlueprintsObjectVersionKey)) {
-                    result.blueprints = entry.version;
-                    result.has_blueprints = 1U;
-                } else if (same_guid(entry.key, libuasset::kCoreObjectVersionKey)) {
-                    result.core = entry.version;
-                    result.has_core = 1U;
-                } else if (same_guid(entry.key, libuasset::kWorldSettingVersionKey)) {
-                    result.world_setting = entry.version;
-                    result.has_world_setting = 1U;
-                }
-            }
-            const bool descriptor_streams_ready =
-                result.has_fortnite_main != 0U && result.has_fortnite_season != 0U &&
-                result.has_ue5_release != 0U && result.has_ue5_main != 0U;
-            *out_versions = result;
-            *out_complete = descriptor_streams_ready ? 1U : 0U;
+            libuasset::WorldPartitionVersions resolved;
+            libuasset::resolve_actor_metadata_wp_versions(metadata->versions, resolved);
+            *out_versions = libuasset::c_api_detail::to_public_world_partition_versions(resolved);
+            *out_complete = libuasset::has_descriptor_gate_streams(resolved) ? 1U : 0U;
             return UASSET_OK;
         },
         GSection, "Unexpected WP version resolution failure");

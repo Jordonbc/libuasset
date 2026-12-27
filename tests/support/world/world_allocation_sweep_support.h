@@ -30,7 +30,7 @@
 #include "format/binary_types.h"
 #include "support/allocation/allocation_failure_support.h"
 #include "support/allocation/allocation_sweep_case.h"
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 namespace world_allocation {
 

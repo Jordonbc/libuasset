@@ -749,12 +749,11 @@ namespace libuasset {
 namespace {
 
 /** Decode once, with optional strict write provenance attached to this decode. */
-ValueResult<DecodedPropertyValue> decode_value_impl(const Package& package,
-                                                    const TaggedPropertyTag& tag,
-                                                    std::span<const std::uint8_t> value_bytes,
-                                                    const ParseLimits& limits,
-                                                    property_detail::StrictTaggedStructProof* observer,
-                                                    const EnumSchemaResolver& resolver) {
+ValueResult<DecodedPropertyValue>
+decode_value_impl(const Package& package, const TaggedPropertyTag& tag,
+                  std::span<const std::uint8_t> value_bytes, const ParseLimits& limits,
+                  property_detail::StrictTaggedStructProof* observer,
+                  const EnumSchemaResolver& resolver) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot decode the None terminator as a property",

@@ -137,7 +137,7 @@ Status decode_record_into(const Package& package, BinaryReader& reader, const Ve
         }
     }
     result.wire_size = static_cast<std::size_t>(reader.position() - record_start);
-return {};
+    return {};
 }
 
 } // namespace
@@ -198,9 +198,9 @@ decode_multicast_delegate(const Package& package, std::span<const std::uint8_t> 
     entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         DecodedMulticastEntry record;
-record.wire_offset = static_cast<std::size_t>(reader.position());
-        const Status decoded =
-            decode_record_into(package, reader, versions, payload_decoder, options.error, record.record);
+        record.wire_offset = static_cast<std::size_t>(reader.position());
+        const Status decoded = decode_record_into(package, reader, versions, payload_decoder,
+                                                  options.error, record.record);
         if (!decoded)
             return std::unexpected(decoded.error());
         entries.push_back(std::move(record));

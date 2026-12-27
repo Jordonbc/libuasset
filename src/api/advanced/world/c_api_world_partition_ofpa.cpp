@@ -1,12 +1,13 @@
 #include <libuasset/advanced/world/world_partition.h>
 
-#include <cstring>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "world/world_partition_naming.h"
+#include "world/world_partition_ofpa_references.h"
 
 namespace {
 
@@ -17,31 +18,21 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "ofpa";
-constexpr const char* GActorRoot = "__ExternalActors__";
-constexpr const char* GObjectRoot = "__ExternalObjects__";
-constexpr const char* GContentBundle = "ContentBundle";
-constexpr const char* GEdl = "EDL";
 constexpr const char* GKeepRefClass = "/Script/Engine.WorldDataLayers";
 constexpr const char* GDoNotLoadObjectsTag = "DontLoadExternalObjectsTag";
 constexpr const char* GDoNotLoadFoldersTag = "DontLoadExternalFoldersTag";
 
-/** Finds a path segment bounded by slashes. */
-std::size_t find_segment(std::string_view path, std::string_view segment) {
-    std::size_t position = 0U;
-    while (true) {
-        const std::size_t found = path.find(segment, position);
-        if (found == std::string_view::npos) {
-            return std::string_view::npos;
-        }
-        const bool left = found == 0U || path[found - 1U] == '/';
-        const std::size_t after = found + segment.size();
-        const bool right = after == path.size() || path[after] == '/';
-        if (left && right) {
-            return found;
-        }
-        position = found + 1U;
-    }
-}
+static_assert(static_cast<std::uint32_t>(libuasset::OfpaPackageKind::none) ==
+                  UASSET_OFPA_PACKAGE_NONE &&
+              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_actors) ==
+                  UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS &&
+              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::external_objects) ==
+                  UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS &&
+              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::content_bundle) ==
+                  UASSET_OFPA_PACKAGE_CONTENT_BUNDLE &&
+              static_cast<std::uint32_t>(libuasset::OfpaPackageKind::edl) ==
+                  UASSET_OFPA_PACKAGE_EDL,
+              "private OFPA package kind values must match the public ABI");
 
 } // namespace
 
@@ -75,64 +66,21 @@ uasset_status uasset_ofpa_classify_package_path(const char* package_path, uint32
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package path and all outputs are required", GSection);
             }
-            const std::string_view path(package_path);
-            const std::size_t actors_pos = find_segment(path, GActorRoot);
-            const std::size_t objects_pos = find_segment(path, GObjectRoot);
-            if (actors_pos == std::string_view::npos && objects_pos == std::string_view::npos) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Path is not an OFPA external package", GSection);
+            const libuasset::ValueResult<libuasset::OfpaPackagePathClassification> classified =
+                libuasset::classify_ofpa_package_path(std::string_view(package_path));
+            if (!classified) {
+                return set_error(error, classified.error());
             }
-            const bool external_objects =
-                objects_pos != std::string_view::npos &&
-                (actors_pos == std::string_view::npos || objects_pos < actors_pos);
-            const std::size_t root_pos = external_objects ? objects_pos : actors_pos;
-            const std::size_t root_len =
-                external_objects ? std::strlen(GObjectRoot) : std::strlen(GActorRoot);
-            const std::size_t slash = path.find_last_of('/');
-            if (slash == std::string_view::npos || slash + 1U >= path.size()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "OFPA package path has no base filename", GSection);
-            }
-            const std::string_view base = path.substr(slash + 1U);
-            std::uint32_t scheme = 0U;
-            std::uint8_t has_scheme = 0U;
-            if (base.size() == 21U || base.size() == 22U) {
-                const libuasset::ValueResult<std::uint32_t> inferred =
-                    libuasset::ofpa_infer_scheme(base);
-                if (inferred) {
-                    scheme = *inferred;
-                    has_scheme = 1U;
-                }
-            }
-            const std::size_t after_root = root_pos + root_len;
-            std::uint32_t kind = external_objects ? UASSET_OFPA_PACKAGE_EXTERNAL_OBJECTS
-                                                  : UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS;
-            if (!external_objects && after_root < path.size() && path[after_root] == '/') {
-                const std::size_t next = after_root + 1U;
-                if (path.substr(next, std::strlen(GContentBundle)) == GContentBundle &&
-                    (next + std::strlen(GContentBundle) == path.size() ||
-                     path[next + std::strlen(GContentBundle)] == '/')) {
-                    kind = UASSET_OFPA_PACKAGE_CONTENT_BUNDLE;
-                } else if (path.substr(next, std::strlen(GEdl)) == GEdl &&
-                           (next + std::strlen(GEdl) == path.size() ||
-                            path[next + std::strlen(GEdl)] == '/')) {
-                    kind = UASSET_OFPA_PACKAGE_EDL;
-                }
-            }
-            if (has_scheme == 0U) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "OFPA base filename length is neither 21 nor 22", GSection);
-            }
-            const std::string prefix(path.substr(0U, slash));
-            const std::string base_filename(base);
+            const std::string prefix(classified->prefix);
+            const std::string base_filename(classified->base_filename);
             const uasset_status strings_status = make_uasset_strings(
                 {{&prefix, out_prefix}, {&base_filename, out_base_filename}}, error);
             if (strings_status != UASSET_OK) {
                 return strings_status;
             }
-            *out_kind = kind;
-            *out_scheme = scheme;
-            *out_has_scheme = has_scheme;
+            *out_kind = static_cast<std::uint32_t>(classified->kind);
+            *out_scheme = classified->scheme;
+            *out_has_scheme = classified->has_scheme ? 1U : 0U;
             return UASSET_OK;
         },
         GSection, "Unexpected OFPA package path classification failure");
@@ -150,29 +98,15 @@ uasset_status uasset_ofpa_validate_external_package_name(const char* package_pat
                                     "Package path, actor path and output are required", GSection);
             }
             const std::string_view path(package_path);
-            const std::size_t actors_pos = find_segment(path, GActorRoot);
-            const std::size_t objects_pos = find_segment(path, GObjectRoot);
-            if (actors_pos == std::string_view::npos && objects_pos == std::string_view::npos) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Path is not an OFPA external package", GSection);
+            const libuasset::ValueResult<libuasset::OfpaPackagePathClassification> classified =
+                libuasset::classify_ofpa_package_path(path);
+            if (!classified) {
+                return set_error(error, classified.error());
             }
             const bool external_objects =
-                objects_pos != std::string_view::npos &&
-                (actors_pos == std::string_view::npos || objects_pos < actors_pos);
-            const std::size_t slash = path.find_last_of('/');
-            if (slash == std::string_view::npos || slash + 1U >= path.size()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "OFPA package path has no base filename", GSection);
-            }
-            const std::string_view base = path.substr(slash + 1U);
-            const libuasset::ValueResult<std::uint32_t> inferred =
-                libuasset::ofpa_infer_scheme(base);
-            if (!inferred) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "OFPA base filename length is neither 21 nor 22", GSection);
-            }
+                classified->kind == libuasset::OfpaPackageKind::external_objects;
             const libuasset::OfpaPackagingScheme scheme =
-                static_cast<libuasset::OfpaPackagingScheme>(*inferred);
+                static_cast<libuasset::OfpaPackagingScheme>(classified->scheme);
             if (external_objects && scheme != libuasset::OfpaPackagingScheme::reduced) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "External object packages must use the Reduced scheme",

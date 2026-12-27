@@ -8,6 +8,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,6 +20,8 @@
 #include "format/binary_io.h"
 #include "package/package.h"
 #include "package/package_tables.h"
+#include "world/level_property_access.h"
+#include "world/world_native_decode.h"
 
 struct uasset_wp_data_layer_names {
     std::uint8_t flag = 0U;
@@ -32,8 +35,6 @@ struct uasset_wp_runtime_cell {
     std::vector<std::uint8_t> debug_color_raw;
 };
 
-#include "api/advanced/world/level_property_access.h"
-
 namespace {
 
 using libuasset::ValueResult;
@@ -43,92 +44,94 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GWpRuntimeSection = "wp-runtime";
-constexpr std::uint32_t GMaxEntries = 1U << 20;
-constexpr std::size_t GGuidBytes = 16U;
 constexpr std::size_t GMaxRawPropertyBytes = 1U << 20;
-constexpr std::size_t GNameRefBytes = 8U;
 constexpr std::int32_t GSourceCellGuidGate = 83;
 
 using DataLayerNamesOwner =
     std::unique_ptr<uasset_wp_data_layer_names, decltype(&uasset_wp_data_layer_names_release)>;
 
-/** Reads a validated FName reference. */
-libuasset::Status read_name(libuasset::BinaryReader& reader, const libuasset::Package& package,
-                            libuasset::NameRef& out) {
-    libuasset::Status status = reader.read_name_ref(out);
+/** Extracts and decodes one FGuid property value into four public words. */
+uasset_status decode_runtime_guid(const uasset_package* package,
+                                  libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                  std::uint8_t& has, std::uint32_t out_words[4],
+                                  uasset_error* error) {
+    std::optional<libuasset::DecodedPropertyValue> value;
+    bool found = false;
+    const libuasset::Status status = accessor.decode_field(field, value, found);
     if (!status) {
-        return status;
+        return set_error(error, status.error());
     }
-    return package.names.validate_reference(out, package.limits);
-}
-
-/** Reads a validated FName reference into a public name struct. */
-libuasset::Status read_name(libuasset::BinaryReader& reader, const libuasset::Package& package,
-                            uasset_name_ref& out) {
-    libuasset::NameRef internal;
-    libuasset::Status status = read_name(reader, package, internal);
-    if (!status) {
-        return status;
+    if (!found) {
+        return UASSET_OK;
     }
-    out.index = internal.index;
-    out.number = internal.number;
-    return {};
-}
-
-/** Reads scalar vector/quat with LWC gate. */
-libuasset::Status read_floats(libuasset::BinaryReader& reader, double* out, std::size_t count,
-                              bool wide) {
-    for (std::size_t index = 0U; index < count; ++index) {
-        if (wide) {
-            libuasset::Status status = reader.read_f64(out[index]);
-            if (!status) {
-                return status;
-            }
-        } else {
-            float value = 0.0F;
-            libuasset::Status status = reader.read_f32(value);
-            if (!status) {
-                return status;
-            }
-            out[index] = static_cast<double>(value);
+    const libuasset::DecodedValueNode* root = nullptr;
+    const libuasset::Status root_status = libuasset::value_root(*value, root);
+    if (!root_status) {
+        return set_error(error, root_status.error());
+    }
+    if (root->value_offset > value->value_bytes.size() ||
+        root->value_size > value->value_bytes.size() - root->value_offset) {
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                            "FGuid property value is not sixteen wire bytes", GWpRuntimeSection);
+    }
+    std::uint32_t words[4] = {};
+    const libuasset::Status guid_status = libuasset::decode_guid_wire(
+        package->package,
+        std::span<const std::uint8_t>(value->value_bytes.data() + root->value_offset,
+                                      root->value_size),
+        words);
+    if (!guid_status) {
+        if (guid_status.error().category == libuasset::ErrorCategory::malformed_property) {
+            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                                "FGuid property value is not sixteen wire bytes",
+                                GWpRuntimeSection);
         }
+        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, "FGuid value is truncated",
+                            GWpRuntimeSection);
     }
-    return {};
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        out_words[index] = words[index];
+    }
+    has = 1U;
+    return UASSET_OK;
 }
 
-/** Reads FTransform. */
-libuasset::Status read_transform(libuasset::BinaryReader& reader, double rotation[4],
-                                 double translation[3], double scale[3], bool wide) {
-    libuasset::Status status = read_floats(reader, rotation, 4U, wide);
-    status = status ? read_floats(reader, translation, 3U, wide) : status;
-    status = status ? read_floats(reader, scale, 3U, wide) : status;
-    return status;
-}
-
-/** Reads FGuid words. */
-libuasset::Status read_guid(libuasset::BinaryReader& reader, std::uint32_t out[4]) {
-    libuasset::Guid guid;
-    libuasset::Status status = reader.read_guid(guid);
+uasset_status decode_runtime_bool(libuasset::LevelPropertyAccessor& accessor, const char* field,
+                                  std::uint8_t& has, std::uint8_t& value, uasset_error* error) {
+    std::optional<libuasset::DecodedPropertyValue> decoded_value;
+    bool found = false;
+    const libuasset::Status status = accessor.decode_field(field, decoded_value, found);
     if (!status) {
-        return status;
+        return set_error(error, status.error());
     }
-    out[0] = guid.a;
-    out[1] = guid.b;
-    out[2] = guid.c;
-    out[3] = guid.d;
-    return {};
+    if (!found) {
+        return UASSET_OK;
+    }
+    bool decoded = false;
+    const libuasset::Status node_status = libuasset::value_bool(*decoded_value, decoded);
+    if (!node_status) {
+        return set_error(error, node_status.error());
+    }
+    has = 1U;
+    value = decoded ? 1U : 0U;
+    return UASSET_OK;
 }
 
-/** Reads FName or FTopLevelAssetPath into public name structs. */
-libuasset::Status read_class_path(libuasset::BinaryReader& reader,
-                                  const libuasset::Package& package, bool top_level,
-                                  uasset_name_ref& package_name, uasset_name_ref& asset_name) {
-    if (top_level) {
-        libuasset::Status status = read_name(reader, package, package_name);
-        status = status ? read_name(reader, package, asset_name) : status;
-        return status;
+/** Reads the exact stored value bytes of one named top-level property. */
+uasset_status read_raw_property(const uasset_package* package, uint32_t export_index,
+                                const char* field, bool& found, std::span<const std::uint8_t>& out,
+                                uasset_error* error) {
+    found = false;
+    out = {};
+    libuasset::RawPropertyLookup lookup;
+    const libuasset::Status status = libuasset::find_raw_property(package->package, export_index,
+                                                                  field, GWpRuntimeSection, lookup);
+    if (!status) {
+        return set_error(error, status.error());
     }
-    return read_name(reader, package, asset_name);
+    found = lookup.found;
+    out = lookup.value_bytes;
+    return UASSET_OK;
 }
 
 } // namespace
@@ -145,25 +148,26 @@ uasset_status uasset_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t*
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GWpRuntimeSection);
             }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            ValueResult<libuasset::FString> debug_name =
-                reader.read_fstring(libuasset::ParseLimits{});
-            if (!debug_name) {
-                return set_error(error, debug_name.error());
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            const ValueResult<libuasset::RuntimeCellDataPrefixDecoded> decoded =
+                libuasset::decode_runtime_cell_data_prefix(swapped != 0U, bytes);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_wp_cell_data_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
-            result.debug_name_length = debug_name->stored_character_units();
-            result.opaque_tail_offset = reader.position();
+            result.debug_name_length = decoded->debug_name_length;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
             const uasset_status string_status =
-                make_uasset_string(debug_name->to_utf8(), out_debug_name, error);
+                make_uasset_string(decoded->debug_name, out_debug_name, error);
             if (string_status != UASSET_OK) {
                 return string_status;
             }
             *out = result;
-            *out_consumed = static_cast<size_t>(reader.position());
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         GWpRuntimeSection, "Unexpected runtime cell data decode failure");
@@ -180,46 +184,31 @@ uasset_status uasset_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* 
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GWpRuntimeSection);
             }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            bool flag = false;
-            libuasset::Status status = reader.read_bool32(flag);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "DataLayerInstanceNames bool is truncated or invalid",
-                                    GWpRuntimeSection);
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            constexpr libuasset::DataLayersWireMessages kMessages{
+                "DataLayerInstanceNames bool is truncated or invalid",
+                "DataLayerInstanceNames array is invalid or truncated",
+                "DataLayerInstanceNames entry is truncated"};
+            const ValueResult<libuasset::DataLayersWire> decoded =
+                libuasset::decode_data_layers_wire(swapped != 0U, bytes, libuasset::ParseLimits{},
+                                                   false, nullptr, "data_layer_names",
+                                                   GWpRuntimeSection, kMessages);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             DataLayerNamesOwner handle(new uasset_wp_data_layer_names(),
                                        &uasset_wp_data_layer_names_release);
-            handle->flag = flag ? 1U : 0U;
-            std::int32_t count = 0;
-            status = reader.read_i32(count);
-            const std::size_t max_entries = libuasset::bounded_limit(
-                libuasset::effective_max_entries(libuasset::ParseLimits{}), GMaxEntries);
-            if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_entries ||
-                static_cast<std::uint64_t>(count) * 8U > reader.remaining()) {
-                return set_error(error, libuasset::bounded_limit_error(
-                                            libuasset::ErrorCategory::malformed_structure,
-                                            "DataLayerInstanceNames array is invalid or truncated",
-                                            GWpRuntimeSection, "data_layer_names", max_entries));
-            }
-            handle->names.reserve(static_cast<std::size_t>(count));
-            for (std::int32_t index = 0; index < count; ++index) {
-                libuasset::NameRef name;
-                status = reader.read_name_ref(name);
-                if (!status) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "DataLayerInstanceNames entry is truncated",
-                                        GWpRuntimeSection);
-                }
-                handle->names.push_back(name);
-            }
+            handle->flag = decoded->flag ? 1U : 0U;
+            handle->names = decoded->names;
             *out_names = handle.release();
-            *out_consumed = static_cast<size_t>(reader.position());
+            *out_consumed = bytes.size();
             return UASSET_OK;
         },
         GWpRuntimeSection, "Unexpected DataLayerInstanceNames decode failure");
 }
+
 uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* names,
                                               uint8_t* out_flag, uasset_error* error) {
     return guard_tagged_operation(
@@ -238,6 +227,7 @@ uasset_status uasset_wp_data_layer_names_flag(const uasset_wp_data_layer_names* 
 uint32_t uasset_wp_data_layer_names_count(const uasset_wp_data_layer_names* names) {
     return names == nullptr ? 0U : static_cast<uint32_t>(names->names.size());
 }
+
 uasset_status uasset_wp_data_layer_names_get(const uasset_wp_data_layer_names* names,
                                              uint32_t index, uasset_name_ref* out_name,
                                              uasset_error* error) {
@@ -272,204 +262,69 @@ uasset_status uasset_package_decode_wp_runtime_cell_object_mapping(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, input and outputs are required", GWpRuntimeSection);
             }
-            const libuasset::Package& source = package->package;
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           source.byte_swapped);
-            const bool lwc = source.summary.versions.ue5_at_least(
-                libuasset::ue5_version::kLargeWorldCoordinates);
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            const ValueResult<libuasset::RuntimeCellMappingDecoded> decoded =
+                libuasset::decode_runtime_cell_mapping(package->package, bytes, GWpRuntimeSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
             uasset_wp_cell_mapping_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
-            libuasset::Status status = read_name(reader, source, result.package);
-            status = status ? read_name(reader, source, result.path) : status;
-            if (!status) {
-                return set_error(error, status.error());
+            result.package =
+                uasset_name_ref{decoded->package_name.index, decoded->package_name.number};
+            result.path = uasset_name_ref{decoded->path.index, decoded->path.number};
+            result.base_class_package_name = uasset_name_ref{
+                decoded->base_class_package_name.index, decoded->base_class_package_name.number};
+            result.base_class_name =
+                uasset_name_ref{decoded->base_class_name.index, decoded->base_class_name.number};
+            result.native_class_package_name =
+                uasset_name_ref{decoded->native_class_package_name.index,
+                                decoded->native_class_package_name.number};
+            result.native_class_name = uasset_name_ref{decoded->native_class_name.index,
+                                                       decoded->native_class_name.number};
+            for (std::size_t index = 0U; index < 4U; ++index) {
+                result.container_id_words[index] = decoded->container_id_words[index];
+                result.container_rotation[index] = decoded->container_rotation[index];
+                result.editor_parent_rotation[index] = decoded->editor_parent_rotation[index];
+            }
+            for (std::size_t index = 0U; index < 3U; ++index) {
+                result.container_translation[index] = decoded->container_translation[index];
+                result.container_scale[index] = decoded->container_scale[index];
+                result.editor_parent_translation[index] = decoded->editor_parent_translation[index];
+                result.editor_parent_scale[index] = decoded->editor_parent_scale[index];
             }
             result.base_class_is_top_level = 1U;
             result.native_class_is_top_level = 1U;
-            status = read_class_path(reader, source, true, result.base_class_package_name,
-                                     result.base_class_name);
-            status = status
-                         ? read_class_path(reader, source, true, result.native_class_package_name,
-                                           result.native_class_name)
-                         : status;
-            status = status ? read_guid(reader, result.container_id_words) : status;
-            if (!status) {
-                return set_error(error, status.error());
-            }
-            status = read_transform(reader, result.container_rotation, result.container_translation,
-                                    result.container_scale, lwc);
-            if (!status) {
-                return set_error(error, status.error());
-            }
             result.has_container_transform = 1U;
-            status =
-                read_transform(reader, result.editor_parent_rotation,
-                               result.editor_parent_translation, result.editor_parent_scale, lwc);
-            if (!status) {
-                return set_error(error, status.error());
-            }
             result.has_editor_only_parent_transform = 1U;
-            status = read_name(reader, source, result.container_package);
-            status = status ? read_name(reader, source, result.world_package) : status;
-            status = status ? read_guid(reader, result.actor_instance_guid_words) : status;
-            status = status ? read_name(reader, source, result.loaded_path) : status;
-            if (!status) {
-                return set_error(error, status.error());
+            result.container_package = uasset_name_ref{decoded->container_package.index,
+                                                       decoded->container_package.number};
+            result.world_package =
+                uasset_name_ref{decoded->world_package.index, decoded->world_package.number};
+            for (std::size_t index = 0U; index < 4U; ++index) {
+                result.actor_instance_guid_words[index] = decoded->actor_instance_guid_words[index];
             }
-            bool editor_only = false;
-            status = reader.read_bool32(editor_only);
-            if (!status) {
-                return set_error(error, status.error());
-            }
+            result.loaded_path =
+                uasset_name_ref{decoded->loaded_path.index, decoded->loaded_path.number};
             result.has_is_editor_only = 1U;
-            result.is_editor_only = editor_only ? 1U : 0U;
-            std::int32_t override_count = 0;
-            status = reader.read_i32(override_count);
-            const std::size_t max_entries = libuasset::bounded_limit(
-                libuasset::effective_max_entries(source.limits), GMaxEntries);
-            if (!status || override_count < 0 ||
-                static_cast<std::uint32_t>(override_count) > max_entries) {
-                return set_error(error, libuasset::bounded_limit_error(
-                                            libuasset::ErrorCategory::malformed_structure,
-                                            "PropertyOverrides array count is invalid",
-                                            GWpRuntimeSection, "property_overrides", max_entries));
-            }
+            result.is_editor_only = decoded->is_editor_only ? 1U : 0U;
             result.has_property_overrides = 1U;
-            result.property_override_count = static_cast<std::uint32_t>(override_count);
-            result.opaque_tail_offset = reader.position();
-            result.opaque_tail_size = reader.remaining();
+            result.property_override_count = decoded->property_override_count;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
+            result.opaque_tail_size = decoded->opaque_tail_size;
             *out_info = result;
-            *out_consumed = static_cast<size_t>(reader.position() + reader.remaining());
-            *out_opaque_data = reader.remaining() == 0U
+            *out_consumed = bytes.size();
+            *out_opaque_data = decoded->opaque_tail_size == 0U
                                    ? nullptr
-                                   : data + static_cast<std::size_t>(reader.position());
-            *out_opaque_size = static_cast<size_t>(reader.remaining());
+                                   : data + static_cast<std::size_t>(decoded->opaque_tail_offset);
+            *out_opaque_size = static_cast<size_t>(decoded->opaque_tail_size);
             return UASSET_OK;
         },
         GWpRuntimeSection, "Unexpected runtime cell object mapping decode failure");
 }
-
-namespace {
-
-using RuntimeValueOwner = std::unique_ptr<uasset_property_value, void (*)(uasset_property_value*)>;
-
-RuntimeValueOwner own_runtime_value(uasset_property_value* value) noexcept {
-    return RuntimeValueOwner(value, &uasset_property_value_release);
-}
-
-uasset_status decode_runtime_bool(PropertyAccessor& accessor, const char* field, std::uint8_t& has,
-                                  std::uint8_t& value, uasset_error* error) {
-    uasset_property_value* raw = nullptr;
-    bool found = false;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
-    }
-    const RuntimeValueOwner owner = own_runtime_value(raw);
-    uasset_value_node_info info;
-    libuasset::Status node_status = node_info(raw, 0U, info);
-    bool decoded = false;
-    node_status = node_status ? node_bool(raw, info, decoded) : node_status;
-    if (!node_status) {
-        return set_error(error, node_status.error());
-    }
-    has = 1U;
-    value = decoded ? 1U : 0U;
-    return UASSET_OK;
-}
-
-uasset_status decode_runtime_guid(PropertyAccessor& accessor, const uasset_package* package,
-                                  const char* field, std::uint8_t& has, std::uint32_t out_words[4],
-                                  uasset_error* error) {
-    uasset_property_value* raw = nullptr;
-    bool found = false;
-    const uasset_status status = accessor.decode(field, &raw, found, error);
-    if (status != UASSET_OK || !found) {
-        return status;
-    }
-    const RuntimeValueOwner owner = own_runtime_value(raw);
-    uasset_value_wire_view wire;
-    std::memset(&wire, 0, sizeof(wire));
-    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK ||
-        wire.data == nullptr || wire.size != GGuidBytes) {
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                            "FGuid property value is not sixteen wire bytes", GWpRuntimeSection);
-    }
-    libuasset::BinaryReader reader(std::span<const std::uint8_t>(wire.data, GGuidBytes),
-                                   package->package.byte_swapped);
-    libuasset::Guid guid;
-    if (!reader.read_guid(guid)) {
-        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE, "FGuid value is truncated",
-                            GWpRuntimeSection);
-    }
-    out_words[0] = guid.a;
-    out_words[1] = guid.b;
-    out_words[2] = guid.c;
-    out_words[3] = guid.d;
-    has = 1U;
-    return UASSET_OK;
-}
-
-/** Reads the exact stored value bytes of one named top-level property. */
-uasset_status read_raw_property(const uasset_package* package, uint32_t export_index,
-                                const char* field, bool& found, std::span<const std::uint8_t>& out,
-                                uasset_error* error) {
-    found = false;
-    out = {};
-    const libuasset::Package& source = package->package;
-    uasset_object_property_frame frame{};
-    uasset_tagged_property_list* list = nullptr;
-    const uasset_status status = uasset_package_read_export_properties(
-        const_cast<uasset_package*>(package), export_index, &frame, &list, error);
-    if (status != UASSET_OK) {
-        return status;
-    }
-    const std::unique_ptr<uasset_tagged_property_list,
-                          decltype(&uasset_tagged_property_list_release)>
-        owner(list, &uasset_tagged_property_list_release);
-    std::span<const std::uint8_t> payload;
-    if (!source.get_export_payload(export_index, payload)) {
-        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable",
-                            GWpRuntimeSection);
-    }
-    const std::uint32_t count = uasset_tagged_property_list_count(list);
-    for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
-        uasset_tagged_property_info property{};
-        const uasset_status get_status =
-            uasset_tagged_property_list_get(list, ordinal, &property, error);
-        if (get_status != UASSET_OK) {
-            return get_status;
-        }
-        const libuasset::ValueResult<std::string> name =
-            libuasset::resolve_name_ref(source, {property.name.index, property.name.number});
-        if (!name) {
-            return set_error(error, name.error());
-        }
-        if (*name != field) {
-            continue;
-        }
-        if (found) {
-            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                "Duplicate top-level property name", GWpRuntimeSection);
-        }
-        found = true;
-        if (property.has_value_bytes == 0U) {
-            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                "Property has no serialized value bytes", GWpRuntimeSection);
-        }
-        if (property.value_offset > payload.size() ||
-            property.value_size > payload.size() - property.value_offset) {
-            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
-                                "Property value exceeds the export payload", GWpRuntimeSection);
-        }
-        out = payload.subspan(static_cast<std::size_t>(property.value_offset),
-                              static_cast<std::size_t>(property.value_size));
-    }
-    return UASSET_OK;
-}
-
-} // namespace
 
 uasset_status uasset_package_decode_world_partition_runtime_cell(
     const uasset_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
@@ -486,11 +341,12 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GWpRuntimeSection);
             }
-            PropertyAccessor accessor(source, export_index);
-            uasset_status status = accessor.open(package, error);
-            if (status != UASSET_OK) {
-                return status;
+            libuasset::LevelPropertyAccessor accessor(source, export_index);
+            libuasset::Status open_status = accessor.open();
+            if (!open_status) {
+                return set_error(error, open_status.error());
             }
+            uasset_status status = UASSET_OK;
             std::unique_ptr<uasset_wp_runtime_cell> cell(new uasset_wp_runtime_cell());
             uasset_wp_runtime_cell_info& info = cell->info;
             std::memset(&info, 0, sizeof(info));
@@ -534,52 +390,30 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
                         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                             "DataLayers value is empty", GWpRuntimeSection);
                     }
-                    libuasset::BinaryReader reader(bytes, source.byte_swapped);
-                    bool flag = false;
-                    libuasset::Status read = reader.read_bool32(flag);
-                    if (!read) {
-                        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                            "DataLayers bool is truncated or invalid",
-                                            GWpRuntimeSection);
+                    constexpr libuasset::DataLayersWireMessages kMessages{
+                        "DataLayers bool is truncated or invalid",
+                        "DataLayers name array is invalid or truncated",
+                        "DataLayers name is truncated"};
+                    const ValueResult<libuasset::DataLayersWire> decoded =
+                        libuasset::decode_data_layers_wire(
+                            source.byte_swapped, bytes, source.limits, true, &source.names,
+                            "data_layers", GWpRuntimeSection, kMessages);
+                    if (!decoded) {
+                        return set_error(error, decoded.error());
                     }
-                    cell->data_layers_flag = flag ? 1U : 0U;
-                    info.data_layers_flag = flag ? 1 : 0;
-                    std::int32_t count = 0;
-                    read = reader.read_i32(count);
-                    const std::size_t max_entries = libuasset::bounded_limit(
-                        libuasset::effective_max_entries(source.limits), GMaxEntries);
-                    if (!read || count < 0 || static_cast<std::uint32_t>(count) > max_entries ||
-                        static_cast<std::uint64_t>(count) * GNameRefBytes > reader.remaining()) {
-                        return set_error(error, libuasset::bounded_limit_error(
-                                                    libuasset::ErrorCategory::malformed_structure,
-                                                    "DataLayers name array is invalid or truncated",
-                                                    GWpRuntimeSection, "data_layers", max_entries));
-                    }
-                    cell->data_layer_names.reserve(static_cast<std::size_t>(count));
-                    for (std::int32_t index = 0; index < count; ++index) {
-                        libuasset::NameRef name;
-                        read = reader.read_name_ref(name);
-                        if (!read) {
-                            return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                                "DataLayers name is truncated", GWpRuntimeSection);
-                        }
-                        const libuasset::Status valid =
-                            source.names.validate_reference(name, source.limits);
-                        if (!valid) {
-                            return set_error(error, valid.error());
-                        }
-                        cell->data_layer_names.push_back(name);
-                    }
+                    cell->data_layers_flag = decoded->flag ? 1U : 0U;
+                    info.data_layers_flag = decoded->flag ? 1 : 0;
+                    cell->data_layer_names = decoded->names;
                     info.has_data_layers = 1U;
                     info.data_layers_name_count =
                         static_cast<std::uint32_t>(cell->data_layer_names.size());
                 }
             }
-            status = decode_runtime_guid(accessor, package, "ContentBundleID",
+            status = decode_runtime_guid(package, accessor, "ContentBundleID",
                                          info.has_content_bundle_id, info.content_bundle_id_words,
                                          error);
             status = status == UASSET_OK
-                         ? decode_runtime_guid(accessor, package, "CellGuid", info.has_cell_guid,
+                         ? decode_runtime_guid(package, accessor, "CellGuid", info.has_cell_guid,
                                                info.cell_guid_words, error)
                          : status;
             if (status != UASSET_OK) {
@@ -604,11 +438,12 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
                 }
             }
             {
-                uasset_property_value* raw = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                status = accessor.decode("SourceCellGuid", &raw, found, error);
-                if (status != UASSET_OK) {
-                    return status;
+                libuasset::Status local_status =
+                    accessor.decode_field("SourceCellGuid", value, found);
+                if (!local_status) {
+                    return set_error(error, local_status.error());
                 }
                 const bool gate_active =
                     has_fortnite_main_version != 0U && fortnite_main_version >= GSourceCellGuidGate;
@@ -616,29 +451,38 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
                 if (found) {
                     info.has_source_cell_guid_property = 1U;
                 }
-                if (found && !gate_active) {
-                    uasset_property_value_release(raw);
-                } else if (found) {
-                    const RuntimeValueOwner owner = own_runtime_value(raw);
-                    uasset_value_wire_view wire;
-                    std::memset(&wire, 0, sizeof(wire));
-                    if (uasset_property_value_get_wire(raw, 0U, &wire, nullptr) != UASSET_OK ||
-                        wire.data == nullptr || wire.size != GGuidBytes) {
+                if (found && gate_active) {
+                    const libuasset::DecodedValueNode* root = nullptr;
+                    local_status = libuasset::value_root(*value, root);
+                    if (!local_status) {
+                        return set_error(error, local_status.error());
+                    }
+                    if (root->value_offset > value->value_bytes.size() ||
+                        root->value_size > value->value_bytes.size() - root->value_offset) {
                         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                             "SourceCellGuid value is not sixteen wire bytes",
                                             GWpRuntimeSection);
                     }
-                    libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(wire.data, GGuidBytes), source.byte_swapped);
-                    libuasset::Guid guid;
-                    if (!reader.read_guid(guid)) {
+                    std::uint32_t words[4] = {};
+                    const libuasset::Status guid_status = libuasset::decode_guid_wire(
+                        source,
+                        std::span<const std::uint8_t>(
+                            value->value_bytes.data() + root->value_offset, root->value_size),
+                        words);
+                    if (!guid_status) {
+                        if (guid_status.error().category ==
+                            libuasset::ErrorCategory::malformed_property) {
+                            return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                                                "SourceCellGuid value is not sixteen wire bytes",
+                                                GWpRuntimeSection);
+                        }
                         return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                             "SourceCellGuid value is truncated", GWpRuntimeSection);
                     }
-                    info.source_cell_guid_words[0] = guid.a;
-                    info.source_cell_guid_words[1] = guid.b;
-                    info.source_cell_guid_words[2] = guid.c;
-                    info.source_cell_guid_words[3] = guid.d;
+                    info.source_cell_guid_words[0] = words[0];
+                    info.source_cell_guid_words[1] = words[1];
+                    info.source_cell_guid_words[2] = words[2];
+                    info.source_cell_guid_words[3] = words[3];
                     info.has_source_cell_guid = 1U;
                 }
             }
@@ -647,6 +491,7 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
         },
         GWpRuntimeSection, "Unexpected runtime cell property decode failure");
 }
+
 uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell,
                                               uasset_wp_runtime_cell_info* out,
                                               uasset_error* error) {
@@ -663,6 +508,7 @@ uasset_status uasset_wp_runtime_cell_get_info(const uasset_wp_runtime_cell* cell
         },
         GWpRuntimeSection, "Unexpected runtime cell info read failure");
 }
+
 uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtime_cell* cell,
                                                           uint8_t* out_flag, uasset_error* error) {
     return guard_tagged_operation(
@@ -681,6 +527,7 @@ uasset_status uasset_wp_runtime_cell_get_data_layers_flag(const uasset_wp_runtim
 uint32_t uasset_wp_runtime_cell_data_layer_count(const uasset_wp_runtime_cell* cell) {
     return cell == nullptr ? 0U : static_cast<uint32_t>(cell->data_layer_names.size());
 }
+
 uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell* cell,
                                                     uint32_t index, uasset_name_ref* out_name,
                                                     uasset_error* error) {
@@ -697,6 +544,7 @@ uasset_status uasset_wp_runtime_cell_get_data_layer(const uasset_wp_runtime_cell
         },
         GWpRuntimeSection, "Unexpected DataLayers name read failure");
 }
+
 uasset_status uasset_wp_runtime_cell_get_debug_color_raw(const uasset_wp_runtime_cell* cell,
                                                          const uint8_t** out_data, size_t* out_size,
                                                          uasset_error* error) {

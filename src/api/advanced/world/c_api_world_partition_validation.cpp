@@ -6,62 +6,43 @@
 
 #include <cstdint>
 #include <cstring>
-#include <map>
 #include <memory>
-#include <set>
 #include <string>
-#include <utility>
+#include <string_view>
 #include <vector>
 
 #include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "schema/schema_match_struct_map.h"
+#include "world/world_partition_ofpa_references.h"
 #include "world/world_partition_validation.h"
 #include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
-
-/** Internal record of one referenced external package that the probe reported missing. */
-struct uasset_ofpa_external_package_missing_entry {
-    /** Resolved external package path reported to the existence probe. */
-    std::string path;
-    /** Public reference source kind that first encountered the package. */
-    std::uint32_t source_kind = 0U;
-    /** Zero-based index within the source table for the first occurrence. */
-    std::uint32_t source_index = 0U;
-    /** Number of occurrences observed across all scanned reference sources. */
-    std::uint32_t reference_count = 0U;
-};
 
 /** Internal ownership aggregate backing one public external package report handle. */
 struct uasset_ofpa_external_package_report {
     /** Aggregate counts and status flags returned by the report info accessor. */
     uasset_ofpa_external_package_validation_info info{};
     /** Missing external packages in deterministic first-seen order. */
-    std::vector<uasset_ofpa_external_package_missing_entry> missing;
+    std::vector<libuasset::OfpaExternalPackageReference> missing;
 };
 
 namespace {
 
-using libuasset::package_component_from_path;
-using libuasset::c_api_detail::ActorDescriptorRecord;
-using libuasset::c_api_detail::ActorDescriptorScan;
+using libuasset::OfpaExternalPackageReference;
+using libuasset::OfpaExternalReferenceCollector;
 using libuasset::c_api_detail::copy_c_string;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::OwnedUassetString;
-using libuasset::c_api_detail::resolve_name_text;
-using libuasset::c_api_detail::scan_package_actor_descriptors;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::c_api_detail::translate_world_partition_versions;
-using libuasset::schema_match_detail::fold_ascii;
 
 constexpr const char* GSection = "ofpa-validation";
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
 constexpr const char* GWorldPartitionClassPath = "/Script/Engine.WorldPartition";
-constexpr const char* GNoneName = "None";
 
 /** Translates one public name reference into the private record. */
 libuasset::NameRef from_public_name(const uasset_name_ref& name) noexcept {
@@ -200,309 +181,8 @@ from_public_descriptor_info(const uasset_wp_actor_descriptor_info& info) noexcep
     return out;
 }
 
-struct ExternalReferenceCollector {
-    /** Package whose tables and actor descriptors are scanned. */
-    const uasset_package* package = nullptr;
-    /** Unique referenced package entries in first-seen order. */
-    std::vector<uasset_ofpa_external_package_missing_entry> references;
-    /** Maps each ASCII-folded referenced package path to its index in references. */
-    std::map<std::string, std::size_t> by_path;
-    /** Total occurrences counted across all scanned reference sources. */
-    std::uint32_t total_reference_count = 0U;
-};
-
 uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
-}
-
-/** True when a path is empty or the literal None FName text. */
-bool is_empty_or_none(const std::string& path) noexcept {
-    return path.empty() || path == GNoneName;
-}
-
-/** Records one classified OFPA external actor package reference occurrence. */
-uasset_status record_external_reference(ExternalReferenceCollector& collector,
-                                        const std::string& path, std::uint32_t source_kind,
-                                        std::uint32_t source_index, uasset_error* error) {
-    if (is_empty_or_none(path))
-        return UASSET_OK;
-    OwnedUassetString prefix;
-    OwnedUassetString base_filename;
-    std::uint32_t kind = 0U;
-    std::uint32_t scheme = 0U;
-    std::uint8_t has_scheme = 0U;
-    const uasset_status classified = uasset_ofpa_classify_package_path(
-        path.c_str(), &kind, &scheme, &has_scheme, prefix.out(), base_filename.out(), error);
-    if (classified == UASSET_ERROR_INVALID_ARGUMENT ||
-        classified == UASSET_ERROR_MALFORMED_STRUCTURE) {
-        if (error != nullptr)
-            uasset_error_clear(error);
-        return UASSET_OK;
-    }
-    if (classified != UASSET_OK)
-        return classified;
-    if (kind != UASSET_OFPA_PACKAGE_EXTERNAL_ACTORS && kind != UASSET_OFPA_PACKAGE_CONTENT_BUNDLE &&
-        kind != UASSET_OFPA_PACKAGE_EDL)
-        return UASSET_OK;
-
-    ++collector.total_reference_count;
-    const std::string folded_path = fold_ascii(path);
-    const std::map<std::string, std::size_t>::iterator found = collector.by_path.find(folded_path);
-    if (found != collector.by_path.end()) {
-        ++collector.references[found->second].reference_count;
-        return UASSET_OK;
-    }
-    uasset_ofpa_external_package_missing_entry entry;
-    entry.path = path;
-    entry.source_kind = source_kind;
-    entry.source_index = source_index;
-    entry.reference_count = 1U;
-    const std::size_t new_index = collector.references.size();
-    collector.references.push_back(std::move(entry));
-    collector.by_path.emplace(folded_path, new_index);
-    return UASSET_OK;
-}
-
-/** Resolves an FName reference and records it as a candidate package path. */
-uasset_status record_name_reference(ExternalReferenceCollector& collector, uasset_name_ref name,
-                                    std::uint32_t source_kind, std::uint32_t source_index,
-                                    uasset_error* error) {
-    std::string path;
-    const uasset_status status = resolve_name_text(collector.package, name, path, error);
-    if (status != UASSET_OK)
-        return status;
-    return record_external_reference(collector, path, source_kind, source_index, error);
-}
-
-/** Resolves an FName to its package component and records it as a candidate path. */
-uasset_status record_package_name_reference(ExternalReferenceCollector& collector,
-                                            uasset_name_ref name, std::uint32_t source_kind,
-                                            std::uint32_t source_index, uasset_error* error) {
-    std::string path;
-    const uasset_status status = resolve_name_text(collector.package, name, path, error);
-    if (status != UASSET_OK)
-        return status;
-    return record_external_reference(collector, package_component_from_path(path), source_kind,
-                                     source_index, error);
-}
-
-/** Extracts the package component from one package-local soft object path. */
-uasset_status soft_object_path_package(const uasset_package* package, std::uint32_t index,
-                                       std::string& out_package, uasset_error* error) {
-    out_package.clear();
-    const libuasset::Package& internal = package->package;
-    if (index >= internal.soft_object_paths.entries.size())
-        return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Soft object path index is out of range");
-    const libuasset::SoftObjectPath& path = internal.soft_object_paths.entries[index];
-    if (path.variant == libuasset::SoftObjectPath::Variant::modern_direct) {
-        if (internal.names.is_none(path.package_name))
-            return UASSET_OK;
-        libuasset::ValueResult<std::string> resolved =
-            libuasset::resolve_name_ref(internal, path.package_name);
-        if (!resolved)
-            return set_error(error, resolved.error());
-        out_package = package_component_from_path(std::move(*resolved));
-        return UASSET_OK;
-    }
-    if (path.variant == libuasset::SoftObjectPath::Variant::legacy_fname_fstring) {
-        if (internal.names.is_none(path.legacy_asset_path))
-            return UASSET_OK;
-        libuasset::ValueResult<std::string> resolved =
-            libuasset::resolve_name_ref(internal, path.legacy_asset_path);
-        if (!resolved)
-            return set_error(error, resolved.error());
-        out_package = package_component_from_path(std::move(*resolved));
-        return UASSET_OK;
-    }
-    out_package = package_component_from_path(path.legacy_full_path.to_utf8());
-    return UASSET_OK;
-}
-
-/** Resolves the containing package name for one import package index. */
-uasset_status resolve_import_containing_package(const libuasset::Package& package,
-                                                std::uint32_t import_index,
-                                                std::string& out_package, uasset_error* error) {
-    out_package.clear();
-    const std::size_t import_count = package.imports.entries().size();
-    if (import_index >= import_count)
-        return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                    "Import index is outside import table bounds");
-    const std::size_t export_count = package.exports.entries().size();
-    std::set<std::int64_t> visited;
-    std::int64_t current = -static_cast<std::int64_t>(import_index) - 1;
-    while (current < 0) {
-        const std::size_t index = static_cast<std::size_t>(-current - 1);
-        if (index >= import_count)
-            return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                        "Import outer chain is out of range");
-        if (!visited.insert(current).second)
-            return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE, "Import outer chain cycles");
-        const libuasset::ImportEntry& entry = package.imports.entries()[index];
-        if (entry.has_package_name && !package.names.is_none(entry.package_name)) {
-            libuasset::ValueResult<std::string> name =
-                libuasset::resolve_name_ref(package, entry.package_name);
-            if (!name)
-                return set_error(error, name.error());
-            out_package = std::move(*name);
-            return UASSET_OK;
-        }
-        if (entry.outer_index == 0) {
-            libuasset::ValueResult<std::string> name =
-                libuasset::resolve_name_ref(package, entry.object_name);
-            if (!name)
-                return set_error(error, name.error());
-            out_package = std::move(*name);
-            return UASSET_OK;
-        }
-        current = entry.outer_index;
-    }
-    if (current > 0 && static_cast<std::uint64_t>(current) > export_count) {
-        return fail(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                    "Import outer chain export link is out of range");
-    }
-    // An import nested under a local export has no external package dependency.
-    return UASSET_OK;
-}
-
-/** Scans import table entries through their resolved containing package. */
-uasset_status scan_imports(ExternalReferenceCollector& collector, uasset_error* error) {
-    const libuasset::Package& internal = collector.package->package;
-    const std::uint32_t count = static_cast<std::uint32_t>(internal.imports.entries().size());
-    for (std::uint32_t index = 0U; index < count; ++index) {
-        std::string package_path;
-        const uasset_status resolve_status =
-            resolve_import_containing_package(internal, index, package_path, error);
-        if (resolve_status != UASSET_OK)
-            return resolve_status;
-        const uasset_status record_status = record_external_reference(
-            collector, package_path, UASSET_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE, index, error);
-        if (record_status != UASSET_OK)
-            return record_status;
-    }
-    return UASSET_OK;
-}
-
-/** Scans soft package reference declaration names. */
-uasset_status scan_soft_package_references(ExternalReferenceCollector& collector,
-                                           uasset_error* error) {
-    uasset_package* package = const_cast<uasset_package*>(collector.package);
-    const std::uint32_t count = static_cast<std::uint32_t>(
-        collector.package->package.soft_package_references.references.size());
-    for (std::uint32_t index = 0U; index < count; ++index) {
-        uasset_name_ref name{0U, 0U};
-        uasset_status status =
-            uasset_package_get_soft_package_reference(package, index, &name, error);
-        if (status != UASSET_OK)
-            return status;
-        status = record_name_reference(
-            collector, name, UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE, index, error);
-        if (status != UASSET_OK)
-            return status;
-    }
-    return UASSET_OK;
-}
-
-/** Scans package soft object path table package components. */
-uasset_status scan_soft_object_paths(ExternalReferenceCollector& collector, uasset_error* error) {
-    const std::uint32_t count =
-        static_cast<std::uint32_t>(collector.package->package.soft_object_paths.entries.size());
-    for (std::uint32_t index = 0U; index < count; ++index) {
-        std::string package_path;
-        uasset_status status =
-            soft_object_path_package(collector.package, index, package_path, error);
-        if (status != UASSET_OK)
-            return status;
-        status = record_external_reference(
-            collector, package_path, UASSET_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH, index, error);
-        if (status != UASSET_OK)
-            return status;
-    }
-    return UASSET_OK;
-}
-
-/** Adapts one private FName reference to the C ABI name record. */
-uasset_name_ref to_public_name(libuasset::NameRef name) noexcept {
-    uasset_name_ref out{};
-    out.index = name.index;
-    out.number = name.number;
-    return out;
-}
-
-/** Records descriptor package fields for one decoded actor descriptor. */
-uasset_status record_descriptor_references(ExternalReferenceCollector& collector,
-                                           const libuasset::WpActorDescriptorInfo& info,
-                                           std::uint32_t source_index, uasset_error* error) {
-    if (info.has_actor_package) {
-        const uasset_status status = record_name_reference(
-            collector, to_public_name(info.actor_package),
-            UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
-        if (status != UASSET_OK)
-            return status;
-    }
-    if (info.has_actor_path) {
-        uasset_status status = UASSET_OK;
-        if (info.actor_path_is_soft_path) {
-            if (info.actor_path_soft.has_package_name) {
-                status = record_name_reference(
-                    collector, to_public_name(info.actor_path_soft.package_name),
-                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
-            }
-        } else {
-            status = record_package_name_reference(collector, to_public_name(info.actor_path_name),
-                                                   UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
-                                                   source_index, error);
-        }
-        if (status != UASSET_OK)
-            return status;
-    }
-    if (info.has_hlod_layer) {
-        uasset_status status = UASSET_OK;
-        if (info.hlod_layer_is_soft_path) {
-            if (info.hlod_layer_soft.has_package_name) {
-                status = record_name_reference(
-                    collector, to_public_name(info.hlod_layer_soft.package_name),
-                    UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
-            }
-        } else {
-            status = record_package_name_reference(collector, to_public_name(info.hlod_layer_name),
-                                                   UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
-                                                   source_index, error);
-        }
-        if (status != UASSET_OK)
-            return status;
-    }
-    if (info.has_external_data_layer_asset && info.external_data_layer_asset.has_package_name) {
-        const uasset_status status = record_name_reference(
-            collector, to_public_name(info.external_data_layer_asset.package_name),
-            UASSET_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
-        if (status != UASSET_OK)
-            return status;
-    }
-    return UASSET_OK;
-}
-
-/** Scans package-local actor metadata descriptors for OFPA references. */
-uasset_status scan_actor_descriptors(ExternalReferenceCollector& collector,
-                                     const uasset_world_partition_versions* versions,
-                                     uasset_error* error) {
-    ActorDescriptorScan scan;
-    libuasset::WorldPartitionVersions private_versions;
-    const libuasset::WorldPartitionVersions* effective = nullptr;
-    if (versions != nullptr) {
-        private_versions = translate_world_partition_versions(*versions);
-        effective = &private_versions;
-    }
-    uasset_status status =
-        scan_package_actor_descriptors(collector.package, effective, false, scan, error);
-    if (status != UASSET_OK)
-        return status;
-    for (const ActorDescriptorRecord& record : scan.decoded) {
-        status = record_descriptor_references(collector, record.info,
-                                              record.match_info.object_index, error);
-        if (status != UASSET_OK)
-            return status;
-    }
-    return UASSET_OK;
 }
 
 /** Normalizes a probe callback failure without allocating or losing diagnostics. */
@@ -621,28 +301,28 @@ uasset_status uasset_package_validate_ofpa_package_metadata(
             if (package_name.value().data != nullptr)
                 package_path.assign(package_name.value().data, package_name.value().length);
 
-            OwnedUassetString prefix;
-            OwnedUassetString base_filename;
-            const uasset_status classify_status = uasset_ofpa_classify_package_path(
-                package_path.c_str(), &result.package_path_kind, &result.package_path_scheme,
-                &result.package_path_has_scheme, prefix.out(), base_filename.out(), error);
+            const libuasset::ValueResult<libuasset::OfpaPackagePathClassification> classified =
+                libuasset::classify_ofpa_package_path(std::string_view(package_path));
             bool package_path_malformed = false;
-            if (classify_status == UASSET_OK) {
+            if (classified) {
                 result.package_path_is_ofpa = 1U;
-            } else if (classify_status == UASSET_ERROR_INVALID_ARGUMENT) {
+                result.package_path_kind = static_cast<std::uint32_t>(classified->kind);
+                result.package_path_scheme = classified->scheme;
+                result.package_path_has_scheme = classified->has_scheme ? 1U : 0U;
+            } else if (classified.error().category == libuasset::ErrorCategory::invalid_argument) {
                 /* Ordinary non-OFPA package paths are not an error. */
                 result.package_path_kind = UASSET_OFPA_PACKAGE_NONE;
                 result.package_path_scheme = 0U;
                 result.package_path_has_scheme = 0U;
                 if (error != nullptr)
                     uasset_error_clear(error);
-            } else if (classify_status == UASSET_ERROR_MALFORMED_STRUCTURE) {
+            } else if (classified.error().category == libuasset::ErrorCategory::malformed_structure) {
                 package_path_malformed = true;
                 result.issue_flags |= UASSET_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH;
                 if (error != nullptr)
                     uasset_error_clear(error);
             } else {
-                return classify_status;
+                return set_error(error, classified.error());
             }
 
             OwnedUassetString class_path;
@@ -727,31 +407,36 @@ uasset_status uasset_package_validate_ofpa_external_packages(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Versions struct_size is too small");
 
-            ExternalReferenceCollector collector;
-            collector.package = package;
-            uasset_status status = scan_imports(collector, error);
-            if (status != UASSET_OK)
-                return status;
-            status = scan_soft_package_references(collector, error);
-            if (status != UASSET_OK)
-                return status;
-            status = scan_soft_object_paths(collector, error);
-            if (status != UASSET_OK)
-                return status;
-            status = scan_actor_descriptors(collector, versions, error);
-            if (status != UASSET_OK)
-                return status;
+            OfpaExternalReferenceCollector collector(package->package);
+            libuasset::Status collected = collector.collect_import_references();
+            if (!collected)
+                return set_error(error, collected.error());
+            collected = collector.collect_soft_package_references();
+            if (!collected)
+                return set_error(error, collected.error());
+            collected = collector.collect_soft_object_path_references();
+            if (!collected)
+                return set_error(error, collected.error());
+            libuasset::WorldPartitionVersions private_versions;
+            const libuasset::WorldPartitionVersions* effective = nullptr;
+            if (versions != nullptr) {
+                private_versions = translate_world_partition_versions(*versions);
+                effective = &private_versions;
+            }
+            collected = collector.collect_actor_descriptor_references(effective);
+            if (!collected)
+                return set_error(error, collected.error());
 
             std::unique_ptr<uasset_ofpa_external_package_report> report =
                 std::make_unique<uasset_ofpa_external_package_report>();
             report->info.struct_size = sizeof(report->info);
-            report->info.total_reference_count = collector.total_reference_count;
+            report->info.total_reference_count = collector.total_reference_count();
             report->info.unique_package_count =
-                static_cast<std::uint32_t>(collector.references.size());
-            for (const uasset_ofpa_external_package_missing_entry& reference :
-                 collector.references) {
+                static_cast<std::uint32_t>(collector.references().size());
+            for (const OfpaExternalPackageReference& reference : collector.references()) {
                 std::uint8_t exists_value = 0U;
-                status = exists(user_data, reference.path.c_str(), &exists_value, error);
+                const uasset_status status =
+                    exists(user_data, reference.path.c_str(), &exists_value, error);
                 if (status != UASSET_OK)
                     return normalize_probe_failure(error, status);
                 if (exists_value != 0U) {
@@ -761,7 +446,7 @@ uasset_status uasset_package_validate_ofpa_external_packages(
                 report->missing.push_back(reference);
                 ++report->info.missing_package_count;
             }
-            if (!collector.references.empty())
+            if (!collector.references().empty())
                 report->info.callback_invoked = 1U;
             *out_report = report.release();
             return UASSET_OK;
@@ -793,20 +478,19 @@ uasset_status collect_ofpa_descriptor_references(const uasset_package* package,
             if (package == nullptr || info == nullptr || out_report == nullptr)
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package, descriptor info and report output are required");
-            ExternalReferenceCollector collector;
-            collector.package = package;
-            const uasset_status status = record_descriptor_references(
-                collector, from_public_descriptor_info(*info), 0U, error);
-            if (status != UASSET_OK)
-                return status;
+            OfpaExternalReferenceCollector collector(package->package);
+            const libuasset::Status collected = collector.collect_descriptor_references(
+                from_public_descriptor_info(*info), 0U);
+            if (!collected)
+                return set_error(error, collected.error());
             std::unique_ptr<uasset_ofpa_external_package_report> report =
                 std::make_unique<uasset_ofpa_external_package_report>();
             report->info.struct_size = sizeof(report->info);
-            report->info.total_reference_count = collector.total_reference_count;
+            report->info.total_reference_count = collector.total_reference_count();
             report->info.unique_package_count =
-                static_cast<std::uint32_t>(collector.references.size());
+                static_cast<std::uint32_t>(collector.references().size());
             report->info.missing_package_count = report->info.unique_package_count;
-            report->missing = std::move(collector.references);
+            report->missing = collector.references();
             *out_report = report.release();
             return UASSET_OK;
         },
@@ -854,7 +538,7 @@ uasset_status uasset_ofpa_external_package_report_get_missing(
             if (index >= report->missing.size())
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Missing external package index is out of range");
-            const uasset_ofpa_external_package_missing_entry& entry = report->missing[index];
+            const OfpaExternalPackageReference& entry = report->missing[index];
             OwnedUassetString path;
             const uasset_status status = make_uasset_string(entry.path, path.out(), error);
             if (status != UASSET_OK)
@@ -862,7 +546,7 @@ uasset_status uasset_ofpa_external_package_report_get_missing(
             uasset_ofpa_external_package_missing_info info;
             std::memset(&info, 0, sizeof(info));
             info.struct_size = sizeof(info);
-            info.source_kind = entry.source_kind;
+            info.source_kind = static_cast<std::uint32_t>(entry.source_kind);
             info.source_index = entry.source_index;
             info.reference_count = entry.reference_count;
             *out_info = info;

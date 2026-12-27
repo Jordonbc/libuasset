@@ -1,21 +1,15 @@
 #include <libuasset/advanced/world/world_levels.h>
 
+#include <array>
 #include <cstring>
 #include <new>
 #include <optional>
 #include <span>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "core/cityhash64.h"
-#include "core/parse_limits.h"
-#include "core/versioning.h"
-#include "format/binary_io.h"
-#include "package/package.h"
-#include "package/package_tables.h"
+#include "world/world_native_decode.h"
+#include "world/world_partition_naming.h"
 
 struct uasset_world_native {
     std::int32_t persistent_level = 0;
@@ -28,33 +22,15 @@ struct uasset_world_native {
 
 namespace {
 
-using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "world-levels";
-constexpr const char* GWorldClassPath = "/Script/Engine.World";
-constexpr std::int64_t GPrefixBytes = 4;
-constexpr std::int32_t GMaxLevelRefs = 1 << 20;
-constexpr std::uint64_t GLevelRefBytes = 4U;
 constexpr std::uint32_t GModeLoadingSaving = 0U;
 constexpr std::uint32_t GModeNonLoading = 1U;
 constexpr std::uint32_t GModeLegacyEditorViews = 2U;
-
-/** Validates one raw package index against the package tables. */
-libuasset::Status validate_reference(const libuasset::Package& package, std::int32_t index) {
-    const libuasset::PackageIndexClassification classified = libuasset::classify_package_index(
-        index, static_cast<std::int32_t>(package.exports.entries().size()),
-        static_cast<std::int32_t>(package.imports.entries().size()));
-    if (!classified.valid) {
-        return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_structure,
-                                                     "World/level package index is out of range",
-                                                     GSection));
-    }
-    return {};
-}
 
 } // namespace
 
@@ -76,123 +52,32 @@ uasset_status uasset_package_decode_world_native(const uasset_package* package,
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Archive mode value is invalid", GSection);
             }
-            const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", GSection);
+            const libuasset::Status world =
+                libuasset::require_world_export(package->package, export_index);
+            if (!world) {
+                return set_error(error, world.error());
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
-            const ValueResult<std::string> class_path =
-                libuasset::resolve_object_path(source, entry.class_index, {});
-            if (!class_path) {
-                return set_error(error, class_path.error());
+            const libuasset::ValueResult<libuasset::WorldNativePrefixDecoded> decoded =
+                libuasset::decode_world_native_prefix(package->package, export_index, archive_mode);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
-            if (*class_path != GWorldClassPath) {
-                return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export class is not /Script/Engine.World", GSection);
+            // Transfer the decoded state into a fresh ABI handle; no failure path
+            // may occur after allocation so the handle can never leak.
+            std::unique_ptr<uasset_world_native> handle_owner;
+            try {
+                handle_owner = std::make_unique<uasset_world_native>();
+            } catch (...) {
+                return tagged_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
             }
-            std::span<const std::uint8_t> payload;
-            if (!source.get_export_payload(export_index, payload)) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", GSection);
-            }
-            const std::int64_t script_start =
-                entry.has_script_offsets ? entry.script_serialization_start_offset : 0;
-            const std::int64_t script_end =
-                entry.has_script_offsets ? entry.script_serialization_end_offset : 0;
-            if (archive_mode == GModeLoadingSaving) {
-                if (!source.summary.versions.ue5_at_least(
-                        libuasset::ue5_version::kScriptSerializationOffset) ||
-                    !entry.has_script_offsets) {
-                    return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                        "Loading/saving UWorld prefix requires UE5 script offsets",
-                                        GSection);
-                }
-                if (script_start != GPrefixBytes || script_end <= script_start) {
-                    return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                        "UWorld loading/saving prefix is not four bytes", GSection);
-                }
-            }
-            libuasset::BinaryReader reader(payload, source.byte_swapped);
-            uasset_world_native decoded;
-            decoded.archive_mode = archive_mode;
-            std::int32_t persistent_level = 0;
-            libuasset::Status read = reader.read_i32(persistent_level);
-            if (!read) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "UWorld PersistentLevel is truncated", GSection);
-            }
-            const libuasset::Status persistent_status =
-                validate_reference(source, persistent_level);
-            if (!persistent_status) {
-                return set_error(error, persistent_status.error());
-            }
-            decoded.persistent_level = persistent_level;
-            if (archive_mode == GModeNonLoading) {
-                std::int32_t level_count = 0;
-                read = reader.read_i32(level_count);
-                const std::size_t max_level_refs =
-                    libuasset::bounded_limit(libuasset::effective_max_entries(source.limits),
-                                             static_cast<std::size_t>(GMaxLevelRefs));
-                if (!read || level_count < 0 ||
-                    static_cast<std::uint64_t>(level_count) > max_level_refs) {
-                    return set_error(error, libuasset::bounded_limit_error(
-                                                libuasset::ErrorCategory::malformed_structure,
-                                                "UWorld Levels array count is invalid", GSection,
-                                                "world.levels", max_level_refs));
-                }
-                const std::uint64_t level_bytes =
-                    static_cast<std::uint64_t>(level_count) * GLevelRefBytes;
-                if (level_bytes > reader.remaining()) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "UWorld Levels array entries are truncated", GSection);
-                }
-                decoded.levels.reserve(static_cast<std::size_t>(level_count));
-                for (std::int32_t index = 0; index < level_count; ++index) {
-                    std::int32_t level_ref = 0;
-                    read = reader.read_i32(level_ref);
-                    if (!read) {
-                        return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                            "UWorld Levels array is truncated", GSection);
-                    }
-                    const libuasset::Status level_status = validate_reference(source, level_ref);
-                    if (!level_status) {
-                        return set_error(error, level_status.error());
-                    }
-                    decoded.levels.push_back(level_ref);
-                }
-                std::int32_t current_level = 0;
-                read = reader.read_i32(current_level);
-                if (!read) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "UWorld CurrentLevel is truncated", GSection);
-                }
-                const libuasset::Status current_status = validate_reference(source, current_level);
-                if (!current_status) {
-                    return set_error(error, current_status.error());
-                }
-                decoded.current_level = current_level;
-                libuasset::ParseLimits limits = source.limits;
-                ValueResult<libuasset::FString> url = reader.read_fstring(limits);
-                if (!url) {
-                    return set_error(error, url.error());
-                }
-                decoded.url = url->to_utf8();
-                if (entry.has_script_offsets && script_start > 0 &&
-                    script_start != static_cast<std::int64_t>(reader.position())) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "UWorld script start disagrees with non-loading prefix end",
-                                        GSection);
-                }
-            }
-            if (entry.has_script_offsets &&
-                static_cast<std::uint64_t>(script_end) > payload.size()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "UWorld script bounds exceed the export payload", GSection);
-            }
-            decoded.native_end_offset = reader.position();
-            uasset_world_native* handle = new uasset_world_native(std::move(decoded));
-            *out = handle;
+            uasset_world_native* handle = handle_owner.get();
+            handle->persistent_level = decoded->persistent_level;
+            handle->current_level = decoded->current_level;
+            handle->archive_mode = archive_mode;
+            handle->native_end_offset = decoded->native_end_offset;
+            handle->levels = std::move(decoded->levels);
+            handle->url = std::move(decoded->url);
+            *out = handle_owner.release();
             return UASSET_OK;
         },
         GSection, "Unexpected world native decode failure");
@@ -265,34 +150,18 @@ uasset_status uasset_level_native_actors_decode(uint8_t swapped, const uint8_t* 
             const std::span<const std::uint8_t> bytes =
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
-            libuasset::BinaryReader reader(bytes, swapped != 0U);
-            std::int32_t count = 0;
-            const libuasset::Status status = reader.read_i32(count);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "ULevel Actors count is truncated", GSection);
-            }
-            const std::size_t max_level_refs =
-                libuasset::bounded_limit(libuasset::effective_max_entries(libuasset::ParseLimits{}),
-                                         static_cast<std::size_t>(GMaxLevelRefs));
-            if (count < 0 || static_cast<std::uint64_t>(count) > max_level_refs) {
-                return set_error(error, libuasset::bounded_limit_error(
-                                            libuasset::ErrorCategory::malformed_structure,
-                                            "ULevel Actors count is invalid", GSection,
-                                            "level.actors", max_level_refs));
-            }
-            const std::uint64_t needed = static_cast<std::uint64_t>(count) * GLevelRefBytes;
-            if (needed > reader.remaining()) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "ULevel Actors array is truncated", GSection);
+            const libuasset::ValueResult<libuasset::LevelActorsDecode> decoded =
+                libuasset::decode_level_actors(swapped != 0U, bytes);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_level_actors_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
-            result.actor_count = static_cast<uint32_t>(count);
-            result.actors_offset = 4U;
+            result.actor_count = decoded->actor_count;
+            result.actors_offset = decoded->actors_offset;
             *out = result;
-            *out_consumed = static_cast<size_t>(4U + needed);
+            *out_consumed = static_cast<size_t>(decoded->consumed);
             return UASSET_OK;
         },
         GSection, "Unexpected ULevel actors decode failure");
@@ -307,30 +176,12 @@ uasset_status uasset_level_native_actor_ref(const uint8_t* data, size_t size, ui
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and output are required", GSection);
             }
-            const std::span<const std::uint8_t> bytes(data, size);
-            libuasset::BinaryReader reader(bytes, swapped != 0U);
-            std::int32_t count = 0;
-            const libuasset::Status count_status = reader.read_i32(count);
-            if (!count_status || count < 0 || index >= static_cast<uint32_t>(count)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Actor index is out of range or count is invalid", GSection);
+            const libuasset::ValueResult<std::int32_t> ref = libuasset::read_level_actor_ref(
+                std::span<const std::uint8_t>(data, size), swapped != 0U, index);
+            if (!ref) {
+                return set_error(error, ref.error());
             }
-            const std::uint64_t offset = 4U + static_cast<std::uint64_t>(index) * 4U;
-            if (offset + 4U > size) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Actor reference is truncated", GSection);
-            }
-            libuasset::Status seek = reader.seek(offset);
-            if (!seek) {
-                return set_error(error, seek.error());
-            }
-            std::int32_t ref = 0;
-            const libuasset::Status read = reader.read_i32(ref);
-            if (!read) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Actor reference is truncated", GSection);
-            }
-            *out_ref = ref;
+            *out_ref = *ref;
             return UASSET_OK;
         },
         GSection, "Unexpected actor reference read failure");
@@ -346,19 +197,14 @@ uasset_status uasset_actor_instance_guid_decode(uint8_t swapped, const uint8_t* 
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            for (std::size_t guid_index = 0U; guid_index < 2U; ++guid_index) {
-                libuasset::Guid guid;
-                const libuasset::Status read = reader.read_guid(guid);
-                if (!read) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "FActorInstanceGuid is truncated", GSection);
-                }
-                out_guid_words[guid_index * 4U] = guid.a;
-                out_guid_words[guid_index * 4U + 1U] = guid.b;
-                out_guid_words[guid_index * 4U + 2U] = guid.c;
-                out_guid_words[guid_index * 4U + 3U] = guid.d;
+            const libuasset::ValueResult<std::array<std::uint32_t, 8>> words =
+                libuasset::decode_actor_instance_guid(swapped != 0U,
+                                                      std::span<const std::uint8_t>(data, size));
+            if (!words) {
+                return set_error(error, words.error());
+            }
+            for (std::size_t index = 0U; index < words->size(); ++index) {
+                out_guid_words[index] = (*words)[index];
             }
             *out_consumed = 32U;
             return UASSET_OK;
@@ -376,18 +222,15 @@ uasset_status uasset_level_instance_actor_guid_decode(uint8_t swapped, const uin
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            libuasset::Guid guid;
-            const libuasset::Status read = reader.read_guid(guid);
-            if (!read) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "LevelInstanceActorGuid is truncated", GSection);
+            const libuasset::ValueResult<std::array<std::uint32_t, 4>> words =
+                libuasset::decode_level_instance_actor_guid(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size));
+            if (!words) {
+                return set_error(error, words.error());
             }
-            out_guid_words[0] = guid.a;
-            out_guid_words[1] = guid.b;
-            out_guid_words[2] = guid.c;
-            out_guid_words[3] = guid.d;
+            for (std::size_t index = 0U; index < words->size(); ++index) {
+                out_guid_words[index] = (*words)[index];
+            }
             *out_consumed = 16U;
             return UASSET_OK;
         },
@@ -411,8 +254,7 @@ uasset_status uasset_level_instance_id_hash(const uint8_t* container_id, size_t 
                 actor_fname_bytes == nullptr
                     ? std::span<const std::uint8_t>()
                     : std::span<const std::uint8_t>(actor_fname_bytes, actor_fname_size);
-            const std::uint64_t seed = libuasset::cityhash64(name);
-            *out_hash = libuasset::cityhash64_with_seed(container, seed);
+            *out_hash = libuasset::level_instance_id_hash(container, name);
             return UASSET_OK;
         },
         GSection, "Unexpected level instance hash failure");

@@ -19,8 +19,8 @@ using libuasset::TaggedPropertyTag;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
-using libuasset::property_detail::stock_struct_named;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::property_detail::stock_struct_named;
 
 constexpr const char* GSection = "tagged-stock-struct";
 

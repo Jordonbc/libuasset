@@ -1,4 +1,4 @@
-#include "metadata_section_fixture.h"
+#include "support/package/metadata_section_fixture.h"
 
 #include <libuasset/advanced/package/summary_metadata.h>
 

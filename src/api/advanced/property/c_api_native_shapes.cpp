@@ -1,3 +1,4 @@
+#include <libuasset/advanced/property/float_struct.h>
 #include <libuasset/advanced/property/native_shapes.h>
 
 #include <array>
@@ -10,12 +11,13 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_wire_words.h"
 #include "core/versioning.h"
+#include "format/wire_bits.h"
 
 namespace {
 
-using libuasset::c_api_detail::read_wire_word;
+using libuasset::read_wire_word;
+using libuasset::write_wire_word;
 using libuasset::c_api_detail::widen_binary64_lanes;
-using libuasset::c_api_detail::write_wire_word;
 
 constexpr const char* GSection = "native-shape";
 constexpr size_t GMaxLanes = 7;

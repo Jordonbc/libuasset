@@ -42,7 +42,7 @@
 #include "api/common/c_api_internal.h"
 #include "support/package/editor_bulk_fixture.h"
 #include "support/package/trailer_fixtures.h"
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 namespace allocation_assets_fixtures {
 

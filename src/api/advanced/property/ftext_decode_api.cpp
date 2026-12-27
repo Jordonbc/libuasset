@@ -7,8 +7,10 @@
 
 #include "api/advanced/property/c_api_values_internal.h"
 #include "api/advanced/property/ftext_decode_internal.h"
+#include "api/advanced/property/ftext_encode_adapter.h"
 #include "api/common/c_api_hook_error.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
 
 #include "core/versioning.h"
@@ -25,65 +27,21 @@ constexpr const char* GSection = "ftext-decode";
 
 bool parse_gates(const uasset_ftext_decode_gates* source, ftext_detail::DecodeGates& gates,
                  uasset_error* error) {
-    if (source == nullptr)
-        return true;
-    if (source->struct_size != 0U && source->struct_size < sizeof(uasset_ftext_decode_gates)) {
-        tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                     "uasset_ftext_decode_gates.struct_size is too small", GSection);
+    const Status parsed = parse_ftext_decode_gates(source, gates);
+    if (!parsed) {
+        set_error(error, parsed.error());
         return false;
     }
-    for (std::uint8_t index = 0; index < 7U; ++index) {
-        if (source->reserved[index] != 0U) {
-            tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                         "uasset_ftext_decode_gates.reserved bytes must be zero", GSection);
-            return false;
-        }
-    }
-    const std::uint8_t values[] = {source->legacy_namespace_key,
-                                   source->argument_name_is_fstring,
-                                   source->argument_data_has_variant_type,
-                                   source->argument_data_int64_support,
-                                   source->options_always_sign,
-                                   source->currency_code_present,
-                                   source->argument_data_uint64_support};
-    for (const std::uint8_t value : values) {
-        if (value > ftext_detail::kGatePresent) {
-            tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                         "uasset_ftext_decode_gates values must be 0, 1 or 2", GSection);
-            return false;
-        }
-    }
-    if (source->named_format_hook != nullptr) {
-        const uasset_ftext_named_format_hook* hook = source->named_format_hook;
-        if (hook->struct_size != 0U && hook->struct_size < sizeof(uasset_ftext_named_format_hook)) {
-            tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                         "uasset_ftext_named_format_hook.struct_size is too small", GSection);
-            return false;
-        }
-        if (hook->decode == nullptr) {
-            tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                         "uasset_ftext_named_format_hook.decode callback is required", GSection);
-            return false;
-        }
-    }
-    gates.legacy_namespace_key = source->legacy_namespace_key;
-    gates.argument_name_is_fstring = source->argument_name_is_fstring;
-    gates.argument_data_has_variant_type = source->argument_data_has_variant_type;
-    gates.argument_data_int64_support = source->argument_data_int64_support;
-    gates.options_always_sign = source->options_always_sign;
-    gates.currency_code_present = source->currency_code_present;
-    gates.argument_data_uint64_support = source->argument_data_uint64_support;
-    gates.named_format_key_decoder = bind_named_format_key_decoder(source->named_format_hook);
     return true;
 }
 
-void publish_document(DecodeState& state, const std::uint8_t* data, size_t consumed,
-                      uasset_property_value** out_value) {
+uasset_property_value* publish_document(DecodeState& state, const std::uint8_t* data,
+                                        size_t consumed) {
     state.doc.diagnostics = state.diagnostics.items();
     state.doc.value_bytes.assign(data, data + consumed);
     std::unique_ptr<uasset_property_value> snapshot = std::make_unique<uasset_property_value>();
     snapshot->document = std::move(state.doc);
-    *out_value = snapshot.release();
+    return snapshot.release();
 }
 
 uasset_status decode_ftext_buffer(const Package& source, bool byte_swapped, const uint8_t* data,
@@ -217,7 +175,7 @@ uasset_status uasset_package_decode_ftext_argument_value(const uasset_package* p
             if (!root)
                 return set_error(error, root.error());
             const size_t used = static_cast<size_t>(reader.position());
-            publish_document(state, data, used, out_value);
+            *out_value = publish_document(state, data, used);
             *consumed = used;
             return UASSET_OK;
         },
@@ -249,7 +207,7 @@ uasset_status uasset_package_decode_ftext_argument_data(const uasset_package* pa
             if (!root)
                 return set_error(error, root.error());
             const size_t used = static_cast<size_t>(reader.position());
-            publish_document(state, data, used, out_value);
+            *out_value = publish_document(state, data, used);
             *consumed = used;
             return UASSET_OK;
         },
@@ -268,27 +226,26 @@ bind_named_format_key_decoder(const uasset_ftext_named_format_hook* hook) {
                           std::string& key_text, std::size_t& consumed, const char* section,
                           std::uint64_t offset) -> Status {
         const auto* source = static_cast<const uasset_ftext_named_format_hook*>(user_data);
-        uasset_string public_key{};
+        OwnedUassetString public_key;
         uasset_error hook_error{};
         std::size_t used = 0U;
         const uasset_status status =
             source->decode(source->user_data, wire.empty() ? nullptr : wire.data(), wire.size(),
-                           &used, &public_key, &hook_error);
+                           &used, public_key.out(), &hook_error);
         Status result =
             status == UASSET_OK
                 ? Status{}
                 : std::unexpected(hook_error_from_status(status, hook_error, section, offset));
         if (status == UASSET_OK) {
             consumed = used;
-            if (public_key.length != 0U && public_key.data == nullptr) {
+            const uasset_string& key = public_key.value();
+            if (key.length != 0U && key.data == nullptr) {
                 result = std::unexpected(ftext_detail::malformed(
                     "NamedFormat key decoder returned an invalid key text", offset));
             } else {
-                key_text.assign(public_key.data == nullptr ? "" : public_key.data,
-                                public_key.length);
+                key_text.assign(key.data == nullptr ? "" : key.data, key.length);
             }
         }
-        uasset_string_release(&public_key);
         return result;
     };
     return decoder;

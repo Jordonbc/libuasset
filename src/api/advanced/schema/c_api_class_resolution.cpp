@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "api/common/c_api_internal.h"
 #include "package/package_tables.h"
 #include "schema/class_resolution_internal.h"
+#include "schema/external_schema_context.h"
 #include <libuasset/advanced/objects/native_object.h>
 
 struct uasset_resolved_class_schema {
@@ -218,9 +220,16 @@ uasset_status uasset_package_resolve_class_schema(const uasset_package* package,
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Package and output are required");
             }
+            std::optional<libuasset::external_schema_detail::ContextSchemaEnvironment>
+                context_environment;
+            if (context != nullptr) {
+                context_environment.emplace(*context);
+            }
+            const libuasset::SchemaResolutionEnvironment* environment =
+                context_environment.has_value() ? &*context_environment : nullptr;
             ClassResolutionResult resolution =
                 libuasset::class_resolution_detail::resolve_class_schema(
-                    package->package, class_reference, context, package);
+                    package->package, class_reference, environment, package);
             if (!resolution.ok) {
                 libuasset::Error source = resolution.error;
                 if (source.message.empty()) {

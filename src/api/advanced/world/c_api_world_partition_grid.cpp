@@ -6,17 +6,14 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <span>
+#include <optional>
 #include <string>
-#include <vector>
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
 #include "package/package.h"
 #include "package/package_tables.h"
-
-#include "api/advanced/world/level_property_access.h"
+#include "world/level_property_access.h"
 
 namespace {
 
@@ -31,13 +28,6 @@ constexpr const char* GGridNameField = "GridName";
 constexpr const char* GCellSizeField = "CellSize";
 constexpr const char* GLoadingRangeField = "LoadingRange";
 constexpr const char* GBlockOnSlowStreamingField = "bBlockOnSlowStreaming";
-
-using GridValueOwner = std::unique_ptr<uasset_property_value, void (*)(uasset_property_value*)>;
-
-/** Wraps a decoded value with the C release function. */
-GridValueOwner own_grid_value(uasset_property_value* value) noexcept {
-    return GridValueOwner(value, &uasset_property_value_release);
-}
 
 } // namespace
 
@@ -56,10 +46,10 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GGridSection);
             }
-            PropertyAccessor accessor(source, export_index);
-            uasset_status status = accessor.open(package, error);
-            if (status != UASSET_OK) {
-                return status;
+            libuasset::LevelPropertyAccessor accessor(source, export_index);
+            libuasset::Status status = accessor.open();
+            if (!status) {
+                return set_error(error, status.error());
             }
             uasset_wp_spatial_hash_grid_info result;
             std::memset(&result, 0, sizeof(result));
@@ -70,18 +60,17 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
                     ? 1U
                     : 0U;
             {
-                uasset_property_value* raw = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                status = accessor.decode(GGridNameField, &raw, found, error);
-                if (status != UASSET_OK) {
-                    return status;
+                status = accessor.decode_field(GGridNameField, value, found);
+                if (!status) {
+                    return set_error(error, status.error());
                 }
                 if (found) {
-                    const GridValueOwner owner = own_grid_value(raw);
-                    uasset_value_node_info info;
-                    libuasset::Status node_status = node_info(raw, 0U, info);
+                    const libuasset::DecodedValueNode* root = nullptr;
+                    libuasset::Status node_status = libuasset::value_root(*value, root);
                     libuasset::NameRef name;
-                    if (!node_status || !node_name_ref(info, name)) {
+                    if (!node_status || !libuasset::value_name_ref(*root, name)) {
                         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                             "GridName is not an FName value", GGridSection);
                     }
@@ -92,74 +81,67 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
                 }
             }
             {
-                uasset_property_value* raw = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                status = accessor.decode(GCellSizeField, &raw, found, error);
-                if (status != UASSET_OK) {
-                    return status;
+                status = accessor.decode_field(GCellSizeField, value, found);
+                if (!status) {
+                    return set_error(error, status.error());
                 }
                 if (found) {
-                    const GridValueOwner owner = own_grid_value(raw);
-                    uasset_value_node_info info;
-                    libuasset::Status node_status = node_info(raw, 0U, info);
+                    const libuasset::DecodedValueNode* root = nullptr;
+                    const libuasset::Status node_status = libuasset::value_root(*value, root);
                     if (!node_status) {
                         return set_error(error, node_status.error());
                     }
-                    if (info.kind != UASSET_VALUE_INT32 ||
-                        info.numeric.kind != UASSET_NUMERIC_INT32) {
+                    if (root->kind != libuasset::GValueKindInt32 ||
+                        root->numeric.kind != libuasset::NumericKind::int32) {
                         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                             "CellSize is not an IntProperty value", GGridSection);
                     }
                     result.has_cell_size = 1U;
-                    result.cell_size = info.numeric.value.i32;
+                    result.cell_size = root->numeric.value.i32;
                 }
             }
             {
-                uasset_property_value* raw = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                status = accessor.decode(GLoadingRangeField, &raw, found, error);
-                if (status != UASSET_OK) {
-                    return status;
+                status = accessor.decode_field(GLoadingRangeField, value, found);
+                if (!status) {
+                    return set_error(error, status.error());
                 }
                 if (found) {
-                    const GridValueOwner owner = own_grid_value(raw);
-                    uasset_value_node_info info;
-                    libuasset::Status node_status = node_info(raw, 0U, info);
-                    double value = 0.0;
-                    node_status = node_status ? node_number(raw, info, value) : node_status;
+                    double number = 0.0;
+                    const libuasset::Status node_status = libuasset::value_number(*value, number);
                     if (!node_status) {
                         return set_error(error, node_status.error());
                     }
                     result.has_loading_range = 1U;
-                    result.loading_range = value;
+                    result.loading_range = number;
                 }
             }
             {
-                uasset_property_value* raw = nullptr;
+                std::optional<libuasset::DecodedPropertyValue> value;
                 bool found = false;
-                status = accessor.decode(GBlockOnSlowStreamingField, &raw, found, error);
-                if (status != UASSET_OK) {
-                    return status;
+                status = accessor.decode_field(GBlockOnSlowStreamingField, value, found);
+                if (!status) {
+                    return set_error(error, status.error());
                 }
                 if (found) {
-                    const GridValueOwner owner = own_grid_value(raw);
-                    uasset_value_node_info info;
-                    libuasset::Status node_status = node_info(raw, 0U, info);
-                    bool value = false;
-                    node_status = node_status ? node_bool(raw, info, value) : node_status;
+                    bool decoded = false;
+                    const libuasset::Status node_status = libuasset::value_bool(*value, decoded);
                     if (!node_status) {
                         return set_error(error, node_status.error());
                     }
                     result.has_block_on_slow_streaming = 1U;
-                    result.block_on_slow_streaming = value ? 1U : 0U;
+                    result.block_on_slow_streaming = decoded ? 1U : 0U;
                 }
             }
             uasset_object_property_frame frame{};
             uasset_tagged_property_list* list = nullptr;
-            status = uasset_package_read_export_properties(const_cast<uasset_package*>(package),
-                                                           export_index, &frame, &list, error);
-            if (status != UASSET_OK) {
-                return status;
+            const uasset_status list_status = uasset_package_read_export_properties(
+                const_cast<uasset_package*>(package), export_index, &frame, &list, error);
+            if (list_status != UASSET_OK) {
+                return list_status;
             }
             const std::unique_ptr<uasset_tagged_property_list,
                                   decltype(&uasset_tagged_property_list_release)>
@@ -167,9 +149,10 @@ uasset_status uasset_package_decode_world_partition_spatial_hash_grid(
             const std::uint32_t count = uasset_tagged_property_list_count(list);
             for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
                 uasset_tagged_property_info property{};
-                status = uasset_tagged_property_list_get(list, ordinal, &property, error);
-                if (status != UASSET_OK) {
-                    return status;
+                const uasset_status get_status =
+                    uasset_tagged_property_list_get(list, ordinal, &property, error);
+                if (get_status != UASSET_OK) {
+                    return get_status;
                 }
                 const ValueResult<std::string> name = libuasset::resolve_name_ref(
                     source, {property.name.index, property.name.number});

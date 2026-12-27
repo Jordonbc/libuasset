@@ -8,14 +8,13 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
-#include "format/binary_io.h"
+#include "assets/asset_wire_codecs.h"
 #include "package/package.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/property/object_properties.h>
 
 namespace {
 
-using libuasset::BinaryReader;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_error_status;
@@ -24,18 +23,6 @@ using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated audio asset inspection. */
 constexpr const char* kAudioSection = "audio-assets";
-/** Bit 0 marks cooked USoundWave data. */
-constexpr std::uint32_t kSoundWaveFlagCooked = 0x00000001U;
-/** Bit 1 marks presence of an owner loading behavior. */
-constexpr std::uint32_t kSoundWaveFlagOwnerLoading = 0x00000002U;
-/** Shift of the 3-bit LoadingBehavior field. */
-constexpr unsigned kSoundWaveLoadingShift = 2U;
-/** Mask of the 3-bit LoadingBehavior field. */
-constexpr std::uint32_t kSoundWaveLoadingMask = 0x00000007U;
-/** Mask of documented USoundWave flag bits 0 through 4. */
-constexpr std::uint32_t kSoundWaveKnownFlagsMask = 0x0000001FU;
-/** Serialized FGuid byte size. */
-constexpr std::uint64_t kGuidSize = 16U;
 
 } // namespace
 
@@ -50,62 +37,35 @@ uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* da
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input bytes and outputs are required", kAudioSection);
             }
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-            std::uint32_t flags = 0U;
-            libuasset::Status status = reader.read_u32(flags);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "USoundWave Flags is truncated", kAudioSection);
+            const ValueResult<libuasset::asset_wire::SoundWaveNativeTail> decoded =
+                libuasset::asset_wire::decode_sound_wave_native_tail(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size),
+                    has_legacy_compression_name != 0U, kAudioSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_sound_wave_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.flags = flags;
-            result.is_cooked = (flags & kSoundWaveFlagCooked) != 0U ? 1U : 0U;
-            result.has_owner_loading_behavior =
-                (flags & kSoundWaveFlagOwnerLoading) != 0U ? 1U : 0U;
-            result.loading_behavior = static_cast<std::uint8_t>((flags >> kSoundWaveLoadingShift) &
-                                                                kSoundWaveLoadingMask);
-            result.unknown_flags = flags & ~kSoundWaveKnownFlagsMask;
-            result.has_unknown_flags = result.unknown_flags != 0U ? 1U : 0U;
-            if (has_legacy_compression_name != 0U) {
-                libuasset::NameRef name;
-                status = reader.read_name_ref(name);
-                if (!status) {
-                    return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                        "USoundWave legacy compression FName is truncated",
-                                        kAudioSection);
-                }
+            result.flags = decoded->flags.flags;
+            result.unknown_flags = decoded->flags.unknown_flags;
+            result.has_unknown_flags = decoded->flags.has_unknown_flags ? 1U : 0U;
+            result.is_cooked = decoded->flags.is_cooked ? 1U : 0U;
+            result.has_owner_loading_behavior = decoded->flags.has_owner_loading_behavior ? 1U : 0U;
+            result.loading_behavior = decoded->flags.loading_behavior;
+            if (decoded->has_legacy_compression_name) {
                 result.has_legacy_compression_name = 1U;
-                result.legacy_compression_index = name.index;
-                result.legacy_compression_number = name.number;
+                result.legacy_compression_index = decoded->legacy_compression_name.index;
+                result.legacy_compression_number = decoded->legacy_compression_name.number;
             }
-            const std::uint64_t cue_points_offset = reader.position();
-            const std::uint64_t input_size = static_cast<std::uint64_t>(size);
-            if (input_size < cue_points_offset || input_size - cue_points_offset < kGuidSize) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "USoundWave native tail is shorter than CompressedDataGuid",
-                                    kAudioSection);
-            }
-            const std::uint64_t guid_offset = input_size - kGuidSize;
-            status = reader.seek(guid_offset);
-            if (!status) {
-                return set_error(error, status.error());
-            }
-            libuasset::Guid guid;
-            status = reader.read_guid(guid);
-            if (!status) {
-                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "USoundWave CompressedDataGuid is truncated", kAudioSection);
-            }
-            result.cue_points_offset = cue_points_offset;
-            result.opaque_payload_size = guid_offset - cue_points_offset;
-            result.has_opaque_payload = result.opaque_payload_size != 0U ? 1U : 0U;
-            result.compressed_data_guid_offset = guid_offset;
-            result.compressed_data_guid_words[0] = guid.a;
-            result.compressed_data_guid_words[1] = guid.b;
-            result.compressed_data_guid_words[2] = guid.c;
-            result.compressed_data_guid_words[3] = guid.d;
+            result.cue_points_offset = decoded->cue_points_offset;
+            result.opaque_payload_size = decoded->opaque_payload_size;
+            result.has_opaque_payload = decoded->has_opaque_payload ? 1U : 0U;
+            result.compressed_data_guid_offset = decoded->compressed_data_guid_offset;
+            result.compressed_data_guid_words[0] = decoded->compressed_data_guid.a;
+            result.compressed_data_guid_words[1] = decoded->compressed_data_guid.b;
+            result.compressed_data_guid_words[2] = decoded->compressed_data_guid.c;
+            result.compressed_data_guid_words[3] = decoded->compressed_data_guid.d;
             *out = result;
             *out_consumed = size;
             return UASSET_OK;
@@ -143,26 +103,25 @@ uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* dat
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Input bytes and outputs are required", kAudioSection);
             }
-            uasset_sound_cue_prefix_info prefix;
-            std::memset(&prefix, 0, sizeof(prefix));
-            size_t consumed = 0U;
-            const uasset_status status = uasset_sound_cue_prefix_decode(
-                swapped, data, size, has_strip_and_graph_gate, &prefix, &consumed, error);
-            if (status != UASSET_OK) {
-                return status;
+            const ValueResult<libuasset::asset_wire::SoundCuePrefix> decoded =
+                libuasset::asset_wire::decode_sound_cue_prefix(
+                    swapped != 0U, std::span<const std::uint8_t>(data, size),
+                    has_strip_and_graph_gate != 0U, kAudioSection);
+            if (!decoded) {
+                return set_error(error, decoded.error());
             }
             uasset_sound_cue_native_info result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.has_strip_and_graph = prefix.has_strip_and_graph;
-            result.global_strip_flags = prefix.global_strip_flags;
-            result.class_strip_flags = prefix.class_strip_flags;
-            result.sound_cue_graph_ref = prefix.sound_cue_graph_ref;
-            result.opaque_tail_offset = static_cast<std::uint64_t>(consumed);
-            result.opaque_tail_size = static_cast<std::uint64_t>(size - consumed);
+            result.has_strip_and_graph = decoded->has_strip_and_graph ? 1U : 0U;
+            result.global_strip_flags = decoded->global_strip_flags;
+            result.class_strip_flags = decoded->class_strip_flags;
+            result.sound_cue_graph_ref = decoded->sound_cue_graph_ref;
+            result.opaque_tail_offset = static_cast<std::uint64_t>(decoded->consumed);
+            result.opaque_tail_size = static_cast<std::uint64_t>(size - decoded->consumed);
             result.has_opaque_tail = result.opaque_tail_size != 0U ? 1U : 0U;
             *out = result;
-            *out_consumed = consumed;
+            *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
         kAudioSection, "Unexpected sound cue native decode failure");

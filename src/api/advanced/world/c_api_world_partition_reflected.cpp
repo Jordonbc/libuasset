@@ -13,10 +13,9 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
-#include "package/package_object_class.h"
 #include "package/package_tables.h"
-
-#include "api/advanced/world/level_property_access.h"
+#include "world/level_property_access.h"
+#include "world/world_partition_native_decode.h"
 
 namespace {
 
@@ -27,7 +26,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GWpReflectedSection = "wp-reflected";
-constexpr const char* GWorldPartitionClassPath = "/Script/Engine.WorldPartition";
 constexpr const char* GRuntimeHashField = "RuntimeHash";
 constexpr const char* GEnableStreamingField = "bEnableStreaming";
 constexpr const char* GDataLayersLogicOperatorField = "DataLayersLogicOperator";
@@ -96,13 +94,13 @@ constexpr ReflectedFieldSpec GReflectedFields[] = {
 };
 
 /** True when a decoded root node records a skipped/default property value. */
-bool root_is_skipped(const uasset_value_node_info& root) noexcept {
-    return (root.flags & UASSET_VALUE_FLAG_SKIPPED) != 0U;
+bool root_is_skipped(const libuasset::DecodedValueNode& root) noexcept {
+    return (root.flags & libuasset::GValueFlagSkipped) != 0U;
 }
 
 /** True for the scalar numeric node kinds accepted by documented enum fields. */
-bool numeric_kind_supported(const uasset_value_node_info& root) noexcept {
-    return root.kind >= UASSET_VALUE_INT8 && root.kind <= UASSET_VALUE_DOUBLE;
+bool numeric_kind_supported(const libuasset::DecodedValueNode& root) noexcept {
+    return root.kind >= libuasset::GValueKindInt8 && root.kind <= libuasset::GValueKindDouble;
 }
 
 /** Looks up a documented reflected field by exact name. */
@@ -117,8 +115,6 @@ const ReflectedFieldSpec* find_reflected_field(const std::string& name) {
 
 using PropertyListOwner =
     std::unique_ptr<uasset_tagged_property_list, decltype(&uasset_tagged_property_list_release)>;
-using PropertyValueOwner =
-    std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)>;
 
 /** Opens the export's reflected tagged property list. */
 uasset_status open_properties(const uasset_package* package, uint32_t export_index,
@@ -128,15 +124,10 @@ uasset_status open_properties(const uasset_package* package, uint32_t export_ind
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range",
                             GWpReflectedSection);
     }
-    const ValueResult<std::string> class_path = libuasset::resolve_object_path(
-        package->package, package->package.exports.entries()[export_index].class_index, {});
-    if (!class_path) {
-        return set_error(error, class_path.error());
-    }
-    if (!libuasset::package_ascii_name_equal(*class_path, GWorldPartitionClassPath)) {
-        return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                            "Export class is not a documented UWorldPartition",
-                            GWpReflectedSection);
+    const libuasset::Status partition =
+        libuasset::require_world_partition_export(package->package, export_index);
+    if (!partition) {
+        return set_error(error, partition.error());
     }
     uasset_tagged_property_list* raw_list = nullptr;
     const uasset_status status = uasset_package_read_export_properties(
@@ -154,20 +145,45 @@ uasset_status open_properties(const uasset_package* package, uint32_t export_ind
 
 /** Decodes the root value node of one top-level property ordinal. */
 uasset_status decode_root(const uasset_package* package, const uasset_tagged_stream_range& stream,
-                          uint32_t ordinal, PropertyValueOwner& value, uasset_value_node_info& root,
-                          uasset_error* error) {
+                          uint32_t ordinal, libuasset::DecodedPropertyValue& value,
+                          libuasset::DecodedValueNode& root, uasset_error* error) {
     uasset_property_value* raw = nullptr;
     const uasset_status status =
         uasset_package_decode_property_value(package, &stream, ordinal, &raw, error);
     if (status != UASSET_OK) {
         return status;
     }
-    value = PropertyValueOwner(raw, &uasset_property_value_release);
-    std::memset(&root, 0, sizeof(root));
-    const libuasset::Status node_status = node_info(raw, 0U, root);
-    if (!node_status) {
-        return set_error(error, node_status.error());
+    const std::unique_ptr<uasset_property_value, decltype(&uasset_property_value_release)> owner(
+        raw, &uasset_property_value_release);
+    /* Reuse the already-decoded public node view through the shared codec. */
+    uasset_value_node_info info{};
+    const uasset_status node_status = uasset_property_value_get_node(raw, 0U, &info, nullptr);
+    if (node_status != UASSET_OK) {
+        return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
+                            "Property value node is unavailable", GWpReflectedSection);
     }
+    root.kind = info.kind;
+    root.role = info.role;
+    root.flags = info.flags;
+    root.first_child = info.first_child;
+    root.byte_value = info.byte_value;
+    root.boolean = info.boolean;
+    root.package_index = info.package_index;
+    root.has_name_ref = info.has_name_ref != 0U;
+    root.name_ref = {info.name_ref.index, info.name_ref.number};
+    root.has_package_index = info.has_package_index != 0U;
+    root.numeric.kind = static_cast<libuasset::NumericKind>(info.numeric.kind);
+    root.numeric.value.i8 = info.numeric.value.i8;
+    root.numeric.value.i16 = info.numeric.value.i16;
+    root.numeric.value.i32 = info.numeric.value.i32;
+    root.numeric.value.i64 = info.numeric.value.i64;
+    root.numeric.value.u16 = info.numeric.value.u16;
+    root.numeric.value.u32 = info.numeric.value.u32;
+    root.numeric.value.u64 = info.numeric.value.u64;
+    root.numeric.value.f32 = info.numeric.value.f32;
+    root.numeric.value.f64 = info.numeric.value.f64;
+    value.nodes.clear();
+    value.nodes.push_back(root);
     return UASSET_OK;
 }
 
@@ -176,9 +192,9 @@ uasset_status decode_bool(const uasset_package* package, const uasset_tagged_str
                           uint32_t ordinal, const char* field, uint8_t& value, bool& skipped,
                           uasset_error* error) {
     skipped = false;
-    PropertyValueOwner owner(nullptr, &uasset_property_value_release);
-    uasset_value_node_info root;
-    const uasset_status status = decode_root(package, stream, ordinal, owner, root, error);
+    libuasset::DecodedPropertyValue decoded_value;
+    libuasset::DecodedValueNode root;
+    const uasset_status status = decode_root(package, stream, ordinal, decoded_value, root, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -187,7 +203,7 @@ uasset_status decode_bool(const uasset_package* package, const uasset_tagged_str
         return UASSET_OK;
     }
     bool decoded = false;
-    const libuasset::Status node_status = node_bool(owner.get(), root, decoded);
+    const libuasset::Status node_status = libuasset::value_bool(decoded_value, decoded);
     if (!node_status) {
         const std::string message = std::string(field) + " is not a boolean property value";
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, message.c_str(),
@@ -202,9 +218,9 @@ uasset_status decode_runtime_hash(const uasset_package* package,
                                   const uasset_tagged_stream_range& stream, uint32_t ordinal,
                                   std::int32_t& out_ref, bool& skipped, uasset_error* error) {
     skipped = false;
-    PropertyValueOwner owner(nullptr, &uasset_property_value_release);
-    uasset_value_node_info root;
-    const uasset_status status = decode_root(package, stream, ordinal, owner, root, error);
+    libuasset::DecodedPropertyValue decoded_value;
+    libuasset::DecodedValueNode root;
+    const uasset_status status = decode_root(package, stream, ordinal, decoded_value, root, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -212,13 +228,13 @@ uasset_status decode_runtime_hash(const uasset_package* package,
         skipped = true;
         return UASSET_OK;
     }
-    if (root.kind != UASSET_VALUE_OBJECT_REF) {
+    if (root.kind != libuasset::GValueKindObjectRef) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "RuntimeHash is not a strong object reference value",
                             GWpReflectedSection);
     }
     std::int32_t ref = 0;
-    const libuasset::Status node_status = node_object_ref(root, ref);
+    const libuasset::Status node_status = libuasset::value_object_ref(root, ref);
     if (!node_status) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "RuntimeHash is not an object reference value", GWpReflectedSection);
@@ -242,9 +258,9 @@ uasset_status decode_logic_operator(const uasset_package* package,
                                     uasset_world_partition_reflected_info& out, bool& skipped,
                                     uasset_error* error) {
     skipped = false;
-    PropertyValueOwner owner(nullptr, &uasset_property_value_release);
-    uasset_value_node_info root;
-    const uasset_status status = decode_root(package, stream, ordinal, owner, root, error);
+    libuasset::DecodedPropertyValue decoded_value;
+    libuasset::DecodedValueNode root;
+    const uasset_status status = decode_root(package, stream, ordinal, decoded_value, root, error);
     if (status != UASSET_OK) {
         return status;
     }
@@ -253,8 +269,8 @@ uasset_status decode_logic_operator(const uasset_package* package,
         return UASSET_OK;
     }
     libuasset::NameRef name;
-    if ((root.kind == UASSET_VALUE_ENUM || root.kind == UASSET_VALUE_NAME) &&
-        node_name_ref(root, name)) {
+    if ((root.kind == libuasset::GValueKindEnum || root.kind == libuasset::GValueKindName) &&
+        libuasset::value_name_ref(root, name)) {
         out.has_data_layers_logic_operator = 1U;
         out.has_data_layers_logic_operator_name = 1U;
         out.data_layers_logic_operator_name.index = name.index;
@@ -267,10 +283,10 @@ uasset_status decode_logic_operator(const uasset_package* package,
                             GWpReflectedSection);
     }
     std::int64_t numeric = 0;
-    if (root.kind == UASSET_VALUE_UINT8) {
+    if (root.kind == libuasset::GValueKindUint8) {
         numeric = static_cast<std::int64_t>(root.byte_value);
     } else {
-        const libuasset::Status node_status = node_int(owner.get(), root, numeric);
+        const libuasset::Status node_status = libuasset::value_int(decoded_value, numeric);
         if (!node_status) {
             return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                                 "DataLayersLogicOperator numeric value is not an exact integer",

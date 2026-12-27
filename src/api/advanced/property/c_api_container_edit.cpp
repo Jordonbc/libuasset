@@ -116,15 +116,17 @@ uasset_status uasset_encode_typed_container_value(
                 return report_error(error, bounds.error());
             const std::vector<ContainerSchemaStep> schema_steps =
                 translate_container_schema({schema, schema_count});
-            const std::vector<ContainerNodeValue> value_nodes =
-                translate_container_nodes({nodes, node_count});
+            const ValueResult<std::vector<ContainerNodeValue>> value_nodes =
+                translate_container_nodes({nodes, node_count}, swapped != 0U);
+            if (!value_nodes)
+                return report_error(error, value_nodes.error());
             const ValueResult<TypeSpec> type =
                 libuasset::container_detail::compile_public_schema(schema_steps);
             if (!type)
                 return report_error(error, type.error());
             Value value;
             const Status built =
-                libuasset::container_detail::build_value_from_nodes(*type, value_nodes, value);
+                libuasset::container_detail::build_value_from_nodes(*type, *value_nodes, value);
             if (!built)
                 return report_error(error, built.error());
             const ValueResult<std::vector<std::uint8_t>> encoded =
@@ -163,8 +165,10 @@ uasset_status uasset_transform_typed_container_value(
                 return report_error(error, bounds.error());
             const std::vector<ContainerSchemaStep> schema_steps =
                 translate_container_schema({schema, schema_count});
-            const std::vector<ContainerNodeValue> translated_nodes =
-                translate_container_nodes({new_nodes, new_node_count});
+            const ValueResult<std::vector<ContainerNodeValue>> translated_nodes =
+                translate_container_nodes({new_nodes, new_node_count}, swapped != 0U);
+            if (!translated_nodes)
+                return report_error(error, translated_nodes.error());
             const ValueResult<TypeSpec> type =
                 libuasset::container_detail::compile_public_schema(schema_steps);
             if (!type)
@@ -177,7 +181,7 @@ uasset_status uasset_transform_typed_container_value(
                 static_cast<libuasset::container_detail::ContainerEditOperation>(operation),
                 target_node_index, position,
                 static_cast<libuasset::container_detail::ContainerEditFlag>(edit_flags),
-                translated_nodes, context);
+                *translated_nodes, context);
             if (!mutated)
                 return report_error(error, mutated.error());
             const ValueResult<std::vector<std::uint8_t>> encoded =
@@ -250,14 +254,16 @@ uasset_status uasset_package_edit_container_value(
                 decode_value(*type, parsed->payload.subspan(offset, value_size), context);
             if (!decoded)
                 return report_error(error, decoded.error());
-            const std::vector<ContainerNodeValue> translated_nodes =
-                translate_container_nodes({new_nodes, new_node_count});
+            const ValueResult<std::vector<ContainerNodeValue>> translated_nodes =
+                translate_container_nodes({new_nodes, new_node_count}, swapped != 0U);
+            if (!translated_nodes)
+                return report_error(error, translated_nodes.error());
             const Status mutated = libuasset::container_detail::apply_edit_operation(
                 *type, *decoded,
                 static_cast<libuasset::container_detail::ContainerEditOperation>(operation),
                 target_node_index, position,
                 static_cast<libuasset::container_detail::ContainerEditFlag>(edit_flags),
-                translated_nodes, context);
+                *translated_nodes, context);
             if (!mutated)
                 return report_error(error, mutated.error());
             const ValueResult<std::vector<std::uint8_t>> encoded =
@@ -279,17 +285,3 @@ uasset_status uasset_package_edit_container_value(
         },
         GSection);
 }
-
-namespace libuasset::container_detail {
-
-/** Encodes one opaque public FString value through the shared FString codec. */
-ValueResult<std::vector<std::uint8_t>> encode_fstring_value(const void* value, bool swapped) {
-    if (value == nullptr) {
-        return std::unexpected(
-            container_error(ErrorCategory::invalid_argument, "Missing FString value"));
-    }
-    return c_api_detail::encode_public_fstring_wire(
-        *static_cast<const uasset_fstring_value*>(value), swapped);
-}
-
-} // namespace libuasset::container_detail

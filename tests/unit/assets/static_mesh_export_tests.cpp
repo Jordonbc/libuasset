@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "api/common/c_api_internal.h"
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 namespace {
 

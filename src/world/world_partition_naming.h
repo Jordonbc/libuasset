@@ -91,4 +91,19 @@ spatial_cell_guid(std::string_view grid_name, std::int64_t x, std::int64_t y, st
  */
 std::uint64_t guid_cityhash64(const std::uint32_t* words) noexcept;
 
+/**
+ * Computes FLevelInstanceID hash from container bytes and actor FName bytes.
+ */
+std::uint64_t level_instance_id_hash(std::span<const std::uint8_t> container_id,
+                                     std::span<const std::uint8_t> actor_fname_bytes);
+
+/**
+ * Applies the FLevelInstanceID hash policy including the game-world package
+ * short-name seed variant.
+ */
+std::uint64_t level_instance_id_hash_policy(std::span<const std::uint8_t> container_id,
+                                            std::span<const std::uint8_t> actor_fname_bytes,
+                                            std::span<const std::uint8_t> package_short_name_bytes,
+                                            bool is_game_world);
+
 } // namespace libuasset

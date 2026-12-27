@@ -94,9 +94,6 @@ struct ContainerStructCodec {
 /** Private opaque package handle used only to forward struct callbacks. */
 struct PackageCallbackHandle;
 
-/** Encodes one opaque FString value; implemented by the FString codec owner. */
-ValueResult<std::vector<std::uint8_t>> encode_fstring_value(const void* value, bool swapped);
-
 /** Shared default limits for container value operations. */
 inline constexpr std::size_t GDefaultMaxContainerDepth = 32U;
 inline constexpr std::size_t GDefaultMaxContainerNodes = 65536U;
@@ -156,7 +153,8 @@ struct Value {
     std::uint8_t boolean = 0U;
     std::uint8_t byte = 0U;
     NameRef name{};
-    const void* fstring = nullptr;
+    /** Pre-encoded FString wire bytes translated at the adapter boundary. */
+    std::vector<std::uint8_t> fstring;
     std::int32_t package_index = 0;
     std::span<const std::uint8_t> struct_data;
     const void* struct_context = nullptr;
@@ -180,7 +178,8 @@ struct UnaryContainerValueNode {
     NumericValue numeric{};
     std::uint8_t boolean = 0U;
     NameRef name{};
-    const void* fstring = nullptr;
+    /** Pre-encoded FString wire bytes translated at the adapter boundary. */
+    std::vector<std::uint8_t> fstring;
 };
 
 /** Borrowed package context and effective bounds for one operation. */
@@ -227,7 +226,8 @@ struct ContainerNodeValue {
     std::uint8_t boolean = 0U;
     std::uint8_t byte = 0U;
     NameRef name{};
-    const void* fstring = nullptr;
+    /** Pre-encoded FString wire bytes translated at the adapter boundary. */
+    std::vector<std::uint8_t> fstring;
     std::int32_t package_index = 0;
     std::span<const std::uint8_t> struct_data;
     const void* struct_context = nullptr;

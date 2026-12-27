@@ -25,7 +25,7 @@
 #include "support/allocation/allocation_sweep_case.h"
 #include "support/package/golden_packages.h"
 #include "support/package/metadata_fixture.h"
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 using namespace allocation_test;
 

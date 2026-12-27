@@ -54,12 +54,13 @@ struct TranslationBudget {
 };
 
 Status translate_fields(const uasset_tagged_struct_field* input, std::size_t count,
-                        std::size_t depth, TranslationBudget& budget, std::vector<ValueField>& out);
+                        std::size_t depth, bool swapped, TranslationBudget& budget,
+                        std::vector<ValueField>& out);
 
-Status translate_payload(const uasset_tagged_struct_field& source, std::size_t depth,
+Status translate_payload(const uasset_tagged_struct_field& source, std::size_t depth, bool swapped,
                          TranslationBudget& budget, ValueField& field);
 
-Status translate_field(const uasset_tagged_struct_field& source, std::size_t depth,
+Status translate_field(const uasset_tagged_struct_field& source, std::size_t depth, bool swapped,
                        TranslationBudget& budget, ValueField& field) {
     if (source.kind != UASSET_TAGGED_STRUCT_FIELD_STATIC_ARRAY) {
         if (budget.fields >= GMaxTranslationFields)
@@ -73,11 +74,11 @@ Status translate_field(const uasset_tagged_struct_field& source, std::size_t dep
     field.array_index = source.array_index;
     field.property_guid_words = source.property_guid_words;
     field.identity = &source;
-    return translate_payload(source, depth, budget, field);
+    return translate_payload(source, depth, swapped, budget, field);
 }
 
 Status translate_fields(const uasset_tagged_struct_field* input, std::size_t count,
-                        std::size_t depth, TranslationBudget& budget,
+                        std::size_t depth, bool swapped, TranslationBudget& budget,
                         std::vector<ValueField>& out) {
     if (depth > GMaxTranslationDepth)
         return std::unexpected(bounded_limit_error(ErrorCategory::invalid_argument,
@@ -93,7 +94,7 @@ Status translate_fields(const uasset_tagged_struct_field* input, std::size_t cou
     out.reserve(out.size() + count);
     for (std::size_t i = 0; i < count; ++i) {
         ValueField field;
-        const Status status = translate_field(input[i], depth, budget, field);
+        const Status status = translate_field(input[i], depth, swapped, budget, field);
         if (!status)
             return status;
         out.push_back(std::move(field));
@@ -101,7 +102,7 @@ Status translate_fields(const uasset_tagged_struct_field* input, std::size_t cou
     return {};
 }
 
-Status translate_payload(const uasset_tagged_struct_field& source, std::size_t depth,
+Status translate_payload(const uasset_tagged_struct_field& source, std::size_t depth, bool swapped,
                          TranslationBudget& budget, ValueField& field) {
     switch (source.kind) {
     case UASSET_TAGGED_STRUCT_FIELD_NUMERIC:
@@ -123,7 +124,7 @@ Status translate_payload(const uasset_tagged_struct_field& source, std::size_t d
         field.children.outers = translate_names(children.outers, children.outer_count);
         if (children.type_guid != nullptr)
             field.children.type_guid = internal_name(*children.type_guid);
-        return translate_fields(children.fields, children.field_count, depth + 1U, budget,
+        return translate_fields(children.fields, children.field_count, depth + 1U, swapped, budget,
                                 field.children.fields);
     }
     case UASSET_TAGGED_STRUCT_FIELD_CONTAINER: {
@@ -136,7 +137,11 @@ Status translate_payload(const uasset_tagged_struct_field& source, std::size_t d
                 translate_unary_schema({descriptor->schema, descriptor->schema_count});
             container.type_names =
                 translate_name_refs({descriptor->type_names, descriptor->schema_count});
-            container.nodes = translate_unary_nodes({descriptor->nodes, descriptor->node_count});
+            const ValueResult<std::vector<libuasset::container_detail::UnaryContainerValueNode>>
+                nodes = translate_unary_nodes({descriptor->nodes, descriptor->node_count}, swapped);
+            if (!nodes)
+                return std::unexpected(nodes.error());
+            container.nodes = std::move(*nodes);
             field.container = std::move(container);
         }
         return {};
@@ -220,7 +225,7 @@ Status translate_payload(const uasset_tagged_struct_field& source, std::size_t d
             translated.array_index = element.array_index;
             translated.property_guid_words = element.property_guid_words;
             translated.identity = &element;
-            const Status status = translate_payload(element, depth, budget, translated);
+            const Status status = translate_payload(element, depth, swapped, budget, translated);
             if (!status)
                 return status;
             field.static_array.elements.push_back(std::move(translated));
@@ -258,7 +263,9 @@ uasset_status uasset_package_encode_tagged_struct_value(const uasset_package* pa
 
             TranslationBudget budget;
             std::vector<ValueField> translated;
-            const Status converted = translate_fields(fields, field_count, 0U, budget, translated);
+            const Status converted = translate_fields(fields, field_count, 0U,
+                                                      package->package.byte_swapped, budget,
+                                                      translated);
             if (!converted)
                 return set_error(error, converted.error());
             const ValueResult<std::vector<uint8_t>> encoded =

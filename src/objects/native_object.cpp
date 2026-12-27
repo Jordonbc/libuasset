@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "format/binary_io.h"
+#include "package/package_export_metadata.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
@@ -113,53 +114,16 @@ Status read_bool_field(BinaryReader& reader, const char* field, bool& out) {
     return {};
 }
 
-/** Decoded lazy-object GUID marker and its first native field offset. */
-struct LazyMarkerRead {
-    /** First byte after the marker. */
-    std::uint64_t end_offset = 0U;
-    /** True when the marker carried a nonzero FGuid. */
-    bool has_guid = false;
-    /** GUID words in native byte order; zero unless has_guid is true. */
-    std::uint32_t words[4] = {0U, 0U, 0U, 0U};
-};
-
 /** Reads the lazy GUID marker and returns its offset and optional GUID words. */
-ValueResult<LazyMarkerRead> read_lazy_marker(std::span<const std::uint8_t> payload,
-                                             std::uint64_t start_offset, bool byte_swapped) {
-    if (start_offset > payload.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Lazy GUID marker starts beyond payload", GSection));
-    }
-    BinaryReader reader(payload.subspan(static_cast<std::size_t>(start_offset)), byte_swapped);
-    bool has_guid = false;
-    const Status marker = reader.read_bool32(has_guid);
-    if (!marker) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Missing or malformed lazy GUID marker", GSection,
-                                          start_offset));
-    }
-    LazyMarkerRead result;
-    if (has_guid) {
-        Guid guid;
-        const Status read = reader.read_guid(guid);
-        if (!read) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Truncated lazy GUID annotation", GSection,
-                                              start_offset + 4U));
-        }
-        if (guid == Guid{}) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Lazy GUID annotation is zero", GSection,
-                                              start_offset + 4U));
-        }
-        result.has_guid = true;
-        result.words[0] = guid.a;
-        result.words[1] = guid.b;
-        result.words[2] = guid.c;
-        result.words[3] = guid.d;
-    }
-    result.end_offset = start_offset + reader.position();
-    return result;
+ValueResult<LazyObjectMarker> read_lazy_marker(std::span<const std::uint8_t> payload,
+                                               std::uint64_t start_offset, bool byte_swapped) {
+    constexpr LazyMarkerMessages kMessages{GSection,
+                                           "Lazy GUID marker starts beyond payload",
+                                           "Missing or malformed lazy GUID marker",
+                                           "Truncated lazy GUID annotation",
+                                           "Lazy GUID annotation is zero",
+                                           false};
+    return read_lazy_object_marker(payload, start_offset, byte_swapped, kMessages);
 }
 
 /** Builds the unsupported result for an unverified native class dispatch. */
@@ -524,7 +488,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     std::uint64_t native_offset = 0U;
-    LazyMarkerRead lazy_marker;
+    LazyObjectMarker lazy_marker;
     std::span<const std::uint8_t> script_stream_bytes;
     if (exact_uclass) {
         const bool has_offsets =
@@ -536,7 +500,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                               "Exact UClass export has unexpected script bounds",
                                               GSection));
         }
-        const ValueResult<LazyMarkerRead> marker =
+        const ValueResult<LazyObjectMarker> marker =
             read_lazy_marker(payload, 0U, package.byte_swapped);
         if (!marker) {
             return std::unexpected(marker.error());
@@ -571,7 +535,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                               "Export script stream does not end at None",
                                               GSection));
         }
-        const ValueResult<LazyMarkerRead> marker =
+        const ValueResult<LazyObjectMarker> marker =
             read_lazy_marker(payload, static_cast<std::uint64_t>(end), package.byte_swapped);
         if (!marker) {
             return std::unexpected(marker.error());

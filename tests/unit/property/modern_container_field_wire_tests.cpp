@@ -8,6 +8,7 @@
 #include <memory>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "api/common/c_api_internal.h"
 #include "property/modern_container_field_wire.h"
@@ -19,6 +20,7 @@ using libuasset::NameRef;
 using libuasset::Package;
 using libuasset::Status;
 using libuasset::ValueResult;
+using libuasset::c_api_detail::encode_public_fstring_wire;
 using libuasset::container_detail::ContainerValueKind;
 using libuasset::container_detail::ModernContainerChildBudget;
 using libuasset::container_detail::ModernContainerFieldWire;
@@ -107,7 +109,12 @@ bool unicode_child(bool swapped) {
     StringOwner text(raw, uasset_fstring_release);
     std::array nodes{node(ContainerValueKind::array, 2U), node(ContainerValueKind::optional),
                      node(ContainerValueKind::optional, 1U), node(ContainerValueKind::fstring)};
-    nodes.back().fstring = text.get();
+    const ValueResult<std::vector<std::uint8_t>> encoded_text =
+        encode_public_fstring_wire(*text, swapped);
+    CHECK(encoded_text.has_value());
+    if (!encoded_text)
+        return false;
+    nodes.back().fstring = *encoded_text;
 
     const std::array<std::uint8_t, 20U> little{2, 0, 0,    0,    0,    0,    0,    0,    1, 0,
                                                0, 0, 0xFE, 0xFF, 0xFF, 0xFF, 0xA9, 0x03, 0, 0};

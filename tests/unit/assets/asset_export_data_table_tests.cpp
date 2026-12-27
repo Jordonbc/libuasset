@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "unit/world/world_asset_fixture.h"
+#include "support/world/world_asset_fixture.h"
 
 namespace {
 using namespace world_asset_fixture;
