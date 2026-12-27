@@ -1,6 +1,7 @@
 # libuasset
 
 ## Boundaries
+
 - Work on standalone, uncooked editor `.uasset` and `.umap` packages only; keep
   parsing/validation in the library, CLI for manual testing/presentation.
 - Never seek, download or inspect Unreal Engine source/assets/examples/repos. Leave
@@ -16,6 +17,7 @@
   permitted or report the blocker. Applies to every agent.
 
 ## Documentation boundaries
+
 - Public headers are authoritative API contracts.
 - `README.md`: consumer intro/quick start only; max 120 lines, 700 words. No API catalogs,
   internal architecture/layout, historical status, verification logs or implementation history.
@@ -36,6 +38,7 @@
   `third_party/README.md` dependency snapshot current. Do not create `docs/ARCHITECTURE.md`.
 
 ## Public API layers
+
 - Public C ABI C11-compatible, internals C++23. Support Linux/Windows, static/shared;
   never expose third-party types.
 - `include/libuasset/libuasset.h` sole simple API: self-contained (only standard C
@@ -54,6 +57,7 @@
   may change `UASSET_ABI_VERSION`/`UASSET_PACKAGE_INFO_VERSION` (1).
 
 ## Private implementation and naming
+
 - Layout: `src/api/{simple,advanced/<domain>,common}/`, `src/core/`, `src/format/`,
   `src/{package,property,schema,objects,blueprint,world,assets,validation}/` (private C++);
   `src/api/common/` holds shared C ABI conversion/error helpers only.
@@ -68,6 +72,7 @@
   by responsibility, not line targets; consolidate fragments, redundant interfaces/wrappers.
 
 ## Build and verification
+
 - Build only via root `justfile`. `just build` excludes tests; `just build-all` compiles
   them; `just test` builds/runs normal tests. Append `-r` for Release.
 - `just build-examples` stages the library locally under `build/examples/`, builds all
@@ -91,6 +96,7 @@
   `extended`. Keep fixtures/test deps out of production targets.
 
 ## Dependencies
+
 - Prefer maintained, licence-compatible upstream algorithms behind private wrappers;
   never expose third-party types in ABI, modify upstream sources or vendor trees. Integrate
   in `third_party/<name>/CMakeLists.txt`, preferring compatible system packages then
