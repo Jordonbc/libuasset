@@ -115,9 +115,11 @@ ValueResult<std::int32_t> read_index(std::span<const std::uint8_t> wire, bool sw
 }
 
 void write_index(std::int32_t package_index, bool swapped, std::uint8_t* out) noexcept {
- BinaryWriter writer(swapped);
- writer.write_i32(package_index);
- std::memcpy(out, writer.bytes().data(), GReferenceWidth);
+ const std::uint32_t bits = static_cast<std::uint32_t>(package_index);
+ for (std::size_t index = 0U; index < GReferenceWidth; ++index) {
+  const std::size_t shift = swapped ? (GReferenceWidth - 1U - index) * 8U : index * 8U;
+  out[index] = static_cast<std::uint8_t>((bits >> shift) & 0xFFU);
+ }
 }
 
 } // namespace
