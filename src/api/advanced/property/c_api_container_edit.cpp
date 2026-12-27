@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/property/container_semantics.h>
 #include <libuasset/advanced/property/tagged_edit.h>
 

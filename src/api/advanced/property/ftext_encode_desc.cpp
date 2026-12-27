@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/advanced/property/ftext_encode_desc.h"
 
 #include <cstdint>

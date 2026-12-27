@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/common/c_api_tagged_internal.h"
 #include "property/typed_property_access.h"
 

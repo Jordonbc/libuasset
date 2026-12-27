@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/property/frame_time.h>
 
 #include "api/common/c_api_tagged_internal.h"
