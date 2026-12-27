@@ -106,8 +106,8 @@ RapidCheck seed and iteration parameters. Synthetic fixtures live under
 Sanitizer workflows build with `BUILD_TESTING=ON` and run with leak and
 undefined-behaviour checks enabled on supported toolchains. `just verify
 install` performs an isolated local install under `build/install-consumer/`
-and verifies downstream headers, linking, runtime behavior and the README C11
-example.
+and verifies downstream headers, linking, runtime behavior and an installed
+compile/link check of `Examples/validate_package.c`.
 
 ## Dependencies and offline builds
 
