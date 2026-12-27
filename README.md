@@ -1619,3 +1619,7 @@ and never expose third-party types or headers through the public ABI.
   `support/<domain>/` synthetic fixtures
 - `UnrealPackageFormat/` - read-only format specifications (not modified by
   this project)
+  
+This Source Code Form is subject to the terms of the Mozilla
+Public License, v. 2.0. If a copy of the MPL was not distributed
+with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
