@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "assets/asset_payload_write.h"
 
 #include "objects/object_payload.h"

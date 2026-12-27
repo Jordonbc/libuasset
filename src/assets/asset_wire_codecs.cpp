@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "assets/asset_wire_codecs.h"
 
 #include <array>

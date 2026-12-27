@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "core/cityhash64.h"
 
 #include <city.h>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "blueprint/kismet_codec.h"
 
 #include <cstring>

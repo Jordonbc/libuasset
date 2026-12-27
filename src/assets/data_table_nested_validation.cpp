@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "assets/data_table_nested_validation.h"
 
 #include "schema/schema_node_view.h"

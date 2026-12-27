@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/advanced/world/world_partition_validation_internal.h"
 
 #include <cstddef>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "format/binary_io.h"
 
 #include <bit>

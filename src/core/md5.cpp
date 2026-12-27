@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "core/md5.h"
 
 #include <md5.h>

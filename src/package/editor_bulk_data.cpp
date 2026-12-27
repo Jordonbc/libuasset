@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "package/editor_bulk_data.h"
 
 #include <algorithm>

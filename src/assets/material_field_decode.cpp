@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "assets/material_field_decode.h"
 
 #include <expected>

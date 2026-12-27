@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "format/saved_hash.h"
 
 #include "core/blake3.h"

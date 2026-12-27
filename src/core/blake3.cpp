@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "core/blake3.h"
 
 #include <blake3.h>

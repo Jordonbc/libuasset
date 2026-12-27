@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "blueprint/blueprint_link_edit.h"
 
 #include <string>

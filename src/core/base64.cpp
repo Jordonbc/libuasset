@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "core/base64.h"
 
 #include <simdutf.h>

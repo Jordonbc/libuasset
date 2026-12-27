@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "format/section_parse_util.h"
 
 #include <limits>

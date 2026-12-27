@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "assets/material_record_codec.h"
 
 #include <span>
