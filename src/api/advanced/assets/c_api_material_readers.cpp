@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/asset_types.h>
 #include <libuasset/advanced/assets/material_asset_readers.h>
 #include <libuasset/advanced/property/object_properties.h>

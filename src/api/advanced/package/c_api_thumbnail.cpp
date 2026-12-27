@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/thumbnail.h>
 
 #include "api/common/c_api_error_guard.h"
