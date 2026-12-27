@@ -4,9 +4,9 @@
 ![C11](https://img.shields.io/badge/C-11-A8B9CC?style=flat-square)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-brightgreen?style=flat-square)](LICENSE)
 
-A standalone C/C++ library for inspecting, validating, editing and writing
-uncooked Unreal Engine `.uasset` and `.umap` packages. It exposes a C11-compatible
-C ABI over a C++23 implementation, without requiring Unreal Engine.
+A standalone C++23 library for reading, inspecting and modifying Unreal Engine
+`.uasset` and `.umap` packages, with a C11-compatible public API and no
+dependency on Unreal Engine.
 
 Start with [Getting started](Docs/GettingStarted.md), browse the
 [documentation](Docs/), or run the programs in [Examples/](Examples/).
