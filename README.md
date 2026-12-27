@@ -73,12 +73,7 @@ prefix configuration.
 
 ## Compatibility and limits
 
-Only standalone, uncooked editor `.uasset` and `.umap` packages are supported.
-Cooked/filtered packages, split segments, containers, text archives and other
-out-of-scope layouts are rejected before modification. Conversion and Unreal
-Editor runtime interoperability are not provided; verification relies on
-synthetic fixtures and known-answer vectors. See
-[Package compatibility](Docs/PackageCompatibility.md).
+Supports standalone, uncooked Unreal Engine packages. Cooked assets, split packages and container formats are not supported. See [Package compatibility](Docs/PackageCompatibility.md) for supported versions and limitations.
 
 ## License
 
