@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
+#include "api/advanced/blueprint/c_api_blueprint_format_resolve.h"
 #include "api/advanced/blueprint/c_api_blueprint_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
@@ -246,6 +247,29 @@ uasset_status uasset_blueprint_decode_graph(uasset_package* package, uint32_t ex
             }
         },
         GSection, "Unexpected Blueprint graph decode failure");
+}
+
+uasset_status uasset_blueprint_decode_graph_auto(uasset_package* package, uint32_t export_index,
+                                                 const uasset_blueprint_format* format_or_null,
+                                                 uasset_blueprint_graph** out,
+                                                 uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out == nullptr) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
+            }
+            uasset_blueprint_format resolved{};
+            const uasset_status format_status =
+                libuasset::c_api_blueprint_detail::resolve_public_blueprint_format(
+                    *package, format_or_null, resolved, error);
+            if (format_status != UASSET_OK) {
+                return format_status;
+            }
+            return uasset_blueprint_decode_graph(package, export_index, &resolved, out, error);
+        },
+        GSection, "Unexpected Blueprint graph auto decode failure");
 }
 
 uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* graph,
@@ -604,4 +628,27 @@ uasset_status uasset_blueprint_decode_node_pins_auto(uasset_package* package, ui
             return UASSET_OK;
         },
         GSection, "Unexpected Blueprint node Pins automatic discovery failure");
+}
+
+uasset_status uasset_blueprint_decode_node_pins_auto_package(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,
+    uasset_blueprint_pin_list** out, uint64_t* out_pins_offset, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out == nullptr || out_pins_offset == nullptr) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and outputs are required");
+            }
+            uasset_blueprint_format resolved{};
+            const uasset_status format_status =
+                libuasset::c_api_blueprint_detail::resolve_public_blueprint_format(
+                    *package, format_or_null, resolved, error);
+            if (format_status != UASSET_OK) {
+                return format_status;
+            }
+            return uasset_blueprint_decode_node_pins_auto(package, export_index, &resolved, out,
+                                                          out_pins_offset, error);
+        },
+        GSection, "Unexpected Blueprint node Pins auto package discovery failure");
 }

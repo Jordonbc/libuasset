@@ -212,6 +212,28 @@ void sweep_export_inspection(const uasset_package* package) {
                 uasset_object_payload_release(o.payload);
             }
         });
+
+    struct ClassifyPayloadOutputs {
+        uasset_object_payload_info info{};
+        uasset_error detail{};
+        uasset_export_payload_state state = UASSET_EXPORT_PAYLOAD_MALFORMED;
+    };
+    sweep_package_case<ClassifyPayloadOutputs>(
+        "uasset_package_classify_export_payload", package,
+        [](const uasset_package* p, ClassifyPayloadOutputs& o, uasset_error* e) {
+            return uasset_package_classify_export_payload(p, 0U, &o.state, &o.info, &o.detail, e);
+        },
+        [](const ClassifyPayloadOutputs&, const SweepResult&) {}, [](ClassifyPayloadOutputs&) {});
+
+    struct ClassifyNativeOutputs {
+        uasset_export_native_support support = UASSET_EXPORT_NATIVE_MALFORMED;
+    };
+    sweep_package_case<ClassifyNativeOutputs>(
+        "uasset_package_classify_export_native_support", package,
+        [](const uasset_package* p, ClassifyNativeOutputs& o, uasset_error* e) {
+            return uasset_package_classify_export_native_support(p, 0U, &o.support, e);
+        },
+        [](const ClassifyNativeOutputs&, const SweepResult&) {}, [](ClassifyNativeOutputs&) {});
 }
 
 /** Sweeps DataTable header, row framing and inspection exports. */

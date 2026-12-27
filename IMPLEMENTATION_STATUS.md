@@ -1,7 +1,7 @@
 # libuasset implementation status
 
-Audit: working tree based on `95a0497` plus the allocation-fix diff · 27 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
-Measured snapshot; capability counts from prior verified recount. Final verification completed 27 Dec 2026, not a release sign-off.
+Audit: working tree based on `7a1147b` plus semantic decoding/consumer API changes · 27 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
+Measured snapshot; capability counts from prior verified recount and unchanged by this work. Verification completed 27 Dec 2026, not a release sign-off.
 
 ## Coverage
 
@@ -144,6 +144,16 @@ documented) and verified against current code and tests. Totals and areas follow
   architectural safe-relocation limits. Item-level blockers and evidence remain in the
   recovered detailed ledger and the gap register below; opaque preservation or caller-supplied
   opaque tails are not counted as semantic serialization.
+
+## Semantic decoding additions
+
+Added package-derived context/Blueprint/WP resolvers (authoritative GUIDs only;
+missing streams fail closed), package-aware Blueprint graph/pin APIs with
+resolved connections and per-export payload/native classification. Auto Pins
+discovery remains exact-`UEdGraphNode`. Spec-blocked: Kismet opcodes (U-010),
+Control Rig/RigVM/RigHierarchy/legacy MapBuildDataRegistry native layouts,
+AnimBP native graph payloads and DESGAP-004 GUIDs; UAssetCLI needs those plus
+caller-managed packages for arbitrary graph/level reconstruction.
 
 ## Specification gaps
 
@@ -416,16 +426,9 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Verified 27 Dec 2026 (not a release sign-off): `architecture-final-*` logs record
-547/547 normal tests in Debug, shared, Clang and combined sanitizer builds, 7/7
-extended tests, a successful Release build, and both installed static/shared
-consumer variants passing C11/C++23 header checks, link/run, README-example
-compile/link and semantic reference-edit coverage. The focused allocation sweep
-that found the final reference-index allocation bug is part of the 547 tests.
-Earlier `architecture-definitive-*`, `architecture-release-*`, and
-`architecture-matrix-*` logs are historical. Manual 74-package validation
-passed `validate --verify-hash` and byte-identical `roundtrip`
-(non-automated/unreproducible). No Windows, big-endian or editor inference.
+Verified 27 Dec 2026 (not a release sign-off): 555/555 tests in Debug,
+shared, Clang and GCC combined-sanitizer builds, 7/7 extended, Release build,
+allocation coverage, install consumers.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and
 tests separately from format gaps. Opaque preservation is not semantic support.

@@ -159,6 +159,28 @@ struct NativeObjectSnapshot {
     bool exact_uclass = false;
 };
 
+/** Structured failure reason for private native object decoding. */
+enum class NativeDecodeFailure : std::uint32_t {
+    /** Decode succeeded. */
+    none = 0,
+    /** Caller supplied an invalid argument or export index. */
+    invalid_argument,
+    /** Package or framing version is unsupported. */
+    unsupported_version,
+    /** Export class path has no verified native layout decoder. */
+    unsupported_class,
+    /** Export is a class default object body, not the UStruct-family frame. */
+    cdo,
+    /** Authoritative UE5 script offsets are absent or required but unavailable. */
+    missing_script_offsets,
+    /** Legacy pre-FProperties schema layout is not supported. */
+    legacy_layout,
+    /** Payload framing or native fields are malformed. */
+    malformed,
+    /** Internal inconsistency or propagation failure. */
+    internal
+};
+
 /**
  * Decodes one UField/UStruct/UClass/UFunction export native payload.
  *
@@ -172,6 +194,20 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                                        std::uint32_t export_index,
                                                        const SchemaRegistry* registry = nullptr,
                                                        bool duplicate_archive = false);
+
+/**
+ * Decodes one native object export and reports a structured failure reason.
+ *
+ * @param package Loaded package supplying tables, versions and payload bytes.
+ * @param export_index Export table index.
+ * @param out_failure Receives the structured decode failure reason.
+ * @param registry Optional external field registry for schema list decoding.
+ * @param duplicate_archive True when decoding a duplication archive.
+ * @return Parsed snapshot or unsupported/malformed error.
+ */
+ValueResult<NativeObjectSnapshot> decode_native_object_classified(
+    const Package& package, std::uint32_t export_index, NativeDecodeFailure& out_failure,
+    const SchemaRegistry* registry = nullptr, bool duplicate_archive = false);
 
 /**
  * Encodes one supported UField/UStruct/UClass/UFunction native export payload.

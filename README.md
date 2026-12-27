@@ -962,7 +962,24 @@ package APIs are:
   bytes.
 - Decoded asset and structure readers also include
   `<libuasset/advanced/blueprint/animation_blueprint.h>` (animation Blueprint reflected
-  fields and target skeleton),
+  fields and target skeleton, plus `uasset_animation_blueprint_read_auto`),
+  `<libuasset/advanced/blueprint/blueprint_graph_semantic.h>` (package-aware
+  graph network snapshots with nodes, pins, resolved links and explicit
+  empty/unsupported/malformed states),
+  `<libuasset/advanced/package/decode_context.h>` (package-derived decoding
+  context and authoritative custom-version stream resolution; unresolved
+  spec-unenumerated streams fail closed with `UASSET_ERROR_SCHEMA_UNRESOLVED`),
+  package-aware Blueprint wrappers (`uasset_package_blueprint_format`,
+  `uasset_blueprint_decode_object_auto`, `uasset_blueprint_decode_graph_auto`,
+  `uasset_blueprint_decode_node_pins_auto_package`),
+  `<libuasset/advanced/objects/object_payload.h>` export payload/native
+  classification (`uasset_package_classify_export_payload`,
+  `uasset_package_classify_export_native_support` distinguishing decoded,
+  opaque-tail, empty, unsupported framing/class, missing context and malformed
+  payloads), and
+  package-derived World Partition context
+  (`uasset_package_resolve_world_partition_versions`,
+  `uasset_world_partition_versions_is_complete`),
   `<libuasset/advanced/assets/animation_sequence_bounds.h>` (compressed animation
   stream/bulk/codec-tail boundaries),
   `<libuasset/advanced/assets/data_table_inspection.h>` and

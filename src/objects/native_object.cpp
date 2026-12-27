@@ -128,6 +128,22 @@ ValueResult<LazyObjectMarker> read_lazy_marker(std::span<const std::uint8_t> pay
     return read_lazy_object_marker(payload, start_offset, byte_swapped, kMessages);
 }
 
+/** Maps an internal native decode error category to a structured failure. */
+NativeDecodeFailure failure_from_error(const Error& error) noexcept {
+    switch (error.category) {
+    case ErrorCategory::invalid_argument:
+        return NativeDecodeFailure::invalid_argument;
+    case ErrorCategory::unsupported_version:
+        return NativeDecodeFailure::unsupported_version;
+    case ErrorCategory::unsupported_operation:
+        return NativeDecodeFailure::unsupported_class;
+    case ErrorCategory::internal_error:
+        return NativeDecodeFailure::internal;
+    default:
+        return NativeDecodeFailure::malformed;
+    }
+}
+
 /** Builds the unsupported result for an unverified native class dispatch. */
 ValueResult<NativeObjectKind> unsupported_native_class() {
     return std::unexpected(make_error(
@@ -207,8 +223,9 @@ Status read_children(const Package& package, BinaryReader& reader, const ParseLi
 Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
                                 const ParseLimits& limits, const VersionView& versions,
                                 NativeObjectSnapshot& out, std::span<const std::uint8_t> payload,
-                                const SchemaRegistry* registry) {
+                                const SchemaRegistry* registry, NativeDecodeFailure& out_failure) {
     if (!versions.ue5_at_least(ue5_version::kInitial)) {
+        out_failure = NativeDecodeFailure::unsupported_version;
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "Pre-UE5 UStruct native layout requires an unspecified FFrameworkObjectVersion gate",
@@ -226,6 +243,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
 
     const std::optional<std::int32_t> core_version = versions.custom_version(kCoreObjectVersionKey);
     if (core_version.has_value() && *core_version < custom_version::kCoreFProperties) {
+        out_failure = NativeDecodeFailure::legacy_layout;
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
                        "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
@@ -458,32 +476,39 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
 
 } // namespace
 
-ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
-                                                       std::uint32_t export_index,
-                                                       const SchemaRegistry* registry,
-                                                       bool duplicate_archive) {
+ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package& package,
+                                                                  std::uint32_t export_index,
+                                                                  NativeDecodeFailure& out_failure,
+                                                                  const SchemaRegistry* registry,
+                                                                  bool duplicate_archive) {
+    out_failure = NativeDecodeFailure::none;
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
+        out_failure = NativeDecodeFailure::invalid_argument;
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = exports[export_index];
     if ((entry.object_flags & GClassDefaultObjectFlag) != 0U) {
+        out_failure = NativeDecodeFailure::cdo;
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
                        "CDO bodies do not use the UStruct-family native object layout", GSection));
     }
     std::span<const std::uint8_t> payload;
     if (!package.get_export_payload(export_index, payload)) {
+        out_failure = NativeDecodeFailure::malformed;
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Export payload is unavailable", GSection));
     }
     bool exact_uclass = false;
     const ValueResult<NativeObjectKind> class_kind = classify_export(package, entry, exact_uclass);
     if (!class_kind) {
+        out_failure = failure_from_error(class_kind.error());
         return std::unexpected(class_kind.error());
     }
     if (!package.summary.versions.ue5_at_least(ue5_version::kInitial)) {
+        out_failure = NativeDecodeFailure::unsupported_version;
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "Native UStruct-family decoding requires a supported UE5 package", GSection));
@@ -498,6 +523,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         if (entry.has_script_offsets != has_offsets ||
             entry.script_serialization_start_offset != 0 ||
             entry.script_serialization_end_offset != 0) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Exact UClass export has unexpected script bounds",
                                               GSection));
@@ -505,6 +531,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         const ValueResult<LazyObjectMarker> marker =
             read_lazy_marker(payload, 0U, package.byte_swapped);
         if (!marker) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(marker.error());
         }
         lazy_marker = *marker;
@@ -512,6 +539,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     } else {
         if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
             !entry.has_script_offsets) {
+            out_failure = NativeDecodeFailure::missing_script_offsets;
             return std::unexpected(make_error(
                 ErrorCategory::unsupported_operation,
                 "Native object decoding requires authoritative UE5 script offsets", GSection));
@@ -519,6 +547,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         const std::int64_t start = entry.script_serialization_start_offset;
         const std::int64_t end = entry.script_serialization_end_offset;
         if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Export script offsets are out of range", GSection));
         }
@@ -530,9 +559,11 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
             parse_tagged_property_stream(script_bytes, true, versions, package.names,
                                          package.limits, diagnostics, package.byte_swapped, false);
         if (!parsed) {
+            out_failure = failure_from_error(parsed.error());
             return std::unexpected(parsed.error());
         }
         if (parsed->consumed_size != script_bytes.size()) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Export script stream does not end at None",
                                               GSection));
@@ -540,6 +571,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         const ValueResult<LazyObjectMarker> marker =
             read_lazy_marker(payload, static_cast<std::uint64_t>(end), package.byte_swapped);
         if (!marker) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(marker.error());
         }
         lazy_marker = *marker;
@@ -560,13 +592,18 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     BinaryReader reader(payload, package.byte_swapped);
     const Status seek = reader.seek(native_offset);
     if (!seek) {
+        out_failure = NativeDecodeFailure::malformed;
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native field offset is beyond payload", GSection));
     }
     if (*class_kind != NativeObjectKind::field) {
+        NativeDecodeFailure base_failure = NativeDecodeFailure::malformed;
         Status status = read_uobject_struct_base(package, reader, package.limits, versions, result,
-                                                 payload, registry);
+                                                 payload, registry, base_failure);
         if (!status) {
+            out_failure = base_failure == NativeDecodeFailure::malformed
+                              ? failure_from_error(status.error())
+                              : base_failure;
             return std::unexpected(status.error());
         }
     }
@@ -577,6 +614,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     case NativeObjectKind::struct_type: {
         const std::uint64_t offset = reader.position();
         if (!reader.read_u32(result.info.struct_flags)) {
+            out_failure = NativeDecodeFailure::malformed;
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "UScriptStruct StructFlags is truncated", GSection,
                                               offset));
@@ -587,16 +625,19 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     case NativeObjectKind::class_type:
         status = read_class_fields(package, reader, package.limits, versions, result);
         if (!status) {
+            out_failure = failure_from_error(status.error());
             return std::unexpected(status.error());
         }
         break;
     case NativeObjectKind::function:
         status = read_function_fields(package, reader, versions, result, duplicate_archive);
         if (!status) {
+            out_failure = failure_from_error(status.error());
             return std::unexpected(status.error());
         }
         break;
     case NativeObjectKind::unknown:
+        out_failure = NativeDecodeFailure::unsupported_class;
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Unknown native object kind", GSection));
     }
@@ -608,6 +649,15 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                      payload.end());
     }
     return result;
+}
+
+ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
+                                                       std::uint32_t export_index,
+                                                       const SchemaRegistry* registry,
+                                                       bool duplicate_archive) {
+    NativeDecodeFailure failure = NativeDecodeFailure::none;
+    return decode_native_object_classified(package, export_index, failure, registry,
+                                           duplicate_archive);
 }
 
 } // namespace libuasset

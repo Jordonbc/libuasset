@@ -36,11 +36,28 @@ struct ActorDescriptorScan {
 /**
  * Resolves stored ActorMetaData custom-version entries into World Partition gates.
  *
+ * Maps only documented GUID keys. Duplicate keys are rejected: the affected
+ * stream is cleared and false is returned instead of taking the last duplicate.
+ *
  * @param versions Stored custom-version entries in wire order.
  * @param out_versions Receives the resolved gate-version record.
+ * @return True when no duplicate key was present, false otherwise.
  */
-void resolve_actor_metadata_wp_versions(const std::vector<ActorMetaDataVersion>& versions,
+bool resolve_actor_metadata_wp_versions(const std::vector<ActorMetaDataVersion>& versions,
                                         WorldPartitionVersions& out_versions) noexcept;
+
+/**
+ * Resolves package summary custom-version entries into World Partition gates.
+ *
+ * Uses the same documented GUID-key mapping and duplicate rejection as
+ * resolve_actor_metadata_wp_versions.
+ *
+ * @param package Package whose summary custom versions are inspected.
+ * @param out_versions Receives the resolved gate-version record.
+ * @return True when no duplicate key was present, false otherwise.
+ */
+bool resolve_package_wp_versions(const Package& package,
+                                 WorldPartitionVersions& out_versions) noexcept;
 
 /**
  * Discovers package-local actor metadata descriptors and decodes those with complete gates.

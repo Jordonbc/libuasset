@@ -137,7 +137,7 @@ inline constexpr std::array<ExportClassification, 60U> GSweptExports = {
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** World-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 81U> GExactAllocationFreeExports = {
+inline constexpr std::array<ExportClassification, 83U> GExactAllocationFreeExports = {
     ExportClassification{"uasset_world_partition_cityhash64",
                          "hashes caller data into caller output without allocating"},
     ExportClassification{"uasset_world_partition_cityhash64_with_seed",
@@ -174,6 +174,10 @@ inline constexpr std::array<ExportClassification, 81U> GExactAllocationFreeExpor
                          "borrows stored descriptor bytes without allocating"},
     ExportClassification{"uasset_actor_metadata_get_version",
                          "copies a stored metadata version without allocating"},
+    ExportClassification{"uasset_package_resolve_world_partition_versions",
+                         "maps summary custom versions into caller output without allocating"},
+    ExportClassification{"uasset_world_partition_versions_is_complete",
+                         "checks stored presence flags into scalar output without allocating"},
     ExportClassification{"uasset_actor_metadata_resolve_wp_versions",
                          "maps stored metadata versions into caller output without allocating"},
     ExportClassification{"uasset_actor_registry_discovery_get_info",

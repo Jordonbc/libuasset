@@ -7,14 +7,17 @@
 #include <libuasset/advanced/package/summary_metadata.h>
 #include <libuasset/libuasset.h>
 
+#include <libuasset/advanced/blueprint/animation_blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint.h>
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/blueprint/blueprint_graph_semantic.h>
 #include <libuasset/advanced/blueprint/blueprint_validation.h>
 #include <libuasset/advanced/blueprint/blueprint_variants.h>
 #include <libuasset/advanced/blueprint/kismet.h>
 #include <libuasset/advanced/package/bulk_data.h>
 #include <libuasset/advanced/package/bulk_editor.h>
 #include <libuasset/advanced/package/custom_versions.h>
+#include <libuasset/advanced/package/decode_context.h>
 #include <libuasset/advanced/package/limits.h>
 #include <libuasset/advanced/package/offset_table.h>
 #include <libuasset/advanced/package/raw.h>
@@ -84,12 +87,19 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_actor_metadata_parse),
     reinterpret_cast<PublicFunction>(&uasset_actor_metadata_release),
     reinterpret_cast<PublicFunction>(&uasset_actor_metadata_resolve_wp_versions),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_world_partition_versions),
+    reinterpret_cast<PublicFunction>(&uasset_world_partition_versions_is_complete),
     reinterpret_cast<PublicFunction>(&uasset_actor_metadata_version_count),
     reinterpret_cast<PublicFunction>(&uasset_archive_bool_decode),
+    reinterpret_cast<PublicFunction>(&uasset_animation_blueprint_read_auto),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_anim_group_release),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_graph),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_graph_auto),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_graph_network),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_node_pins_auto),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_node_pins_auto_package),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_node_pins_explicit),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_object_auto),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_pin),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_pin_array),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_decode_pin_ref),
@@ -98,6 +108,12 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_blueprint_display_name_entry_release),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_get_class_path),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_network_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_network_get_node),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_network_get_pin),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_network_get_pin_link),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_network_release),
+    reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_pin_info_release),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_get_raw_stream),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_get_string),
     reinterpret_cast<PublicFunction>(&uasset_blueprint_graph_get_tag),
@@ -153,6 +169,10 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_core_struct_encode),
     reinterpret_cast<PublicFunction>(&uasset_core_struct_wire_size),
     reinterpret_cast<PublicFunction>(&uasset_custom_version_register),
+    reinterpret_cast<PublicFunction>(&uasset_decode_context_find_missing),
+    reinterpret_cast<PublicFunction>(&uasset_decode_context_to_blueprint_format),
+    reinterpret_cast<PublicFunction>(&uasset_package_blueprint_format),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_decode_context),
     reinterpret_cast<PublicFunction>(&uasset_delegate_list_count),
     reinterpret_cast<PublicFunction>(&uasset_delegate_list_get),
     reinterpret_cast<PublicFunction>(&uasset_delegate_list_release),
@@ -239,6 +259,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_add_import),
     reinterpret_cast<PublicFunction>(&uasset_package_add_name),
     reinterpret_cast<PublicFunction>(&uasset_package_apply_tagged_value_edit),
+    reinterpret_cast<PublicFunction>(&uasset_package_classify_export_native_support),
+    reinterpret_cast<PublicFunction>(&uasset_package_classify_export_payload),
     reinterpret_cast<PublicFunction>(&uasset_package_classify_reference),
     reinterpret_cast<PublicFunction>(&uasset_package_create),
     reinterpret_cast<PublicFunction>(&uasset_package_custom_version_at_least),

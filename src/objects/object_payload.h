@@ -13,6 +13,52 @@
 
 namespace libuasset {
 
+/** Structured failure reason for private object payload framing decoding. */
+enum class ObjectPayloadDecodeFailure : std::uint32_t {
+    /** Decode succeeded. */
+    none = 0,
+    /** Caller supplied an invalid argument or export index. */
+    invalid_argument,
+    /** Package version is not a supported UE5 version. */
+    unsupported_version,
+    /** Framing layout or class/version combination is unsupported. */
+    unsupported_layout,
+    /** Required authoritative script-offset context is missing. */
+    missing_context,
+    /** Payload bytes violate documented framing rules. */
+    malformed,
+    /** Internal inconsistency or propagation failure. */
+    internal
+};
+
+/** Private framing classification of one export payload. */
+enum class ExportPayloadState : std::uint32_t {
+    /** Frame decoded with no opaque tail. */
+    decoded = 0,
+    /** Frame decoded with preserved opaque native tail bytes. */
+    decoded_opaque_tail = 1,
+    /** Export payload has zero bytes. */
+    empty = 2,
+    /** Framing version or layout is unsupported. */
+    unsupported_framing = 3,
+    /** Required package context is missing. */
+    missing_context = 4,
+    /** Payload bytes violate documented framing rules. */
+    malformed = 5
+};
+
+/** Private native structure support classification of one export. */
+enum class ExportNativeSupport : std::uint32_t {
+    /** Native UStruct-family layout decoded. */
+    supported = 0,
+    /** Class path has no verified native layout decoder. */
+    unsupported_class = 1,
+    /** Export is not a non-CDO UStruct-family object frame. */
+    wrong_frame = 2,
+    /** Payload framing or native fields are malformed. */
+    malformed = 3
+};
+
 /** Private object payload family classified from class path and flags. */
 enum class ObjectPayloadFamily : std::uint32_t {
     /** Class path could not be resolved to a documented family. */
@@ -100,6 +146,44 @@ struct ObjectPayloadSnapshot {
  */
 ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
                                                          std::uint32_t export_index);
+
+/**
+ * Decodes the object payload framing without copying the payload bytes.
+ *
+ * @param package Loaded package supplying export entries and versions.
+ * @param export_index Export table index.
+ * @param out_failure Receives the structured decode failure reason.
+ * @return Snapshot with empty payload_bytes or malformed/unsupported Error.
+ */
+ValueResult<ObjectPayloadSnapshot> decode_payload_frame(const Package& package,
+                                                        std::uint32_t export_index,
+                                                        ObjectPayloadDecodeFailure& out_failure);
+
+/**
+ * Classifies one export's payload framing without failing on unsupported or
+ * malformed payloads.
+ *
+ * @param package Loaded package supplying export entries and versions.
+ * @param export_index Export table index.
+ * @param out_state Receives the classified framing state.
+ * @param out_info Receives the framing record when the frame decoded.
+ * @param out_detail Receives the underlying error when not decoded/empty.
+ * @return Success or invalid-argument/internal Error.
+ */
+Status classify_export_payload(const Package& package, std::uint32_t export_index,
+                               ExportPayloadState& out_state, ObjectPayloadInfo& out_info,
+                               Error& out_detail);
+
+/**
+ * Classifies native UStruct-family structure support for one export.
+ *
+ * @param package Loaded package supplying export entries and versions.
+ * @param export_index Export table index.
+ * @param out_support Receives the classified support state.
+ * @return Success or invalid-argument/internal Error.
+ */
+Status classify_export_native_support(const Package& package, std::uint32_t export_index,
+                                      ExportNativeSupport& out_support);
 
 /** C-neutral request for composing one complete object export payload. */
 struct ObjectPayloadFrameInput {

@@ -336,6 +336,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_animation_blueprint_get_info),
     reinterpret_cast<PublicFunction>(&uasset_animation_blueprint_get_target_skeleton),
     reinterpret_cast<PublicFunction>(&uasset_animation_blueprint_read),
+    reinterpret_cast<PublicFunction>(&uasset_animation_blueprint_read_auto),
     reinterpret_cast<PublicFunction>(&uasset_anim_compressed_inspect_bounds),
     reinterpret_cast<PublicFunction>(&uasset_package_inspect_anim_sequence_compressed_bounds),
     reinterpret_cast<PublicFunction>(&uasset_asset_preservation_custom_version_count),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
+#include <libuasset/advanced/blueprint/blueprint_graph_semantic.h>
 
 #include <array>
 #include <cstdint>
@@ -16,6 +17,14 @@ namespace {
 
 struct GraphPointerOutputs {
     uasset_blueprint_graph* graph = nullptr;
+};
+
+struct NetworkPointerOutputs {
+    uasset_blueprint_graph_network* network = nullptr;
+};
+
+struct NetworkPinOutputs {
+    uasset_blueprint_graph_pin_info info{};
 };
 
 struct GraphInfoOutputs {
@@ -222,6 +231,36 @@ int main() {
         },
         [](GraphPointerOutputs& o) { release_graph(o.graph); });
 
+    sweep_case<GraphPointerOutputs>(
+        "uasset_blueprint_decode_graph_auto",
+        [&fixture](GraphPointerOutputs& o, uasset_error* e) {
+            return uasset_blueprint_decode_graph_auto(fixture.package.package, fixture.graph_export,
+                                                      &fixture.format, &o.graph, e);
+        },
+        [](const GraphPointerOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.graph != nullptr);
+            }
+        },
+        [](GraphPointerOutputs& o) { release_graph(o.graph); });
+
+    sweep_case<NetworkPointerOutputs>(
+        "uasset_blueprint_decode_graph_network",
+        [&fixture](NetworkPointerOutputs& o, uasset_error* e) {
+            return uasset_blueprint_decode_graph_network(
+                fixture.package.package, fixture.graph_export, &fixture.format, &o.network, e);
+        },
+        [](const NetworkPointerOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.network != nullptr);
+            }
+        },
+        [](NetworkPointerOutputs& o) {
+            if (o.network != nullptr) {
+                uasset_blueprint_graph_network_release(o.network);
+            }
+        });
+
     uasset_error error{};
     uasset_blueprint_graph* graph = nullptr;
     uasset_blueprint_graph* node_graph = nullptr;
@@ -231,6 +270,23 @@ int main() {
                                         &fixture.format, &node_graph, &error) == UASSET_OK);
     if (graph != nullptr && node_graph != nullptr) {
         test_graph_getters(graph, node_graph);
+    }
+    uasset_blueprint_graph_network* network = nullptr;
+    CHECK(uasset_blueprint_decode_graph_network(fixture.package.package, fixture.graph_export,
+                                                &fixture.format, &network, &error) == UASSET_OK);
+    if (network != nullptr) {
+        sweep_case<NetworkPinOutputs>(
+            "uasset_blueprint_graph_network_get_pin",
+            [network](NetworkPinOutputs& o, uasset_error* e) {
+                return uasset_blueprint_graph_network_get_pin(network, 0U, 1U, &o.info, e);
+            },
+            [](const NetworkPinOutputs& o, const SweepResult& r) {
+                if (r.status == UASSET_OK) {
+                    CHECK(o.info.struct_size == sizeof(o.info));
+                }
+            },
+            [](NetworkPinOutputs& o) { uasset_blueprint_graph_pin_info_release(&o.info); });
+        uasset_blueprint_graph_network_release(network);
     }
     release_graph(node_graph);
     release_graph(graph);

@@ -2,6 +2,7 @@
 
 #include "objects/object_payload.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -11,6 +12,7 @@
 #include <utility>
 
 #include "format/binary_io.h"
+#include "objects/native_object.h"
 #include "package/package_export_metadata.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
@@ -32,6 +34,29 @@ constexpr std::string_view GUserDefinedEnumPath = "/Script/Engine.UserDefinedEnu
 constexpr std::string_view GEnginePackagePath = "/Script/Engine";
 constexpr std::string_view GBlueprintGeneratedClassName = "BlueprintGeneratedClass";
 constexpr std::string_view GUserDefinedEnumName = "UserDefinedEnum";
+
+/** Returns an unset Error with category none. */
+Error cleared_error() {
+    Error error{};
+    error.category = ErrorCategory::none;
+    return error;
+}
+
+/** Maps an internal framing error category to a structured decode failure. */
+ObjectPayloadDecodeFailure failure_from_error(const Error& error) noexcept {
+    switch (error.category) {
+    case ErrorCategory::invalid_argument:
+        return ObjectPayloadDecodeFailure::invalid_argument;
+    case ErrorCategory::unsupported_version:
+        return ObjectPayloadDecodeFailure::unsupported_version;
+    case ErrorCategory::unsupported_operation:
+        return ObjectPayloadDecodeFailure::unsupported_layout;
+    case ErrorCategory::internal_error:
+        return ObjectPayloadDecodeFailure::internal;
+    default:
+        return ObjectPayloadDecodeFailure::malformed;
+    }
+}
 
 /** Builds a malformed-property framing error. */
 Error malformed(const std::string& message, std::uint64_t offset) {
@@ -215,12 +240,12 @@ Status apply_marker(const Package& package, std::span<const std::uint8_t> payloa
 }
 
 /** Decodes framing for packages with authoritative UE5 >= 1010 script offsets. */
-ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
-                                                       const ExportEntry& entry,
-                                                       std::span<const std::uint8_t> payload,
-                                                       ObjectPayloadFamily family,
-                                                       std::string class_path, bool is_cdo) {
+ValueResult<ObjectPayloadSnapshot>
+decode_with_offsets(const Package& package, const ExportEntry& entry,
+                    std::span<const std::uint8_t> payload, ObjectPayloadFamily family,
+                    std::string class_path, bool is_cdo, ObjectPayloadDecodeFailure& out_failure) {
     if (!entry.has_script_offsets) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(malformed("Package stores script offsets but export has none", 0U));
     }
     const std::int64_t start = entry.script_serialization_start_offset;
@@ -228,6 +253,7 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
     const bool empty_range = start == 0 && end == 0;
     if (!empty_range) {
         if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
+            out_failure = ObjectPayloadDecodeFailure::malformed;
             return std::unexpected(malformed("Export script offsets are out of range", 0U));
         }
     }
@@ -238,12 +264,14 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
 
     if (family == ObjectPayloadFamily::exact_uclass && !is_cdo) {
         if (!empty_range) {
+            out_failure = ObjectPayloadDecodeFailure::malformed;
             return std::unexpected(
                 malformed("Exact UClass export must not record a script range", 0U));
         }
         result.info.script_has_class_control_gate = false;
         const Status marker = apply_marker(package, payload, 0U, result.info);
         if (!marker) {
+            out_failure = ObjectPayloadDecodeFailure::malformed;
             return std::unexpected(marker.error());
         }
         return result;
@@ -259,6 +287,7 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
             validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
                                                             static_cast<std::size_t>(end - start)));
         if (!script) {
+            out_failure = failure_from_error(script.error());
             return std::unexpected(script.error());
         }
         result.info.prefix_size = static_cast<std::uint64_t>(start);
@@ -271,13 +300,16 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
     }
 
     if (empty_range) {
-        return std::unexpected(
-            unsupported("Object has no authoritative script range to locate its lazy marker"));
+        out_failure = ObjectPayloadDecodeFailure::missing_context;
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Object has no authoritative script range to locate its lazy marker", GSection));
     }
     const Status script =
         validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
                                                         static_cast<std::size_t>(end - start)));
     if (!script) {
+        out_failure = failure_from_error(script.error());
         return std::unexpected(script.error());
     }
     result.info.prefix_size = static_cast<std::uint64_t>(start);
@@ -287,18 +319,20 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
     const Status marker =
         apply_marker(package, payload, static_cast<std::uint64_t>(end), result.info);
     if (!marker) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(marker.error());
     }
     return result;
 }
 
 /** Decodes legacy UE5 1000..1009 exact UClass marker framing. */
-ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(const Package& package,
-                                                              const ExportEntry& entry,
-                                                              std::span<const std::uint8_t> payload,
-                                                              std::string class_path, bool is_cdo) {
+ValueResult<ObjectPayloadSnapshot>
+decode_legacy_exact_uclass(const Package& package, const ExportEntry& entry,
+                           std::span<const std::uint8_t> payload, std::string class_path,
+                           bool is_cdo, ObjectPayloadDecodeFailure& out_failure) {
     if (is_cdo || entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset != 0) {
+        out_failure = ObjectPayloadDecodeFailure::unsupported_layout;
         return std::unexpected(
             unsupported("Legacy exact UClass frame has unexpected script offset fields"));
     }
@@ -308,6 +342,7 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(const Package& pac
     result.class_path = std::move(class_path);
     const Status marker = apply_marker(package, payload, 0U, result.info);
     if (!marker) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(marker.error());
     }
     return result;
@@ -317,12 +352,14 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(const Package& pac
 ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
                                                         const ExportEntry& entry,
                                                         std::span<const std::uint8_t> payload,
-                                                        const std::string& class_path,
-                                                        bool is_cdo) {
+                                                        const std::string& class_path, bool is_cdo,
+                                                        ObjectPayloadDecodeFailure& out_failure) {
     if (is_cdo || entry.has_script_offsets || class_path != GObjectPath ||
         !is_exact_core_uobject_class(package, entry.class_index, "Object")) {
+        out_failure = ObjectPayloadDecodeFailure::unsupported_layout;
         return std::unexpected(
-            unsupported("No authoritative bounds or proven legacy exact UObject frame"));
+            make_error(ErrorCategory::unsupported_operation,
+                       "No authoritative bounds or proven legacy exact UObject frame", GSection));
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
@@ -330,6 +367,7 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
         parse_tagged_property_stream(payload, true, versions, package.names, package.limits,
                                      diagnostics, package.byte_swapped, false);
     if (!parsed) {
+        out_failure = failure_from_error(parsed.error());
         return std::unexpected(parsed.error());
     }
     ObjectPayloadSnapshot result;
@@ -340,9 +378,11 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
     result.info.script_size = parsed->consumed_size;
     const Status marker = apply_marker(package, payload, parsed->consumed_size, result.info);
     if (!marker) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(marker.error());
     }
     if (result.info.native_tail_size != 0U) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(
             malformed("Unexpected bytes after the exact legacy UObject annotation",
                       result.info.native_tail_offset));
@@ -353,43 +393,158 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
 
 } // namespace
 
-ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
-                                                         std::uint32_t export_index) {
+ValueResult<ObjectPayloadSnapshot> decode_payload_frame(const Package& package,
+                                                        std::uint32_t export_index,
+                                                        ObjectPayloadDecodeFailure& out_failure) {
+    out_failure = ObjectPayloadDecodeFailure::none;
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
+        out_failure = ObjectPayloadDecodeFailure::invalid_argument;
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = exports[export_index];
     std::span<const std::uint8_t> payload;
     if (!package.get_export_payload(export_index, payload)) {
+        out_failure = ObjectPayloadDecodeFailure::malformed;
         return std::unexpected(malformed("Export payload is unavailable", 0U));
     }
     if (!package.summary.versions.ue5_at_least(ue5_version::kInitial)) {
-        return std::unexpected(
-            unsupported("Object payload framing requires a supported UE5 package"));
+        out_failure = ObjectPayloadDecodeFailure::unsupported_version;
+        return std::unexpected(make_error(ErrorCategory::unsupported_version,
+                                          "Object payload framing requires a supported UE5 package",
+                                          GSection));
     }
     std::string class_path;
     ValueResult<ObjectPayloadFamily> family = classify_family(package, entry, class_path);
     if (!family) {
+        out_failure = failure_from_error(family.error());
         return std::unexpected(family.error());
     }
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
     ValueResult<ObjectPayloadSnapshot> decoded;
     if (package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        decoded =
-            decode_with_offsets(package, entry, payload, *family, std::move(class_path), is_cdo);
+        decoded = decode_with_offsets(package, entry, payload, *family, std::move(class_path),
+                                      is_cdo, out_failure);
     } else if (*family == ObjectPayloadFamily::exact_uclass && !is_cdo) {
-        decoded =
-            decode_legacy_exact_uclass(package, entry, payload, std::move(class_path), is_cdo);
+        decoded = decode_legacy_exact_uclass(package, entry, payload, std::move(class_path), is_cdo,
+                                             out_failure);
     } else {
-        decoded = decode_legacy_object(package, entry, payload, class_path, is_cdo);
+        decoded = decode_legacy_object(package, entry, payload, class_path, is_cdo, out_failure);
     }
+    return decoded;
+}
+
+ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
+                                                         std::uint32_t export_index) {
+    ObjectPayloadDecodeFailure failure = ObjectPayloadDecodeFailure::none;
+    ValueResult<ObjectPayloadSnapshot> decoded =
+        decode_payload_frame(package, export_index, failure);
     if (!decoded) {
         return decoded;
     }
+    std::span<const std::uint8_t> payload;
+    if (!package.get_export_payload(export_index, payload)) {
+        return std::unexpected(malformed("Export payload is unavailable", 0U));
+    }
     decoded->payload_bytes.assign(payload.begin(), payload.end());
     return decoded;
+}
+
+namespace {
+
+/** Maps a structured decode failure to a framing classification state. */
+ExportPayloadState classify_failure(ObjectPayloadDecodeFailure failure) noexcept {
+    switch (failure) {
+    case ObjectPayloadDecodeFailure::unsupported_version:
+    case ObjectPayloadDecodeFailure::unsupported_layout:
+        return ExportPayloadState::unsupported_framing;
+    case ObjectPayloadDecodeFailure::missing_context:
+        return ExportPayloadState::missing_context;
+    default:
+        return ExportPayloadState::malformed;
+    }
+}
+
+} // namespace
+
+Status classify_export_payload(const Package& package, std::uint32_t export_index,
+                               ExportPayloadState& out_state, ObjectPayloadInfo& out_info,
+                               Error& out_detail) {
+    const std::vector<ExportEntry>& exports = package.exports.entries();
+    if (export_index >= exports.size()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
+    }
+    std::span<const std::uint8_t> payload;
+    if (!package.get_export_payload(export_index, payload)) {
+        out_state = ExportPayloadState::malformed;
+        out_detail = malformed("Export payload is unavailable", 0U);
+        return {};
+    }
+    if (payload.empty()) {
+        out_state = ExportPayloadState::empty;
+        out_detail = cleared_error();
+        return {};
+    }
+    ObjectPayloadDecodeFailure failure = ObjectPayloadDecodeFailure::none;
+    ValueResult<ObjectPayloadSnapshot> decoded =
+        decode_payload_frame(package, export_index, failure);
+    if (!decoded) {
+        if (failure == ObjectPayloadDecodeFailure::internal ||
+            failure == ObjectPayloadDecodeFailure::invalid_argument) {
+            return std::unexpected(decoded.error());
+        }
+        out_state = classify_failure(failure);
+        out_detail = decoded.error();
+        return {};
+    }
+    out_state = decoded->info.native_tail_size != 0U ? ExportPayloadState::decoded_opaque_tail
+                                                     : ExportPayloadState::decoded;
+    out_detail = cleared_error();
+    out_info = decoded->info;
+    return {};
+}
+
+Status classify_export_native_support(const Package& package, std::uint32_t export_index,
+                                      ExportNativeSupport& out_support) {
+    const std::vector<ExportEntry>& exports = package.exports.entries();
+    if (export_index >= exports.size()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
+    }
+    const ExportEntry& entry = exports[export_index];
+    if ((entry.object_flags & GClassDefaultObjectFlag) != 0U) {
+        out_support = ExportNativeSupport::wrong_frame;
+        return {};
+    }
+    NativeDecodeFailure failure = NativeDecodeFailure::none;
+    ValueResult<NativeObjectSnapshot> decoded =
+        decode_native_object_classified(package, export_index, failure);
+    if (decoded) {
+        out_support = ExportNativeSupport::supported;
+        return {};
+    }
+    switch (failure) {
+    case NativeDecodeFailure::invalid_argument:
+    case NativeDecodeFailure::internal:
+        return std::unexpected(decoded.error());
+    case NativeDecodeFailure::unsupported_version:
+    case NativeDecodeFailure::cdo:
+    case NativeDecodeFailure::missing_script_offsets:
+    case NativeDecodeFailure::legacy_layout:
+        out_support = ExportNativeSupport::wrong_frame;
+        return {};
+    case NativeDecodeFailure::unsupported_class:
+        out_support = ExportNativeSupport::unsupported_class;
+        return {};
+    case NativeDecodeFailure::malformed:
+    case NativeDecodeFailure::none:
+        out_support = ExportNativeSupport::malformed;
+        return {};
+    }
+    out_support = ExportNativeSupport::malformed;
+    return {};
 }
 
 Status validate_object_payload_frame(bool has_script, bool include_marker, bool has_lazy_guid,

@@ -87,10 +87,43 @@ typedef struct uasset_world_partition_versions {
  * this helper. out_complete reports 1 only when all four descriptor-required
  * streams are present in out_versions, which this helper alone cannot achieve;
  * callers that need descriptor decoding must supply those values explicitly.
+ * Duplicate custom-version keys are rejected with
+ * UASSET_ERROR_MALFORMED_STRUCTURE; outputs are unchanged on failure.
  */
 UASSET_API uasset_status uasset_actor_metadata_resolve_wp_versions(
     const uasset_actor_metadata* metadata, uasset_world_partition_versions* out_versions,
     uint8_t* out_complete, uasset_error* error);
+
+/**
+ * Fills known custom-version streams from the package summary.
+ *
+ * Uses the same documented GUID-key mapping as
+ * uasset_actor_metadata_resolve_wp_versions. Only keys whose GUID words are
+ * enumerated by the specifications are resolved:
+ * FFortniteMainBranchObjectVersion, FFortniteReleaseBranchCustomObjectVersion,
+ * FReleaseObjectVersion, FEditorObjectVersion, FBlueprintsObjectVersion,
+ * FCoreObjectVersion and WorldSettingVer. The
+ * FFortniteSeasonBranchObjectVersion, FUE5ReleaseStreamObjectVersion,
+ * FUE5MainStreamObjectVersion and FUE5SpecialProjectStreamObjectVersion GUID
+ * keys are not enumerated, so those streams stay absent (has_* == 0) and
+ * out_complete is normally 0 because this resolver alone cannot populate
+ * three of the four descriptor-required streams. Duplicate keys are rejected
+ * with UASSET_ERROR_MALFORMED_STRUCTURE. Outputs are unchanged on failure;
+ * this function does not allocate.
+ */
+UASSET_API uasset_status uasset_package_resolve_world_partition_versions(
+    const uasset_package* package, uasset_world_partition_versions* out_versions,
+    uint8_t* out_complete, uasset_error* error);
+
+/**
+ * Reports whether the four descriptor-required gate streams are present.
+ *
+ * Sets out_complete to 1 only when fortnite_main, fortnite_season, ue5_release
+ * and ue5_main presence flags are all nonzero. Does not allocate; outputs are
+ * unchanged on failure.
+ */
+UASSET_API uasset_status uasset_world_partition_versions_is_complete(
+    const uasset_world_partition_versions* versions, uint8_t* out_complete, uasset_error* error);
 
 /** Read-side validation report for one ActorMetaData/ActorMetaDataClass tag pair. */
 typedef struct uasset_actor_registry_metadata_validation {

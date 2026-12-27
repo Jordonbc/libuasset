@@ -429,6 +429,24 @@ UASSET_API uasset_status uasset_blueprint_decode_object(
     const uasset_blueprint_object_context* context, uasset_blueprint_object** out,
     uasset_error* error);
 
+/**
+ * Package-aware variant of uasset_blueprint_decode_object.
+ *
+ * format_or_null may be non-NULL and behaves exactly like
+ * uasset_blueprint_decode_object. When format_or_null is NULL the Blueprint
+ * format is derived from the package through uasset_package_blueprint_format:
+ * authoritative custom-version streams and flags come from the package, and
+ * any stream whose GUID the clean-room specifications do not enumerate
+ * (FFrameworkObjectVersion, FUE5MainStreamObjectVersion,
+ * FUE5ReleaseStreamObjectVersion) must be supplied explicitly or
+ * UASSET_ERROR_SCHEMA_UNRESOLVED is returned naming the missing stream. No
+ * value is guessed. On failure *out is unchanged. error may be NULL.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_object_auto(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,
+    const uasset_blueprint_object_context* context, uasset_blueprint_object** out,
+    uasset_error* error);
+
 /** Copies the object summary. */
 UASSET_API uasset_status uasset_blueprint_object_get_info(const uasset_blueprint_object* object,
                                                           uasset_blueprint_object_info* out,

@@ -43,6 +43,11 @@ inline constexpr auto GSweptExports = std::array{
     ExportClassification{
         "uasset_package_decode_property_value_as_with_options",
         "decodes and converts tagged property with options under allocation failure"},
+    ExportClassification{
+        "uasset_package_classify_export_native_support",
+        "classifies native support through the native decoder under allocation failure"},
+    ExportClassification{"uasset_package_classify_export_payload",
+                         "classifies export payload framing under allocation failure"},
     ExportClassification{"uasset_package_decode_object_payload",
                          "decodes object payload framing under allocation failure"},
     ExportClassification{"uasset_package_decode_schema_list",
@@ -784,6 +789,10 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "looks up a snapshot ordinal without allocating"},
     ExportClassification{"uasset_value_tree_get_node",
                          "copies decoded node fields without allocating"},
+    ExportClassification{"uasset_package_resolve_decode_context",
+                         "copies summary versions and flags without allocating"},
+    ExportClassification{"uasset_decode_context_find_missing",
+                         "checks context presence flags without allocating"},
 };
 
 } // namespace public_export_manifest::package_family

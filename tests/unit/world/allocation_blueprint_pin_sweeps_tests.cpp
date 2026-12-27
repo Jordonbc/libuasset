@@ -241,6 +241,20 @@ int main() {
         },
         [](NodePinsAutoOutputs& o) { release_pin_list(o.list); });
 
+    sweep_case<NodePinsAutoOutputs>(
+        "uasset_blueprint_decode_node_pins_auto_package",
+        [package, &fixture](NodePinsAutoOutputs& o, uasset_error* e) {
+            return uasset_blueprint_decode_node_pins_auto_package(
+                package, fixture.node_export, &fixture.format, &o.list, &o.offset, e);
+        },
+        [&fixture](const NodePinsAutoOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.list != nullptr);
+                CHECK(o.offset == fixture.node_pins_offset);
+            }
+        },
+        [](NodePinsAutoOutputs& o) { release_pin_list(o.list); });
+
     release_pin_list(pin_list);
     release_ref_list(ref_list);
     blueprint_fixture_release_package(&fixture.package);

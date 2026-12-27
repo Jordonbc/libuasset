@@ -3,6 +3,7 @@
 #ifndef LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_H
 #define LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_H
 
+#include <libuasset/advanced/package/decode_context.h>
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/advanced/property/ftext.h>
 #include <libuasset/libuasset.h>
@@ -276,6 +277,44 @@ typedef struct uasset_blueprint_pin {
  * Owned list of decoded owning-node Pins array entries.
  */
 typedef struct uasset_blueprint_pin_list uasset_blueprint_pin_list;
+
+/**
+ * Converts a decode context into a Blueprint format.
+ *
+ * Validates context->struct_size (0 or at least sizeof(uasset_decode_context)),
+ * requires every presence flag to be 0 or 1, and requires all six streams the
+ * Blueprint wire decoder consumes (file_version_ue4, blueprints_object_version,
+ * framework_object_version, release_object_version, ue5_main_stream_version,
+ * ue5_release_stream_version) to be present. swapped and has_editor_only_data
+ * are copied from the context. Callers that need to supply streams the
+ * package cannot resolve pass an explicit uasset_blueprint_format to the
+ * decoder directly.
+ * The missing streams are checked in uasset_decode_context_missing
+ * enumeration order; the first missing field returns UASSET_ERROR_SCHEMA_UNRESOLVED
+ * with a message naming that field and out remains unchanged. On success out
+ * receives struct_size, swapped and all version fields. error may be NULL.
+ * This function does not allocate.
+ */
+UASSET_API uasset_status uasset_decode_context_to_blueprint_format(
+    const uasset_decode_context* context, uasset_blueprint_format* out, uasset_error* error);
+
+/**
+ * Resolves a Blueprint format directly from a package.
+ *
+ * Equivalent to uasset_package_resolve_decode_context followed by
+ * uasset_decode_context_to_blueprint_format. Because the FFrameworkObjectVersion,
+ * FUE5MainStreamObjectVersion and FUE5ReleaseStreamObjectVersion GUID keys are
+ * not enumerated by the specifications, a package-derived format is unresolved
+ * for wire decoding and UASSET_ERROR_SCHEMA_UNRESOLVED is returned naming the
+ * first missing stream with out unchanged. Fail-closed by design: callers
+ * decoding pins or variables from such packages pass an explicit
+ * uasset_blueprint_format to the explicit-format decoder entry points. error
+ * may be NULL.
+ * This function does not allocate.
+ */
+UASSET_API uasset_status uasset_package_blueprint_format(const uasset_package* package,
+                                                         uasset_blueprint_format* out,
+                                                         uasset_error* error);
 
 /**
  * Decodes one FEdGraphPinType custom record (with optional inline

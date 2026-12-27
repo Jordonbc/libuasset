@@ -10,16 +10,31 @@
 namespace public_export_manifest::blueprint_family {
 
 /** Blueprint-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 41> GSweptExports{{
+inline constexpr std::array<ExportClassification, 47> GSweptExports{{
     ExportClassification{"uasset_animation_blueprint_get_target_skeleton",
                          "copies target-skeleton path text and decodes optional fields under "
                          "allocation failure"},
     ExportClassification{"uasset_animation_blueprint_read",
                          "decodes an animation Blueprint export and fills summary fields under "
                          "allocation failure"},
+    ExportClassification{"uasset_animation_blueprint_read_auto",
+                         "resolves package Blueprint format and decodes an animation Blueprint "
+                         "export under allocation failure"},
     ExportClassification{"uasset_blueprint_decode_graph",
                          "allocates graph snapshot storage and decodes reflected tags under "
                          "allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_graph_auto",
+                         "resolves package Blueprint format and allocates a graph snapshot "
+                         "under allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_graph_network",
+                         "decodes a semantic graph network snapshot with nodes, pins and links "
+                         "under allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_node_pins_auto_package",
+                         "resolves package Blueprint format and decodes a node Pins array under "
+                         "allocation failure"},
+    ExportClassification{"uasset_blueprint_decode_object_auto",
+                         "resolves package Blueprint format and allocates a Blueprint object "
+                         "snapshot under allocation failure"},
     ExportClassification{"uasset_blueprint_decode_node_pins_auto",
                          "locates and decodes a node Pins array into an owned pin list under "
                          "allocation failure"},
@@ -45,6 +60,9 @@ inline constexpr std::array<ExportClassification, 41> GSweptExports{{
     ExportClassification{"uasset_blueprint_graph_get_info",
                          "materializes reflected reference array children while counting nodes "
                          "and subgraphs under allocation failure"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin",
+                         "stages owned pin string copies through the shared C string helper "
+                         "under allocation failure"},
     ExportClassification{"uasset_blueprint_graph_get_string",
                          "copies graph or node string field into an owned string under "
                          "allocation failure"},
@@ -135,7 +153,7 @@ inline constexpr std::array<ExportClassification, 41> GSweptExports{{
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** Blueprint-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 36> GExactAllocationFreeExports{{
+inline constexpr std::array<ExportClassification, 43> GExactAllocationFreeExports{{
     ExportClassification{"uasset_animation_blueprint_get_info",
                          "copies cached object and animation summary fields into caller storage"},
     ExportClassification{"uasset_blueprint_decode_pin_ref",
@@ -144,6 +162,16 @@ inline constexpr std::array<ExportClassification, 36> GExactAllocationFreeExport
     ExportClassification{"uasset_blueprint_graph_get_class_path",
                          "copies stored graph class path through the C string helper; no C++ "
                          "allocation point"},
+    ExportClassification{"uasset_blueprint_graph_network_get_info",
+                         "counts decoded node, pin and link state without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_node",
+                         "copies cached node entry fields without allocating"},
+    ExportClassification{"uasset_blueprint_graph_network_get_pin_link",
+                         "copies one cached link record without allocating"},
+    ExportClassification{"uasset_blueprint_graph_pin_info_release",
+                         "releases owned string buffers and zeroes caller storage"},
+    ExportClassification{"uasset_blueprint_graph_network_release",
+                         "releases an owned graph network snapshot without allocating"},
     ExportClassification{"uasset_blueprint_graph_get_raw_stream",
                          "returns a borrowed raw stream span without allocating"},
     ExportClassification{"uasset_blueprint_graph_get_tag",
@@ -225,6 +253,12 @@ inline constexpr std::array<ExportClassification, 36> GExactAllocationFreeExport
     ExportClassification{"uasset_blueprint_variable_get_string",
                          "copies a stored variable string through the C string helper; no C++ "
                          "allocation point"},
+    ExportClassification{"uasset_decode_context_to_blueprint_format",
+                         "copies format fields and formats the missing-stream error on the stack "
+                         "without allocating"},
+    ExportClassification{"uasset_package_blueprint_format",
+                         "resolves package decode context and format with a stack-formatted "
+                         "missing-stream error without allocating"},
 }};
 
 } // namespace public_export_manifest::blueprint_family

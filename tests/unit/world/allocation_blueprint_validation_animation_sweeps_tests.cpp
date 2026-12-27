@@ -140,6 +140,19 @@ void test_animation_sweeps(uasset_package* package, const uasset_blueprint_forma
             }
         },
         [](AnimationInfoOutputs&) {});
+
+    sweep_case<AnimationInfoOutputs>(
+        "uasset_animation_blueprint_read_auto",
+        [package, anim_export, &format](AnimationInfoOutputs& o, uasset_error* e) {
+            return uasset_animation_blueprint_read_auto(package, anim_export, &format, nullptr,
+                                                        &o.info, e);
+        },
+        [](const AnimationInfoOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.info.struct_size == sizeof(o.info));
+            }
+        },
+        [](AnimationInfoOutputs&) {});
 }
 
 } // namespace

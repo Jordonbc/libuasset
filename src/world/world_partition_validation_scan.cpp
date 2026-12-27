@@ -63,35 +63,85 @@ DescriptorMatch inspect_registry_object(std::uint32_t object_index,
     return record;
 }
 
+/** Assigns one mapped stream, clearing it when a duplicate key is seen. */
+bool assign_wp_stream(std::int32_t& value, bool& has, std::int32_t version) noexcept {
+    if (has) {
+        value = 0;
+        has = false;
+        return false;
+    }
+    value = version;
+    has = true;
+    return true;
+}
+
+/** Applies one mapped custom-version entry; false on duplicate mapped key. */
+bool apply_wp_version_entry(const Guid& key, std::int32_t version,
+                            WorldPartitionVersions& out_versions) noexcept {
+    if (key == kFortniteMainBranchObjectVersionKey) {
+        return assign_wp_stream(out_versions.fortnite_main, out_versions.has_fortnite_main,
+                                version);
+    }
+    if (key == kFortniteReleaseBranchCustomObjectVersionKey) {
+        return assign_wp_stream(out_versions.fortnite_release, out_versions.has_fortnite_release,
+                                version);
+    }
+    if (key == kReleaseObjectVersionKey) {
+        return assign_wp_stream(out_versions.release, out_versions.has_release, version);
+    }
+    if (key == kEditorObjectVersionKey) {
+        return assign_wp_stream(out_versions.editor, out_versions.has_editor, version);
+    }
+    if (key == kBlueprintsObjectVersionKey) {
+        return assign_wp_stream(out_versions.blueprints, out_versions.has_blueprints, version);
+    }
+    if (key == kCoreObjectVersionKey) {
+        return assign_wp_stream(out_versions.core, out_versions.has_core, version);
+    }
+    if (key == kWorldSettingVersionKey) {
+        return assign_wp_stream(out_versions.world_setting, out_versions.has_world_setting,
+                                version);
+    }
+    return true;
+}
+
 } // namespace
 
-void resolve_actor_metadata_wp_versions(const std::vector<ActorMetaDataVersion>& versions,
-                                        WorldPartitionVersions& out_versions) noexcept {
+bool resolve_package_wp_versions(const Package& package,
+                                 WorldPartitionVersions& out_versions) noexcept {
     out_versions = WorldPartitionVersions{};
-    for (const ActorMetaDataVersion& entry : versions) {
-        if (entry.key == kFortniteMainBranchObjectVersionKey) {
-            out_versions.fortnite_main = entry.version;
-            out_versions.has_fortnite_main = true;
-        } else if (entry.key == kFortniteReleaseBranchCustomObjectVersionKey) {
-            out_versions.fortnite_release = entry.version;
-            out_versions.has_fortnite_release = true;
-        } else if (entry.key == kReleaseObjectVersionKey) {
-            out_versions.release = entry.version;
-            out_versions.has_release = true;
-        } else if (entry.key == kEditorObjectVersionKey) {
-            out_versions.editor = entry.version;
-            out_versions.has_editor = true;
-        } else if (entry.key == kBlueprintsObjectVersionKey) {
-            out_versions.blueprints = entry.version;
-            out_versions.has_blueprints = true;
-        } else if (entry.key == kCoreObjectVersionKey) {
-            out_versions.core = entry.version;
-            out_versions.has_core = true;
-        } else if (entry.key == kWorldSettingVersionKey) {
-            out_versions.world_setting = entry.version;
-            out_versions.has_world_setting = true;
+    bool valid = true;
+    const std::vector<CustomVersionEntry>& entries = package.summary.custom_versions.entries();
+    for (std::size_t index = 0U; index < entries.size(); ++index) {
+        for (std::size_t prior = 0U; prior < index; ++prior) {
+            if (entries[prior].key == entries[index].key) {
+                valid = false;
+                break;
+            }
+        }
+        if (!apply_wp_version_entry(entries[index].key, entries[index].version, out_versions)) {
+            valid = false;
         }
     }
+    return valid;
+}
+
+bool resolve_actor_metadata_wp_versions(const std::vector<ActorMetaDataVersion>& versions,
+                                        WorldPartitionVersions& out_versions) noexcept {
+    out_versions = WorldPartitionVersions{};
+    bool valid = true;
+    for (std::size_t index = 0U; index < versions.size(); ++index) {
+        for (std::size_t prior = 0U; prior < index; ++prior) {
+            if (versions[prior].key == versions[index].key) {
+                valid = false;
+                break;
+            }
+        }
+        if (!apply_wp_version_entry(versions[index].key, versions[index].version, out_versions)) {
+            valid = false;
+        }
+    }
+    return valid;
 }
 
 Status scan_package_actor_descriptors(const Package& package,
@@ -130,8 +180,8 @@ Status scan_package_actor_descriptors(const Package& package,
         WorldPartitionVersions resolved;
         const WorldPartitionVersions* effective = versions;
         if (effective == nullptr) {
-            resolve_actor_metadata_wp_versions(match.versions, resolved);
-            if (!has_descriptor_gate_streams(resolved)) {
+            const bool resolved_ok = resolve_actor_metadata_wp_versions(match.versions, resolved);
+            if (!resolved_ok || !has_descriptor_gate_streams(resolved)) {
                 ++out.skipped_count;
                 continue;
             }

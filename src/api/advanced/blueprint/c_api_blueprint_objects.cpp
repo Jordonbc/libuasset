@@ -9,6 +9,7 @@
 #include <string>
 
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
+#include "api/advanced/blueprint/c_api_blueprint_format_resolve.h"
 #include "api/advanced/blueprint/c_api_blueprint_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_decode.h"
@@ -249,6 +250,31 @@ uasset_status uasset_blueprint_decode_object(uasset_package* package, uint32_t e
             }
         },
         GSection, "Unexpected Blueprint object decode failure");
+}
+
+uasset_status uasset_blueprint_decode_object_auto(uasset_package* package, uint32_t export_index,
+                                                  const uasset_blueprint_format* format_or_null,
+                                                  const uasset_blueprint_object_context* context,
+                                                  uasset_blueprint_object** out,
+                                                  uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out == nullptr) {
+                return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required");
+            }
+            uasset_blueprint_format resolved{};
+            const uasset_status format_status =
+                libuasset::c_api_blueprint_detail::resolve_public_blueprint_format(
+                    *package, format_or_null, resolved, error);
+            if (format_status != UASSET_OK) {
+                return format_status;
+            }
+            return uasset_blueprint_decode_object(package, export_index, &resolved, context, out,
+                                                  error);
+        },
+        GSection, "Unexpected Blueprint object auto decode failure");
 }
 
 uasset_status uasset_blueprint_object_get_info(const uasset_blueprint_object* object,

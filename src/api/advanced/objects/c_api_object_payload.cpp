@@ -58,6 +58,41 @@ uasset_status get_region_bytes(const uasset_object_payload* payload, std::uint64
     return UASSET_OK;
 }
 
+/** Translates one private framing classification into its public enum value. */
+uasset_export_payload_state to_public_state(libuasset::ExportPayloadState state) noexcept {
+    switch (state) {
+    case libuasset::ExportPayloadState::decoded:
+        return UASSET_EXPORT_PAYLOAD_DECODED;
+    case libuasset::ExportPayloadState::decoded_opaque_tail:
+        return UASSET_EXPORT_PAYLOAD_DECODED_OPAQUE_TAIL;
+    case libuasset::ExportPayloadState::empty:
+        return UASSET_EXPORT_PAYLOAD_EMPTY;
+    case libuasset::ExportPayloadState::unsupported_framing:
+        return UASSET_EXPORT_PAYLOAD_UNSUPPORTED_FRAMING;
+    case libuasset::ExportPayloadState::missing_context:
+        return UASSET_EXPORT_PAYLOAD_MISSING_CONTEXT;
+    case libuasset::ExportPayloadState::malformed:
+        return UASSET_EXPORT_PAYLOAD_MALFORMED;
+    }
+    return UASSET_EXPORT_PAYLOAD_MALFORMED;
+}
+
+/** Translates one private native support classification into its public enum value. */
+uasset_export_native_support
+to_public_native_support(libuasset::ExportNativeSupport support) noexcept {
+    switch (support) {
+    case libuasset::ExportNativeSupport::supported:
+        return UASSET_EXPORT_NATIVE_SUPPORTED;
+    case libuasset::ExportNativeSupport::unsupported_class:
+        return UASSET_EXPORT_NATIVE_UNSUPPORTED_CLASS;
+    case libuasset::ExportNativeSupport::wrong_frame:
+        return UASSET_EXPORT_NATIVE_WRONG_FRAME;
+    case libuasset::ExportNativeSupport::malformed:
+        return UASSET_EXPORT_NATIVE_MALFORMED;
+    }
+    return UASSET_EXPORT_NATIVE_MALFORMED;
+}
+
 } // namespace
 
 uasset_object_payload_info libuasset::c_api_detail::project_object_payload_info(
@@ -117,6 +152,72 @@ uasset_status uasset_package_decode_object_payload(const uasset_package* package
         GSection, "Unexpected object payload framing failure");
 }
 
+uasset_status uasset_package_classify_export_payload(
+    const uasset_package* package, uint32_t export_index, uasset_export_payload_state* out_state,
+    uasset_object_payload_info* out_info, uasset_error* out_detail, uasset_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_state == nullptr) {
+                return libuasset::c_api_detail::tagged_error(
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package and state output pointer are required", GSection);
+            }
+            libuasset::ExportPayloadState state = libuasset::ExportPayloadState::malformed;
+            libuasset::ObjectPayloadInfo info{};
+            libuasset::Error detail{};
+            const libuasset::Status classified = libuasset::classify_export_payload(
+                package->package, export_index, state, info, detail);
+            if (!classified) {
+                return libuasset::c_api_detail::set_error(error, classified.error());
+            }
+            const uasset_export_payload_state public_state = to_public_state(state);
+            const bool decoded_frame = public_state == UASSET_EXPORT_PAYLOAD_DECODED ||
+                                       public_state == UASSET_EXPORT_PAYLOAD_DECODED_OPAQUE_TAIL;
+            if (out_info != nullptr && decoded_frame) {
+                *out_info = libuasset::c_api_detail::project_object_payload_info(info);
+            }
+            if (out_detail != nullptr) {
+                const bool failure_state =
+                    public_state == UASSET_EXPORT_PAYLOAD_UNSUPPORTED_FRAMING ||
+                    public_state == UASSET_EXPORT_PAYLOAD_MISSING_CONTEXT ||
+                    public_state == UASSET_EXPORT_PAYLOAD_MALFORMED;
+                if (failure_state && !detail.empty()) {
+                    libuasset::c_api_detail::set_error(out_detail, detail);
+                } else {
+                    uasset_error_clear(out_detail);
+                }
+            }
+            *out_state = public_state;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected export payload classification failure");
+}
+
+uasset_status
+uasset_package_classify_export_native_support(const uasset_package* package, uint32_t export_index,
+                                              uasset_export_native_support* out_support,
+                                              uasset_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_support == nullptr) {
+                return libuasset::c_api_detail::tagged_error(
+                    error, UASSET_ERROR_INVALID_ARGUMENT,
+                    "Package and support output pointer are required", GSection);
+            }
+            libuasset::ExportNativeSupport support = libuasset::ExportNativeSupport::malformed;
+            const libuasset::Status classified =
+                libuasset::classify_export_native_support(package->package, export_index, support);
+            if (!classified) {
+                return libuasset::c_api_detail::set_error(error, classified.error());
+            }
+            *out_support = to_public_native_support(support);
+            return UASSET_OK;
+        },
+        GSection, "Unexpected export native classification failure");
+}
+
 uasset_status uasset_object_payload_get_info(const uasset_object_payload* payload,
                                              uasset_object_payload_info* out_info,
                                              uasset_error* error) {
@@ -133,7 +234,6 @@ uasset_status uasset_object_payload_get_info(const uasset_object_payload* payloa
             }
             *out_info =
                 libuasset::c_api_detail::project_object_payload_info(payload->snapshot.info);
-            out_info->struct_size = sizeof(*out_info);
             return UASSET_OK;
         },
         GSection, "Unexpected object payload info read failure");

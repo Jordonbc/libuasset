@@ -42,6 +42,48 @@ typedef enum uasset_object_payload_family {
 } uasset_object_payload_family;
 
 /**
+ * Framing classification of one export's serialized payload.
+ *
+ * Classification never fails for malformed or unsupported payloads: callers
+ * receive UASSET_OK plus a state and a diagnostic record describing the
+ * underlying decode error.
+ */
+typedef enum uasset_export_payload_state {
+    /** Frame decoded (script stream validated, lazy marker read); no opaque tail. */
+    UASSET_EXPORT_PAYLOAD_DECODED = 0,
+    /** Frame decoded; trailing native bytes are preserved but not interpreted. */
+    UASSET_EXPORT_PAYLOAD_DECODED_OPAQUE_TAIL = 1,
+    /** Export payload has zero serialized bytes. */
+    UASSET_EXPORT_PAYLOAD_EMPTY = 2,
+    /** Framing version or layout is unsupported (non-UE5 or unproven legacy frame). */
+    UASSET_EXPORT_PAYLOAD_UNSUPPORTED_FRAMING = 3,
+    /** Required package context is missing (for example no authoritative script offsets). */
+    UASSET_EXPORT_PAYLOAD_MISSING_CONTEXT = 4,
+    /** Payload bytes violate the documented framing rules. */
+    UASSET_EXPORT_PAYLOAD_MALFORMED = 5
+} uasset_export_payload_state;
+
+/**
+ * Native object structure support for one export.
+ *
+ * Reports whether the documented UStruct-family native layout decoder can
+ * interpret the export. Class-specific native layouts that specs do not define
+ * (for example AnimBlueprint, ControlRig, RigHierarchy, RigVMLink or
+ * MapBuildDataRegistry exports) classify as UNSUPPORTED_CLASS rather than being
+ * forced through a wrong decoder.
+ */
+typedef enum uasset_export_native_support {
+    /** Native UStruct-family layout decoded for this export. */
+    UASSET_EXPORT_NATIVE_SUPPORTED = 0,
+    /** Class path has no verified native layout decoder. */
+    UASSET_EXPORT_NATIVE_UNSUPPORTED_CLASS = 1,
+    /** Export is not a non-CDO UStruct-family object frame. */
+    UASSET_EXPORT_NATIVE_WRONG_FRAME = 2,
+    /** Payload framing or native fields are malformed. */
+    UASSET_EXPORT_NATIVE_MALFORMED = 3
+} uasset_export_native_support;
+
+/**
  * Public framing record. All offsets are relative to the export payload start.
  *
  * For an export flagged as a class default object no lazy-object GUID marker
@@ -130,6 +172,47 @@ UASSET_API uasset_status uasset_package_decode_object_payload(const uasset_packa
                                                               uint32_t export_index,
                                                               uasset_object_payload** out_payload,
                                                               uasset_error* error);
+
+/**
+ * Classifies one export's serialized payload framing without failing on
+ * unsupported or malformed data.
+ *
+ * Reuses the same framing rules as uasset_package_decode_object_payload and
+ * reports UASSET_OK with a classified state for every valid export index.
+ * States:
+ * - EMPTY: the export payload has zero bytes;
+ * - DECODED: the frame decoded with no trailing native bytes;
+ * - DECODED_OPAQUE_TAIL: the frame decoded with preserved opaque tail bytes;
+ * - UNSUPPORTED_FRAMING: non-UE5 package or unproven legacy frame layout;
+ * - MISSING_CONTEXT: required package context is absent, for example an
+ *   ordinary object without authoritative script offsets;
+ * - MALFORMED: payload bytes violate documented framing rules.
+ * out_detail receives the underlying decode error for UNSUPPORTED_FRAMING,
+ * MISSING_CONTEXT and MALFORMED; it is cleared (code UASSET_OK) for EMPTY,
+ * DECODED and DECODED_OPAQUE_TAIL. out_info receives the framing record when
+ * the frame decoded (it is unchanged otherwise). out_state is required. error
+ * reports this call's own invalid-argument or internal failures and is distinct
+ * from out_detail. Outputs are unchanged when UASSET_OK is not returned.
+ */
+UASSET_API uasset_status uasset_package_classify_export_payload(
+    const uasset_package* package, uint32_t export_index, uasset_export_payload_state* out_state,
+    uasset_object_payload_info* out_info, uasset_error* out_detail, uasset_error* error);
+
+/**
+ * Classifies native object structure support for one export.
+ *
+ * Runs the documented UStruct-family native layout decoder and maps its
+ * outcome: SUPPORTED when decoded; UNSUPPORTED_CLASS when the export class has
+ * no verified native layout (including class-specific families whose native
+ * framing is not specified); WRONG_FRAME for class default objects, unsupported
+ * framing versions or unproven legacy layouts; MALFORMED for malformed payload
+ * or native fields. The probe discards the decoded snapshot. out_support is
+ * required. error is set for invalid arguments or internal failures;
+ * an unsupported or malformed classification still returns UASSET_OK.
+ */
+UASSET_API uasset_status uasset_package_classify_export_native_support(
+    const uasset_package* package, uint32_t export_index, uasset_export_native_support* out_support,
+    uasset_error* error);
 
 /** Copies the snapshot's framing record. out is unchanged on error. */
 UASSET_API uasset_status uasset_object_payload_get_info(const uasset_object_payload* payload,

@@ -112,6 +112,20 @@ UASSET_API uasset_status uasset_animation_blueprint_read(
     uasset_error* error);
 
 /**
+ * Package-aware variant of uasset_animation_blueprint_read.
+ *
+ * format_or_null behaves like the explicit format when non-NULL. When NULL the
+ * format is derived from the package through uasset_package_blueprint_format;
+ * unresolved required streams return UASSET_ERROR_SCHEMA_UNRESOLVED naming the
+ * missing stream rather than a guessed value. On failure *out_info is
+ * unchanged. error may be NULL.
+ */
+UASSET_API uasset_status uasset_animation_blueprint_read_auto(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,
+    const uasset_blueprint_object_context* context, uasset_animation_blueprint_info* out_info,
+    uasset_error* error);
+
+/**
  * Resolves the TargetSkeleton reference for an animation Blueprint object.
  *
  * For animation variants, returns the stored package index and resolves it to

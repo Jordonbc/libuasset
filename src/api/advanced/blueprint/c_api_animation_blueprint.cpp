@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "api/advanced/blueprint/c_api_blueprint_format_resolve.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 
@@ -127,6 +128,31 @@ uasset_status uasset_animation_blueprint_read(uasset_package* package, uint32_t 
             return info_status;
         },
         GSection, "Unexpected animation Blueprint read failure");
+}
+
+uasset_status uasset_animation_blueprint_read_auto(uasset_package* package, uint32_t export_index,
+                                                   const uasset_blueprint_format* format_or_null,
+                                                   const uasset_blueprint_object_context* context,
+                                                   uasset_animation_blueprint_info* out_info,
+                                                   uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_info == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            uasset_blueprint_format resolved{};
+            const uasset_status format_status =
+                libuasset::c_api_blueprint_detail::resolve_public_blueprint_format(
+                    *package, format_or_null, resolved, error);
+            if (format_status != UASSET_OK) {
+                return format_status;
+            }
+            return uasset_animation_blueprint_read(package, export_index, &resolved, context,
+                                                   out_info, error);
+        },
+        GSection, "Unexpected animation Blueprint auto read failure");
 }
 
 uasset_status uasset_animation_blueprint_get_target_skeleton(const uasset_package* package,

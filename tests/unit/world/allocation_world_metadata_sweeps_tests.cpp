@@ -308,6 +308,28 @@ void test_metadata_exact_probes() {
         return status;
     });
     uasset_actor_metadata_release(metadata);
+    uasset_package* package = uasset_package_create(nullptr);
+    CHECK(package != nullptr);
+    if (package != nullptr) {
+        check_zero_alloc(
+            "uasset_package_resolve_world_partition_versions", [package](uasset_error* error) {
+                uasset_world_partition_versions versions{};
+                uint8_t complete = 1U;
+                const uasset_status status = uasset_package_resolve_world_partition_versions(
+                    package, &versions, &complete, error);
+                CHECK(status == UASSET_OK && complete == 0U);
+                return status;
+            });
+        check_zero_alloc("uasset_world_partition_versions_is_complete", [](uasset_error* error) {
+            uasset_world_partition_versions versions{};
+            uint8_t complete = 1U;
+            const uasset_status status =
+                uasset_world_partition_versions_is_complete(&versions, &complete, error);
+            CHECK(status == UASSET_OK && complete == 0U);
+            return status;
+        });
+        uasset_package_release(package);
+    }
 }
 
 } // namespace

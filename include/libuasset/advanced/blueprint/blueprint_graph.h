@@ -137,6 +137,19 @@ UASSET_API uasset_status uasset_blueprint_decode_graph(uasset_package* package,
                                                        uasset_blueprint_graph** out,
                                                        uasset_error* error);
 
+/**
+ * Package-aware variant of uasset_blueprint_decode_graph.
+ *
+ * format_or_null behaves like the explicit format when non-NULL. When NULL the
+ * format is derived from the package through uasset_package_blueprint_format;
+ * unresolved required streams (for example FFrameworkObjectVersion) return
+ * UASSET_ERROR_SCHEMA_UNRESOLVED naming the missing stream rather than a
+ * guessed value. On failure *out is unchanged. error may be NULL.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_graph_auto(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,
+    uasset_blueprint_graph** out, uasset_error* error);
+
 /** Copies graph summary fields. */
 UASSET_API uasset_status uasset_blueprint_graph_get_info(const uasset_blueprint_graph* graph,
                                                          uasset_blueprint_graph_info* out,
@@ -197,16 +210,36 @@ UASSET_API void uasset_blueprint_graph_release(uasset_blueprint_graph* graph);
  * Discovers and decodes the native owning-node Pins array automatically.
  *
  * Automatic discovery is only attempted when the export class path is exactly
- * UEdGraphNode, the package has authoritative UE5 script offsets, the export
- * is not a CDO, the EdGraphPinOptimized gate is satisfied, the object frame
- * and lazy GUID marker are valid, and the remaining payload bytes decode as
- * exactly one complete owning-node Pins array ending at the export boundary.
- * No offset scan or heuristic retry is performed. out_pins_offset receives the
- * export-payload-relative pins start. Old pre-optimized layouts return
- * UASSET_ERROR_UNSUPPORTED_OPERATION; unprovable trailing bytes fail as malformed.
+ * /Script/Engine.EdGraphNode, the package has authoritative UE5 script offsets,
+ * the export is not a CDO, the EdGraphPinOptimized gate is satisfied, the
+ * object frame and lazy GUID marker are valid, and the remaining payload bytes
+ * decode as exactly one complete owning-node Pins array ending at the export
+ * boundary. Only the exact UEdGraphNode native framing is specified
+ * (UEdGraphNode::Serialize Pins array); derived node subclasses may add
+ * unspecified native fields and are rejected here. Callers with a
+ * caller-verified offset for a derived node class can use
+ * uasset_blueprint_decode_node_pins_explicit. No offset scan or heuristic
+ * retry is performed. out_pins_offset receives the export-payload-relative pins
+ * start. Old pre-optimized layouts return UASSET_ERROR_UNSUPPORTED_OPERATION;
+ * unprovable trailing bytes fail as malformed.
  */
 UASSET_API uasset_status uasset_blueprint_decode_node_pins_auto(
     uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format,
+    uasset_blueprint_pin_list** out, uint64_t* out_pins_offset, uasset_error* error);
+
+/**
+ * Package-aware variant of uasset_blueprint_decode_node_pins_auto.
+ *
+ * Kept with the existing _auto_package name to avoid ambiguity with the
+ * explicit-format discovery API whose name already ends in _auto.
+ * format_or_null behaves like the explicit format when non-NULL. When NULL the
+ * format is derived from the package through uasset_package_blueprint_format;
+ * unresolved required streams return UASSET_ERROR_SCHEMA_UNRESOLVED naming the
+ * missing stream rather than a guessed value. On failure *out and
+ * out_pins_offset are unchanged. error may be NULL.
+ */
+UASSET_API uasset_status uasset_blueprint_decode_node_pins_auto_package(
+    uasset_package* package, uint32_t export_index, const uasset_blueprint_format* format_or_null,
     uasset_blueprint_pin_list** out, uint64_t* out_pins_offset, uasset_error* error);
 
 /** One reflected graph/node field assignment. */

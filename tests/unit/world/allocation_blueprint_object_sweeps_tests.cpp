@@ -178,6 +178,19 @@ void test_decode_object_sweep(uasset_package* package, const uasset_blueprint_fo
             }
         },
         [](ObjectPointerOutputs& o) { release_object(o.object); });
+
+    sweep_case<ObjectPointerOutputs>(
+        "uasset_blueprint_decode_object_auto",
+        [package, &format, export_index](ObjectPointerOutputs& o, uasset_error* e) {
+            return uasset_blueprint_decode_object_auto(package, export_index, &format, nullptr,
+                                                       &o.object, e);
+        },
+        [](const ObjectPointerOutputs& o, const SweepResult& r) {
+            if (r.status == UASSET_OK) {
+                CHECK(o.object != nullptr);
+            }
+        },
+        [](ObjectPointerOutputs& o) { release_object(o.object); });
 }
 
 void test_object_info_and_scalar_sweeps(const uasset_blueprint_object* object,

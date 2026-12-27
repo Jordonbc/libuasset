@@ -13,6 +13,7 @@
 #include "api/advanced/world/world_partition_validation_internal.h"
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "core/error.h"
 #include "package/package.h"
 #include "package/package_object_class.h"
 #include "world/world_partition_actor_descriptor.h"
@@ -186,6 +187,45 @@ void fill_public_info(const libuasset::WpActorDescriptorInfo& info,
     out.has_component_payload_tail = info.has_component_payload_tail ? 1U : 0U;
 }
 
+/** Translates public gate versions and validates required descriptor streams. */
+libuasset::Status
+translate_and_validate_gate_versions(const uasset_world_partition_versions& versions,
+                                     libuasset::WorldPartitionVersions& out_versions) {
+    if (versions.struct_size != 0U &&
+        versions.struct_size < sizeof(uasset_world_partition_versions)) {
+        return std::unexpected(libuasset::make_error(
+            libuasset::ErrorCategory::invalid_argument, "Versions struct_size is too small",
+            GSection));
+    }
+    out_versions = translate_world_partition_versions(versions);
+    return libuasset::validate_world_partition_gate_versions(out_versions, true);
+}
+
+/** Decodes descriptor bytes with an explicit span build. */
+libuasset::ValueResult<WpActorDescriptorState>
+decode_descriptor_payload(const libuasset::Package& package, const uint8_t* data, size_t size,
+                          const libuasset::WorldPartitionVersions& versions) {
+    const std::span<const std::uint8_t> bytes =
+        data == nullptr ? std::span<const std::uint8_t>()
+                        : std::span<const std::uint8_t>(data, size);
+    return libuasset::decode_wp_actor_descriptor(package, bytes, versions);
+}
+
+/** Moves a decoded descriptor into a new public handle and reports consumption. */
+uasset_status commit_descriptor(libuasset::ValueResult<WpActorDescriptorState> decoded,
+                                uasset_wp_actor_descriptor** out_descriptor, size_t* out_consumed,
+                                uasset_error* error) {
+    if (!decoded) {
+        return set_error(error, decoded.error());
+    }
+    uasset_wp_actor_descriptor* handle = new uasset_wp_actor_descriptor();
+    handle->state = std::move(*decoded);
+    *out_consumed = static_cast<size_t>(handle->state.info.consumed_offset +
+                                        handle->state.info.opaque_tail_size);
+    *out_descriptor = handle;
+    return UASSET_OK;
+}
+
 /** Resolves FName or FTopLevelAssetPath text using the private reference. */
 bool resolve_asset_path(const libuasset::Package& package, const libuasset::WpAssetPathRef& ref,
                         std::string& out) {
@@ -215,6 +255,52 @@ bool resolve_asset_path(const libuasset::Package& package, const libuasset::WpAs
 } // namespace
 
 uasset_status
+uasset_package_resolve_world_partition_versions(const uasset_package* package,
+                                                uasset_world_partition_versions* out_versions,
+                                                uint8_t* out_complete, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (package == nullptr || out_versions == nullptr || out_complete == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Package and outputs are required", GSection);
+            }
+            libuasset::WorldPartitionVersions resolved;
+            if (!libuasset::resolve_package_wp_versions(package->package, resolved)) {
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                                    "Package summary custom version key is duplicated", GSection);
+            }
+            *out_versions = libuasset::c_api_detail::to_public_world_partition_versions(resolved);
+            *out_complete = libuasset::has_descriptor_gate_streams(resolved) ? 1U : 0U;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected WP version resolution failure");
+}
+
+uasset_status
+uasset_world_partition_versions_is_complete(const uasset_world_partition_versions* versions,
+                                            uint8_t* out_complete, uasset_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> uasset_status {
+            if (versions == nullptr || out_complete == nullptr) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Versions and output are required", GSection);
+            }
+            if (versions->struct_size != 0U &&
+                versions->struct_size < sizeof(uasset_world_partition_versions)) {
+                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                    "Versions struct_size is too small", GSection);
+            }
+            const libuasset::WorldPartitionVersions private_gate =
+                translate_world_partition_versions(*versions);
+            *out_complete = libuasset::has_descriptor_gate_streams(private_gate) ? 1U : 0U;
+            return UASSET_OK;
+        },
+        GSection, "Unexpected WP completeness check failure");
+}
+
+uasset_status
 uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
                                           uasset_world_partition_versions* out_versions,
                                           uint8_t* out_complete, uasset_error* error) {
@@ -226,7 +312,10 @@ uasset_actor_metadata_resolve_wp_versions(const uasset_actor_metadata* metadata,
                                     "Metadata and outputs are required", GSection);
             }
             libuasset::WorldPartitionVersions resolved;
-            libuasset::resolve_actor_metadata_wp_versions(metadata->versions, resolved);
+            if (!libuasset::resolve_actor_metadata_wp_versions(metadata->versions, resolved)) {
+                return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
+                                    "ActorMetaData custom version key is duplicated", GSection);
+            }
             *out_versions = libuasset::c_api_detail::to_public_world_partition_versions(resolved);
             *out_complete = libuasset::has_descriptor_gate_streams(resolved) ? 1U : 0U;
             return UASSET_OK;
@@ -293,19 +382,16 @@ uasset_status uasset_package_validate_actor_registry_metadata(
                                          versions->has_ue5_main != 0U;
             libuasset::WorldPartitionVersions private_gate;
             if (versions != nullptr) {
-                private_gate = translate_world_partition_versions(*versions);
                 const libuasset::Status gate_status =
-                    libuasset::validate_world_partition_gate_versions(private_gate, true);
+                    translate_and_validate_gate_versions(*versions, private_gate);
                 if (!gate_status) {
                     return set_error(error, gate_status.error());
                 }
             }
             if (gates_current && streams_present && result.has_class_path != 0U) {
-                const std::span<const std::uint8_t> descriptor(metadata->descriptor.data(),
-                                                               metadata->descriptor.size());
                 const libuasset::ValueResult<WpActorDescriptorState> decoded =
-                    libuasset::decode_wp_actor_descriptor(package->package, descriptor,
-                                                          private_gate);
+                    decode_descriptor_payload(package->package, metadata->descriptor.data(),
+                                              metadata->descriptor.size(), private_gate);
                 if (!decoded) {
                     return set_error(error, decoded.error());
                 }
@@ -343,32 +429,15 @@ uasset_status uasset_package_decode_world_partition_actor_descriptor(
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, inputs, versions and outputs are required", GSection);
             }
-            if (versions->struct_size != 0U &&
-                versions->struct_size < sizeof(uasset_world_partition_versions)) {
-                return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Versions struct_size is too small", GSection);
-            }
-            const libuasset::WorldPartitionVersions private_gate =
-                translate_world_partition_versions(*versions);
+            libuasset::WorldPartitionVersions private_gate;
             const libuasset::Status gate_status =
-                libuasset::validate_world_partition_gate_versions(private_gate, true);
+                translate_and_validate_gate_versions(*versions, private_gate);
             if (!gate_status) {
                 return set_error(error, gate_status.error());
             }
-            const std::span<const std::uint8_t> bytes =
-                data == nullptr ? std::span<const std::uint8_t>()
-                                : std::span<const std::uint8_t>(data, size);
             libuasset::ValueResult<WpActorDescriptorState> decoded =
-                libuasset::decode_wp_actor_descriptor(package->package, bytes, private_gate);
-            if (!decoded) {
-                return set_error(error, decoded.error());
-            }
-            uasset_wp_actor_descriptor* handle = new uasset_wp_actor_descriptor();
-            handle->state = std::move(*decoded);
-            *out_consumed = static_cast<size_t>(handle->state.info.consumed_offset +
-                                                handle->state.info.opaque_tail_size);
-            *out_descriptor = handle;
-            return UASSET_OK;
+                decode_descriptor_payload(package->package, data, size, private_gate);
+            return commit_descriptor(std::move(decoded), out_descriptor, out_consumed, error);
         },
         GSection, "Unexpected WP actor descriptor decode failure");
 }
