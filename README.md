@@ -13,18 +13,13 @@ Start with [Getting started](Docs/GettingStarted.md), browse the
 
 ## Features
 
-- **Package inspection** — read metadata, object tables, references and
-  dependency snapshots without loading external packages.
-- **Property access** — read immutable snapshots, decode value trees and apply
-  verified edits to supported scalar, string, name and reference properties.
-- **Validation** — run structural and semantic checks with bounded diagnostics,
-  including opt-in `SavedHash` verification.
-- **Serialization** — rewrite loaded packages with preservation checks, or
-  create packages in a canonical layout; refuse writes that cannot preserve
-  bytes.
-- **Layered API** — use the self-contained simple header for common workflows
-  and advanced headers for package, property, Blueprint, world, asset and
-  validation readers.
+- Read and write Unreal Engine packages.
+- Inspect package metadata, objects, references and dependencies.
+- Read and modify supported property values.
+- Inspect Blueprint graphs, worlds and specialised asset types.
+- Create new packages and safely rewrite supported existing packages.
+- Perform structural and semantic validation.
+- Integrate with C and C++ applications through a public C API.
 
 ## Build
 
