@@ -1,8 +1,7 @@
 # libuasset implementation status
 
-Audit: uncommitted tree · 26 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
-Measured snapshot; capability counts from prior verified recount. Latest checks verified 26 Dec 2026, not a release sign-off.
-Final architecture boundary audit and seam work remain ongoing.
+Audit: working tree based on `95a0497` plus the allocation-fix diff · 27 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
+Measured snapshot; capability counts from prior verified recount. Final verification completed 27 Dec 2026, not a release sign-off.
 
 ## Coverage
 
@@ -417,15 +416,16 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Verified 26 Dec 2026 (not a release sign-off): the `architecture-definitive-*`
-install log passed C11/C++23 headers, static/shared link, `consumer.run` and
-README-example compile/link on both variants (semantic reference edit covered
-by its passing test); paired logs record 545/545 Debug/shared/Clang/sanitizers, 7/7
-extended and Release build exit 0. Earlier `architecture-release-*`,
-`architecture-matrix-*` and `architecture-install-stable-*` logs are
-historical. Manual 74-package validation passed `validate --verify-hash` and
-byte-identical `roundtrip` (non-automated/unreproducible). Final architecture
-boundary audit and seam work remain ongoing; no Windows, big-endian or editor inference.
+Verified 27 Dec 2026 (not a release sign-off): `architecture-final-*` logs record
+547/547 normal tests in Debug, shared, Clang and combined sanitizer builds, 7/7
+extended tests, a successful Release build, and both installed static/shared
+consumer variants passing C11/C++23 header checks, link/run, README-example
+compile/link and semantic reference-edit coverage. The focused allocation sweep
+that found the final reference-index allocation bug is part of the 547 tests.
+Earlier `architecture-definitive-*`, `architecture-release-*`, and
+`architecture-matrix-*` logs are historical. Manual 74-package validation
+passed `validate --verify-hash` and byte-identical `roundtrip`
+(non-automated/unreproducible). No Windows, big-endian or editor inference.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and
 tests separately from format gaps. Opaque preservation is not semantic support.
