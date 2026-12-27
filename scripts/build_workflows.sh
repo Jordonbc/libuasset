@@ -5,6 +5,7 @@
 # Usage: build_workflows.sh <command> [arguments...]
 # sanitize <kind> <compiler>
 # verify <configuration>  (shared|clang|extended|install)
+# build-examples
 # clean <scope>
 # build-size
 
@@ -129,6 +130,34 @@ else
 cmake -E env RC_PARAMS="seed=123456789 max_success=100" \
 ctest --test-dir "$dir" --output-on-failure -LE extended
 fi
+}
+
+run_build_examples() {
+if [ "$#" -ne 0 ]; then
+echo "usage: build_workflows.sh build-examples" >&2
+return 1
+fi
+local root examples_dir producer prefix build_dir bin_dir
+root="$(cd "$repo" && pwd -P)" || return 1
+if [ ! -f "$root/CMakeLists.txt" ] || [ ! -f "$root/justfile" ]; then
+echo "run from the libuasset repository root" >&2
+return 1
+fi
+examples_dir="$root/build/examples"
+producer="$examples_dir/library-build"
+prefix="$examples_dir/install"
+build_dir="$examples_dir/build"
+bin_dir="$examples_dir/bin"
+mkdir -p -- "$examples_dir" "$bin_dir" || return 1
+cmake -S "$root" -B "$producer" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+-DBUILD_TESTING=OFF -DLIBUASSET_BUILD_PRODUCTS=OFF -DLIBUASSET_BUILD_CLI=OFF
+cmake --build "$producer"
+cmake --install "$producer" --prefix "$prefix"
+cmake -S "$root/Examples" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+-DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF \
+-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF \
+-DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$bin_dir"
+cmake --build "$build_dir"
 }
 
 decode_mount_path() {
@@ -787,7 +816,8 @@ if [ "$#" -gt 0 ]; then shift; fi
 case "$command" in
 sanitize) run_sanitize "$@" ;;
 verify) run_verify "$@" ;;
+build-examples) run_build_examples "$@" ;;
 clean) run_clean "$@" ;;
 build-size) run_build_size "$@" ;;
-*) echo "usage: build_workflows.sh <sanitize|verify|clean|build-size> [arguments...]" >&2; exit 1 ;;
+*) echo "usage: build_workflows.sh <sanitize|verify|build-examples|clean|build-size> [arguments...]" >&2; exit 1 ;;
 esac

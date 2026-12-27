@@ -28,6 +28,14 @@ _build_all *args:
     cmake --preset {{ if args == '-r' { 'release' } else { 'default' } }}
     cmake --build --preset {{ if args == '-r' { 'release' } else { 'default' } }} --target all build-tests
 
+# Build all standalone examples against a locally staged library install
+# under build/examples/ (no system-wide install; examples stay out of build/test).
+build-examples:
+    flock -x "{{_lock}}" "{{just_executable()}}" _build_examples
+
+_build_examples:
+    bash "{{_workflows}}" build-examples
+
 # Build all targets and run the normal (fast, deterministic) test suite
 # (pass -r to use the Release preset). Works from a fresh checkout.
 test *args:
