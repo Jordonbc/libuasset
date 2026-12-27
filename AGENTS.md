@@ -65,8 +65,8 @@
   include `src/api/common/` only for callback/error bridging, never `src/api/{simple,advanced}/`
   headers; cross-domain deps use declared private headers. Headers beside implementations,
   no `.hpp`; install only `include/libuasset/`.
-- `auto` only for lambdas; name numeric constants; prefix globals with `G`. Doxygen without
-  `@brief`; snake_case files, `uasset_*` C symbols, `libuasset::` PascalCase C++ types,
+- `auto` only for lambdas; name numeric constants; prefix globals with `G`. Doxygen with
+  `@param`, `@return`, etc. but without `@brief`; snake_case files, `uasset_*` C symbols, `libuasset::` PascalCase C++ types,
   `c_api_detail` only for C boundary helpers.
 - Name by technical purpose; no agent names, task IDs, phases or filler suffixes. Organise
   by responsibility, not line targets; consolidate fragments, redundant interfaces/wrappers.
