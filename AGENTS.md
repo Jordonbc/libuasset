@@ -54,6 +54,7 @@
   recounts only. Architecture lives in the `Architecture`, `Implemented capabilities`
   and `Layout` sections of `README.md`; keep its seams and `third_party/README.md`
   dependency snapshot current. Do not create `docs/ARCHITECTURE.md`.
+- Keep `README.md` to no more than 250 lines and 1,500 words.
 
 ## Build and verification
 - Build only via the root `justfile`. `just build` excludes tests; `just build-all`
