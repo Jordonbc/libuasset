@@ -17,7 +17,7 @@
 
 ## Documentation boundaries
 - Public headers are authoritative API contracts.
-- `README.md`: consumer intro/quick start only; max 250 lines, 1,500 words. No API catalogs,
+- `README.md`: consumer intro/quick start only; max 120 lines, 700 words. No API catalogs,
   internal architecture/layout, historical status, verification logs or implementation history.
 - `Docs/`: consumer guides by workflow/domain (GettingStarted, Building, Integration,
   PackageCompatibility, Properties, Serialization, Blueprints, Worlds, AssetReaders,
