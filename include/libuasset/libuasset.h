@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef LIBUASSET_LIBUASSET_H
 #define LIBUASSET_LIBUASSET_H
 
