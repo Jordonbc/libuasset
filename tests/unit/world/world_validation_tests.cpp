@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/package/object_tables.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_validation.h>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "metadata_values.h"
 #include <libuasset/advanced/package/summary_metadata.h>
 

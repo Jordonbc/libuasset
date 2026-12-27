@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "metadata_json_sections.h"
 
 #include <cstdint>
