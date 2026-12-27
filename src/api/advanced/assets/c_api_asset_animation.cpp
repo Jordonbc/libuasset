@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/assets/asset_animation.h>
 #include <libuasset/advanced/package/name_types.h>
 

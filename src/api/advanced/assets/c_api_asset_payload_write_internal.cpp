@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "api/advanced/assets/c_api_asset_payload_write_internal.h"
 
 #include <array>
