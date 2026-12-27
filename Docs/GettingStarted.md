@@ -62,9 +62,10 @@ target_link_libraries(my_consumer PRIVATE libuasset::libuasset)
 The simple header `<libuasset/libuasset.h>` contains a complete strict-C11
 workflow: open, read metadata, find an export by canonical path, resolve its
 path, read/edit a property, validate, save to a separate output and reopen.
-The [README C11 example](../README.md#c11-usage) is compiled verbatim by the
-install-consumer check, and `Examples/edit_property.cpp` shows a similar
-standalone workflow. Advanced feature headers live under
+The [C11 validation example](../Examples/validate_package.c) opens a package
+read-only, prints diagnostics and validates it, with optional `SavedHash`
+verification; `Examples/edit_property.cpp` shows a similar standalone workflow.
+Advanced feature headers live under
 `<libuasset/advanced/<domain>/...>`.
 
 ## 4. Choose your next workflow
