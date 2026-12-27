@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/ftext_number_codec.h"
 
 #include "property/ftext_constants.h"

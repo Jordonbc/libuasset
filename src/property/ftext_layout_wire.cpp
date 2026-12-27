@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/ftext_layout_wire.h"
 
 #include "core/versioning.h"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/object_value_edit.h"
 
 #include <algorithm>

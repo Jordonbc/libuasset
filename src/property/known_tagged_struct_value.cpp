@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/known_tagged_struct_value.h"
 
 #include <algorithm>

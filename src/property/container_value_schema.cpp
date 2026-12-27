@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/container_value_encode.h"
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/ftext_encode_internal.h"
 
 #include <cstdint>

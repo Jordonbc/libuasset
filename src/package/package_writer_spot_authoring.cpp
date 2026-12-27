@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "package/package_writer_spot_authoring.h"
 
 #include <algorithm>

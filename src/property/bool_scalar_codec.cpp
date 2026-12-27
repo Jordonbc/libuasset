@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/bool_scalar_codec.h"
 
 #include "format/wire_bits.h"

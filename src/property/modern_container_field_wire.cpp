@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/modern_container_field_wire.h"
 
 #include <string>

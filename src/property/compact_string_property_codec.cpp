@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/compact_string_property_codec.h"
 
 #include <algorithm>

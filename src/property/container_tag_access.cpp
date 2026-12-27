@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "property/container_tag_access.h"
 
 #include <algorithm>

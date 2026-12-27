@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include "package/package_dependencies.h"
 
 #include "package/package_util.h"
