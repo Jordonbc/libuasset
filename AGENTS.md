@@ -42,7 +42,7 @@
 - Public C ABI C11-compatible, internals C++23. Support Linux/Windows, static/shared;
   never expose third-party types.
 - `include/libuasset/libuasset.h` sole simple API: self-contained (only standard C
-  headers), <=800 physical lines including comments/whitespace, full ordinary semantic
+  headers), <=1000 physical lines including comments/whitespace, full ordinary semantic
   workflow without raw table/payload APIs. No second simple header, transitive docs
   hiding, formatting compression or quality cuts.
 - Advanced/low-level APIs under `include/libuasset/advanced/<domain>/` for `package`,
