@@ -3,15 +3,21 @@
 # Development, intermediate and verification artefacts live under build/;
 # final Debug/Release products live in bin/debug/ and bin/release/.
 # Usage: build_workflows.sh <command> [arguments...]
+# build [-r]
+# build-all [-r]
+# test [-r]
 # sanitize <kind> <compiler>
 # verify <configuration>  (shared|clang|extended|install)
 # build-examples
+# format
 # clean <scope>
 # build-size
 
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+exec 9>>"$repo/.just.lock"
+flock -x 9
 readonly final_products=(libuasset.a libuasset.so libuasset-cli)
 readonly product_configurations=(debug release)
 readonly legacy_product_configurations=(Debug)
@@ -64,6 +70,59 @@ return 0
 fi
 done
 return 1
+}
+
+build_preset_for_args() {
+if [ "$#" -eq 1 ] && [ "$1" = "-r" ]; then
+printf '%s\n' release
+else
+printf '%s\n' default
+fi
+}
+
+configure_and_build() {
+local preset="$1"
+shift
+cd "$repo" || return 1
+cmake --preset "$preset"
+if [ "$#" -gt 0 ]; then
+cmake --build --preset "$preset" --target "$@"
+else
+cmake --build --preset "$preset"
+fi
+}
+
+run_build() {
+local preset
+preset="$(build_preset_for_args "$@")" || return 1
+configure_and_build "$preset"
+}
+
+run_build_all() {
+local preset
+preset="$(build_preset_for_args "$@")" || return 1
+configure_and_build "$preset" all build-tests
+}
+
+run_test() {
+local preset test_preset
+preset="$(build_preset_for_args "$@")" || return 1
+if [ "$preset" = "release" ]; then
+test_preset="release"
+else
+test_preset="normal"
+fi
+configure_and_build "$preset" all build-tests || return 1
+ctest --preset "$test_preset"
+}
+
+run_format() {
+if [ "$#" -ne 0 ]; then
+echo "usage: build_workflows.sh format" >&2
+return 1
+fi
+cd "$repo" || return 1
+find include src tools tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.c' \) -exec clang-format -i {} +
 }
 
 run_sanitize() {
@@ -814,10 +873,14 @@ return "$status"
 command="${1:-}"
 if [ "$#" -gt 0 ]; then shift; fi
 case "$command" in
+build) run_build "$@" ;;
+build-all) run_build_all "$@" ;;
+test) run_test "$@" ;;
 sanitize) run_sanitize "$@" ;;
 verify) run_verify "$@" ;;
 build-examples) run_build_examples "$@" ;;
+format) run_format "$@" ;;
 clean) run_clean "$@" ;;
 build-size) run_build_size "$@" ;;
-*) echo "usage: build_workflows.sh <sanitize|verify|build-examples|clean|build-size> [arguments...]" >&2; exit 1 ;;
+*) echo "usage: build_workflows.sh <build|build-all|test|sanitize|verify|build-examples|format|clean|build-size> [arguments...]" >&2; exit 1 ;;
 esac
