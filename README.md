@@ -1332,12 +1332,11 @@ C++23 test object, not a library header); simple-only behavior is also covered
 by the separate simple API tests. The C11 example in `README.md` is extracted
 and compiled/linked verbatim as
 `libuasset_readme_example` (compile/link only; placeholder paths/properties are
-not executed). The earlier `architecture-definitive-*` install log (verified
-26 Dec 2026, historical, not a release sign-off) passed this check, including
+not executed). The final `architecture-final-verify-install.log` (verified
+27 Dec 2026, not a release sign-off) passed this check, including
 `consumer.run` and README-example compile/link on both variants; the
-semantic reference-edit workflow is covered by its passing test. The final
-verification matrix has not been run for the final tree.
-Temporary work directories are
+semantic reference-edit workflow is covered by its passing test. Earlier
+`architecture-definitive-*` logs are historical. Temporary work directories are
 cleaned on exit; the persistent producer directory remains under
 `build/install-consumer/` for reuse; `just clean-verify` removes the managed
 verification/install-consumer directories. This check validates only when
@@ -1510,13 +1509,15 @@ not change the normal Debug/Release presets or increase normal CI time.
   not specified.
 - **Recorded verification evidence (synthetic fixtures; latest ledger in
   [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)):** the latest
-  `architecture-definitive-*` logs verified 26 Dec 2026 (not a release sign-off)
-record **545/545** Debug, shared, Clang and combined sanitizer tests,
+  `architecture-final-*` logs verified 27 Dec 2026 (not a release sign-off)
+record **547/547** Debug, shared, Clang and combined sanitizer tests,
   **7/7** extended tests, a Release
   build exit 0, the semantic reference-edit workflow test, and a two-variant install log that compiled/ran the installed consumer
   and compiled/linked the README C11 example on both canonical static and shared
   targets. Earlier `architecture-release-*`, `architecture-matrix-*` logs (541/541) and targeted
-  container tests (17/17) are historical checkpoints. Final architecture boundary audit and seam work remain ongoing.
+  container tests (17/17) are historical. The semantic reference-edit workflow
+and the reference-index allocation sweeps are part of the passing tests;
+earlier `architecture-definitive-*` logs are historical.
   The manual 74-package corpus reported in IMPLEMENTATION_STATUS is not
   reproducible from this checkout.
   Synthetic logs do not establish Unreal Editor interoperability, Windows/MSVC, big-endian hosts or exhaustive fuzz coverage.
