@@ -10,6 +10,7 @@
   28, 30 and 31. Preserve historical version gates, unknown bytes and byte-identical
   unchanged round trips. Reject unsupported layouts rather than guessing.
 - Never commit, push or rewrite history. Leave changes for maintainer review.
+- Every non-third-party source file must begin with `// SPDX-License-Identifier: MPL-2.0` (third_party/ excluded).
 - No Python, Perl or Node. Never bypass restrictions with temporary files, alternate
   justfiles, wrappers or indirect execution. Improve authorised workflows where permitted
   or report the blocker. These restrictions apply to every agent.
