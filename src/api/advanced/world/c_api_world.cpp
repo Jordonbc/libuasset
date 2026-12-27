@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 #include <libuasset/advanced/world/world.h>
 
 #include "api/common/c_api_internal.h"
