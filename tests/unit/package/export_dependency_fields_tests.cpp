@@ -159,7 +159,7 @@ libuasset::NameTable make_export_names() {
     libuasset::NameTable names;
     libuasset::NameEntry none;
     none.name = libuasset::FString::from_ascii("None");
-    names.entries().push_back(none);
+    names.push_back(none);
     return names;
 }
 
@@ -191,7 +191,7 @@ void test_export_dependency_fields_wire_gate() {
             CHECK(end_offset == bytes.size());
             CHECK(table.size() == 1U);
             if (table.size() == 1U) {
-                const libuasset::ExportEntry& entry = table.entries()[0];
+                const libuasset::ExportEntry& entry = table[0];
                 CHECK(entry.class_index == kExportClassIndex);
                 CHECK(entry.super_index == kExportSuperIndex);
                 CHECK(entry.template_index == 0);
@@ -333,9 +333,9 @@ void test_full_package_preload_fields_gate() {
             CHECK(loaded->summary.preload_dependency_offset ==
                   (after_gate ? loaded->summary.total_header_size : 0));
             CHECK(loaded->preload_dependencies.empty());
-            CHECK(loaded->exports.entries().size() == 1U);
-            if (loaded->exports.entries().size() == 1U) {
-                const libuasset::ExportEntry& entry = loaded->exports.entries()[0];
+            CHECK(loaded->exports.size() == 1U);
+            if (loaded->exports.size() == 1U) {
+                const libuasset::ExportEntry& entry = loaded->exports[0];
                 CHECK(entry.first_export_dependency == -1);
                 CHECK(entry.serialization_before_serialization_dependencies == 0);
                 CHECK(entry.create_before_serialization_dependencies == 0);
@@ -372,7 +372,7 @@ void test_metadata_fixture_preload_array_both_endian() {
             CHECK(loaded->preload_dependencies[0] ==
                   static_cast<std::int32_t>(kFixturePreloadDependency));
         }
-        for (const libuasset::ExportEntry& entry : loaded->exports.entries()) {
+        for (const libuasset::ExportEntry& entry : loaded->exports) {
             CHECK(entry.first_export_dependency == -1);
             CHECK(entry.serialization_before_serialization_dependencies == 0);
             CHECK(entry.create_before_serialization_dependencies == 0);

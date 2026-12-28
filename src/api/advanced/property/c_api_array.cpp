@@ -15,30 +15,30 @@ using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
 namespace {
-constexpr size_t kCountSize = sizeof(int32_t);
-constexpr const char* kSection = "numeric-array";
+constexpr size_t GCountSize = sizeof(int32_t);
+constexpr const char* GSection = "numeric-array";
 
 uasset_status report(uasset_error* e, uasset_status status, const char* message) {
-    return tagged_error(e, status, message, kSection);
+    return tagged_error(e, status, message, GSection);
 }
 
 bool bytes_needed(const NumericType& type, uint32_t count, size_t& bytes) {
     if (count > ParseLimits{}.max_container_elements ||
         count > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||
-        count > (std::numeric_limits<size_t>::max() - kCountSize) / type.width)
+        count > (std::numeric_limits<size_t>::max() - GCountSize) / type.width)
         return false;
-    bytes = kCountSize + static_cast<size_t>(count) * type.width;
+    bytes = GCountSize + static_cast<size_t>(count) * type.width;
     return true;
 }
 
 uasset_status read_count(const NumericType& type, bool swapped, std::span<const uint8_t> wire,
                          uint32_t& count, uasset_error* error) {
-    if (wire.size() < kCountSize)
+    if (wire.size() < GCountSize)
         return report(error, UASSET_ERROR_MALFORMED_PROPERTY,
                       "Array count is invalid or does not exactly consume the value");
     const NumericType* int32_type = numeric_type_from_public(UASSET_NUMERIC_INT32);
     const ValueResult<NumericValue> value =
-        decode_numeric_scalar(*int32_type, swapped, wire.first(kCountSize));
+        decode_numeric_scalar(*int32_type, swapped, wire.first(GCountSize));
     size_t bytes = 0;
     if (!value || value->value.i32 < 0 ||
         !bytes_needed(type, static_cast<uint32_t>(value->value.i32), bytes) || bytes != wire.size())
@@ -66,11 +66,11 @@ void encode_checked(const NumericType& type, bool swapped, const uasset_numeric_
     value.kind = NumericKind::int32;
     value.value.i32 = static_cast<int32_t>(count);
     (void)encode_numeric_scalar(*numeric_type(NumericKind::int32), swapped, value,
-                                std::span<uint8_t>(wire, kCountSize));
+                                std::span<uint8_t>(wire, GCountSize));
     for (uint32_t i = 0; i < count; ++i)
         (void)encode_numeric_scalar(
             type, swapped, numeric_value_from_public(values[i]),
-            std::span<uint8_t>(wire + kCountSize + i * type.width, type.width));
+            std::span<uint8_t>(wire + GCountSize + i * type.width, type.width));
 }
 
 struct Field {
@@ -91,12 +91,12 @@ ValueResult<Field> find_array(const Package& package, const uasset_tagged_stream
     const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
         return std::unexpected(
-            make_error(ErrorCategory::invalid_argument, "Invalid array ordinal", kSection));
+            make_error(ErrorCategory::invalid_argument, "Invalid array ordinal", GSection));
     const TaggedPropertyTag& tag = tags[ordinal];
     const auto unsupported = [] {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag is not a supported standard numeric array",
-                                          kSection));
+                                          GSection));
     };
     if (tag.root_type_name != "ArrayProperty" || !tag.has_value_bytes || tag.has_unknown_flags ||
         tag.has_binary_or_native_serialize ||
@@ -141,7 +141,7 @@ uasset_status uasset_numeric_array_wire_size(uint32_t kind, uint32_t count, size
             *out_size = size;
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
@@ -164,8 +164,8 @@ uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const 
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Array output is too small");
             if (values)
                 for (uint32_t i = 0; i < count; ++i) {
-                    const auto decoded = decode_numeric_scalar(
-                        *type, swapped != 0, {data + kCountSize + i * type->width, type->width});
+                    const ValueResult<NumericValue> decoded = decode_numeric_scalar(
+                        *type, swapped != 0, {data + GCountSize + i * type->width, type->width});
                     if (!decoded)
                         return set_error(error, decoded.error());
                     values[i] = public_numeric_value(*decoded);
@@ -173,7 +173,7 @@ uasset_status uasset_numeric_array_decode(uint32_t kind, uint8_t swapped, const 
             *out_count = count;
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped,
@@ -191,7 +191,7 @@ uasset_status uasset_numeric_array_encode(uint32_t kind, uint8_t swapped,
             encode_checked(*type, swapped != 0, values, count, out);
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_get_numeric_array(uasset_package* package,
@@ -215,7 +215,7 @@ uasset_status uasset_package_get_numeric_array(uasset_package* package,
                 *out_kind = public_numeric_kind(field->type->kind);
             return status;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_set_numeric_array(uasset_package* package,
@@ -247,11 +247,11 @@ uasset_status uasset_package_set_numeric_array(uasset_package* package,
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             encode_checked(*field->type, swapped, values, count,
                            replacement.data() + field->offset);
-            const auto& entry = package->package.exports.entries()[range->export_index];
+            const ExportEntry& entry = package->package.exports[range->export_index];
             const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
             return result ? UASSET_OK : set_error(error, result.error());
         },
-        kSection);
+        GSection);
 }

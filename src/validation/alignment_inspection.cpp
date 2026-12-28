@@ -10,9 +10,9 @@ namespace libuasset {
 namespace {
 
 /** Documented offset-table start alignment in bytes. */
-constexpr std::uint64_t kFourByteAlignment = 4U;
+constexpr std::uint64_t GFourByteAlignment = 4U;
 /** Mask used for 4-byte alignment arithmetic. */
-constexpr std::uint64_t kFourByteAlignmentMask = kFourByteAlignment - 1U;
+constexpr std::uint64_t GFourByteAlignmentMask = GFourByteAlignment - 1U;
 /** Error section associated with alignment validation. */
 constexpr const char* GAlignmentSection = "alignment-inspection";
 
@@ -54,10 +54,10 @@ void add_section_span(std::vector<AlignmentSpan>& spans, const SectionRange& ran
 
 /** Returns the first byte offset after applying 4-byte alignment to value. */
 bool aligned_up(std::uint64_t value, std::uint64_t& out) noexcept {
-    if (value > std::numeric_limits<std::uint64_t>::max() - kFourByteAlignmentMask) {
+    if (value > std::numeric_limits<std::uint64_t>::max() - GFourByteAlignmentMask) {
         return false;
     }
-    out = (value + kFourByteAlignmentMask) & ~kFourByteAlignmentMask;
+    out = (value + GFourByteAlignmentMask) & ~GFourByteAlignmentMask;
     return true;
 }
 
@@ -66,7 +66,7 @@ bool span_alignment_satisfied(const AlignmentSpan& span) noexcept {
     if (span.requirement != AlignmentRequirement::four_byte) {
         return true;
     }
-    return (span.offset & kFourByteAlignmentMask) == 0U;
+    return (span.offset & GFourByteAlignmentMask) == 0U;
 }
 
 /** Returns true when a reported span kind has the optional offset-table block rule. */
@@ -128,7 +128,7 @@ void add_offset_table_spans(const Package& package, std::vector<AlignmentSpan>& 
 
 /** Appends export payload spans from original offsets or parsed entries. */
 void add_export_payload_spans(const Package& package, std::vector<AlignmentSpan>& spans) {
-    const std::size_t export_count = package.exports.entries().size();
+    const std::size_t export_count = package.exports.size();
     const bool have_original = package.original_export_offsets.size() == export_count &&
                                package.original_export_sizes.size() == export_count;
     for (std::size_t index = 0U; index < export_count; ++index) {
@@ -141,7 +141,7 @@ void add_export_payload_spans(const Package& package, std::vector<AlignmentSpan>
             offset_value = package.original_export_offsets[index];
             size_value = package.original_export_sizes[index];
         } else {
-            const ExportEntry& entry = package.exports.entries()[index];
+            const ExportEntry& entry = package.exports[index];
             offset_value = entry.serial_offset;
             size_value = entry.serial_size;
         }

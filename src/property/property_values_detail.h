@@ -23,6 +23,34 @@ inline constexpr std::size_t GValueValidationPhysicalDepth = 256U;
 /** Independent physical node-visit budget for one semantic validation traversal. */
 inline constexpr std::size_t GValueValidationPhysicalNodes = 1U << 17;
 
+/** Diagnostic section for property type descriptor validation and adaptation errors. */
+inline constexpr const char* GDescriptorSection = "property-type-descriptor";
+/** Maximum nesting depth accepted for one property type descriptor. */
+inline constexpr std::size_t GMaxDescriptorDepth = 32U;
+/** Maximum node count accepted for one property type descriptor tree. */
+inline constexpr std::size_t GMaxDescriptorNodes = 4096U;
+/** Maximum byte length accepted for one descriptor type name. */
+inline constexpr std::size_t GMaxTypeNameBytes = 256U;
+/** Maximum child count accepted for one property type descriptor node. */
+inline constexpr std::uint32_t GMaxDescriptorChildren = 8U;
+
+/**
+ * Builds an invalid_argument error for a property type descriptor failure.
+ *
+ * @param message Diagnostic message to attach.
+ * @return Error with the shared descriptor section.
+ */
+Error descriptor_error(const char* message);
+
+/**
+ * Scans a bounded descriptor type name without reading past its limit.
+ *
+ * @param text NUL-terminated type name, or null.
+ * @param out Receives the name view when valid.
+ * @return True when text is non-empty and NUL-terminated within the byte limit.
+ */
+bool bounded_descriptor_type_name(const char* text, std::string_view& out) noexcept;
+
 /** Builds a tagged decoded-value node-budget unsupported-operation error. */
 inline Error value_node_limit_error(const char* message, std::string section) {
     Error error = make_error(ErrorCategory::unsupported_operation, message, std::move(section));

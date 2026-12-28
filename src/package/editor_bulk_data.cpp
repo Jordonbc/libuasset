@@ -90,7 +90,7 @@ EditorBulkPlacement classify_decoded_editor_bulk(const EditorBulkDataInfo& decod
 ValueResult<std::pair<std::uint64_t, std::uint64_t>>
 inline_export_span(const Package& package, std::uint64_t record_start,
                    std::uint64_t stream_position) {
-    for (const ExportEntry& entry : package.exports.entries()) {
+    for (const ExportEntry& entry : package.exports) {
         if (entry.serial_offset < 0 || entry.serial_size < 0) {
             continue;
         }

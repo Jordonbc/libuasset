@@ -89,9 +89,9 @@ void fill_c_string_view(const char* text, uasset_fstring_view& out) noexcept {
 }
 
 /** Serialized localization metadata type discriminators. */
-constexpr std::int32_t kLocMetadataTypeString = 2;
-constexpr std::int32_t kLocMetadataTypeArray = 3;
-constexpr std::int32_t kLocMetadataTypeObject = 4;
+constexpr std::int32_t GLocMetadataTypeString = 2;
+constexpr std::int32_t GLocMetadataTypeArray = 3;
+constexpr std::int32_t GLocMetadataTypeObject = 4;
 
 /** Fills a public localization metadata node summary. */
 void fill_loc_metadata_info(uasset_loc_metadata_value_info* out_info, std::int32_t type,
@@ -582,15 +582,15 @@ uasset_status uasset_package_get_gatherable_text_metadata_views(
                     const libuasset::LocMetadataObject::Entry& entry = object->entries[index];
                     if (last) {
                         const std::size_t entry_count =
-                            entry.type == kLocMetadataTypeObject && entry.object_value
+                            entry.type == GLocMetadataTypeObject && entry.object_value
                                 ? entry.object_value->entries.size()
                                 : 0U;
                         const std::size_t element_count =
-                            entry.type == kLocMetadataTypeArray ? entry.array_values.size() : 0U;
+                            entry.type == GLocMetadataTypeArray ? entry.array_values.size() : 0U;
                         fill_loc_metadata_info(&info, entry.type, entry.bool_value, entry_count,
                                                element_count);
                         fill_fstring_view(entry.key, key_view);
-                        if (entry.type == kLocMetadataTypeString) {
+                        if (entry.type == GLocMetadataTypeString) {
                             fill_fstring_view(entry.string_value, string_view);
                         } else {
                             fill_empty_view(string_view);
@@ -600,14 +600,14 @@ uasset_status uasset_package_get_gatherable_text_metadata_views(
                         *out_string = string_view;
                         return UASSET_OK;
                     }
-                    if (entry.type == kLocMetadataTypeObject) {
+                    if (entry.type == GLocMetadataTypeObject) {
                         if (!entry.object_value) {
                             return invalid_view(
                                 error, "Localization metadata path traverses an empty object");
                         }
                         object = entry.object_value.get();
                         in_object = true;
-                    } else if (entry.type == kLocMetadataTypeArray) {
+                    } else if (entry.type == GLocMetadataTypeArray) {
                         array = &entry.array_values;
                         in_object = false;
                     } else {
@@ -622,14 +622,14 @@ uasset_status uasset_package_get_gatherable_text_metadata_views(
                 const libuasset::LocMetadataValue& value = (*array)[index];
                 if (last) {
                     const std::size_t entry_count =
-                        value.type == kLocMetadataTypeObject && value.object_value
+                        value.type == GLocMetadataTypeObject && value.object_value
                             ? value.object_value->entries.size()
                             : 0U;
                     const std::size_t element_count =
-                        value.type == kLocMetadataTypeArray ? value.array_values.size() : 0U;
+                        value.type == GLocMetadataTypeArray ? value.array_values.size() : 0U;
                     fill_loc_metadata_info(&info, value.type, value.bool_value, entry_count,
                                            element_count);
-                    if (value.type == kLocMetadataTypeString) {
+                    if (value.type == GLocMetadataTypeString) {
                         fill_fstring_view(value.string_value, string_view);
                     } else {
                         fill_empty_view(string_view);
@@ -639,14 +639,14 @@ uasset_status uasset_package_get_gatherable_text_metadata_views(
                     *out_string = string_view;
                     return UASSET_OK;
                 }
-                if (value.type == kLocMetadataTypeObject) {
+                if (value.type == GLocMetadataTypeObject) {
                     if (!value.object_value) {
                         return invalid_view(error,
                                             "Localization metadata path traverses an empty object");
                     }
                     object = value.object_value.get();
                     in_object = true;
-                } else if (value.type == kLocMetadataTypeArray) {
+                } else if (value.type == GLocMetadataTypeArray) {
                     array = &value.array_values;
                     in_object = false;
                 } else {
@@ -714,7 +714,8 @@ uasset_status uasset_package_get_engine_version_branch_view(const uasset_package
             if (package == nullptr || out == nullptr) {
                 return invalid_view(error, "Package and output view must be non-NULL");
             }
-            const auto kind_bits = enum_storage_bits(kind);
+            const std::underlying_type_t<uasset_engine_version_kind> kind_bits =
+                enum_storage_bits(kind);
             if (kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
                                  UASSET_ENGINE_VERSION_SAVED) &&
                 kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(

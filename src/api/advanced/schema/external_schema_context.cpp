@@ -206,8 +206,8 @@ void append_summary_state(std::vector<std::uint8_t>& out,
 
 /** Appends all package name-table entries. */
 void append_name_table(std::vector<std::uint8_t>& out, const libuasset::NameTable& names) {
-    append_u64(out, names.entries().size());
-    for (const libuasset::NameEntry& entry : names.entries()) {
+    append_u64(out, names.size());
+    for (const libuasset::NameEntry& entry : names) {
         append_fstring(out, entry.name);
         append_u32(out, entry.non_case_preserving_hash);
         append_u32(out, entry.case_preserving_hash);
@@ -217,8 +217,8 @@ void append_name_table(std::vector<std::uint8_t>& out, const libuasset::NameTabl
 
 /** Appends all import-table entries. */
 void append_import_table(std::vector<std::uint8_t>& out, const libuasset::ImportTable& imports) {
-    append_u64(out, imports.entries().size());
-    for (const libuasset::ImportEntry& entry : imports.entries()) {
+    append_u64(out, imports.size());
+    for (const libuasset::ImportEntry& entry : imports) {
         append_name_ref(out, entry.class_package);
         append_name_ref(out, entry.class_name);
         append_i32(out, entry.outer_index);
@@ -231,8 +231,8 @@ void append_import_table(std::vector<std::uint8_t>& out, const libuasset::Import
 
 /** Appends all export-table entries. */
 void append_export_table(std::vector<std::uint8_t>& out, const libuasset::ExportTable& exports) {
-    append_u64(out, exports.entries().size());
-    for (const libuasset::ExportEntry& entry : exports.entries()) {
+    append_u64(out, exports.size());
+    for (const libuasset::ExportEntry& entry : exports) {
         append_i32(out, entry.class_index);
         append_i32(out, entry.super_index);
         append_i32(out, entry.template_index);
@@ -267,8 +267,8 @@ void append_export_table(std::vector<std::uint8_t>& out, const libuasset::Export
 
 /** Appends every export payload visible through Package::get_export_payload. */
 void append_export_payloads(std::vector<std::uint8_t>& out, const libuasset::Package& package) {
-    append_u64(out, package.exports.entries().size());
-    for (std::uint32_t index = 0U; index < package.exports.entries().size(); ++index) {
+    append_u64(out, package.exports.size());
+    for (std::uint32_t index = 0U; index < package.exports.size(); ++index) {
         std::span<const std::uint8_t> payload;
         const bool available = package.get_export_payload(index, payload);
         append_bool(out, available);
@@ -317,8 +317,8 @@ ExternalSchemaResolutionCacheKey make_cache_key(const libuasset::Package& packag
     ExternalSchemaResolutionCacheKey key;
     key.package = &package;
     key.reference = reference;
-    key.export_count = package.exports.entries().size();
-    key.import_count = package.imports.entries().size();
+    key.export_count = package.exports.size();
+    key.import_count = package.imports.size();
     key.name_count = package.names.size();
     if (!package.summary.package_name.is_semantically_empty()) {
         key.package_name = package.summary.package_name.to_utf8();

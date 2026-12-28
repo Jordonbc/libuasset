@@ -125,11 +125,11 @@ uasset_status uasset_package_inspect_static_mesh_export(const uasset_package* pa
                                     "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {

@@ -13,10 +13,10 @@ namespace libuasset {
 namespace {
 
 /** Initial generation count assigned to programmatic packages. */
-constexpr std::int32_t kInitialGenerationCount = 1;
+constexpr std::int32_t GInitialGenerationCount = 1;
 
 /** Sentinel marking an absent optional offset or count. */
-constexpr std::int32_t kAbsentOffset = -1;
+constexpr std::int32_t GAbsentOffset = -1;
 
 } // namespace
 
@@ -26,9 +26,9 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
     if (summary.compression_flags != 0U || !summary.compressed_chunks.empty()) {
         return false;
     }
-    summary.name_count = static_cast<std::int32_t>(package.names.entries().size());
-    summary.import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    summary.export_count = static_cast<std::int32_t>(package.exports.entries().size());
+    summary.name_count = static_cast<std::int32_t>(package.names.size());
+    summary.import_count = static_cast<std::int32_t>(package.imports.size());
+    summary.export_count = static_cast<std::int32_t>(package.exports.size());
     summary.soft_object_paths_count =
         static_cast<std::int32_t>(package.soft_object_paths.entries.size());
     summary.gatherable_text_data_count =
@@ -37,7 +37,7 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
         static_cast<std::int32_t>(package.soft_package_references.references.size());
     summary.import_type_hierarchies_count =
         static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());
-    summary.generation_count = kInitialGenerationCount;
+    summary.generation_count = GInitialGenerationCount;
     summary.generations = {
         GenerationInfo{summary.export_count, summary.name_count},
     };
@@ -54,9 +54,9 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
     summary.legacy_chunk_id = 0;
     summary.compression_flags = 0;
     summary.compressed_chunks.clear();
-    summary.data_resource_offset = kAbsentOffset;
-    summary.preload_dependency_count = kAbsentOffset;
-    summary.payload_toc_offset = kAbsentOffset;
+    summary.data_resource_offset = GAbsentOffset;
+    summary.preload_dependency_count = GAbsentOffset;
+    summary.payload_toc_offset = GAbsentOffset;
     summary.names_referenced_from_export_data_count =
         versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData) ? summary.name_count : 0;
     if (!summary.has_saved_by_engine_version) {

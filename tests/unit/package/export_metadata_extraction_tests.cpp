@@ -61,7 +61,7 @@ void test_malformed_script_spans_and_streams() {
         return;
     }
     libuasset::Package package = *loaded;
-    libuasset::ExportEntry& entry = package.exports.entries()[0];
+    libuasset::ExportEntry& entry = package.exports[0];
     const std::int64_t original_end = entry.script_serialization_end_offset;
 
     entry.has_script_offsets = false;

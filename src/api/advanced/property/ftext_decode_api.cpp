@@ -227,7 +227,8 @@ bind_named_format_key_decoder(const uasset_ftext_named_format_hook* hook) {
     decoder.callback = [](void* user_data, std::span<const std::uint8_t> wire,
                           std::string& key_text, std::size_t& consumed, const char* section,
                           std::uint64_t offset) -> Status {
-        const auto* source = static_cast<const uasset_ftext_named_format_hook*>(user_data);
+        const uasset_ftext_named_format_hook* source =
+            static_cast<const uasset_ftext_named_format_hook*>(user_data);
         OwnedUassetString public_key;
         uasset_error hook_error{};
         std::size_t used = 0U;

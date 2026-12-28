@@ -24,7 +24,7 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated audio asset inspection. */
-constexpr const char* kAudioSection = "audio-assets";
+constexpr const char* GAudioSection = "audio-assets";
 
 } // namespace
 
@@ -37,12 +37,12 @@ uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* da
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input bytes and outputs are required", kAudioSection);
+                                    "Input bytes and outputs are required", GAudioSection);
             }
             const ValueResult<libuasset::asset_wire::SoundWaveNativeTail> decoded =
                 libuasset::asset_wire::decode_sound_wave_native_tail(
                     swapped != 0U, std::span<const std::uint8_t>(data, size),
-                    has_legacy_compression_name != 0U, kAudioSection);
+                    has_legacy_compression_name != 0U, GAudioSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -72,7 +72,7 @@ uasset_status uasset_sound_wave_native_decode(uint8_t swapped, const uint8_t* da
             *out_consumed = size;
             return UASSET_OK;
         },
-        kAudioSection, "Unexpected USoundWave native decode failure");
+        GAudioSection, "Unexpected USoundWave native decode failure");
 }
 
 uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native_info* info,
@@ -82,16 +82,16 @@ uasset_status uasset_sound_wave_validate_uncooked(const uasset_sound_wave_native
         [&]() -> uasset_status {
             if (info == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "SoundWave info is required", kAudioSection);
+                                    "SoundWave info is required", GAudioSection);
             }
             if (info->is_cooked != 0U) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_COOKED,
                                     "Cooked USoundWave native data is outside uncooked scope",
-                                    kAudioSection);
+                                    GAudioSection);
             }
             return UASSET_OK;
         },
-        kAudioSection, "Unexpected USoundWave uncooked validation failure");
+        GAudioSection, "Unexpected USoundWave uncooked validation failure");
 }
 
 uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
@@ -103,12 +103,12 @@ uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* dat
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input bytes and outputs are required", kAudioSection);
+                                    "Input bytes and outputs are required", GAudioSection);
             }
             const ValueResult<libuasset::asset_wire::SoundCuePrefix> decoded =
                 libuasset::asset_wire::decode_sound_cue_prefix(
                     swapped != 0U, std::span<const std::uint8_t>(data, size),
-                    has_strip_and_graph_gate != 0U, kAudioSection);
+                    has_strip_and_graph_gate != 0U, GAudioSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -126,7 +126,7 @@ uasset_status uasset_sound_cue_native_decode(uint8_t swapped, const uint8_t* dat
             *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
-        kAudioSection, "Unexpected sound cue native decode failure");
+        GAudioSection, "Unexpected sound cue native decode failure");
 }
 
 uasset_status uasset_audio_asset_classify(const char* class_path,
@@ -137,7 +137,7 @@ uasset_status uasset_audio_asset_classify(const char* class_path,
         [&]() -> uasset_status {
             if (class_path == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Class path and output are required", kAudioSection);
+                                    "Class path and output are required", GAudioSection);
             }
             uasset_asset_class_info base;
             std::memset(&base, 0, sizeof(base));
@@ -151,7 +151,7 @@ uasset_status uasset_audio_asset_classify(const char* class_path,
                 return make_error_status(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                          libuasset::ErrorCategory::unsupported_operation,
                                          "Class is not a documented audio asset type",
-                                         kAudioSection);
+                                         GAudioSection);
             }
             uasset_audio_asset_composition result;
             std::memset(&result, 0, sizeof(result));
@@ -170,7 +170,7 @@ uasset_status uasset_audio_asset_classify(const char* class_path,
             *out = result;
             return UASSET_OK;
         },
-        kAudioSection, "Unexpected audio asset classification failure");
+        GAudioSection, "Unexpected audio asset classification failure");
 }
 
 uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
@@ -184,14 +184,14 @@ uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", kAudioSection);
+                                    "Package and output are required", GAudioSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kAudioSection);
+                                    "Export index is out of range", GAudioSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -207,7 +207,7 @@ uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", kAudioSection);
+                                    "Export payload is unavailable", GAudioSection);
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
@@ -222,7 +222,7 @@ uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Audio native tail offset exceeds export payload",
-                                    kAudioSection);
+                                    GAudioSection);
             }
             uasset_audio_export_inspection result;
             std::memset(&result, 0, sizeof(result));
@@ -261,5 +261,5 @@ uasset_status uasset_package_inspect_audio_export(const uasset_package* package,
             *out = result;
             return UASSET_OK;
         },
-        kAudioSection, "Unexpected package audio export inspection failure");
+        GAudioSection, "Unexpected package audio export inspection failure");
 }

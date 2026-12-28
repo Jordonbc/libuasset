@@ -72,13 +72,13 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
     result.info.comparison_mode =
         static_cast<std::uint32_t>(case_preserving ? UASSET_NAME_TABLE_COMPARISON_CASE_SENSITIVE
                                                    : UASSET_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
-    result.info.entry_count = static_cast<std::uint32_t>(names.entries().size());
+    result.info.entry_count = static_cast<std::uint32_t>(names.size());
     result.info.hashes_serialized = hashes_serialized ? 1U : 0U;
-    result.entries.reserve(names.entries().size());
+    result.entries.reserve(names.size());
 
     std::map<std::string, NameGroup> groups;
-    for (std::size_t index = 0U; index < names.entries().size(); ++index) {
-        const NameEntry& entry = names.entries()[index];
+    for (std::size_t index = 0U; index < names.size(); ++index) {
+        const NameEntry& entry = names[index];
         EntryAnalysis analysis;
         analysis.info.struct_size =
             static_cast<std::uint32_t>(sizeof(uasset_name_table_entry_diagnostics_info));
@@ -175,7 +175,7 @@ uasset_package_get_name_table_entry_diagnostics(const uasset_package* package, u
 }
 
 uint32_t uasset_package_name_count(uasset_package* package) {
-    return package == nullptr ? 0U : static_cast<uint32_t>(package->package.names.entries().size());
+    return package == nullptr ? 0U : static_cast<uint32_t>(package->package.names.size());
 }
 
 uasset_status uasset_package_get_name(uasset_package* package, uint32_t name_index,

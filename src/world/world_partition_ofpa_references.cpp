@@ -25,8 +25,6 @@ constexpr const char* GActorRoot = "__ExternalActors__";
 constexpr const char* GObjectRoot = "__ExternalObjects__";
 constexpr const char* GContentBundle = "ContentBundle";
 constexpr const char* GEdl = "EDL";
-constexpr std::size_t GOriginalFilenameLength = 21U;
-constexpr std::size_t GReducedFilenameLength = 22U;
 
 /** True when a path is empty or the literal None FName text. */
 bool is_empty_or_none(const std::string& path) noexcept {
@@ -76,13 +74,14 @@ return std::unexpected(make_error(ErrorCategory::malformed_structure,
 const std::string_view base = package_path.substr(slash + 1U);
 std::uint32_t scheme = 0U;
 bool has_scheme = false;
-if (base.size() == GOriginalFilenameLength || base.size() == GReducedFilenameLength) {
 const ValueResult<std::uint32_t> inferred = ofpa_infer_scheme(base);
-if (inferred) {
+if (!inferred) {
+return std::unexpected(make_error(ErrorCategory::malformed_structure,
+"OFPA base filename length is neither 21 nor 22",
+GClassificationSection));
+}
 scheme = *inferred;
 has_scheme = true;
-}
-}
 OfpaPackagePathClassification result;
 const std::size_t after_root = root_pos + root_len;
 const std::string_view content_bundle(GContentBundle);
@@ -100,11 +99,6 @@ kind = OfpaPackageKind::content_bundle;
 package_path[next + edl.size()] == '/')) {
 kind = OfpaPackageKind::edl;
 }
-}
-if (!has_scheme) {
-return std::unexpected(make_error(ErrorCategory::malformed_structure,
-"OFPA base filename length is neither 21 nor 22",
-GClassificationSection));
 }
 result.kind = kind;
 result.scheme = scheme;
@@ -209,12 +203,12 @@ return {};
 Status OfpaExternalReferenceCollector::resolve_import_containing_package(
 std::uint32_t import_index, std::string& out_package) const {
 out_package.clear();
-const std::size_t import_count = package_.imports.entries().size();
+const std::size_t import_count = package_.imports.size();
 if (import_index >= import_count) {
 return std::unexpected(make_error(ErrorCategory::malformed_structure,
 "Import index is outside import table bounds", GSection));
 }
-const std::size_t export_count = package_.exports.entries().size();
+const std::size_t export_count = package_.exports.size();
 std::set<std::int64_t> visited;
 std::int64_t current = -static_cast<std::int64_t>(import_index) - 1;
 while (current < 0) {
@@ -227,7 +221,7 @@ if (!visited.insert(current).second) {
 return std::unexpected(make_error(ErrorCategory::malformed_structure,
 "Import outer chain cycles", GSection));
 }
-const ImportEntry& entry = package_.imports.entries()[index];
+const ImportEntry& entry = package_.imports[index];
 if (entry.has_package_name && !package_.names.is_none(entry.package_name)) {
 const ValueResult<std::string> name = resolve_name_ref(package_, entry.package_name);
 if (!name) {
@@ -256,7 +250,7 @@ return {};
 
 Status OfpaExternalReferenceCollector::collect_import_references() {
 const std::uint32_t count =
-static_cast<std::uint32_t>(package_.imports.entries().size());
+static_cast<std::uint32_t>(package_.imports.size());
 for (std::uint32_t index = 0U; index < count; ++index) {
 std::string package_path;
 const Status resolved = resolve_import_containing_package(index, package_path);

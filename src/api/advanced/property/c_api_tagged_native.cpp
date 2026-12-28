@@ -242,7 +242,7 @@ uasset_status write_property(uasset_package* package, const uasset_tagged_stream
                 return UASSET_OK;
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             std::copy_n(bytes.data(), expected, replacement.data() + field->offset);
-            const ExportEntry& entry = package->package.exports.entries()[range->export_index];
+            const ExportEntry& entry = package->package.exports[range->export_index];
             const Status applied = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);

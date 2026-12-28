@@ -13,19 +13,19 @@ namespace libuasset {
 namespace {
 
 /** Serialized size of the 32-bit package file tag in bytes. */
-constexpr std::size_t kPackageTagSizeBytes = 4U;
+constexpr std::size_t GPackageTagSizeBytes = 4U;
 /** Legacy format value that omits the LegacyUE3Version field. */
-constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
+constexpr std::int32_t GLegacyVersionWithoutUE3Field = -4;
 /** Legacy format value at or below which the UE5 version field is present. */
-constexpr std::int32_t kFirstLegacyVersionWithUE5Field = -8;
+constexpr std::int32_t GFirstLegacyVersionWithUE5Field = -8;
 /** Serialized SavedHash byte count. */
-constexpr std::uint64_t kSavedHashBytes = 20U;
+constexpr std::uint64_t GSavedHashBytes = 20U;
 
 } // namespace
 
 Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
                                       const ParseLimits& limits) {
-    if (bytes.size() < kPackageTagSizeBytes) {
+    if (bytes.size() < GPackageTagSizeBytes) {
         return {};
     }
     BinaryReader reader(bytes);
@@ -52,7 +52,7 @@ Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
     if (legacy_version >= 0 || legacy_version < kOldestSupportedLegacyFileVersion) {
         return {};
     }
-    if (legacy_version != kLegacyVersionWithoutUE3Field) {
+    if (legacy_version != GLegacyVersionWithoutUE3Field) {
         std::int32_t legacy_ue3_version = 0;
         if (!reader.read_i32(legacy_ue3_version)) {
             return {};
@@ -63,7 +63,7 @@ Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
     if (!reader.read_i32(ue4_version)) {
         return {};
     }
-    const bool ue5_field_present = legacy_version <= kFirstLegacyVersionWithUE5Field;
+    const bool ue5_field_present = legacy_version <= GFirstLegacyVersionWithUE5Field;
     std::int32_t ue5_version = 0;
     if (ue5_field_present && !reader.read_i32(ue5_version)) {
         return {};
@@ -87,7 +87,7 @@ Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
     }
 
     if (ue5_version >= ue5_version::kPackageSavedHash) {
-        if (!reader.skip(kSavedHashBytes)) {
+        if (!reader.skip(GSavedHashBytes)) {
             return {};
         }
         std::int32_t total_header_size = 0;

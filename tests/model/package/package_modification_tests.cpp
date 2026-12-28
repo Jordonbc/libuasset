@@ -47,7 +47,7 @@ struct PackageUnderTest {
             RC_ASSERT(payload.size() == expected.exports[index].payload.size());
             RC_ASSERT(std::equal(payload.begin(), payload.end(),
                                  expected.exports[index].payload.begin()));
-            const ExportEntry& entry = package.exports.entries()[index];
+            const ExportEntry& entry = package.exports[index];
             RC_ASSERT(entry.serial_size ==
                       static_cast<std::int64_t>(expected.exports[index].payload.size()));
             RC_ASSERT(entry.has_script_offsets);
@@ -94,7 +94,7 @@ bool initialize_package(PackageState& model, PackageUnderTest& sut) {
     }
     ExportState export_state;
     export_state.payload.assign(payload.begin(), payload.end());
-    export_state.script_end = sut.package.exports.entries()[0].script_serialization_end_offset;
+    export_state.script_end = sut.package.exports[0].script_serialization_end_offset;
     model.exports.push_back(std::move(export_state));
     model.package_flags = sut.package.summary.package_flags;
     return true;

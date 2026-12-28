@@ -249,7 +249,7 @@ Status edit_tagged_stream(Package& source, std::uint32_t export_index, std::uint
     if (!frame) {
         return std::unexpected(frame.error());
     }
-    const ExportEntry original_entry = source.exports.entries()[export_index];
+    const ExportEntry original_entry = source.exports[export_index];
     const std::span<const std::uint8_t> old_payload = frame->payload;
     const Status old_proof = prove_offset_independent_uobject(source, original_entry, old_payload);
     if (!old_proof) {

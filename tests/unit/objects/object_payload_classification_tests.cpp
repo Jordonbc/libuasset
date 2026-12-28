@@ -201,7 +201,7 @@ void test_missing_context(void) {
         makePackage(1018, "/Script/CoreUObject", "Object", -2, payload, true, 0, 0, 0U);
     CHECK(missing_fields != nullptr);
     if (missing_fields) {
-        missing_fields->package.exports.entries()[0].has_script_offsets = false;
+        missing_fields->package.exports[0].has_script_offsets = false;
         uasset_error detail{};
         CHECK(classify_state(missing_fields.get(), &detail) == UASSET_EXPORT_PAYLOAD_MALFORMED);
         CHECK(detail.code != UASSET_OK);

@@ -22,61 +22,61 @@ bool summary_filter_fields_present_after_flags(const PackageSummary& summary, Bi
 namespace {
 
 /** Serialized size of a 32-bit field in bytes. */
-constexpr std::uint64_t kInt32SizeBytes = 4U;
+constexpr std::uint64_t GInt32SizeBytes = 4U;
 /** Minimum serialized size of an FString (length prefix) in bytes. */
-constexpr std::uint64_t kFStringMinimumSizeBytes = 4U;
+constexpr std::uint64_t GFStringMinimumSizeBytes = 4U;
 /** Serialized size of a legacy CompressedChunk (four 32-bit fields) in bytes. */
-constexpr std::uint64_t kCompressedChunkSizeBytes = 16U;
+constexpr std::uint64_t GCompressedChunkSizeBytes = 16U;
 /** Serialized size of one generation record (two 32-bit fields) in bytes. */
-constexpr std::uint64_t kGenerationRecordSizeBytes = 8U;
+constexpr std::uint64_t GGenerationRecordSizeBytes = 8U;
 /** Size of the SavedHash digest in bytes. */
-constexpr std::size_t kSavedHashSize = 20U;
+constexpr std::size_t GSavedHashSize = 20U;
 /** Number of 32-bit words in a Guid. */
-constexpr std::size_t kGuidWordCount = 4U;
+constexpr std::size_t GGuidWordCount = 4U;
 /** Size of one Guid word in bytes. */
-constexpr std::size_t kGuidWordSizeBytes = 4U;
+constexpr std::size_t GGuidWordSizeBytes = 4U;
 /** Bits per byte. */
-constexpr unsigned kBitsPerByte = 8U;
+constexpr unsigned GBitsPerByte = 8U;
 /** Shift for the second byte in a little-endian word. */
-constexpr unsigned kByteShift1 = kBitsPerByte;
+constexpr unsigned GByteShift1 = GBitsPerByte;
 /** Shift for the third byte in a little-endian word. */
-constexpr unsigned kByteShift2 = kBitsPerByte * 2U;
+constexpr unsigned GByteShift2 = GBitsPerByte * 2U;
 /** Shift for the fourth byte in a little-endian word. */
-constexpr unsigned kByteShift3 = kBitsPerByte * 3U;
+constexpr unsigned GByteShift3 = GBitsPerByte * 3U;
 /** Mask extracting one byte from a wider value. */
-constexpr std::uint32_t kByteMask = 0xFFU;
+constexpr std::uint32_t GByteMask = 0xFFU;
 /** Offset of the legacy file version field in the summary. */
-constexpr std::uint64_t kLegacyVersionFieldOffset = 4U;
+constexpr std::uint64_t GLegacyVersionFieldOffset = 4U;
 /** Offset of the UE4 version field in the summary. */
-constexpr std::uint64_t kUE4VersionFieldOffset = 12U;
+constexpr std::uint64_t GUE4VersionFieldOffset = 12U;
 /** Offset of the UE5 version field in the summary. */
-constexpr std::uint64_t kUE5VersionFieldOffset = 16U;
+constexpr std::uint64_t GUE5VersionFieldOffset = 16U;
 /** Offset of the licensee version field in the summary. */
-constexpr std::uint64_t kLicenseeVersionFieldOffset = 20U;
+constexpr std::uint64_t GLicenseeVersionFieldOffset = 20U;
 /** Sentinel stored for absent offsets and counts in the summary. */
-constexpr std::int32_t kAbsentOffsetSentinel = -1;
+constexpr std::int32_t GAbsentOffsetSentinel = -1;
 /** Legacy file version value whose summary omits the UE3 version field. */
-constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
+constexpr std::int32_t GLegacyVersionWithoutUE3Field = -4;
 /** Legacy file version at or below which the UE5 version field is present. */
-constexpr std::int32_t kFirstLegacyVersionWithUE5Field = -8;
+constexpr std::int32_t GFirstLegacyVersionWithUE5Field = -8;
 /** Legacy file version above which texture allocations are serialized. */
-constexpr std::int32_t kLegacyVersionWithTextureAllocations = -7;
+constexpr std::int32_t GLegacyVersionWithTextureAllocations = -7;
 /** Historical engine major version affected by the licensee correction. */
-constexpr std::int32_t kHistoricalCorrectionMajor = 4;
+constexpr std::int32_t GHistoricalCorrectionMajor = 4;
 /** Historical engine minor version affected by the licensee correction. */
-constexpr std::int32_t kHistoricalCorrectionMinor = 26;
+constexpr std::int32_t GHistoricalCorrectionMinor = 26;
 /** High bit marking the licensee flag in the historical changelist. */
-constexpr std::uint32_t kLicenseeFlagHighBit = 0x80000000U;
+constexpr std::uint32_t GLicenseeFlagHighBit = 0x80000000U;
 /** Mask clearing the licensee flag from the historical changelist. */
-constexpr std::uint32_t kLicenseeChangelistMask = 0x7FFFFFFFU;
+constexpr std::uint32_t GLicenseeChangelistMask = 0x7FFFFFFFU;
 /** Minimum changelist affected by the historical licensee correction. */
-constexpr std::uint32_t kHistoricalCorrectionMinChangelist = 12740027U;
+constexpr std::uint32_t GHistoricalCorrectionMinChangelist = 12740027U;
 /** Number of hexadecimal digits used to format a uint32. */
-constexpr int kHexU32DigitCount = 8;
+constexpr int GHexU32DigitCount = 8;
 /** Number of bits per hexadecimal digit. */
-constexpr unsigned kHexNibbleBits = 4U;
+constexpr unsigned GHexNibbleBits = 4U;
 /** Mask extracting one hexadecimal digit. */
-constexpr std::uint32_t kHexNibbleMask = 0xFU;
+constexpr std::uint32_t GHexNibbleMask = 0xFU;
 
 /** Builds a summary diagnostic with structured path/limit fields. */
 Error make_summary_error(ErrorCategory category, std::string message, std::uint64_t offset,
@@ -95,11 +95,11 @@ Error make_summary_error(ErrorCategory category, std::string message, std::uint6
  */
 void apply_historical_engine_version_correction(EngineVersion& version, std::int32_t ue4_version) {
     if (ue4_version < ue4_version::kCorrectLicenseeFlag &&
-        version.major == kHistoricalCorrectionMajor &&
-        version.minor == kHistoricalCorrectionMinor && version.patch == 0 &&
-        (version.changelist & kLicenseeFlagHighBit) != 0U &&
-        (version.changelist & kLicenseeChangelistMask) >= kHistoricalCorrectionMinChangelist) {
-        version.changelist &= kLicenseeChangelistMask;
+        version.major == GHistoricalCorrectionMajor &&
+        version.minor == GHistoricalCorrectionMinor && version.patch == 0 &&
+        (version.changelist & GLicenseeFlagHighBit) != 0U &&
+        (version.changelist & GLicenseeChangelistMask) >= GHistoricalCorrectionMinChangelist) {
+        version.changelist &= GLicenseeChangelistMask;
     }
 }
 
@@ -111,10 +111,10 @@ void apply_historical_engine_version_correction(EngineVersion& version, std::int
  */
 std::string hex_u32(std::uint32_t value) {
     static constexpr char kDigits[] = "0123456789abcdef";
-    std::string out(static_cast<std::size_t>(kHexU32DigitCount), '0');
-    for (int index = kHexU32DigitCount - 1; index >= 0; --index) {
-        out[static_cast<std::size_t>(kHexU32DigitCount - 1 - index)] =
-            kDigits[(value >> (static_cast<unsigned>(index) * kHexNibbleBits)) & kHexNibbleMask];
+    std::string out(static_cast<std::size_t>(GHexU32DigitCount), '0');
+    for (int index = GHexU32DigitCount - 1; index >= 0; --index) {
+        out[static_cast<std::size_t>(GHexU32DigitCount - 1 - index)] =
+            kDigits[(value >> (static_cast<unsigned>(index) * GHexNibbleBits)) & GHexNibbleMask];
     }
     return out;
 }
@@ -139,9 +139,9 @@ PackageSummary make_default_summary() {
     summary.saved_by_engine_version = EngineVersion{};
     summary.has_saved_by_engine_version = true;
     summary.has_compatible_with_engine_version = true;
-    summary.preload_dependency_count = kAbsentOffsetSentinel;
-    summary.payload_toc_offset = kAbsentOffsetSentinel;
-    summary.data_resource_offset = kAbsentOffsetSentinel;
+    summary.preload_dependency_count = GAbsentOffsetSentinel;
+    summary.payload_toc_offset = GAbsentOffsetSentinel;
+    summary.data_resource_offset = GAbsentOffsetSentinel;
     summary.name_count = 0;
     summary.export_count = 0;
     summary.import_count = 0;
@@ -190,18 +190,18 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             ErrorCategory::unsupported_version,
             "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
                 " is a legacy pre-UE4 package format and is unsupported",
-            kLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
+            GLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
     if (summary.versions.legacy_file_version < kOldestSupportedLegacyFileVersion) {
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
                 " is newer than supported format generation -9",
-            kLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
+            GLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
 
     summary.versions.legacy_ue3_field_present =
-        summary.versions.legacy_file_version != kLegacyVersionWithoutUE3Field;
+        summary.versions.legacy_file_version != GLegacyVersionWithoutUE3Field;
     if (summary.versions.legacy_ue3_field_present) {
         status = reader.read_i32(summary.versions.legacy_ue3_version);
         if (!status) {
@@ -216,7 +216,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         return std::unexpected(status.error());
     }
     summary.versions.ue5_field_present =
-        summary.versions.legacy_file_version <= kFirstLegacyVersionWithUE5Field;
+        summary.versions.legacy_file_version <= GFirstLegacyVersionWithUE5Field;
     if (summary.versions.ue5_field_present) {
         status = reader.read_i32(summary.versions.ue5);
         if (!status) {
@@ -237,14 +237,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             ErrorCategory::unsupported_unversioned,
             "All stored global versions are zero (unversioned-native package): FileVersionUE4=0, "
             "FileVersionUE5=0, FileVersionLicenseeUE=0; unsupported",
-            kUE4VersionFieldOffset, "summary.global_versions", "nonzero-global-version-required"));
+            GUE4VersionFieldOffset, "summary.global_versions", "nonzero-global-version-required"));
     }
     if (summary.versions.ue4 < ue4_version::kOldestLoadable) {
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
                 " is below oldest loadable version " + std::to_string(ue4_version::kOldestLoadable),
-            kUE4VersionFieldOffset, "summary.FileVersionUE4",
+            GUE4VersionFieldOffset, "summary.FileVersionUE4",
             "minimum=" + std::to_string(ue4_version::kOldestLoadable)));
     }
     if (summary.versions.ue4 > kMaxSupportedUE4Version) {
@@ -252,7 +252,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) + " is newer than supported " +
                 std::to_string(kMaxSupportedUE4Version),
-            kUE4VersionFieldOffset, "summary.FileVersionUE4",
+            GUE4VersionFieldOffset, "summary.FileVersionUE4",
             "maximum=" + std::to_string(kMaxSupportedUE4Version)));
     }
     if (summary.versions.ue5_field_present &&
@@ -263,7 +263,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "FileVersionUE5 " + std::to_string(summary.versions.ue5) +
                 " is outside supported range " + std::to_string(kFirstUE5Version) + ".." +
                 std::to_string(kMaxSupportedUE5Version),
-            kUE5VersionFieldOffset, "summary.FileVersionUE5",
+            GUE5VersionFieldOffset, "summary.FileVersionUE5",
             "range=" + std::to_string(kFirstUE5Version) + ".." +
                 std::to_string(kMaxSupportedUE5Version)));
     }
@@ -273,7 +273,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "FileVersionLicenseeUE " + std::to_string(summary.versions.licensee) +
                 " is newer than supported stock version " +
                 std::to_string(kMaxSupportedLicenseeVersion),
-            kLicenseeVersionFieldOffset, "summary.FileVersionLicenseeUE",
+            GLicenseeVersionFieldOffset, "summary.FileVersionLicenseeUE",
             "maximum=" + std::to_string(kMaxSupportedLicenseeVersion)));
     }
 
@@ -282,11 +282,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (saved_hash_gate) {
         summary.saved_hash_offset = reader.position();
         const ValueResult<std::span<const std::uint8_t>> hash_bytes =
-            reader.read_span(kSavedHashSize);
+            reader.read_span(GSavedHashSize);
         if (!hash_bytes) {
             return std::unexpected(hash_bytes.error());
         }
-        for (std::size_t index = 0; index < kSavedHashSize; ++index) {
+        for (std::size_t index = 0; index < GSavedHashSize; ++index) {
             summary.saved_hash[index] = (*hash_bytes)[index];
         }
         status = reader.read_i32(summary.total_header_size);
@@ -456,13 +456,13 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             return std::unexpected(status.error());
         }
         summary.saved_hash.fill(0);
-        const std::uint32_t legacy_words[kGuidWordCount] = {
+        const std::uint32_t legacy_words[GGuidWordCount] = {
             summary.legacy_guid.a, summary.legacy_guid.b, summary.legacy_guid.c,
             summary.legacy_guid.d};
-        for (std::size_t word = 0; word < kGuidWordCount; ++word) {
-            for (std::size_t byte = 0; byte < kGuidWordSizeBytes; ++byte) {
-                summary.saved_hash[word * kGuidWordSizeBytes + byte] = static_cast<std::uint8_t>(
-                    (legacy_words[word] >> (byte * kBitsPerByte)) & kByteMask);
+        for (std::size_t word = 0; word < GGuidWordCount; ++word) {
+            for (std::size_t byte = 0; byte < GGuidWordSizeBytes; ++byte) {
+                summary.saved_hash[word * GGuidWordSizeBytes + byte] = static_cast<std::uint8_t>(
+                    (legacy_words[word] >> (byte * GBitsPerByte)) & GByteMask);
             }
         }
     }
@@ -483,24 +483,24 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     } else {
         summary.persistent_guid.a =
             static_cast<std::uint32_t>(summary.saved_hash[0]) |
-            (static_cast<std::uint32_t>(summary.saved_hash[1]) << kByteShift1) |
-            (static_cast<std::uint32_t>(summary.saved_hash[2]) << kByteShift2) |
-            (static_cast<std::uint32_t>(summary.saved_hash[3]) << kByteShift3);
+            (static_cast<std::uint32_t>(summary.saved_hash[1]) << GByteShift1) |
+            (static_cast<std::uint32_t>(summary.saved_hash[2]) << GByteShift2) |
+            (static_cast<std::uint32_t>(summary.saved_hash[3]) << GByteShift3);
         summary.persistent_guid.b =
             static_cast<std::uint32_t>(summary.saved_hash[4]) |
-            (static_cast<std::uint32_t>(summary.saved_hash[5]) << kByteShift1) |
-            (static_cast<std::uint32_t>(summary.saved_hash[6]) << kByteShift2) |
-            (static_cast<std::uint32_t>(summary.saved_hash[7]) << kByteShift3);
+            (static_cast<std::uint32_t>(summary.saved_hash[5]) << GByteShift1) |
+            (static_cast<std::uint32_t>(summary.saved_hash[6]) << GByteShift2) |
+            (static_cast<std::uint32_t>(summary.saved_hash[7]) << GByteShift3);
         summary.persistent_guid.c =
             static_cast<std::uint32_t>(summary.saved_hash[8]) |
-            (static_cast<std::uint32_t>(summary.saved_hash[9]) << kByteShift1) |
-            (static_cast<std::uint32_t>(summary.saved_hash[10]) << kByteShift2) |
-            (static_cast<std::uint32_t>(summary.saved_hash[11]) << kByteShift3);
+            (static_cast<std::uint32_t>(summary.saved_hash[9]) << GByteShift1) |
+            (static_cast<std::uint32_t>(summary.saved_hash[10]) << GByteShift2) |
+            (static_cast<std::uint32_t>(summary.saved_hash[11]) << GByteShift3);
         summary.persistent_guid.d =
             static_cast<std::uint32_t>(summary.saved_hash[12]) |
-            (static_cast<std::uint32_t>(summary.saved_hash[13]) << kByteShift1) |
-            (static_cast<std::uint32_t>(summary.saved_hash[14]) << kByteShift2) |
-            (static_cast<std::uint32_t>(summary.saved_hash[15]) << kByteShift3);
+            (static_cast<std::uint32_t>(summary.saved_hash[13]) << GByteShift1) |
+            (static_cast<std::uint32_t>(summary.saved_hash[14]) << GByteShift2) |
+            (static_cast<std::uint32_t>(summary.saved_hash[15]) << GByteShift3);
     }
 
     status = reader.read_i32(summary.generation_count);
@@ -513,7 +513,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
     if (static_cast<std::uint64_t>(summary.generation_count) > limits.max_section_entries ||
         static_cast<std::uint64_t>(summary.generation_count) >
-            reader.remaining() / kGenerationRecordSizeBytes) {
+            reader.remaining() / GGenerationRecordSizeBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Generation records exceed remaining input", "summary"));
     }
@@ -595,7 +595,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     const std::uint64_t compressed_chunks_offset = reader.position();
     std::int32_t compressed_chunk_count = 0;
     status = read_bounded_collection_count(reader, compressed_chunk_count,
-                                           kCompressedChunkSizeBytes, limits.max_section_entries,
+                                           GCompressedChunkSizeBytes, limits.max_section_entries,
                                            "compressed-chunks", CollectionCountWording::array);
     if (!status) {
         return std::unexpected(status.error());
@@ -638,7 +638,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
 
     std::int32_t cook_count = 0;
     status = read_bounded_collection_count(
-        reader, cook_count, kFStringMinimumSizeBytes, limits.max_section_entries,
+        reader, cook_count, GFStringMinimumSizeBytes, limits.max_section_entries,
         "additional-packages-to-cook", CollectionCountWording::array);
     if (!status) {
         return std::unexpected(status.error());
@@ -652,7 +652,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.additional_packages_to_cook.push_back(std::move(*entry));
     }
 
-    if (summary.versions.legacy_file_version > kLegacyVersionWithTextureAllocations) {
+    if (summary.versions.legacy_file_version > GLegacyVersionWithTextureAllocations) {
         summary.has_num_texture_allocations = true;
         status = reader.read_i32(summary.num_texture_allocations);
         if (!status) {
@@ -676,7 +676,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
     if (versions.ue4_at_least(ue4_version::kChunkIdsArray)) {
         std::int32_t chunk_count = 0;
-        status = read_bounded_collection_count(reader, chunk_count, kInt32SizeBytes,
+        status = read_bounded_collection_count(reader, chunk_count, GInt32SizeBytes,
                                                limits.max_section_entries, "chunk-ids",
                                                CollectionCountWording::array);
         if (!status) {
@@ -712,7 +712,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             return std::unexpected(status.error());
         }
     } else {
-        summary.preload_dependency_count = kAbsentOffsetSentinel;
+        summary.preload_dependency_count = GAbsentOffsetSentinel;
     }
 
     if (versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData)) {
@@ -729,7 +729,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             return std::unexpected(status.error());
         }
     } else {
-        summary.payload_toc_offset = kAbsentOffsetSentinel;
+        summary.payload_toc_offset = GAbsentOffsetSentinel;
     }
     std::uint64_t data_resource_field_offset = 0U;
     if (versions.ue5_at_least(ue5_version::kDataResources)) {
@@ -739,7 +739,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             return std::unexpected(status.error());
         }
     } else {
-        summary.data_resource_offset = kAbsentOffsetSentinel;
+        summary.data_resource_offset = GAbsentOffsetSentinel;
     }
 
     (void)data_resource_field_offset;

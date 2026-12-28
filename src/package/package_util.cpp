@@ -21,7 +21,7 @@ struct NamedPackageFlag {
 };
 
 /** Known unsupported package flags in specification table order. */
-constexpr NamedPackageFlag kUnsupportedPackageFlags[] = {
+constexpr NamedPackageFlag GUnsupportedPackageFlags[] = {
     {package_flags::kCooked, "PKG_Cooked"},
     {package_flags::kUnversionedProperties, "PKG_UnversionedProperties"},
     {package_flags::kLoadUncooked, "PKG_LoadUncooked"},
@@ -33,7 +33,7 @@ constexpr NamedPackageFlag kUnsupportedPackageFlags[] = {
 
 std::string describe_unsupported_package_flags(std::uint32_t flags) {
     std::string names;
-    for (const NamedPackageFlag& flag : kUnsupportedPackageFlags) {
+    for (const NamedPackageFlag& flag : GUnsupportedPackageFlags) {
         if ((flags & flag.bit) == 0U) {
             continue;
         }

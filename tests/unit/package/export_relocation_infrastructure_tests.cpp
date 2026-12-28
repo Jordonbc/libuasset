@@ -194,7 +194,7 @@ void verify_reopened_payloads(const CPackage& reopened, const Bytes& bytes, bool
     std::uint64_t cursor = header_size;
     for (std::uint32_t index = 0U; index < expected.size() && index < package.export_count();
          ++index) {
-        const libuasset::ExportEntry& entry = package.exports.entries()[index];
+        const libuasset::ExportEntry& entry = package.exports[index];
         const ExpectedExport& want = expected[index];
         CHECK(entry.serial_offset >= 0 &&
               static_cast<std::uint64_t>(entry.serial_offset) == cursor);
@@ -468,7 +468,7 @@ void test_loaded_name_append(bool swapped, const char* path) {
         static_cast<std::size_t>(loaded->package.summary.total_header_size);
     std::vector<std::string> old_names;
     for (std::size_t index = 0U; index < old_count; ++index) {
-        old_names.push_back(loaded->package.names.entries()[index].name.to_utf8());
+        old_names.push_back(loaded->package.names[index].name.to_utf8());
     }
     const ExpectedExport first_original{payload_copy(loaded.get(), GFirst),
                                         make_fixture_export(first_text, swapped).script_end};
@@ -503,10 +503,10 @@ void test_loaded_name_append(bool swapped, const char* path) {
     }
     CHECK(reopened->package.name_count() == old_count + 2U);
     for (std::size_t index = 0U; index < old_names.size(); ++index) {
-        CHECK(reopened->package.names.entries()[index].name.to_utf8() == old_names[index]);
+        CHECK(reopened->package.names[index].name.to_utf8() == old_names[index]);
     }
-    CHECK(reopened->package.names.entries()[old_count].name.to_utf8() == "AppendedHeaderName");
-    CHECK(reopened->package.names.entries()[old_count + 1U].name.to_utf8() == "SecondAppendedName");
+    CHECK(reopened->package.names[old_count].name.to_utf8() == "AppendedHeaderName");
+    CHECK(reopened->package.names[old_count + 1U].name.to_utf8() == "SecondAppendedName");
     CHECK(static_cast<std::size_t>(reopened->package.summary.total_header_size) > old_header);
     const std::vector<ExpectedExport> expected{first_original, second_original};
     verify_reopened_payloads(reopened, written, swapped, expected);

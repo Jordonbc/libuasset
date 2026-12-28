@@ -387,7 +387,7 @@ void test_refused_append_atomic_state(bool swapped) {
     if (before.empty()) {
         return;
     }
-    const std::size_t exports_before = loaded->package.exports.entries().size();
+    const std::size_t exports_before = loaded->package.exports.size();
     const std::size_t proofs_before = loaded->package.loaded_export_append_proofs.size();
     const std::size_t depends_before = loaded->package.depends_map.export_dependencies.size();
     const std::int32_t boundary_before =
@@ -408,7 +408,7 @@ void test_refused_append_atomic_state(bool swapped) {
     CHECK(loaded->package.summary.names_referenced_from_export_data_count == boundary_before);
     CHECK(loaded->package.modified == modified_before);
     CHECK(loaded->package.loaded_export_append_proofs.size() == proofs_before);
-    CHECK(loaded->package.exports.entries().size() == exports_before);
+    CHECK(loaded->package.exports.size() == exports_before);
     CHECK(loaded->package.depends_map.export_dependencies.size() == depends_before);
     CHECK(loaded->package.summary.export_count == export_count_before);
     CHECK(write_ok(loaded.get(), error) == before);
@@ -442,7 +442,7 @@ void test_tagged_edit_rollback_restores_name_boundary(bool swapped) {
                                      ? Bytes(package->package.export_payload_overrides[0U]->begin(),
                                              package->package.export_payload_overrides[0U]->end())
                                      : Bytes{};
-    const libuasset::ExportEntry entry_before = package->package.exports.entries()[0U];
+    const libuasset::ExportEntry entry_before = package->package.exports[0U];
     const bool modified_before = package->package.modified;
     const std::int32_t boundary_before =
         package->package.summary.names_referenced_from_export_data_count;
@@ -471,7 +471,7 @@ void test_tagged_edit_rollback_restores_name_boundary(bool swapped) {
             CHECK(package->package.summary.names_referenced_from_export_data_count ==
                   boundary_before);
             CHECK(package->package.modified == modified_before);
-            CHECK(package->package.exports.entries()[0U] == entry_before);
+            CHECK(package->package.exports[0U] == entry_before);
             CHECK(package->package.export_payload_overrides.size() == override_before);
             if (override_present) {
                 CHECK(package->package.export_payload_overrides[0U].has_value() &&

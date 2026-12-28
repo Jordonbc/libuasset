@@ -263,7 +263,7 @@ void test_import_filtered_normalization() {
     for (const char* text : entries) {
         libuasset::NameEntry entry;
         entry.name = libuasset::FString::from_ascii(text);
-        names.entries().push_back(std::move(entry));
+        names.push_back(std::move(entry));
     }
     libuasset::PackageFileVersion versions;
     versions.legacy_file_version = -9;
@@ -295,7 +295,7 @@ void test_import_filtered_normalization() {
             CHECK(table.size() == 1U);
             CHECK(end == bytes.size());
             if (table.size() == 1U) {
-                const libuasset::ImportEntry& entry = table.entries()[0];
+                const libuasset::ImportEntry& entry = table[0];
                 if (filter) {
                     CHECK(entry.package_name.index == 0);
                     CHECK(entry.package_name.number == 0);

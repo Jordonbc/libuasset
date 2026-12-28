@@ -34,6 +34,7 @@ struct uasset_level_streaming_fields {
 namespace {
 
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::resolve_name_text_or_empty;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -58,7 +59,7 @@ uasset_status uasset_package_decode_data_layer_instance(const uasset_package* pa
                                     "Package and outputs are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
@@ -92,7 +93,7 @@ uasset_status uasset_package_decode_data_layer_instance(const uasset_package* pa
                 if (libuasset::value_name_ref(*root, name)) {
                     result.initial_runtime_state_name.index = name.index;
                     result.initial_runtime_state_name.number = name.number;
-                    state_text = libuasset::resolved_name_text(source, name);
+                    state_text = resolve_name_text_or_empty(source, name);
                 } else {
                     std::int64_t number = 0;
                     status = libuasset::value_int(*value, number);
@@ -130,7 +131,7 @@ uasset_status uasset_package_decode_data_layer_instance(const uasset_package* pa
                 if (libuasset::value_name_ref(*root, name)) {
                     result.override_cvar_name.index = name.index;
                     result.override_cvar_name.number = name.number;
-                    cvar_text = libuasset::resolved_name_text(source, name);
+                    cvar_text = resolve_name_text_or_empty(source, name);
                 }
             }
             const uasset_status strings_status = libuasset::c_api_detail::make_uasset_strings(
@@ -156,7 +157,7 @@ uasset_status uasset_package_decode_world_data_layers(const uasset_package* pack
                                     "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
@@ -303,7 +304,7 @@ uasset_status uasset_package_decode_level_streaming(const uasset_package* packag
                                     "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }

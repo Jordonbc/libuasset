@@ -15,10 +15,10 @@ using namespace libuasset::c_api_detail;
 
 namespace {
 
-constexpr const char* kSection = "fstring-property";
+constexpr const char* GSection = "fstring-property";
 
 uasset_status report(uasset_error* error, uasset_status status, const char* message) noexcept {
-    return tagged_error(error, status, message, kSection);
+    return tagged_error(error, status, message, GSection);
 }
 
 uasset_status view_error(uasset_error* error, const char* message) noexcept {
@@ -85,17 +85,17 @@ bool is_standard_leaf(const TaggedPropertyTag& tag) {
 
 ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_range& range,
                           uint32_t ordinal) {
-    const auto parsed = parse_tagged_export(package, range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
-    const auto& tags = parsed->stream.properties;
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
         return std::unexpected(
-            make_error(ErrorCategory::invalid_argument, "Invalid StrProperty ordinal", kSection));
-    const auto& tag = tags[ordinal];
+            make_error(ErrorCategory::invalid_argument, "Invalid StrProperty ordinal", GSection));
+    const TaggedPropertyTag& tag = tags[ordinal];
     if (tag.root_type_name != "StrProperty" || !is_standard_leaf(tag)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Tag is not a supported standard StrProperty", kSection));
+                                          "Tag is not a supported standard StrProperty", GSection));
     }
     return Field{parsed->payload, static_cast<size_t>(range.offset + tag.value_offset),
                  static_cast<size_t>(tag.value_size)};
@@ -126,7 +126,7 @@ uasset_status uasset_fstring_create(const uasset_fstring_view* view, uasset_fstr
             *out = value.release();
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_fstring_decode(uint8_t swapped, const uint8_t* data, size_t size,
@@ -137,14 +137,14 @@ uasset_status uasset_fstring_decode(uint8_t swapped, const uint8_t* data, size_t
             if (swapped > 1 || !data || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, input or output");
-            const auto parsed = fstring_detail::decode_fstring_wire(
+            const ValueResult<FString> parsed = fstring_detail::decode_fstring_wire(
                 swapped != 0, std::span<const uint8_t>(data, size), ParseLimits{});
             if (!parsed)
                 return set_error(error, parsed.error());
             *out = make_public_fstring(*parsed).release();
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_fstring_get_view(const uasset_fstring_value* value, uasset_fstring_view* out,
@@ -161,7 +161,7 @@ uasset_status uasset_fstring_get_view(const uasset_fstring_value* value, uasset_
                     value->utf16.empty() ? nullptr : value->utf16.data()};
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view, uint8_t swapped,
@@ -180,9 +180,9 @@ uasset_status uasset_fstring_encode_view(const uasset_fstring_view* view, uint8_
                 return encoded;
             }
             return publish_uasset_bytes(bytes, out_data, out_size,
-                                        "FString output allocation failed", kSection, error);
+                                        "FString output allocation failed", GSection, error);
         },
-        kSection, "Unexpected FString view encode failure");
+        GSection, "Unexpected FString view encode failure");
 }
 
 uasset_status uasset_fstring_encode(const uasset_fstring_value* value, uint8_t swapped,
@@ -193,13 +193,14 @@ uasset_status uasset_fstring_encode(const uasset_fstring_value* value, uint8_t s
             if (!value || swapped > 1 || !out_data || !out_size)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, value or output");
-            const auto bytes = encode_public_fstring_wire(*value, swapped != 0);
+            const ValueResult<std::vector<std::uint8_t>> bytes =
+                encode_public_fstring_wire(*value, swapped != 0);
             if (!bytes)
                 return set_error(error, bytes.error());
             return publish_uasset_bytes(*bytes, out_data, out_size,
-                                        "FString output allocation failed", kSection, error);
+                                        "FString output allocation failed", GSection, error);
         },
-        kSection);
+        GSection);
 }
 
 void uasset_fstring_release(uasset_fstring_value* value) {
@@ -216,17 +217,17 @@ uasset_status uasset_package_get_fstring_property(uasset_package* package,
             if (!package || !range || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package, range or output");
-            const auto field = locate(package->package, *range, ordinal);
+            const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = fstring_detail::decode_fstring_wire(
+            const ValueResult<FString> value = fstring_detail::decode_fstring_wire(
                 package->package.byte_swapped, field->wire(), package->package.limits);
             if (!value)
                 return set_error(error, value.error());
             *out = make_public_fstring(*value).release();
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_set_fstring_property(uasset_package* package,
@@ -240,14 +241,15 @@ uasset_status uasset_package_set_fstring_property(uasset_package* package,
             if (!package || !range || !value)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package, range or value");
-            const auto field = locate(package->package, *range, ordinal);
+            const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto existing = fstring_detail::decode_fstring_wire(
+            const ValueResult<FString> existing = fstring_detail::decode_fstring_wire(
                 package->package.byte_swapped, field->wire(), package->package.limits);
             if (!existing)
                 return set_error(error, existing.error());
-            const auto bytes = encode_public_fstring_wire(*value, package->package.byte_swapped);
+            const ValueResult<std::vector<std::uint8_t>> bytes =
+                encode_public_fstring_wire(*value, package->package.byte_swapped);
             if (!bytes)
                 return set_error(error, bytes.error());
             if (bytes->size() != field->size)
@@ -258,13 +260,13 @@ uasset_status uasset_package_set_fstring_property(uasset_package* package,
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
             std::copy(bytes->begin(), bytes->end(),
                       replacement.begin() + static_cast<ptrdiff_t>(field->offset));
-            const ExportEntry& entry = package->package.exports.entries()[range->export_index];
-            const auto result = package->package.set_export_payload(
+            const ExportEntry& entry = package->package.exports[range->export_index];
+            const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
             return result ? UASSET_OK : set_error(error, result.error());
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_resize_fstring_property(uasset_package* package,
@@ -286,5 +288,5 @@ uasset_status uasset_package_resize_fstring_property(uasset_package* package,
             }
             return resize_fstring_wire(*package, export_index, ordinal, *encoded, error);
         },
-        kSection);
+        GSection);
 }

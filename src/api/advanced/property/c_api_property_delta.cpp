@@ -167,7 +167,7 @@ Status translate_delta_context(const Package& source, std::uint32_t export_index
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Invalid delta flag policy structure", GSection));
     }
-    if (export_index >= source.exports.entries().size()) {
+    if (export_index >= source.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }

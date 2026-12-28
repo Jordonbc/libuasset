@@ -14,10 +14,10 @@ namespace {
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
-constexpr char kSection[] = "object-properties";
+constexpr char GSection[] = "object-properties";
 
 uasset_status bad_frame(uasset_error* error, const char* reason) noexcept {
-    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, reason, kSection);
+    return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY, reason, GSection);
 }
 } // namespace
 
@@ -31,9 +31,10 @@ uasset_status uasset_package_read_export_properties(uasset_package* package,
         [&]() -> uasset_status {
             if (!package || !out_frame || !out_list) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package, frame output and list output are required", kSection);
+                                    "Package, frame output and list output are required", GSection);
             }
-            const auto read = read_export_property_frame(package->package, export_index);
+            const ValueResult<ObjectPropertyFrameRead> read =
+                read_export_property_frame(package->package, export_index);
             if (!read) {
                 return set_error(error, read.error());
             }
@@ -52,7 +53,7 @@ uasset_status uasset_package_read_export_properties(uasset_package* package,
             frame.has_lazy_guid_marker = read->has_lazy_guid_marker ? 1U : 0U;
             frame.has_lazy_guid = read->has_lazy_guid ? 1U : 0U;
             uasset_tagged_property_list* list = nullptr;
-            const auto status =
+            const uasset_status status =
                 snapshot_tagged_properties(read->parsed, read->stream_offset, &list, error);
             if (status != UASSET_OK) {
                 return status;
@@ -61,7 +62,7 @@ uasset_status uasset_package_read_export_properties(uasset_package* package,
             *out_list = list;
             return UASSET_OK;
         },
-        kSection, "Unexpected object framing error");
+        GSection, "Unexpected object framing error");
 }
 
 uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package,
@@ -73,23 +74,23 @@ uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package,
         [&]() -> uasset_status {
             if (!package || !out_prefix) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and class prefix output are required", kSection);
+                                    "Package and class prefix output are required", GSection);
             }
             const Package& source = package->package;
-            const auto& exports = source.exports.entries();
+            const ExportTable& exports = source.exports;
             if (export_index >= exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kSection);
+                                    "Export index is out of range", GSection);
             }
-            const auto& entry = exports[export_index];
+            const ExportEntry& entry = exports[export_index];
             if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) ||
                 (entry.object_flags & 0x00000010U) != 0 ||
                 (entry.class_index != 0 &&
                  !is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a proven native UE5 UClass object", kSection);
+                                    "Export is not a proven native UE5 UClass object", GSection);
             }
-            const auto has_offsets =
+            const bool has_offsets =
                 source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
             if (entry.has_script_offsets != has_offsets ||
                 entry.script_serialization_start_offset != 0 ||
@@ -107,7 +108,7 @@ uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package,
             prefix.struct_size = sizeof(prefix);
             Guid guid{};
             bool has_guid = false;
-            const auto tail =
+            const ValueResult<std::uint64_t> tail =
                 read_lazy_guid_annotation(payload, source.byte_swapped, 0, guid, has_guid);
             if (!tail) {
                 return set_error(error, tail.error());
@@ -121,5 +122,5 @@ uasset_status uasset_package_get_uclass_native_prefix(uasset_package* package,
             *out_prefix = prefix;
             return UASSET_OK;
         },
-        kSection, "Unexpected UClass prefix error");
+        GSection, "Unexpected UClass prefix error");
 }

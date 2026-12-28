@@ -19,33 +19,33 @@ namespace libuasset {
 namespace {
 
 /** ELocMetadataType discriminator values documented by specification 18. */
-constexpr std::int32_t kLocMetadataNoneType = 0;
-constexpr std::int32_t kLocMetadataBoolType = 1;
-constexpr std::int32_t kLocMetadataStringType = 2;
-constexpr std::int32_t kLocMetadataArrayType = 3;
-constexpr std::int32_t kLocMetadataObjectType = 4;
+constexpr std::int32_t GLocMetadataNoneType = 0;
+constexpr std::int32_t GLocMetadataBoolType = 1;
+constexpr std::int32_t GLocMetadataStringType = 2;
+constexpr std::int32_t GLocMetadataArrayType = 3;
+constexpr std::int32_t GLocMetadataObjectType = 4;
 
-static_assert(kLocMetadataNoneType == 0 && kLocMetadataBoolType == 1 &&
-                  kLocMetadataStringType == 2 && kLocMetadataArrayType == 3 &&
-                  kLocMetadataObjectType == 4,
+static_assert(GLocMetadataNoneType == 0 && GLocMetadataBoolType == 1 &&
+                  GLocMetadataStringType == 2 && GLocMetadataArrayType == 3 &&
+                  GLocMetadataObjectType == 4,
               "LocMetadata type discriminators must match specification 18");
 
 /** Fixed serialized header size of one FObjectThumbnail payload. */
-constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+constexpr std::uint64_t GThumbnailPayloadHeaderSize = 12U;
 
 /** Named offset-table row FourCC values documented by specification 02. */
-constexpr std::array<char, 4> kRowNameMap = {'n', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kRowSoftObjectPaths = {'s', 'o', 'b', 'j'};
-constexpr std::array<char, 4> kRowGatherableText = {'t', 'e', 'x', 't'};
-constexpr std::array<char, 4> kRowImportMap = {'i', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kRowExportMap = {'e', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kRowDependsMap = {'d', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kRowSoftPackageRefs = {'s', 'r', 'e', 'f'};
-constexpr std::array<char, 4> kRowExportPayloads = {'u', 'e', 'x', 'p'};
-constexpr std::array<char, 4> kRowBulkData = {'b', 'u', 'l', 'k'};
+constexpr std::array<char, 4> GRowNameMap = {'n', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GRowSoftObjectPaths = {'s', 'o', 'b', 'j'};
+constexpr std::array<char, 4> GRowGatherableText = {'t', 'e', 'x', 't'};
+constexpr std::array<char, 4> GRowImportMap = {'i', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GRowExportMap = {'e', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GRowDependsMap = {'d', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GRowSoftPackageRefs = {'s', 'r', 'e', 'f'};
+constexpr std::array<char, 4> GRowExportPayloads = {'u', 'e', 'x', 'p'};
+constexpr std::array<char, 4> GRowBulkData = {'b', 'u', 'l', 'k'};
 
 /** Serialized size of the trailing package end tag in bytes. */
-constexpr std::uint64_t kOffsetTableEndTagSize = 4U;
+constexpr std::uint64_t GOffsetTableEndTagSize = 4U;
 
 /** Builds a malformed-structure validation error with path and limit fields. */
 Error section_validation_error(std::string message, std::string_view section, std::string_view path,
@@ -142,12 +142,12 @@ Status validate_loc_metadata_value_type(std::int32_t type, std::uint64_t offset)
     constexpr const char* kLocMetadataSection = "loc-metadata";
     constexpr const char* kLocMetadataPath = "LocMetadataValue.Type";
     constexpr const char* kLocMetadataLimit = "Boolean=1|String=2|Array=3|Object=4";
-    if (type == kLocMetadataNoneType) {
+    if (type == GLocMetadataNoneType) {
         return std::unexpected(section_validation_error(
             "LocMetadata value type None (0) is invalid on load", kLocMetadataSection,
             kLocMetadataPath, kLocMetadataLimit, offset, true));
     }
-    if (type < kLocMetadataBoolType || type > kLocMetadataObjectType) {
+    if (type < GLocMetadataBoolType || type > GLocMetadataObjectType) {
         return std::unexpected(section_validation_error(
             "LocMetadata value type " + std::to_string(type) +
                 " is outside the supported range [1,4]",
@@ -206,12 +206,12 @@ Status validate_thumbnail_section_structure(const ThumbnailSection& section) {
                 kThumbnailSection, path_prefix + ".FileOffset", "minimum=1",
                 entry.original_payload_offset, true));
         }
-        if (entry.original_payload_size < kThumbnailPayloadHeaderSize) {
+        if (entry.original_payload_size < GThumbnailPayloadHeaderSize) {
             return std::unexpected(section_validation_error(
                 path_prefix + " payload size " + std::to_string(entry.original_payload_size) +
                     " is smaller than the fixed thumbnail header",
                 kThumbnailSection, path_prefix + ".FileOffset",
-                "minimum=" + std::to_string(kThumbnailPayloadHeaderSize),
+                "minimum=" + std::to_string(GThumbnailPayloadHeaderSize),
                 entry.original_payload_offset, true));
         }
         const std::uint64_t max_offset =
@@ -253,31 +253,31 @@ enum class OffsetRowKind : std::uint8_t {
 
 /** Classifies one offset-table row by its documented FourCC. */
 OffsetRowKind classify_offset_row(const OffsetTableRow& row) noexcept {
-    if (row.fourcc == kRowNameMap) {
+    if (row.fourcc == GRowNameMap) {
         return OffsetRowKind::name_map;
     }
-    if (row.fourcc == kRowSoftObjectPaths) {
+    if (row.fourcc == GRowSoftObjectPaths) {
         return OffsetRowKind::soft_object_paths;
     }
-    if (row.fourcc == kRowGatherableText) {
+    if (row.fourcc == GRowGatherableText) {
         return OffsetRowKind::gatherable_text;
     }
-    if (row.fourcc == kRowImportMap) {
+    if (row.fourcc == GRowImportMap) {
         return OffsetRowKind::imports;
     }
-    if (row.fourcc == kRowExportMap) {
+    if (row.fourcc == GRowExportMap) {
         return OffsetRowKind::exports;
     }
-    if (row.fourcc == kRowDependsMap) {
+    if (row.fourcc == GRowDependsMap) {
         return OffsetRowKind::depends;
     }
-    if (row.fourcc == kRowSoftPackageRefs) {
+    if (row.fourcc == GRowSoftPackageRefs) {
         return OffsetRowKind::soft_package_references;
     }
-    if (row.fourcc == kRowExportPayloads) {
+    if (row.fourcc == GRowExportPayloads) {
         return OffsetRowKind::export_payloads;
     }
-    if (row.fourcc == kRowBulkData) {
+    if (row.fourcc == GRowBulkData) {
         return OffsetRowKind::bulk_data;
     }
     return OffsetRowKind::unknown;
@@ -351,7 +351,7 @@ Status validate_export_payload_offset_row(const Package& package, const OffsetTa
     if (!included || row.size == 0U) {
         return {};
     }
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     bool has_payload = false;
     std::uint64_t min_offset = std::numeric_limits<std::uint64_t>::max();
     std::uint64_t max_end = 0U;
@@ -467,8 +467,8 @@ Status validate_offset_table_row_spans(const Package& package,
     std::uint64_t tag_extent = 0U;
     if (package.end_tag_offset != 0U &&
         package.end_tag_offset <=
-            std::numeric_limits<std::uint64_t>::max() - kOffsetTableEndTagSize) {
-        tag_extent = package.end_tag_offset + kOffsetTableEndTagSize;
+            std::numeric_limits<std::uint64_t>::max() - GOffsetTableEndTagSize) {
+        tag_extent = package.end_tag_offset + GOffsetTableEndTagSize;
     }
     const std::uint64_t extent = std::max(file_size, tag_extent);
     for (std::size_t index = 0U; index < package.offset_table.rows.size(); ++index) {

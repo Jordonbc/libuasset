@@ -25,7 +25,7 @@ constexpr const char* GSection = "property-stream-write";
 constexpr std::size_t GGuidWordCount = 4U;
 constexpr std::size_t GMaxDescriptorNodes = 1U << 16;
 constexpr std::size_t GMaxDescriptorDepth = 64U;
-constexpr std::uint8_t kFlagUnknown = 0xC0U;
+constexpr std::uint8_t GFlagUnknown = 0xC0U;
 
 uasset_status fail(uasset_error* error, uasset_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
@@ -123,7 +123,7 @@ Status convert_tag_descriptor(const uasset_property_tag_desc* input, PropertyTag
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Type-name node pointer without node count", GSection));
     }
-    if ((input->flags & kFlagUnknown) != 0U) {
+    if ((input->flags & GFlagUnknown) != 0U) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Unknown modern property tag flags", GSection));
     }

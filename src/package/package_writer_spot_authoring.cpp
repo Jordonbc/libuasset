@@ -15,16 +15,16 @@ namespace libuasset {
 namespace {
 
 /** Compact primary layout specified by 02 §5; there is no overflow chain. */
-constexpr std::uint8_t kPrimarySpotVersion = 1;
-constexpr std::uint8_t kPrimarySpotEntryBytes = 16;
-constexpr std::uint32_t kPrimarySpotRows = 16;
-constexpr std::uint32_t kPrimarySpotBytes = (kPrimarySpotRows + 1U) * kPrimarySpotEntryBytes;
-constexpr std::uint64_t kPrimarySpotAlignmentMask = 3U;
-constexpr unsigned int kSpotLowBits = 32U;
-constexpr std::uint64_t kSpotLargestValue = (std::uint64_t{1} << 40U) - 1U;
+constexpr std::uint8_t GPrimarySpotVersion = 1;
+constexpr std::uint8_t GPrimarySpotEntryBytes = 16;
+constexpr std::uint32_t GPrimarySpotRows = 16;
+constexpr std::uint32_t GPrimarySpotBytes = (GPrimarySpotRows + 1U) * GPrimarySpotEntryBytes;
+constexpr std::uint64_t GPrimarySpotAlignmentMask = 3U;
+constexpr unsigned int GSpotLowBits = 32U;
+constexpr std::uint64_t GSpotLargestValue = (std::uint64_t{1} << 40U) - 1U;
 /** First and only object version for which this authoring slice is qualified. */
-constexpr std::int32_t kPrimarySpotUe5Version = ue5_version::kImportTypeHierarchies;
-constexpr std::array<std::uint8_t, 4> kSpotMagic{'S', 'P', 'O', 'T'};
+constexpr std::int32_t GPrimarySpotUe5Version = ue5_version::kImportTypeHierarchies;
+constexpr std::array<std::uint8_t, 4> GSpotMagic{'S', 'P', 'O', 'T'};
 
 /** A fixed-name span with final absolute coordinates. */
 struct Row {
@@ -35,8 +35,8 @@ struct Row {
 
 /** For serialization, existing byte order applies to the low words, never to FourCCs. */
 void write_bounds(BinaryWriter& writer, std::uint64_t offset, std::uint64_t size) {
-    writer.write_u8(static_cast<std::uint8_t>(offset >> kSpotLowBits));
-    writer.write_u8(static_cast<std::uint8_t>(size >> kSpotLowBits));
+    writer.write_u8(static_cast<std::uint8_t>(offset >> GSpotLowBits));
+    writer.write_u8(static_cast<std::uint8_t>(size >> GSpotLowBits));
     writer.write_u32(static_cast<std::uint32_t>(offset));
     writer.write_u32(static_cast<std::uint32_t>(size));
 }
@@ -63,7 +63,7 @@ Status validate_primary_spot_authoring(const Package& package) {
     }
     if (summary.versions.legacy_file_version != kCurrentLegacyFileVersion ||
         summary.versions.ue4 != kCurrentUE4Version ||
-        summary.versions.ue5 != kPrimarySpotUe5Version ||
+        summary.versions.ue5 != GPrimarySpotUe5Version ||
         summary.versions.licensee != kCurrentLicenseeVersion) {
         return std::unexpected(make_error(ErrorCategory::unsupported_version,
                                           "Primary SPOT authoring requires stock UE5.9 versions",
@@ -89,13 +89,13 @@ ValueResult<std::uint64_t> plan_primary_spot(const Package& package, PackageSumm
     }
     if (summary_length == 0U ||
         summary_length > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) -
-                             kPrimarySpotAlignmentMask) {
+                             GPrimarySpotAlignmentMask) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot align the primary offset table location",
                                           "offset-table"));
     }
     const std::uint64_t offset =
-        (summary_length + kPrimarySpotAlignmentMask) & ~kPrimarySpotAlignmentMask;
+        (summary_length + GPrimarySpotAlignmentMask) & ~GPrimarySpotAlignmentMask;
     const ValueResult<std::int32_t> packed = pack_legacy_file_version(
         summary.versions.legacy_file_version, static_cast<std::int64_t>(offset));
     if (!packed) {
@@ -103,7 +103,7 @@ ValueResult<std::uint64_t> plan_primary_spot(const Package& package, PackageSumm
     }
     summary.legacy_unpacked.offset_table_offset = static_cast<std::int64_t>(offset);
     summary.legacy_unpacked.had_packed_offset = true;
-    return offset + kPrimarySpotBytes;
+    return offset + GPrimarySpotBytes;
 }
 
 Status emit_primary_spot(const PackageSummary& summary, const HeaderOffsets& offsets,
@@ -117,8 +117,8 @@ Status emit_primary_spot(const PackageSummary& summary, const HeaderOffsets& off
                                           "offset-table"));
     }
     const std::uint64_t offset = static_cast<std::uint64_t>(packed_offset);
-    if ((offset & kPrimarySpotAlignmentMask) != 0U || offset > header.size() ||
-        kPrimarySpotBytes > header.size() - offset) {
+    if ((offset & GPrimarySpotAlignmentMask) != 0U || offset > header.size() ||
+        GPrimarySpotBytes > header.size() - offset) {
         return std::unexpected(make_error(ErrorCategory::internal_error,
                                           "Primary offset table exceeds its header reservation",
                                           "offset-table", offset));
@@ -135,11 +135,11 @@ Status emit_primary_spot(const PackageSummary& summary, const HeaderOffsets& off
     }};
 
     BinaryWriter writer(swapped);
-    writer.write_bytes(kSpotMagic);
-    writer.write_u8(kPrimarySpotVersion);
-    writer.write_u8(kPrimarySpotEntryBytes);
-    write_bounds(writer, 0U, kPrimarySpotBytes);
-    std::uint64_t previous_end = offset + kPrimarySpotBytes;
+    writer.write_bytes(GSpotMagic);
+    writer.write_u8(GPrimarySpotVersion);
+    writer.write_u8(GPrimarySpotEntryBytes);
+    write_bounds(writer, 0U, GPrimarySpotBytes);
+    std::uint64_t previous_end = offset + GPrimarySpotBytes;
     std::uint32_t written = 0;
     for (const Row& row : rows) {
         if (row.size == 0U) {
@@ -149,7 +149,7 @@ Status emit_primary_spot(const PackageSummary& summary, const HeaderOffsets& off
         const std::uint64_t limit = export_payloads ? exports_end : offsets.total_header_size;
         if ((export_payloads && row.offset != offsets.total_header_size) ||
             row.offset < previous_end || row.offset > limit || row.size > limit - row.offset ||
-            row.offset > kSpotLargestValue || row.size > kSpotLargestValue) {
+            row.offset > GSpotLargestValue || row.size > GSpotLargestValue) {
             return std::unexpected(make_error(ErrorCategory::preservation,
                                               "Primary offset table row is not a proved span",
                                               "offset-table", row.offset));
@@ -160,8 +160,8 @@ Status emit_primary_spot(const PackageSummary& summary, const HeaderOffsets& off
         previous_end = row.offset + row.size;
         ++written;
     }
-    constexpr std::array<std::uint8_t, kPrimarySpotEntryBytes> empty{};
-    while (written < kPrimarySpotRows) {
+    constexpr std::array<std::uint8_t, GPrimarySpotEntryBytes> empty{};
+    while (written < GPrimarySpotRows) {
         writer.write_bytes(empty);
         ++written;
     }

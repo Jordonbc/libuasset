@@ -6,6 +6,7 @@
 
 #include "format/binary_io.h"
 #include "package/package_tables.h"
+#include "world/world_native_decode.h"
 
 namespace libuasset {
 namespace {
@@ -19,62 +20,14 @@ bool gate_active(bool present, std::int32_t value, std::int32_t threshold) noexc
     return present && value >= threshold;
 }
 
-/** Reads a validated FName reference. */
-Status read_name(BinaryReader& reader, const Package& package, NameRef& out) {
-    Status status = reader.read_name_ref(out);
-    if (!status) {
-        return status;
-    }
-    return package.names.validate_reference(out, package.limits);
-}
-
-/** Reads a validated FGuid as four words. */
-Status read_guid_words(BinaryReader& reader, std::array<std::uint32_t, 4>& out) {
-    Guid guid;
-    Status status = reader.read_guid(guid);
-    if (!status) {
-        return status;
-    }
-    out = {guid.a, guid.b, guid.c, guid.d};
-    return {};
-}
-
-/** Reads 2/3/4 doubles or floats according to the LWC gate. */
-Status read_scalar_vector(BinaryReader& reader, double* out, std::size_t count, bool wide) {
-    for (std::size_t index = 0U; index < count; ++index) {
-        if (wide) {
-            Status status = reader.read_f64(out[index]);
-            if (!status) {
-                return status;
-            }
-        } else {
-            float value = 0.0F;
-            Status status = reader.read_f32(value);
-            if (!status) {
-                return status;
-            }
-            out[index] = static_cast<double>(value);
-        }
-    }
-    return {};
-}
-
 /** Reads FVector (3 scalars) with LWC gate. */
 Status read_vector(BinaryReader& reader, double out[3], bool wide) {
-    return read_scalar_vector(reader, out, 3U, wide);
+    return read_lwc_floats(reader, out, 3U, wide);
 }
 
 /** Reads FQuat (4 scalars) with LWC gate. */
 Status read_quat(BinaryReader& reader, double out[4], bool wide) {
-    return read_scalar_vector(reader, out, 4U, wide);
-}
-
-/** Reads FTransform (Rotation, Translation, Scale3D). */
-Status read_transform(BinaryReader& reader, WpTransform& out, bool wide) {
-    Status status = read_quat(reader, out.rotation, wide);
-    status = status ? read_vector(reader, out.translation, wide) : status;
-    status = status ? read_vector(reader, out.scale, wide) : status;
-    return status;
+    return read_lwc_floats(reader, out, 4U, wide);
 }
 
 /** Reads FBox (Min, Max, uint8 IsValid). */
@@ -129,7 +82,7 @@ Status read_name_array(BinaryReader& reader, const Package& package, std::vector
     out.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         NameRef name;
-        status = read_name(reader, package, name);
+        status = read_validated_name(reader, package, name);
         if (!status) {
             return status;
         }
@@ -150,7 +103,7 @@ Status read_guid_array(BinaryReader& reader, const Package& package,
     out.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         std::array<std::uint32_t, 4> words{};
-        status = read_guid_words(reader, words);
+        status = read_guid_words(reader, words.data());
         if (!status) {
             return status;
         }
@@ -161,8 +114,8 @@ Status read_guid_array(BinaryReader& reader, const Package& package,
 
 /** Reads FTopLevelAssetPath (two FNames). */
 Status read_top_level_path(BinaryReader& reader, const Package& package, WpAssetPathRef& out) {
-    Status status = read_name(reader, package, out.package_name);
-    status = status ? read_name(reader, package, out.asset_name) : status;
+    Status status = read_validated_name(reader, package, out.package_name);
+    status = status ? read_validated_name(reader, package, out.asset_name) : status;
     out.has_package_name = true;
     return status;
 }
@@ -173,7 +126,7 @@ Status read_class_path(BinaryReader& reader, const Package& package, bool top_le
     if (top_level) {
         return read_top_level_path(reader, package, out);
     }
-    Status status = read_name(reader, package, out.asset_name);
+    Status status = read_validated_name(reader, package, out.asset_name);
     out.has_package_name = false;
     return status;
 }
@@ -181,8 +134,8 @@ Status read_class_path(BinaryReader& reader, const Package& package, bool top_le
 /** Reads the current direct FSoftObjectPath form (FName+FName+FUtf8String). */
 Status read_soft_path(BinaryReader& reader, const Package& package, WpSoftPathRef& out,
                       std::string& subpath) {
-    Status status = read_name(reader, package, out.package_name);
-    status = status ? read_name(reader, package, out.asset_name) : status;
+    Status status = read_validated_name(reader, package, out.package_name);
+    status = status ? read_validated_name(reader, package, out.asset_name) : status;
     if (!status) {
         return status;
     }
@@ -235,7 +188,7 @@ Status read_delta_name(BinaryReader& reader, const Package& package, bool delta_
             return {};
         }
     }
-    Status status = read_name(reader, package, out);
+    Status status = read_validated_name(reader, package, out);
     if (!status) {
         return status;
     }
@@ -257,7 +210,7 @@ Status read_delta_guid(BinaryReader& reader, bool delta_gate, bool& has,
             return {};
         }
     }
-    Status status = read_guid_words(reader, out);
+    Status status = read_guid_words(reader, out.data());
     if (!status) {
         return status;
     }
@@ -311,7 +264,7 @@ Status read_delta_path_or_name(BinaryReader& reader, const Package& package, boo
         has_soft = true;
         return {};
     }
-    Status status = read_name(reader, package, name);
+    Status status = read_validated_name(reader, package, name);
     if (!status) {
         return status;
     }
@@ -392,20 +345,21 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     }
     // 4. Guid (with discarded pre-transient Guid)
     if (!gate_active(has_fmb, fmb, 100)) {
-        status = read_guid_words(reader, info.discarded_guid_words);
+        status = read_guid_words(reader, info.discarded_guid_words.data());
         if (!status) {
             return std::unexpected(status.error());
         }
         info.has_discarded_guid = true;
     }
-    status = read_guid_words(reader, info.guid_words);
+    status = read_guid_words(reader, info.guid_words.data());
     if (!status) {
         return std::unexpected(status.error());
     }
     info.has_guid = true;
     // 5. ActorTransformRelative / ActorTransform
     if (gate_active(has_season, season, 11)) {
-        status = read_transform(reader, info.transform, lwc);
+        status = read_transform_wire(reader, info.transform.rotation, info.transform.translation,
+                                     info.transform.scale, lwc);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -415,9 +369,9 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     // 6. Bounds
     if (!lwc) {
         info.bounds_form = WpBoundsForm::vector3f_location_extent;
-        status = read_scalar_vector(reader, info.bounds_runtime_location, 3U, false);
+        status = read_lwc_floats(reader, info.bounds_runtime_location, 3U, false);
         status =
-            status ? read_scalar_vector(reader, info.bounds_runtime_extent, 3U, false) : status;
+            status ? read_lwc_floats(reader, info.bounds_runtime_extent, 3U, false) : status;
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -538,7 +492,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     }
     // 10. ActorPackage/ActorPath before ArchivePersistent gate
     if (!gate_active(has_ue5main, ue5main, GUe5MainArchivePersistentGate)) {
-        status = read_name(reader, package, info.actor_package);
+        status = read_validated_name(reader, package, info.actor_package);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -552,7 +506,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             info.has_actor_path = true;
             info.actor_path_is_soft_path = true;
         } else {
-            status = read_name(reader, package, info.actor_path_name);
+            status = read_validated_name(reader, package, info.actor_path_name);
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -606,14 +560,14 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
     // 14. Non-default descriptor fields
     if (!default_desc) {
         if (gate_active(has_release, release, 6)) {
-            status = read_name(reader, package, info.folder_path);
+            status = read_validated_name(reader, package, info.folder_path);
             if (!status) {
                 return std::unexpected(status.error());
             }
             info.has_folder_path = true;
         }
         if (gate_active(has_release, release, 17)) {
-            status = read_guid_words(reader, info.parent_actor_words);
+            status = read_guid_words(reader, info.parent_actor_words.data());
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -635,7 +589,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             info.absolute_scale = abs_scale;
         }
         if (gate_active(has_release, release, 21)) {
-            status = read_guid_words(reader, info.folder_guid_words);
+            status = read_guid_words(reader, info.folder_guid_words.data());
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -703,7 +657,7 @@ decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t>
             }
             entry.type_package = type_path.package_name;
             entry.type_asset = type_path.asset_name;
-            status = read_name(reader, package, entry.name);
+            status = read_validated_name(reader, package, entry.name);
             if (!status) {
                 return std::unexpected(status.error());
             }

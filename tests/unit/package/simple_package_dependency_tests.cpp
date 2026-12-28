@@ -28,7 +28,7 @@ void check(bool condition, const char* expression, int line) {
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    package.names.entries().push_back(std::move(entry));
+    package.names.push_back(std::move(entry));
 }
 
 libuasset::NameRef ref(std::int32_t index) {
@@ -66,7 +66,7 @@ libuasset::Package build_package() {
         entry.object_name = ref(4);
         entry.has_package_name = has_package;
         entry.package_name = has_package ? ref(package_name) : ref(0);
-        package.imports.entries().push_back(entry);
+        package.imports.push_back(entry);
     };
     add_import(false, 0, 0);  // Package import with object_name External.
     add_import(false, 0, -1); // Nested under import 0; outer walk stops at top-level package.
@@ -80,8 +80,8 @@ libuasset::Package build_package() {
     source.serialization_before_serialization_dependencies = 1;
     libuasset::ExportEntry export1;
     export1.class_index = -1;
-    package.exports.entries().push_back(source);
-    package.exports.entries().push_back(export1);
+    package.exports.push_back(source);
+    package.exports.push_back(export1);
     package.depends_map.present = true;
     package.depends_map.export_dependencies = {{1, -2}, {}};
 
@@ -157,7 +157,7 @@ void test_aggregated_categories() {
         uasset_string_release(&name);
     }
 
-    handle.package.imports.entries().clear();
+    handle.package.imports.clear();
     handle.package.soft_package_references.references.clear();
     handle.package.soft_object_paths.entries.clear();
     handle.package.asset_registry.dependency.extra_package_dependencies.clear();
@@ -221,7 +221,7 @@ void test_malformed_dependency_error() {
     add_name(handle.package, "None");
     libuasset::ImportEntry cyclic;
     cyclic.outer_index = -3; // Points at out-of-range import 2.
-    handle.package.imports.entries().push_back(cyclic);
+    handle.package.imports.push_back(cyclic);
     uasset_error error{};
     uasset_dependency_snapshot* snapshot = nullptr;
     CHECK(uasset_package_read_dependencies(&handle, &snapshot, &error) ==

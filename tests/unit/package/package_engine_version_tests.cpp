@@ -14,6 +14,7 @@
 
 #include "api/common/c_api_internal.h"
 #include "package/package_summary.h"
+#include "package/package_writer.h"
 
 namespace {
 

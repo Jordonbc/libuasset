@@ -167,7 +167,7 @@ void test_validation_depth_uses_configured_limit() {
 void append_name_entry(libuasset::NameTable& names, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    names.entries().push_back(std::move(entry));
+    names.push_back(std::move(entry));
 }
 
 std::string name_text(const libuasset::NameTable& names, std::uint32_t index) {

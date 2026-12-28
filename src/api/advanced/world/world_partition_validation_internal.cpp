@@ -33,10 +33,10 @@ std::optional<std::int32_t> next_super_reference(const uasset_package* package,
         }
         return node.super_ref;
     }
-    if (index >= package->package.exports.entries().size()) {
+    if (index >= package->package.exports.size()) {
         return std::nullopt;
     }
-    return package->package.exports.entries()[index].super_index;
+    return package->package.exports[index].super_index;
 }
 
 ClassSuperResolver make_super_resolver(const uasset_package* package,

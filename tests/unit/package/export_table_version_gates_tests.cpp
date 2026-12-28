@@ -47,7 +47,7 @@ libuasset::NameTable make_names() {
     libuasset::NameTable names;
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii("Asset");
-    names.entries().push_back(std::move(entry));
+    names.push_back(std::move(entry));
     return names;
 }
 
@@ -96,7 +96,7 @@ libuasset::ExportEntry make_entry() {
 std::vector<std::uint8_t> write_table(const libuasset::PackageFileVersion& versions,
                                       const libuasset::ExportEntry& entry, bool swapped) {
     libuasset::ExportTable table;
-    table.entries().push_back(entry);
+    table.push_back(entry);
     libuasset::BinaryWriter writer(swapped);
     for (std::size_t index = 0U; index < kPrefixBytes; ++index) {
         writer.write_u8(0U);
@@ -130,7 +130,7 @@ read_table(const std::vector<std::uint8_t>& bytes, const libuasset::PackageFileV
     if (out_end_offset != nullptr) {
         *out_end_offset = end_offset;
     }
-    return table.entries()[0];
+    return table[0];
 }
 
 /** Overwrites the final four bytes with an unsigned word in archive byte order. */

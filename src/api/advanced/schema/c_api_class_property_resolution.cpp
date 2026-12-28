@@ -45,6 +45,7 @@ constexpr std::uint32_t GSavePropertyAllFlags =
     UASSET_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::resolve_name_text_or_empty;
 using libuasset::c_api_detail::resolve_property_delta_boundary;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
@@ -130,21 +131,6 @@ VersionContextDifference version_context_difference(const libuasset::Package& le
     return VersionContextDifference::none;
 }
 
-/** Resolves one FName index/number pair to full text including a numeric suffix. */
-std::string resolved_name_text(const libuasset::Package& package, std::int32_t index,
-                               std::int32_t number) {
-    const libuasset::NameEntry* entry = package.names.get(index);
-    if (entry == nullptr) {
-        return {};
-    }
-    std::string text = entry->name.to_utf8();
-    if (number != 0) {
-        text.push_back('_');
-        text += std::to_string(number);
-    }
-    return text;
-}
-
 /** Recursively compares two schema nodes by resolved names and layout metadata. */
 bool schema_nodes_compatible(
     const libuasset::ParsedSchemaList& left,
@@ -164,14 +150,10 @@ bool schema_nodes_compatible(
     }
     const libuasset::SchemaNodeDescriptor& left_info = left.nodes[left_index].info;
     const libuasset::SchemaNodeDescriptor& right_info = right.nodes[right_index].info;
-    const std::string left_name =
-        resolved_name_text(*left_package, left_info.name.index, left_info.name.number);
-    const std::string right_name =
-        resolved_name_text(*right_package, right_info.name.index, right_info.name.number);
-    const std::string left_type =
-        resolved_name_text(*left_package, left_info.type_name.index, left_info.type_name.number);
-    const std::string right_type =
-        resolved_name_text(*right_package, right_info.type_name.index, right_info.type_name.number);
+    const std::string left_name = resolve_name_text_or_empty(*left_package, left_info.name);
+    const std::string right_name = resolve_name_text_or_empty(*right_package, right_info.name);
+    const std::string left_type = resolve_name_text_or_empty(*left_package, left_info.type_name);
+    const std::string right_type = resolve_name_text_or_empty(*right_package, right_info.type_name);
     if (left_info.kind != right_info.kind || left_info.role != right_info.role ||
         left_info.property_kind != right_info.property_kind ||
         left_info.array_dim != right_info.array_dim ||
@@ -211,19 +193,17 @@ bool schema_nodes_compatible(
 bool class_schemas_compatible(const ClassResolutionResult& target,
                               const ClassResolutionResult& source) {
     if (target.source_package == nullptr || source.source_package == nullptr ||
-        target.export_index >= target.source_package->exports.entries().size() ||
-        source.export_index >= source.source_package->exports.entries().size()) {
+        target.export_index >= target.source_package->exports.size() ||
+        source.export_index >= source.source_package->exports.size()) {
         return false;
     }
     const libuasset::ExportEntry& target_entry =
-        target.source_package->exports.entries()[target.export_index];
+        target.source_package->exports[target.export_index];
     const libuasset::ExportEntry& source_entry =
-        source.source_package->exports.entries()[source.export_index];
+        source.source_package->exports[source.export_index];
     if (!libuasset::object_paths_equal(
-            resolved_name_text(*target.source_package, target_entry.object_name.index,
-                               target_entry.object_name.number),
-            resolved_name_text(*source.source_package, source_entry.object_name.index,
-                               source_entry.object_name.number))) {
+            resolve_name_text_or_empty(*target.source_package, target_entry.object_name),
+            resolve_name_text_or_empty(*source.source_package, source_entry.object_name))) {
         return false;
     }
     std::vector<std::uint32_t> target_fields;
@@ -307,12 +287,12 @@ uasset_status uasset_package_resolve_class_properties(
                                     "Field override records are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (request->export_index >= source.exports.entries().size()) {
+            if (request->export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
             if ((request->flags & UASSET_CLASS_PROPERTY_CDO_EXPORT) != 0U &&
-                (source.exports.entries()[request->export_index].object_flags &
+                (source.exports[request->export_index].object_flags &
                  GClassDefaultObjectFlag) == 0U) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export is not flagged as a class default object", GSection);
@@ -327,7 +307,7 @@ uasset_status uasset_package_resolve_class_properties(
                 }
                 const libuasset::Package& default_package =
                     default_source->package != nullptr ? default_source->package->package : source;
-                if (default_source->export_index >= default_package.exports.entries().size()) {
+                if (default_source->export_index >= default_package.exports.size()) {
                     return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                         "Default source export index is out of range", GSection);
                 }
@@ -366,7 +346,7 @@ uasset_status uasset_package_resolve_class_properties(
 
             std::int32_t class_reference = request->class_reference;
             if ((request->flags & UASSET_CLASS_PROPERTY_USE_CLASS_REFERENCE) == 0U) {
-                class_reference = source.exports.entries()[request->export_index].class_index;
+                class_reference = source.exports[request->export_index].class_index;
             }
             std::optional<libuasset::external_schema_detail::ContextSchemaEnvironment>
                 context_environment;
@@ -391,7 +371,7 @@ uasset_status uasset_package_resolve_class_properties(
                     default_source->package != nullptr ? default_source->package : package;
                 const libuasset::Package& default_package = default_handle->package;
                 const std::int32_t default_class_reference =
-                    default_package.exports.entries()[default_source->export_index].class_index;
+                    default_package.exports[default_source->export_index].class_index;
                 ClassResolutionResult default_class_resolution = resolve_class_schema(
                     default_package, default_class_reference, environment, default_handle);
                 if (!default_class_resolution.ok) {

@@ -592,7 +592,7 @@ void test_dependency_bounds() {
             libuasset::NameTable names;
             libuasset::NameEntry name_entry;
             name_entry.name = libuasset::FString::from_ascii("DepPkg");
-            names.entries().push_back(name_entry);
+            names.push_back(name_entry);
             Writer writer(swapped);
             writer.i64(static_cast<std::int64_t>(dependency_start));
             writer.i32(0);

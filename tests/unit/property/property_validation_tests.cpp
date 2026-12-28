@@ -86,7 +86,7 @@ libuasset::NameTable make_names() {
     for (std::uint32_t index = 0U; index < N_NAME_COUNT; ++index) {
         libuasset::NameEntry entry;
         entry.name = libuasset::FString::from_ascii(GNames[index]);
-        names.entries().push_back(std::move(entry));
+        names.push_back(std::move(entry));
     }
     return names;
 }

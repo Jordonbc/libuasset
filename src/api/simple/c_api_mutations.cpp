@@ -33,21 +33,22 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_options.h"
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
 
 namespace {
 
-constexpr std::size_t kMinimumAllocationSize = 1;
-constexpr const char* kTempFileSuffix = ".libuasset-tmp-";
-constexpr std::size_t kMaxTempFileAttempts = 1024;
+constexpr std::size_t GMinimumAllocationSize = 1;
+constexpr const char* GTempFileSuffix = ".libuasset-tmp-";
+constexpr std::size_t GMaxTempFileAttempts = 1024;
 constexpr const char* GSection = "package-mutations";
 
 #if defined(_WIN32)
-constexpr DWORD kWindowsMaxWriteChunk = 0x7FFFFFFFul;
+constexpr DWORD GWindowsMaxWriteChunk = 0x7FFFFFFFul;
 #else
-constexpr mode_t kTempFileMode = 0600;
-constexpr std::size_t kPosixMaxWriteChunk = 0x7FFFF000U;
+constexpr mode_t GTempFileMode = 0600;
+constexpr std::size_t GPosixMaxWriteChunk = 0x7FFFF000U;
 #endif
 
 std::atomic<std::uint64_t> GTempFileSequence{0};
@@ -64,7 +65,7 @@ std::atomic<std::uint64_t> GTempFileSequence{0};
  */
 std::filesystem::path build_temp_path(const std::filesystem::path& target, std::size_t attempt) {
     std::filesystem::path temp_path = target;
-    temp_path += kTempFileSuffix;
+    temp_path += GTempFileSuffix;
 #if defined(_WIN32)
     temp_path += std::to_wstring(GetCurrentProcessId());
 #else
@@ -100,7 +101,7 @@ uasset_status write_staged_file(const std::filesystem::path& target,
     HANDLE handle = INVALID_HANDLE_VALUE;
     std::filesystem::path temp_path;
     bool created = false;
-    for (std::size_t attempt = 0; attempt < kMaxTempFileAttempts; ++attempt) {
+    for (std::size_t attempt = 0; attempt < GMaxTempFileAttempts; ++attempt) {
         temp_path = build_temp_path(target, attempt);
         handle = CreateFileW(temp_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                              FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -120,7 +121,7 @@ uasset_status write_staged_file(const std::filesystem::path& target,
     std::size_t offset = 0;
     while (offset < bytes.size()) {
         const std::size_t remaining = std::min<std::size_t>(
-            bytes.size() - offset, static_cast<std::size_t>(kWindowsMaxWriteChunk));
+            bytes.size() - offset, static_cast<std::size_t>(GWindowsMaxWriteChunk));
         DWORD written = 0;
         if (WriteFile(handle, bytes.data() + offset, static_cast<DWORD>(remaining), &written,
                       nullptr) == 0 ||
@@ -154,9 +155,9 @@ uasset_status write_staged_file(const std::filesystem::path& target,
 #else
     int fd = -1;
     std::filesystem::path temp_path;
-    for (std::size_t attempt = 0; attempt < kMaxTempFileAttempts; ++attempt) {
+    for (std::size_t attempt = 0; attempt < GMaxTempFileAttempts; ++attempt) {
         temp_path = build_temp_path(target, attempt);
-        fd = ::open(temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, kTempFileMode);
+        fd = ::open(temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, GTempFileMode);
         if (fd >= 0) {
             break;
         }
@@ -172,7 +173,7 @@ uasset_status write_staged_file(const std::filesystem::path& target,
     std::size_t offset = 0;
     while (offset < bytes.size()) {
         const std::size_t remaining =
-            std::min<std::size_t>(bytes.size() - offset, kPosixMaxWriteChunk);
+            std::min<std::size_t>(bytes.size() - offset, GPosixMaxWriteChunk);
         const ssize_t written = ::write(fd, bytes.data() + offset, remaining);
         if (written < 0) {
             if (errno == EINTR) {
@@ -287,7 +288,7 @@ uasset_status uasset_package_write_memory(uasset_package* package,
             }
             const size_t size = result->bytes.size();
             uint8_t* buffer =
-                static_cast<uint8_t*>(std::malloc(size == 0 ? kMinimumAllocationSize : size));
+                static_cast<uint8_t*>(std::malloc(size == 0 ? GMinimumAllocationSize : size));
             if (buffer == nullptr) {
                 return make_error_status(error, UASSET_ERROR_INTERNAL,
                                          ErrorCategory::internal_error,

@@ -45,10 +45,10 @@ bool class_ref_is_or_derives(const Package& package, std::int32_t class_ref,
 
 bool export_class_is_or_derives(const Package& package, std::uint32_t export_index,
                                 std::string_view base_path, const ClassSuperResolver& next_super) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return false;
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     return class_ref_is_or_derives(package, entry.class_index, base_path, next_super);
 }
 

@@ -15,43 +15,43 @@ namespace libuasset {
 namespace {
 
 /** Sentinel stored for absent offsets and counts in the summary. */
-constexpr std::int32_t kAbsentOffsetSentinel = -1;
+constexpr std::int32_t GAbsentOffsetSentinel = -1;
 /** Serialized size of the package end tag immediately before a trailer. */
-constexpr std::uint64_t kPackageEndTagSize = 4U;
+constexpr std::uint64_t GPackageEndTagSize = 4U;
 /** Serialized size of a 32-bit summary field. */
-constexpr std::uint64_t kUint32SizeBytes = 4U;
+constexpr std::uint64_t GUint32SizeBytes = 4U;
 /** Serialized size of a 64-bit summary field. */
-constexpr std::uint64_t kUint64SizeBytes = 8U;
+constexpr std::uint64_t GUint64SizeBytes = 8U;
 /** Serialized size of a GUID summary field. */
-constexpr std::uint64_t kGuidSizeBytes = 16U;
+constexpr std::uint64_t GGuidSizeBytes = 16U;
 /** Serialized size of the SavedHash summary field. */
-constexpr std::uint64_t kSavedHashSizeBytes = 20U;
+constexpr std::uint64_t GSavedHashSizeBytes = 20U;
 /** Serialized size of one generation record. */
-constexpr std::uint64_t kGenerationRecordSizeBytes = 8U;
+constexpr std::uint64_t GGenerationRecordSizeBytes = 8U;
 /** Serialized size of one legacy compressed chunk record. */
-constexpr std::uint64_t kCompressedChunkSizeBytes = 16U;
+constexpr std::uint64_t GCompressedChunkSizeBytes = 16U;
 /** Fixed serialized size of an engine version before its branch string. */
-constexpr std::uint64_t kEngineVersionFixedSizeBytes = 10U;
+constexpr std::uint64_t GEngineVersionFixedSizeBytes = 10U;
 /** Serialized size of one modern custom-version container entry. */
-constexpr std::uint64_t kModernCustomVersionEntrySizeBytes = 20U;
+constexpr std::uint64_t GModernCustomVersionEntrySizeBytes = 20U;
 /** Serialized size of one legacy tagged custom-version entry. */
-constexpr std::uint64_t kLegacyTaggedCustomVersionEntrySizeBytes = 8U;
+constexpr std::uint64_t GLegacyTaggedCustomVersionEntrySizeBytes = 8U;
 /** Legacy file version value omitting the LegacyUE3Version field. */
-constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
+constexpr std::int32_t GLegacyVersionWithoutUE3Field = -4;
 /** Legacy file version above which texture allocations are serialized. */
-constexpr std::int32_t kLegacyVersionWithTextureAllocations = -7;
+constexpr std::int32_t GLegacyVersionWithTextureAllocations = -7;
 /** Legacy file version with no custom-version container. */
-constexpr std::int32_t kLegacyNoCustomVersions = -1;
+constexpr std::int32_t GLegacyNoCustomVersions = -1;
 /** Legacy file version with tagged integer custom-version entries. */
-constexpr std::int32_t kLegacyTaggedCustomVersions = -2;
+constexpr std::int32_t GLegacyTaggedCustomVersions = -2;
 /** Legacy file version at and below which modern GUID custom entries are used. */
-constexpr std::int32_t kLegacyGuidOnlyThreshold = -6;
+constexpr std::int32_t GLegacyGuidOnlyThreshold = -6;
 /** Number of hexadecimal digits in a formatted uint32. */
-constexpr int kHexU32Digits = 8;
+constexpr int GHexU32Digits = 8;
 /** Bits per hexadecimal digit. */
-constexpr unsigned kHexNibbleBits = 4U;
+constexpr unsigned GHexNibbleBits = 4U;
 /** Mask selecting one hexadecimal digit. */
-constexpr std::uint32_t kHexNibbleMask = 0xFU;
+constexpr std::uint32_t GHexNibbleMask = 0xFU;
 
 /** Serialized summary field offsets needed for structured diagnostics. */
 struct SummaryFieldOffsets {
@@ -72,10 +72,10 @@ struct SummaryFieldOffsets {
 /** Formats a uint32 as eight lowercase hexadecimal digits. */
 std::string format_hex_u32(std::uint32_t value) {
     static constexpr char kDigits[] = "0123456789abcdef";
-    std::string out(static_cast<std::size_t>(kHexU32Digits), '0');
-    for (int index = kHexU32Digits - 1; index >= 0; --index) {
-        out[static_cast<std::size_t>(kHexU32Digits - 1 - index)] =
-            kDigits[(value >> (static_cast<unsigned>(index) * kHexNibbleBits)) & kHexNibbleMask];
+    std::string out(static_cast<std::size_t>(GHexU32Digits), '0');
+    for (int index = GHexU32Digits - 1; index >= 0; --index) {
+        out[static_cast<std::size_t>(GHexU32Digits - 1 - index)] =
+            kDigits[(value >> (static_cast<unsigned>(index) * GHexNibbleBits)) & GHexNibbleMask];
     }
     return out;
 }
@@ -84,21 +84,21 @@ std::string format_hex_u32(std::uint32_t value) {
 std::uint64_t custom_version_container_wire_size(const PackageSummary& summary) {
     const std::int32_t legacy_version = summary.versions.legacy_file_version;
     const std::uint64_t count = summary.custom_versions.size();
-    if (legacy_version == kLegacyNoCustomVersions) {
+    if (legacy_version == GLegacyNoCustomVersions) {
         return 0U;
     }
-    if (legacy_version <= kLegacyGuidOnlyThreshold) {
-        return kUint32SizeBytes + count * kModernCustomVersionEntrySizeBytes;
+    if (legacy_version <= GLegacyGuidOnlyThreshold) {
+        return GUint32SizeBytes + count * GModernCustomVersionEntrySizeBytes;
     }
-    if (legacy_version == kLegacyTaggedCustomVersions) {
-        return kUint32SizeBytes + count * kLegacyTaggedCustomVersionEntrySizeBytes;
+    if (legacy_version == GLegacyTaggedCustomVersions) {
+        return GUint32SizeBytes + count * GLegacyTaggedCustomVersionEntrySizeBytes;
     }
-    if (legacy_version <= kLegacyTaggedCustomVersions) {
-        std::uint64_t size = kUint32SizeBytes;
+    if (legacy_version <= GLegacyTaggedCustomVersions) {
+        std::uint64_t size = GUint32SizeBytes;
         for (const CustomVersionEntry& entry : summary.custom_versions.entries()) {
             const FString friendly =
                 entry.has_friendly_name ? entry.friendly_name : FString::empty();
-            size += kModernCustomVersionEntrySizeBytes + serialized_fstring_size(friendly);
+            size += GModernCustomVersionEntrySizeBytes + serialized_fstring_size(friendly);
         }
         return size;
     }
@@ -107,7 +107,7 @@ std::uint64_t custom_version_container_wire_size(const PackageSummary& summary) 
 
 /** Returns the serialized byte length of one engine version. */
 std::uint64_t engine_version_wire_size(const EngineVersion& version) {
-    return kEngineVersionFixedSizeBytes + serialized_fstring_size(version.branch);
+    return GEngineVersionFixedSizeBytes + serialized_fstring_size(version.branch);
 }
 
 /**
@@ -121,112 +121,112 @@ SummaryFieldOffsets compute_summary_field_offsets(const PackageSummary& summary)
     SummaryFieldOffsets offsets;
     const PackageFileVersion& versions = summary.versions;
     std::uint64_t cursor = 0U;
-    cursor += kUint32SizeBytes; // package tag
-    cursor += kUint32SizeBytes; // raw LegacyFileVersion
-    if (versions.legacy_file_version != kLegacyVersionWithoutUE3Field) {
-        cursor += kUint32SizeBytes; // LegacyUE3Version
+    cursor += GUint32SizeBytes; // package tag
+    cursor += GUint32SizeBytes; // raw LegacyFileVersion
+    if (versions.legacy_file_version != GLegacyVersionWithoutUE3Field) {
+        cursor += GUint32SizeBytes; // LegacyUE3Version
     }
-    cursor += kUint32SizeBytes; // FileVersionUE4
+    cursor += GUint32SizeBytes; // FileVersionUE4
     if (versions.ue5_field_present) {
-        cursor += kUint32SizeBytes; // FileVersionUE5
+        cursor += GUint32SizeBytes; // FileVersionUE5
     }
-    cursor += kUint32SizeBytes; // FileVersionLicenseeUE
+    cursor += GUint32SizeBytes; // FileVersionLicenseeUE
     if (summary.has_saved_hash) {
-        cursor += kSavedHashSizeBytes + kUint32SizeBytes;
+        cursor += GSavedHashSizeBytes + GUint32SizeBytes;
     }
     cursor += custom_version_container_wire_size(summary);
     if (!summary.has_saved_hash) {
-        cursor += kUint32SizeBytes; // TotalHeaderSize
+        cursor += GUint32SizeBytes; // TotalHeaderSize
     }
     cursor += serialized_fstring_size(summary.package_name);
     offsets.package_flags = cursor;
-    cursor += kUint32SizeBytes; // PackageFlags
-    cursor += kUint32SizeBytes; // NameCount
-    cursor += kUint32SizeBytes; // NameOffset
+    cursor += GUint32SizeBytes; // PackageFlags
+    cursor += GUint32SizeBytes; // NameCount
+    cursor += GUint32SizeBytes; // NameOffset
     if (versions.ue5 >= ue5_version::kAddSoftObjectPathList) {
-        cursor += 2U * kUint32SizeBytes; // SoftObjectPathsCount/Offset
+        cursor += 2U * GUint32SizeBytes; // SoftObjectPathsCount/Offset
     }
     if (!summary.is_filter_editor_only() && versions.ue4 >= ue4_version::kLocalizationId) {
         cursor += serialized_fstring_size(summary.localization_id);
     }
     if (versions.ue4 >= ue4_version::kSerializeTextInPackages) {
-        cursor += 2U * kUint32SizeBytes; // GatherableTextDataCount/Offset
+        cursor += 2U * GUint32SizeBytes; // GatherableTextDataCount/Offset
     }
-    cursor += 2U * kUint32SizeBytes; // ExportCount/ExportOffset
-    cursor += 2U * kUint32SizeBytes; // ImportCount/ImportOffset
+    cursor += 2U * GUint32SizeBytes; // ExportCount/ExportOffset
+    cursor += 2U * GUint32SizeBytes; // ImportCount/ImportOffset
     if (versions.ue5 >= ue5_version::kVerseCells) {
         offsets.cell_export_count = cursor;
-        cursor += kUint32SizeBytes; // CellExportCount
-        cursor += kUint32SizeBytes; // CellExportOffset
+        cursor += GUint32SizeBytes; // CellExportCount
+        cursor += GUint32SizeBytes; // CellExportOffset
         offsets.cell_import_count = cursor;
-        cursor += 2U * kUint32SizeBytes; // CellImportCount/CellImportOffset
+        cursor += 2U * GUint32SizeBytes; // CellImportCount/CellImportOffset
     }
     if (versions.ue5 >= ue5_version::kMetadataSerializationOffset) {
-        cursor += kUint32SizeBytes; // MetaDataOffset
+        cursor += GUint32SizeBytes; // MetaDataOffset
     }
-    cursor += kUint32SizeBytes; // DependsOffset
+    cursor += GUint32SizeBytes; // DependsOffset
     if (versions.ue4 >= ue4_version::kSoftPackageReferences) {
-        cursor += 2U * kUint32SizeBytes; // SoftPackageReferencesCount/Offset
+        cursor += 2U * GUint32SizeBytes; // SoftPackageReferencesCount/Offset
     }
     if (versions.ue4 >= ue4_version::kSearchableNames) {
-        cursor += kUint32SizeBytes; // SearchableNamesOffset
+        cursor += GUint32SizeBytes; // SearchableNamesOffset
     }
-    cursor += kUint32SizeBytes; // ThumbnailTableOffset
+    cursor += GUint32SizeBytes; // ThumbnailTableOffset
     if (versions.ue5 >= ue5_version::kImportTypeHierarchies) {
-        cursor += 2U * kUint32SizeBytes; // ImportTypeHierarchiesCount/Offset
+        cursor += 2U * GUint32SizeBytes; // ImportTypeHierarchiesCount/Offset
     }
     if (!summary.has_saved_hash) {
-        cursor += kGuidSizeBytes; // Legacy Guid
+        cursor += GGuidSizeBytes; // Legacy Guid
     }
     if (!summary.is_filter_editor_only() && versions.ue4 >= ue4_version::kPackageOwner) {
-        cursor += kGuidSizeBytes; // PersistentGuid
+        cursor += GGuidSizeBytes; // PersistentGuid
         if (versions.ue4 < ue4_version::kNonOuterPackageImport) {
-            cursor += kGuidSizeBytes; // OwnerPersistentGuid
+            cursor += GGuidSizeBytes; // OwnerPersistentGuid
         }
     }
-    cursor += kUint32SizeBytes; // GenerationCount
-    cursor += static_cast<std::uint64_t>(summary.generations.size()) * kGenerationRecordSizeBytes;
+    cursor += GUint32SizeBytes; // GenerationCount
+    cursor += static_cast<std::uint64_t>(summary.generations.size()) * GGenerationRecordSizeBytes;
     if (versions.ue4 >= ue4_version::kEngineVersionObject) {
         cursor += engine_version_wire_size(summary.saved_by_engine_version);
         if (versions.ue4 >= ue4_version::kCompatibleEngineVersion) {
             cursor += engine_version_wire_size(summary.compatible_with_engine_version);
         }
     } else {
-        cursor += kUint32SizeBytes; // legacy engine changelist
+        cursor += GUint32SizeBytes; // legacy engine changelist
     }
     offsets.compression_flags = cursor;
-    cursor += kUint32SizeBytes; // CompressionFlags
+    cursor += GUint32SizeBytes; // CompressionFlags
     offsets.compressed_chunks = cursor;
-    cursor += kUint32SizeBytes; // CompressedChunks count
+    cursor += GUint32SizeBytes; // CompressedChunks count
     cursor +=
-        static_cast<std::uint64_t>(summary.compressed_chunks.size()) * kCompressedChunkSizeBytes;
-    cursor += kUint32SizeBytes; // PackageSource
-    cursor += kUint32SizeBytes; // AdditionalPackagesToCook count
+        static_cast<std::uint64_t>(summary.compressed_chunks.size()) * GCompressedChunkSizeBytes;
+    cursor += GUint32SizeBytes; // PackageSource
+    cursor += GUint32SizeBytes; // AdditionalPackagesToCook count
     for (const FString& entry : summary.additional_packages_to_cook) {
         cursor += serialized_fstring_size(entry);
     }
-    if (versions.legacy_file_version > kLegacyVersionWithTextureAllocations) {
-        cursor += kUint32SizeBytes; // NumTextureAllocations
+    if (versions.legacy_file_version > GLegacyVersionWithTextureAllocations) {
+        cursor += GUint32SizeBytes; // NumTextureAllocations
     }
-    cursor += kUint32SizeBytes; // AssetRegistryDataOffset
-    cursor += kUint64SizeBytes; // BulkDataStartOffset
+    cursor += GUint32SizeBytes; // AssetRegistryDataOffset
+    cursor += GUint64SizeBytes; // BulkDataStartOffset
     if (versions.ue4 >= ue4_version::kWorldLevelInfo) {
-        cursor += kUint32SizeBytes; // WorldTileInfoDataOffset
+        cursor += GUint32SizeBytes; // WorldTileInfoDataOffset
     }
     if (versions.ue4 >= ue4_version::kChunkIdsArray) {
-        cursor += kUint32SizeBytes; // ChunkIDs count
-        cursor += static_cast<std::uint64_t>(summary.chunk_ids.size()) * kUint32SizeBytes;
+        cursor += GUint32SizeBytes; // ChunkIDs count
+        cursor += static_cast<std::uint64_t>(summary.chunk_ids.size()) * GUint32SizeBytes;
     } else if (versions.ue4 >= ue4_version::kAddedChunkId) {
-        cursor += kUint32SizeBytes; // legacy ChunkID
+        cursor += GUint32SizeBytes; // legacy ChunkID
     }
     if (versions.ue4 >= ue4_version::kPreloadDependencies) {
-        cursor += 2U * kUint32SizeBytes; // PreloadDependencyCount/Offset
+        cursor += 2U * GUint32SizeBytes; // PreloadDependencyCount/Offset
     }
     if (versions.ue5 >= ue5_version::kNamesReferencedFromExportData) {
-        cursor += kUint32SizeBytes; // NamesReferencedFromExportDataCount
+        cursor += GUint32SizeBytes; // NamesReferencedFromExportDataCount
     }
     if (versions.ue5 >= ue5_version::kPayloadToc) {
-        cursor += kUint64SizeBytes; // PayloadTocOffset
+        cursor += GUint64SizeBytes; // PayloadTocOffset
     }
     if (versions.ue5 >= ue5_version::kDataResources) {
         offsets.data_resource = cursor;
@@ -365,7 +365,7 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
             make_error(ErrorCategory::malformed_structure,
                        "NamesReferencedFromExportDataCount is outside [0, NameCount]", "summary"));
     }
-    if (summary.preload_dependency_count < kAbsentOffsetSentinel) {
+    if (summary.preload_dependency_count < GAbsentOffsetSentinel) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "PreloadDependencyCount is below the -1 sentinel",
                                           "summary"));
@@ -454,7 +454,7 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
                                               "PayloadTocOffset is beyond end of file", "summary"));
         }
         const std::uint64_t minimum_trailer_offset =
-            static_cast<std::uint64_t>(summary.total_header_size) + kPackageEndTagSize;
+            static_cast<std::uint64_t>(summary.total_header_size) + GPackageEndTagSize;
         if (trailer_offset < minimum_trailer_offset) {
             return std::unexpected(validation_error(
                 "PayloadTocOffset " + std::to_string(summary.payload_toc_offset) +
@@ -506,7 +506,7 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         error.limit = "count=0";
         return std::unexpected(std::move(error));
     }
-    if (summary.data_resource_offset < kAbsentOffsetSentinel) {
+    if (summary.data_resource_offset < GAbsentOffsetSentinel) {
         Error error = make_error(ErrorCategory::malformed_structure,
                                  "DataResourceOffset is below the -1 absent sentinel (" +
                                      std::to_string(summary.data_resource_offset) + ")",

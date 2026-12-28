@@ -10,13 +10,13 @@ namespace libuasset {
 namespace {
 
 /** Legacy file version value whose summary omits the UE3 version field. */
-constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
+constexpr std::int32_t GLegacyVersionWithoutUE3Field = -4;
 /** Legacy file version at or below which the UE5 version field is present. */
-constexpr std::int32_t kFirstLegacyVersionWithUE5Field = -8;
+constexpr std::int32_t GFirstLegacyVersionWithUE5Field = -8;
 /** Legacy file version above which texture allocations are serialized. */
-constexpr std::int32_t kLegacyVersionWithTextureAllocations = -7;
+constexpr std::int32_t GLegacyVersionWithTextureAllocations = -7;
 /** Count written for the unsupported legacy compressed-chunk array. */
-constexpr std::int32_t kNoCompressedChunks = 0;
+constexpr std::int32_t GNoCompressedChunks = 0;
 
 } // namespace
 
@@ -31,11 +31,11 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
     }
     writer.write_i32(*raw_legacy);
 
-    if (summary.versions.legacy_file_version != kLegacyVersionWithoutUE3Field) {
+    if (summary.versions.legacy_file_version != GLegacyVersionWithoutUE3Field) {
         writer.write_i32(summary.versions.legacy_ue3_version);
     }
     writer.write_i32(summary.versions.ue4);
-    if (summary.versions.legacy_file_version <= kFirstLegacyVersionWithUE5Field) {
+    if (summary.versions.legacy_file_version <= GFirstLegacyVersionWithUE5Field) {
         writer.write_i32(summary.versions.ue5);
     }
     writer.write_i32(summary.versions.licensee);
@@ -148,7 +148,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
 
     writer.write_u32(summary.compression_flags);
     // Compressed legacy chunks are unsupported for serialization; write an empty array.
-    writer.write_i32(kNoCompressedChunks);
+    writer.write_i32(GNoCompressedChunks);
     writer.write_u32(summary.package_source);
 
     if (summary.additional_packages_to_cook.size() >
@@ -164,7 +164,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
         }
     }
 
-    if (summary.versions.legacy_file_version > kLegacyVersionWithTextureAllocations) {
+    if (summary.versions.legacy_file_version > GLegacyVersionWithTextureAllocations) {
         writer.write_i32(summary.num_texture_allocations);
     }
 

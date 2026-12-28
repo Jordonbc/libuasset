@@ -13,7 +13,7 @@ namespace libuasset {
 namespace {
 
 /** Maximum number of caller-registered custom version descriptors. */
-constexpr std::size_t kMaxDynamicCustomVersionRegistrations = 4096U;
+constexpr std::size_t GMaxDynamicCustomVersionRegistrations = 4096U;
 
 /** Caller-registered custom version entry with stable string storage. */
 struct DynamicCustomVersionEntry {
@@ -42,41 +42,41 @@ bool same_descriptor(const RegisteredCustomVersion& left, const RegisteredCustom
 }
 
 /** Historical raw legacy version value repaired to the signed form. */
-constexpr std::uint32_t kHistoricalZeroOffsetRaw = 0x000000F7U;
+constexpr std::uint32_t GHistoricalZeroOffsetRaw = 0x000000F7U;
 /** Sign-extended historical zero-offset legacy version value. */
-constexpr std::uint32_t kHistoricalZeroOffsetRepaired = 0xFFFFFFF7U;
+constexpr std::uint32_t GHistoricalZeroOffsetRepaired = 0xFFFFFFF7U;
 /** Mask selecting the low byte of a packed legacy version. */
-constexpr std::uint32_t kLowByteMask = 0xFFU;
+constexpr std::uint32_t GLowByteMask = 0xFFU;
 /** Mask selecting the 23-bit offset-table location from a packed legacy version. */
-constexpr std::uint32_t kPackedOffsetMask = 0x7FFFFFU;
+constexpr std::uint32_t GPackedOffsetMask = 0x7FFFFFU;
 /** All-ones offset bits indicating no packed offset-table location. */
-constexpr std::uint32_t kPackedOffsetAllOnesHigh = 0xFFFFFFU;
+constexpr std::uint32_t GPackedOffsetAllOnesHigh = 0xFFFFFFU;
 /** Minimum legacy version accepted for packed offset-table encoding. */
-constexpr std::int32_t kPackableLegacyMinimum = -256;
+constexpr std::int32_t GPackableLegacyMinimum = -256;
 /** Maximum legacy version accepted for packed offset-table encoding. */
-constexpr std::int32_t kPackableLegacyMaximum = -1;
+constexpr std::int32_t GPackableLegacyMaximum = -1;
 /** High bit marking a packed offset-table legacy version. */
-constexpr std::uint32_t kPackedMarkerBit = 0x80000000U;
+constexpr std::uint32_t GPackedMarkerBit = 0x80000000U;
 /** Shift placing the packed offset-table location above the low legacy byte. */
-constexpr unsigned int kPackedOffsetShift = 8U;
+constexpr unsigned int GPackedOffsetShift = 8U;
 /** Legacy version with no custom-version container field. */
-constexpr std::int32_t kLegacyNoCustomVersions = -1;
+constexpr std::int32_t GLegacyNoCustomVersions = -1;
 /** Legacy version with tagged custom-version entries. */
-constexpr std::int32_t kLegacyTaggedCustomVersions = -2;
+constexpr std::int32_t GLegacyTaggedCustomVersions = -2;
 /** Legacy version threshold for GUID-and-int32 custom-version entries. */
-constexpr std::int32_t kLegacyGuidOnlyThreshold = -6;
+constexpr std::int32_t GLegacyGuidOnlyThreshold = -6;
 /** Serialized size of an int32 field in bytes. */
-constexpr std::uint64_t kInt32Size = 4U;
+constexpr std::uint64_t GInt32Size = 4U;
 /** Serialized size of a GUID key in bytes. */
-constexpr std::uint64_t kGuidSize = 16U;
+constexpr std::uint64_t GGuidSize = 16U;
 /** Minimum serialized size of an FString field in bytes. */
-constexpr std::uint64_t kFStringMinSize = 4U;
+constexpr std::uint64_t GFStringMinSize = 4U;
 /** Serialized size of a GUID plus int32 custom-version entry. */
-constexpr std::uint64_t kGuidOnlyEntrySize = kGuidSize + kInt32Size;
+constexpr std::uint64_t GGuidOnlyEntrySize = GGuidSize + GInt32Size;
 /** Serialized size of a tagged custom-version entry. */
-constexpr std::uint64_t kTaggedEntrySize = 2U * kInt32Size;
+constexpr std::uint64_t GTaggedEntrySize = 2U * GInt32Size;
 /** Minimum serialized size of a friendly-name custom-version entry. */
-constexpr std::uint64_t kFriendlyEntryMinSize = kGuidSize + kInt32Size + kFStringMinSize;
+constexpr std::uint64_t GFriendlyEntryMinSize = GGuidSize + GInt32Size + GFStringMinSize;
 
 bool is_guid_less(const CustomVersionEntry& left, const CustomVersionEntry& right) noexcept {
     return compare_guid(left.key, right.key) < 0;
@@ -143,10 +143,10 @@ std::vector<CustomVersionEntry> CustomVersionContainer::sorted_entries() const {
 Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_file_version,
                                     const ParseLimits& limits) {
     entries_.clear();
-    if (legacy_file_version == kLegacyNoCustomVersions) {
+    if (legacy_file_version == GLegacyNoCustomVersions) {
         return {};
     }
-    if (legacy_file_version > kLegacyTaggedCustomVersions) {
+    if (legacy_file_version > GLegacyTaggedCustomVersions) {
         return std::unexpected(
             make_error(ErrorCategory::malformed_structure,
                        "Custom version container is not present for legacy version " +
@@ -161,16 +161,16 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Custom version count is negative", "custom-versions",
-                                          reader.position() - kInt32Size));
+                                          reader.position() - GInt32Size));
     }
     if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Custom version count exceeds configured limit",
-                                          "custom-versions", reader.position() - kInt32Size));
+                                          "custom-versions", reader.position() - GInt32Size));
     }
     const std::uint64_t count_u = static_cast<std::uint64_t>(count);
-    if (legacy_file_version <= kLegacyGuidOnlyThreshold) {
-        if (count_u > reader.remaining() / kGuidOnlyEntrySize) {
+    if (legacy_file_version <= GLegacyGuidOnlyThreshold) {
+        if (count_u > reader.remaining() / GGuidOnlyEntrySize) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Custom version entries exceed remaining input",
                                               "custom-versions", reader.position()));
@@ -190,8 +190,8 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
         }
         return {};
     }
-    if (legacy_file_version == kLegacyTaggedCustomVersions) {
-        if (count_u > reader.remaining() / kTaggedEntrySize) {
+    if (legacy_file_version == GLegacyTaggedCustomVersions) {
+        if (count_u > reader.remaining() / GTaggedEntrySize) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Custom version entries exceed remaining input",
                                               "custom-versions", reader.position()));
@@ -216,7 +216,7 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
         return {};
     }
     // Legacy -3..-5: GUID + int32 + friendly-name FString.
-    if (count_u > reader.remaining() / kFriendlyEntryMinSize) {
+    if (count_u > reader.remaining() / GFriendlyEntryMinSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Custom version entries exceed remaining input",
                                           "custom-versions", reader.position()));
@@ -244,10 +244,10 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
 }
 
 Status CustomVersionContainer::write(BinaryWriter& writer, std::int32_t legacy_file_version) const {
-    if (legacy_file_version == kLegacyNoCustomVersions) {
+    if (legacy_file_version == GLegacyNoCustomVersions) {
         return {};
     }
-    if (legacy_file_version > kLegacyTaggedCustomVersions) {
+    if (legacy_file_version > GLegacyTaggedCustomVersions) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot serialize custom versions for legacy version " +
                                               std::to_string(legacy_file_version)));
@@ -258,14 +258,14 @@ Status CustomVersionContainer::write(BinaryWriter& writer, std::int32_t legacy_f
             make_error(ErrorCategory::invalid_argument, "Too many custom version entries"));
     }
     writer.write_i32(static_cast<std::int32_t>(sorted.size()));
-    if (legacy_file_version <= kLegacyGuidOnlyThreshold) {
+    if (legacy_file_version <= GLegacyGuidOnlyThreshold) {
         for (const CustomVersionEntry& entry : sorted) {
             writer.write_guid(entry.key);
             writer.write_i32(entry.version);
         }
         return {};
     }
-    if (legacy_file_version == kLegacyTaggedCustomVersions) {
+    if (legacy_file_version == GLegacyTaggedCustomVersions) {
         for (const CustomVersionEntry& entry : sorted) {
             if (entry.key.a != 0 || entry.key.b != 0 || entry.key.c != 0) {
                 return std::unexpected(
@@ -292,10 +292,10 @@ Status CustomVersionContainer::write(BinaryWriter& writer, std::int32_t legacy_f
 ValueResult<LegacyFileVersionUnpacked> unpack_legacy_file_version(std::int32_t raw_value) {
     LegacyFileVersionUnpacked result;
     std::uint32_t raw = static_cast<std::uint32_t>(raw_value);
-    if (raw == kHistoricalZeroOffsetRaw) {
+    if (raw == GHistoricalZeroOffsetRaw) {
         // Historical zero-offset repair from Specifications/02-Package-Layout.md
         // section 5.1.
-        raw = kHistoricalZeroOffsetRepaired;
+        raw = GHistoricalZeroOffsetRepaired;
     }
     if (static_cast<std::int32_t>(raw) >= 0) {
         result.legacy_file_version = static_cast<std::int32_t>(raw);
@@ -303,10 +303,10 @@ ValueResult<LegacyFileVersionUnpacked> unpack_legacy_file_version(std::int32_t r
         result.had_packed_offset = false;
         return result;
     }
-    const std::uint32_t low_byte = raw & kLowByteMask;
-    const std::uint32_t offset_bits = (raw >> kPackedOffsetShift) & kPackedOffsetMask;
+    const std::uint32_t low_byte = raw & GLowByteMask;
+    const std::uint32_t offset_bits = (raw >> GPackedOffsetShift) & GPackedOffsetMask;
     const bool all_ones_offset =
-        (raw >> kPackedOffsetShift) == kPackedOffsetAllOnesHigh || offset_bits == kPackedOffsetMask;
+        (raw >> GPackedOffsetShift) == GPackedOffsetAllOnesHigh || offset_bits == GPackedOffsetMask;
     result.legacy_file_version = static_cast<std::int32_t>(static_cast<std::int8_t>(low_byte));
     if (all_ones_offset) {
         result.offset_table_offset = 0;
@@ -323,20 +323,20 @@ ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_vers
     if (offset_table_offset == 0) {
         return legacy_file_version;
     }
-    if (legacy_file_version < kPackableLegacyMinimum ||
-        legacy_file_version > kPackableLegacyMaximum) {
+    if (legacy_file_version < GPackableLegacyMinimum ||
+        legacy_file_version > GPackableLegacyMaximum) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument,
                        "Packed offset-table location requires legacy file version in [-256, -1]"));
     }
-    if (offset_table_offset < 0 || offset_table_offset >= kPackedOffsetMask) {
+    if (offset_table_offset < 0 || offset_table_offset >= GPackedOffsetMask) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument,
                        "Offset-table location must be in [0, 0x7FFFFF) to fit packed encoding"));
     }
     const std::uint32_t packed =
-        kPackedMarkerBit | (static_cast<std::uint32_t>(offset_table_offset) << kPackedOffsetShift) |
-        static_cast<std::uint32_t>(legacy_file_version & kLowByteMask);
+        GPackedMarkerBit | (static_cast<std::uint32_t>(offset_table_offset) << GPackedOffsetShift) |
+        static_cast<std::uint32_t>(legacy_file_version & GLowByteMask);
     return static_cast<std::int32_t>(packed);
 }
 
@@ -402,7 +402,7 @@ Status register_custom_version(const Guid& key, std::string name, std::int32_t l
                                           "custom-versions"));
     }
     const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
-    if (dynamic_custom_versions().size() >= kMaxDynamicCustomVersionRegistrations) {
+    if (dynamic_custom_versions().size() >= GMaxDynamicCustomVersionRegistrations) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Custom version registration table is full",
                                           "custom-versions"));

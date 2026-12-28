@@ -20,7 +20,8 @@
 #include "package/package_util.h"
 #include "property/properties.h"
 #include "property/property_values.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/property_guid_schema_validation.h"
+#include "validation/semantic_validation_policy.h"
 
 namespace libuasset {
 
@@ -59,9 +60,9 @@ Status validate_loaded_append(const Package& package, std::size_t added_imports,
         package.summary.versions.ue4 != ue4_version::kCorrectLicenseeFlag ||
         package.summary.versions.ue5 != ue5_version::kImportTypeHierarchies ||
         package.summary.versions.licensee != 0 || package.summary.package_flags != 0 ||
-        package.original_export_offsets.size() != package.exports.entries().size() ||
-        package.original_export_sizes.size() != package.exports.entries().size() ||
-        package.export_payload_overrides.size() > package.exports.entries().size() ||
+        package.original_export_offsets.size() != package.exports.size() ||
+        package.original_export_sizes.size() != package.exports.size() ||
+        package.export_payload_overrides.size() > package.exports.size() ||
         package.summary.data_resource_offset < -1 || package.summary.data_resource_offset > 0 ||
         package.summary.legacy_unpacked.offset_table_offset != 0 || package.has_trailer ||
         package.summary.payload_toc_offset > 0 || package.bulk_region_override ||
@@ -94,19 +95,19 @@ Status validate_loaded_append(const Package& package, std::size_t added_imports,
                                           "loaded-append", end));
     }
     Package candidate = package;
-    if (candidate.imports.entries().size() + added_imports >
+    if (candidate.imports.size() + added_imports >
             static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) ||
-        candidate.exports.entries().size() + added_exports >
+        candidate.exports.size() + added_exports >
             static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Import/export table is full", "loaded-append"));
     }
     candidate.summary.import_count =
-        static_cast<std::int32_t>(candidate.imports.entries().size() + added_imports);
+        static_cast<std::int32_t>(candidate.imports.size() + added_imports);
     candidate.summary.export_count =
-        static_cast<std::int32_t>(candidate.exports.entries().size() + added_exports);
+        static_cast<std::int32_t>(candidate.exports.size() + added_exports);
     if (candidate.depends_map.present &&
-        candidate.depends_map.export_dependencies.size() != candidate.exports.entries().size()) {
+        candidate.depends_map.export_dependencies.size() != candidate.exports.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Depends map count does not match ExportCount",
                                           "depends-map"));
@@ -117,10 +118,10 @@ Status validate_loaded_append(const Package& package, std::size_t added_imports,
 namespace {
 
 /** Size of an int32 field in bytes. */
-constexpr std::uint64_t kInt32Size = 4U;
+constexpr std::uint64_t GInt32Size = 4U;
 
 /** Sentinel FirstExportDependency value meaning no dependency entries. */
-constexpr std::int32_t kNoExportDependency = -1;
+constexpr std::int32_t GNoExportDependency = -1;
 
 } // namespace
 
@@ -135,10 +136,10 @@ Status validate_preload_dependencies(const Package& package) {
         std::size_t export_index;
     };
     std::vector<Range> ranges;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     for (std::size_t index = 0; index < exports.size(); ++index) {
         const ExportEntry& entry = exports[index];
-        if (entry.first_export_dependency < kNoExportDependency ||
+        if (entry.first_export_dependency < GNoExportDependency ||
             entry.serialization_before_serialization_dependencies < 0 ||
             entry.create_before_serialization_dependencies < 0 ||
             entry.serialization_before_create_dependencies < 0 ||
@@ -152,7 +153,7 @@ Status validate_preload_dependencies(const Package& package) {
             static_cast<std::int64_t>(entry.create_before_serialization_dependencies) +
             static_cast<std::int64_t>(entry.serialization_before_create_dependencies) +
             static_cast<std::int64_t>(entry.create_before_create_dependencies);
-        if (entry.first_export_dependency == kNoExportDependency) {
+        if (entry.first_export_dependency == GNoExportDependency) {
             if (total != 0) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
@@ -329,9 +330,9 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
         std::size_t index;
     };
     std::vector<Range> ranges;
-    ranges.reserve(package.exports.entries().size());
-    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    ranges.reserve(package.exports.size());
+    for (std::size_t index = 0; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         if (entry.serial_size < 0 || entry.serial_offset < 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Export " + std::to_string(index) +
@@ -415,7 +416,7 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
     }
     const std::uint64_t offset =
         static_cast<std::uint64_t>(package.summary.preload_dependency_offset);
-    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * kInt32Size;
+    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * GInt32Size;
     if (offset == 0 || offset > header_limit || byte_count > header_limit - offset) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Preload dependency array is outside header bounds",
@@ -428,8 +429,8 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
         return reader_status;
     }
     package.preload_dependencies.resize(static_cast<std::size_t>(count));
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
     for (std::int32_t& dependency : package.preload_dependencies) {
         Status status = section_reader.read_i32(dependency);
         if (!status) {
@@ -437,7 +438,7 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
         }
         status =
             validate_package_index(dependency, export_count, import_count, "preload dependency",
-                                   section_reader.position() - kInt32Size);
+                                   section_reader.position() - GInt32Size);
         if (!status) {
             return status;
         }
@@ -449,15 +450,15 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
 namespace {
 
 /** Conservative bounds keeping load-time semantic validation cheap. */
-constexpr std::uint64_t kMaxSemanticScriptBytes = 256U * 1024U;
-constexpr std::size_t kMaxSemanticValueTagsPerStream = 256U;
-constexpr std::uint64_t kMaxSemanticDecodedValueBytes = 64U * 1024U;
-constexpr std::uint64_t kMaxSemanticScriptBytesPerPackage = 4U * 1024U * 1024U;
-constexpr std::size_t kMaxSemanticValueTagsPerPackage = 4096U;
-constexpr std::uint64_t kMaxSemanticDecodedValueBytesPerPackage = 4U * 1024U * 1024U;
-constexpr std::uint32_t kClassDefaultObjectFlag = 0x00000010U;
+constexpr std::uint64_t GMaxSemanticScriptBytes = 256U * 1024U;
+constexpr std::size_t GMaxSemanticValueTagsPerStream = 256U;
+constexpr std::uint64_t GMaxSemanticDecodedValueBytes = 64U * 1024U;
+constexpr std::uint64_t GMaxSemanticScriptBytesPerPackage = 4U * 1024U * 1024U;
+constexpr std::size_t GMaxSemanticValueTagsPerPackage = 4096U;
+constexpr std::uint64_t GMaxSemanticDecodedValueBytesPerPackage = 4U * 1024U * 1024U;
+constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 /** Default ArrayIndex used when a property tag omits the optional field. */
-constexpr std::int32_t kDefaultPropertyArrayIndex = 0;
+constexpr std::int32_t GDefaultPropertyArrayIndex = 0;
 /** Field identity of a serialized property tag, independent of array slot. */
 struct PropertyFieldIdentity {
     /** Name table index of the property name. */
@@ -472,7 +473,7 @@ struct PropertySlotIdentity {
     /** Property field identity. */
     PropertyFieldIdentity field;
     /** Effective static array index (zero when the tag omits ArrayIndex). */
-    std::int32_t array_index = kDefaultPropertyArrayIndex;
+    std::int32_t array_index = GDefaultPropertyArrayIndex;
     /** Orders slots deterministically by field name and array index. */
     bool operator<(const PropertySlotIdentity& other) const noexcept {
         if (field.name_index != other.field.name_index) {
@@ -491,7 +492,7 @@ std::string property_tag_path(std::size_t export_index, const TaggedPropertyTag&
 
 /** Returns the effective static array index for a parsed tag. */
 std::int32_t effective_array_index(const TaggedPropertyTag& tag) noexcept {
-    return tag.has_array_index ? tag.array_index : kDefaultPropertyArrayIndex;
+    return tag.has_array_index ? tag.array_index : GDefaultPropertyArrayIndex;
 }
 
 /** Builds a conservative equality key for one decoded value node. */
@@ -600,8 +601,8 @@ Status validate_strict_data_resource_offset(const PackageSummary& summary) {
         "summary");
     error.path = "summary.DataResourceOffset";
     error.limit = "strict-required=-1";
-    if (summary.summary_end_offset >= kInt32Size) {
-        error.offset = summary.summary_end_offset - kInt32Size;
+    if (summary.summary_end_offset >= GInt32Size) {
+        error.offset = summary.summary_end_offset - GInt32Size;
         error.has_offset = true;
     }
     return std::unexpected(std::move(error));
@@ -616,7 +617,7 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
     std::uint64_t package_script_bytes = 0U;
     std::size_t package_decoded_tags = 0U;
     std::uint64_t package_decoded_bytes = 0U;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
         const ExportEntry& entry = exports[export_index];
         const std::optional<std::size_t> schema_owner =
@@ -638,8 +639,8 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
         const std::span<const std::uint8_t> script =
             payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
         const std::uint64_t script_size = static_cast<std::uint64_t>(script.size());
-        if (script_size <= kMaxSemanticScriptBytes &&
-            package_script_bytes <= kMaxSemanticScriptBytesPerPackage - script_size) {
+        if (script_size <= GMaxSemanticScriptBytes &&
+            package_script_bytes <= GMaxSemanticScriptBytesPerPackage - script_size) {
             package_script_bytes += script_size;
             Diagnostics parse_diagnostics;
             ValueResult<TaggedPropertyStream> parsed =
@@ -684,13 +685,13 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
                     }
                     // Bound per-open semantic value decoding so hostile or huge
                     // streams cannot make package opening quadratic/slow.
-                    if (decoded_tags >= kMaxSemanticValueTagsPerStream ||
-                        decoded_bytes > kMaxSemanticDecodedValueBytes ||
-                        tag.value_size > kMaxSemanticDecodedValueBytes - decoded_bytes ||
-                        package_decoded_tags >= kMaxSemanticValueTagsPerPackage ||
-                        package_decoded_bytes > kMaxSemanticDecodedValueBytesPerPackage ||
+                    if (decoded_tags >= GMaxSemanticValueTagsPerStream ||
+                        decoded_bytes > GMaxSemanticDecodedValueBytes ||
+                        tag.value_size > GMaxSemanticDecodedValueBytes - decoded_bytes ||
+                        package_decoded_tags >= GMaxSemanticValueTagsPerPackage ||
+                        package_decoded_bytes > GMaxSemanticDecodedValueBytesPerPackage ||
                         tag.value_size >
-                            kMaxSemanticDecodedValueBytesPerPackage - package_decoded_bytes) {
+                            GMaxSemanticDecodedValueBytesPerPackage - package_decoded_bytes) {
                         continue;
                     }
                     ++decoded_tags;
@@ -736,7 +737,7 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
         }
         // Lazy-object GUID annotation follows the script range when present.
         // Class default objects omit the marker entirely.
-        const bool is_cdo = (entry.object_flags & kClassDefaultObjectFlag) != 0U;
+        const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
         if (script_validated && !is_cdo && end + 4U <= payload.size()) {
             BinaryReader marker_reader(payload.subspan(static_cast<std::size_t>(end)),
                                        package.byte_swapped);

@@ -177,7 +177,7 @@ uasset_status collect_world_data_layers(const uasset_package* package, std::uint
         if (classified.kind == libuasset::PackageIndexKind::local_export) {
             entry.resolved_export_index = static_cast<std::uint32_t>(classified.resolved_index);
             const libuasset::ExportEntry& target =
-                source.exports.entries()[static_cast<std::size_t>(classified.resolved_index)];
+                source.exports[static_cast<std::size_t>(classified.resolved_index)];
             status = resolve_name_text(
                 package, uasset_name_ref{target.object_name.index, target.object_name.number}, text,
                 error);
@@ -378,7 +378,7 @@ uasset_status uasset_package_validate_data_layer_membership_consistency(
             std::unique_ptr<uasset_world_data_layers_consistency_report> report =
                 std::make_unique<uasset_world_data_layers_consistency_report>();
             report->info.struct_size = sizeof(report->info);
-            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            const libuasset::ExportTable& exports = source.exports;
             report->info.export_count = static_cast<std::uint32_t>(exports.size());
             std::vector<std::uint32_t> world_data_layers_exports;
             std::vector<std::uint32_t> actor_exports;

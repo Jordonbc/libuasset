@@ -53,6 +53,18 @@ Status read_guid_field(BinaryReader& reader, const char* field, Guid& out) {
     return {};
 }
 
+std::optional<Guid> decode_guid_bytes(std::span<const std::uint8_t> bytes, bool swapped) noexcept {
+    if (bytes.size() != 16U) {
+        return std::nullopt;
+    }
+    BinaryReader reader(bytes, swapped);
+    Guid guid;
+    if (!reader.read_guid(guid) || !reader.at_end()) {
+        return std::nullopt;
+    }
+    return guid;
+}
+
 Status read_u8_field(BinaryReader& reader, const char* field, std::uint8_t& out) {
     const Status status = reader.read_u8(out);
     if (!status) {

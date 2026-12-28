@@ -83,13 +83,13 @@ void test_f1() {
     CHECK(package.summary.name_offset == 308);
     CHECK(package.summary.export_offset == 495);
     CHECK(package.summary.import_offset == 415);
-    CHECK(package.names.entries().size() == 6);
-    CHECK(package.imports.entries().size() == 2);
-    CHECK(package.exports.entries().size() == 1);
-    CHECK(package.exports.entries()[0].serial_offset == 647);
-    CHECK(package.exports.entries()[0].serial_size == 13);
-    CHECK(package.exports.entries()[0].script_serialization_start_offset == 0);
-    CHECK(package.exports.entries()[0].script_serialization_end_offset == 9);
+    CHECK(package.names.size() == 6);
+    CHECK(package.imports.size() == 2);
+    CHECK(package.exports.size() == 1);
+    CHECK(package.exports[0].serial_offset == 647);
+    CHECK(package.exports[0].serial_size == 13);
+    CHECK(package.exports[0].script_serialization_start_offset == 0);
+    CHECK(package.exports[0].script_serialization_end_offset == 9);
     CHECK(package.depends_map.export_dependencies.size() == 1);
     CHECK(package.asset_registry.dependency.present);
     CHECK(package.asset_registry.dependency.import_used_in_game.num_bits == 2);
@@ -126,16 +126,16 @@ void test_f5() {
     CHECK(golden.size() == test_fixtures::kF5Size);
     libuasset::Package package;
     CHECK(load_verified(golden, package));
-    CHECK(package.names.entries().size() == 8);
-    CHECK(package.exports.entries().size() == 3);
+    CHECK(package.names.size() == 8);
+    CHECK(package.exports.size() == 3);
     CHECK(package.depends_map.export_dependencies.size() == 3);
     CHECK(package.depends_map.export_dependencies[0].empty());
     CHECK(package.depends_map.export_dependencies[1].size() == 1);
     CHECK(package.depends_map.export_dependencies[1][0] == 1);
     CHECK(package.depends_map.export_dependencies[2].size() == 1);
     CHECK(package.depends_map.export_dependencies[2][0] == 1);
-    CHECK(package.exports.entries()[1].outer_index == 1);
-    CHECK(package.exports.entries()[2].outer_index == 1);
+    CHECK(package.exports[1].outer_index == 1);
+    CHECK(package.exports[2].outer_index == 1);
     libuasset::ValueResult<libuasset::WriteResult> written =
         libuasset::serialize_package(package, verified_write_options());
     CHECK(written.has_value());
@@ -150,10 +150,10 @@ void test_f6_base() {
     CHECK(golden.size() == test_fixtures::kF6Size);
     libuasset::Package package;
     CHECK(load_verified(golden, package));
-    CHECK(package.exports.entries().size() == 1);
-    CHECK(package.exports.entries()[0].serial_size == 45);
-    CHECK(package.exports.entries()[0].serial_offset == 680);
-    CHECK(package.exports.entries()[0].script_serialization_end_offset == 41);
+    CHECK(package.exports.size() == 1);
+    CHECK(package.exports[0].serial_size == 45);
+    CHECK(package.exports[0].serial_offset == 680);
+    CHECK(package.exports[0].script_serialization_end_offset == 41);
     CHECK(package.summary.bulk_data_start_offset == 725);
     CHECK(package.end_tag_offset == 725);
     std::span<const std::uint8_t> payload;
@@ -209,8 +209,8 @@ void test_f6_mod_b() {
             libuasset::load_package_from_memory(written->bytes, options);
         CHECK(reopened.has_value());
         if (reopened) {
-            CHECK(reopened->exports.entries()[0].serial_size == 48);
-            CHECK(reopened->exports.entries()[0].script_serialization_end_offset == 44);
+            CHECK(reopened->exports[0].serial_size == 48);
+            CHECK(reopened->exports[0].script_serialization_end_offset == 44);
             CHECK(reopened->summary.bulk_data_start_offset == 728);
             CHECK(reopened->end_tag_offset == 728);
             std::span<const std::uint8_t> got;

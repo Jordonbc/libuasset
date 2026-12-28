@@ -305,7 +305,7 @@ void test_blueprint_native_class_identity(void) {
     CHECK(blueprint_fixture_setup_package(&pkg) != 0);
     set_swapped(pkg, false);
     const size_t engine_index = (size_t)(-pkg.engine_top_ref - 1);
-    pkg.package->package.imports.entries()[engine_index].class_name.index = (int32_t)pkg.n_class;
+    pkg.package->package.imports[engine_index].class_name.index = (int32_t)pkg.n_class;
     const std::vector<std::uint8_t> payload = [&]() {
         std::vector<std::uint8_t> bytes = script_none_swapped(false);
         put_word(bytes, 0U, false); /* lazy marker without GUID */

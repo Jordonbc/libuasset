@@ -40,7 +40,7 @@ PackageIndexClassification classify_package_index_for(const Package& package,
 }
 
 std::optional<std::size_t> find_name_index(const Package& package, std::string_view name) {
-    const std::vector<NameEntry>& entries = package.names.entries();
+    const NameTable& entries = package.names;
     for (std::size_t index = 0U; index < entries.size(); ++index) {
         if (entries[index].name.to_utf8() == name) {
             return index;
@@ -57,7 +57,7 @@ PackageLookupMatch find_name_matches(const Package& package, std::string_view na
     }
     match.index = static_cast<std::uint32_t>(*first);
     match.match_count = 1U;
-    const std::vector<NameEntry>& entries = package.names.entries();
+    const NameTable& entries = package.names;
     for (std::size_t index = *first + 1U; index < entries.size(); ++index) {
         if (entries[index].name.to_utf8() == name) {
             ++match.match_count;
@@ -69,9 +69,9 @@ PackageLookupMatch find_name_matches(const Package& package, std::string_view na
 ValueResult<PackageLookupMatch> find_object_name_matches(const Package& package,
                                                          std::string_view name) {
     PackageLookupMatch match;
-    for (std::size_t index = 0U; index < package.imports.entries().size(); ++index) {
+    for (std::size_t index = 0U; index < package.imports.size(); ++index) {
         ValueResult<std::string> text =
-            resolve_name_ref(package, package.imports.entries()[index].object_name);
+            resolve_name_ref(package, package.imports[index].object_name);
         if (!text) {
             return std::unexpected(text.error());
         }
@@ -79,9 +79,9 @@ ValueResult<PackageLookupMatch> find_object_name_matches(const Package& package,
             record_object_match(match, false, static_cast<std::uint32_t>(index));
         }
     }
-    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
+    for (std::size_t index = 0U; index < package.exports.size(); ++index) {
         ValueResult<std::string> text =
-            resolve_name_ref(package, package.exports.entries()[index].object_name);
+            resolve_name_ref(package, package.exports[index].object_name);
         if (!text) {
             return std::unexpected(text.error());
         }
@@ -95,7 +95,7 @@ ValueResult<PackageLookupMatch> find_object_name_matches(const Package& package,
 ValueResult<PackageLookupMatch> find_object_path_matches(const Package& package,
                                                          std::string_view path) {
     PackageLookupMatch match;
-    for (std::size_t index = 0U; index < package.imports.entries().size(); ++index) {
+    for (std::size_t index = 0U; index < package.imports.size(); ++index) {
         if (index > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) - 1U) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Import index exceeds the package index range",
@@ -110,7 +110,7 @@ ValueResult<PackageLookupMatch> find_object_path_matches(const Package& package,
             record_object_match(match, false, static_cast<std::uint32_t>(index));
         }
     }
-    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
+    for (std::size_t index = 0U; index < package.exports.size(); ++index) {
         if (index > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Export index exceeds supported range",

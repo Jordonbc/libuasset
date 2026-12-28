@@ -21,7 +21,7 @@ using libuasset::c_api_detail::make_error_status;
 using namespace libuasset::inspection_api;
 
 /** Serialized size of an offset-table FourCC field. */
-constexpr std::size_t kFourCCSize = 4U;
+constexpr std::size_t GFourCCSize = 4U;
 
 /**
  * Returns the human-readable trailer access-mode label.
@@ -395,7 +395,7 @@ uasset_status uasset_package_inspection_get_offset_table_row(
             const libuasset::OffsetTableRow& row = rows[index];
             uasset_offset_table_row_info info{};
             info.struct_size = static_cast<uint32_t>(sizeof(info));
-            for (std::size_t byte_index = 0U; byte_index < kFourCCSize; ++byte_index) {
+            for (std::size_t byte_index = 0U; byte_index < GFourCCSize; ++byte_index) {
                 info.fourcc[byte_index] = static_cast<uint8_t>(row.fourcc[byte_index]);
             }
             info.reserved_field = row.reserved;

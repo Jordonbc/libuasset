@@ -49,7 +49,7 @@ uasset_status decode_level_reflected_impl(const uasset_package* package, uint32_
                                                        GReflectedSection);
         }
         const libuasset::Package& source = package->package;
-        if (export_index >= source.exports.entries().size()) {
+        if (export_index >= source.exports.size()) {
           return libuasset::c_api_detail::tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                        "Export index is out of range",
                                                        GReflectedSection);

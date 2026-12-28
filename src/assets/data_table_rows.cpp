@@ -370,11 +370,11 @@ decode_data_table_header_from_frame(const Package& package, const ObjectProperty
 
 ValueResult<DataTableHeaderData>
 decode_data_table_header(const Package& package, std::uint32_t export_index, const char* section) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", section));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
     if (!class_path) {
         return std::unexpected(class_path.error());
@@ -414,11 +414,11 @@ encode_data_table_rows(bool byte_swapped, std::span<const DataTableEncodedRow> r
 
 ValueResult<DataTableRowsData> decode_data_table_rows(const Package& package,
                                                       std::uint32_t export_index) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
     if (!class_path) {
         return std::unexpected(class_path.error());

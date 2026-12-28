@@ -30,22 +30,22 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated texture readers. */
-constexpr const char* kTextureSection = "texture-readers";
+constexpr const char* GTextureSection = "texture-readers";
 /** FEditorBulkData prefix size when OffsetInFile is present (48 + 8). */
-constexpr std::uint64_t kEditorBulkOffsetPrefixBytes = 56U;
+constexpr std::uint64_t GEditorBulkOffsetPrefixBytes = 56U;
 /** Trailer lookup index reported when no entry matched or none was attempted. */
-constexpr std::int64_t kNoTrailerEntryIndex = -1;
+constexpr std::int64_t GNoTrailerEntryIndex = -1;
 /** Tagged property name holding editor-only FTextureSource source data. */
-constexpr const char* kSourcePropertyName = "Source";
+constexpr const char* GSourcePropertyName = "Source";
 /** Tagged root type required for an FTextureSource struct property. */
-constexpr const char* kStructPropertyTypeName = "StructProperty";
+constexpr const char* GStructPropertyTypeName = "StructProperty";
 /** Accepted serialized struct FName spellings for FTextureSource. */
-constexpr const char* kTextureSourceStructName = "FTextureSource";
-constexpr const char* kTextureSourceStructNameShort = "TextureSource";
+constexpr const char* GTextureSourceStructName = "FTextureSource";
+constexpr const char* GTextureSourceStructNameShort = "TextureSource";
 /** Documented texture import metadata property name. */
-constexpr const char* kAssetImportDataPropertyName = "AssetImportData";
+constexpr const char* GAssetImportDataPropertyName = "AssetImportData";
 /** Documented texture lighting GUID property name. */
-constexpr const char* kLightingGuidPropertyName = "LightingGuid";
+constexpr const char* GLightingGuidPropertyName = "LightingGuid";
 
 /** True when a name reference resolves to one of the texture source struct names. */
 bool is_texture_source_struct_name(const libuasset::Package& package,
@@ -54,7 +54,7 @@ bool is_texture_source_struct_name(const libuasset::Package& package,
     if (!resolved) {
         return false;
     }
-    return *resolved == kTextureSourceStructName || *resolved == kTextureSourceStructNameShort;
+    return *resolved == GTextureSourceStructName || *resolved == GTextureSourceStructNameShort;
 }
 
 /** Extracts the struct type FName reference from a tagged StructProperty. */
@@ -87,7 +87,7 @@ bool is_texture_source_schema(const libuasset::Package& package,
                               const uasset_tagged_property_info& info) {
     const ValueResult<std::string> root = libuasset::resolve_name_ref(
         package, libuasset::NameRef{info.root_type.index, info.root_type.number});
-    if (!root || *root != kStructPropertyTypeName) {
+    if (!root || *root != GStructPropertyTypeName) {
         return false;
     }
     libuasset::NameRef struct_name{0, 0};
@@ -127,8 +127,8 @@ std::uint64_t source_bulk_stream_position(const libuasset::ExportEntry& entry,
             prefix_start = serial_offset + source_value_offset;
         }
     }
-    if (prefix_start <= std::numeric_limits<std::uint64_t>::max() - kEditorBulkOffsetPrefixBytes) {
-        return prefix_start + kEditorBulkOffsetPrefixBytes;
+    if (prefix_start <= std::numeric_limits<std::uint64_t>::max() - GEditorBulkOffsetPrefixBytes) {
+        return prefix_start + GEditorBulkOffsetPrefixBytes;
     }
     return prefix_start;
 }
@@ -143,7 +143,7 @@ uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data,
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and outputs are required", kTextureSection);
+                                    "Input and outputs are required", GTextureSection);
             }
             const std::span<const std::uint8_t> bytes =
                 size != 0U ? std::span<const std::uint8_t>(data, size)
@@ -169,7 +169,7 @@ uasset_status uasset_texture_native_decode(uint8_t swapped, const uint8_t* data,
             *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
-        kTextureSection, "Unexpected texture prefix decode failure");
+        GTextureSection, "Unexpected texture prefix decode failure");
 }
 
 uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
@@ -181,7 +181,7 @@ uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* dat
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and outputs are required", kTextureSection);
+                                    "Input and outputs are required", GTextureSection);
             }
             const std::span<const std::uint8_t> bytes =
                 size != 0U ? std::span<const std::uint8_t>(data, size)
@@ -214,7 +214,7 @@ uasset_status uasset_texture2d_native_decode(uint8_t swapped, const uint8_t* dat
             *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
-        kTextureSection, "Unexpected texture2d prefix decode failure");
+        GTextureSection, "Unexpected texture2d prefix decode failure");
 }
 
 uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_native_info* info,
@@ -224,7 +224,7 @@ uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_n
         [&]() -> uasset_status {
             if (info == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Texture2D info is required", kTextureSection);
+                                    "Texture2D info is required", GTextureSection);
             }
             libuasset::Texture2DNativePrefix decoded;
             decoded.b_cooked = info->b_cooked;
@@ -235,7 +235,7 @@ uasset_status uasset_texture2d_native_validate_uncooked(const uasset_texture2d_n
             }
             return UASSET_OK;
         },
-        kTextureSection, "Unexpected texture2d uncooked validation failure");
+        GTextureSection, "Unexpected texture2d uncooked validation failure");
 }
 
 uasset_status uasset_package_inspect_texture_export(const uasset_package* package,
@@ -248,14 +248,14 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", kTextureSection);
+                                    "Package and output are required", GTextureSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kTextureSection);
+                                    "Export index is out of range", GTextureSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -272,12 +272,12 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
                 classification.family != UASSET_ASSET_FAMILY_TEXTURE2D) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a documented UTexture/UTexture2D",
-                                    kTextureSection);
+                                    GTextureSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", kTextureSection);
+                                    "Export payload is unavailable", GTextureSection);
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
@@ -312,20 +312,20 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
                 if (!name) {
                     continue;
                 }
-                if (*name == kSourcePropertyName) {
+                if (*name == GSourcePropertyName) {
                     source_present = true;
                     source_bulk_schema = is_texture_source_schema(source, list, ordinal, info);
                     if (info.has_value_bytes != 0U) {
                         source_value_offset = info.value_offset;
                         source_value_size = info.value_size;
                     }
-                } else if (*name == kAssetImportDataPropertyName) {
+                } else if (*name == GAssetImportDataPropertyName) {
                     asset_import_data_present = true;
                     if (info.has_value_bytes != 0U) {
                         asset_import_data_value_offset = info.value_offset;
                         asset_import_data_value_size = info.value_size;
                     }
-                } else if (*name == kLightingGuidPropertyName) {
+                } else if (*name == GLightingGuidPropertyName) {
                     lighting_guid_present = true;
                     if (info.has_value_bytes != 0U) {
                         lighting_guid_value_offset = info.value_offset;
@@ -337,14 +337,14 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Texture native tail offset exceeds export payload",
-                                    kTextureSection);
+                                    GTextureSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
             uasset_texture_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-            result.source_bulk_trailer_entry_index = kNoTrailerEntryIndex;
+            result.source_bulk_trailer_entry_index = GNoTrailerEntryIndex;
             result.family = classification.family;
             result.has_property_frame = 1U;
             result.is_texture2d = classification.family == UASSET_ASSET_FAMILY_TEXTURE2D ? 1U : 0U;
@@ -448,5 +448,5 @@ uasset_status uasset_package_inspect_texture_export(const uasset_package* packag
             *out = result;
             return UASSET_OK;
         },
-        kTextureSection, "Unexpected texture export inspection failure");
+        GTextureSection, "Unexpected texture export inspection failure");
 }

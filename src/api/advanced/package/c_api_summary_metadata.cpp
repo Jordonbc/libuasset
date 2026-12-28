@@ -91,9 +91,9 @@ uasset_status uasset_package_get_info(uasset_package* package, uasset_package_in
             out_info->file_version_licensee = p.summary.versions.licensee;
             out_info->custom_version_count =
                 static_cast<std::uint32_t>(p.summary.custom_versions.size());
-            out_info->name_count = static_cast<std::uint32_t>(p.names.entries().size());
-            out_info->import_count = static_cast<std::uint32_t>(p.imports.entries().size());
-            out_info->export_count = static_cast<std::uint32_t>(p.exports.entries().size());
+            out_info->name_count = static_cast<std::uint32_t>(p.names.size());
+            out_info->import_count = static_cast<std::uint32_t>(p.imports.size());
+            out_info->export_count = static_cast<std::uint32_t>(p.exports.size());
             out_info->depends_export_count =
                 static_cast<std::uint32_t>(p.depends_map.export_dependencies.size());
             out_info->soft_package_reference_count =

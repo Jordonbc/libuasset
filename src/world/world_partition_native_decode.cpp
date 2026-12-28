@@ -7,6 +7,7 @@
 #include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
+#include "world/world_package_reference.h"
 
 namespace libuasset {
 
@@ -18,24 +19,14 @@ constexpr std::uint64_t GFStringMinimumWireBytes = 4U;
 constexpr std::uint32_t GModeNormal = 0U;
 constexpr std::uint32_t GModePieDuplicate = 1U;
 
-Status validate_ref(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classified = classify_package_index_for(package, index);
-    if (!classified.valid) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "UWorldPartition reference package index is out of range",
-                                          GSection));
-    }
-    return {};
-}
-
 } // namespace
 
 Status require_world_partition_export(const Package& package, std::uint32_t export_index) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "WorldPartition export index is out of range", GSection));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
     if (!class_path) {
         return std::unexpected(class_path.error());
@@ -69,7 +60,8 @@ decode_world_partition_native(const Package& package, std::span<const std::uint8
             if (!status) {
                 return std::unexpected(status.error());
             }
-            status = validate_ref(package, policy_ref);
+            status = validate_world_package_reference(package, policy_ref,
+                                                      "UWorldPartition reference", GSection);
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -85,8 +77,12 @@ decode_world_partition_native(const Package& package, std::span<const std::uint8
         if (!status) {
             return std::unexpected(status.error());
         }
-        status = validate_ref(package, data_layer_manager);
-        status = status ? validate_ref(package, policy_ref) : status;
+        status = validate_world_package_reference(package, data_layer_manager,
+                                                  "UWorldPartition reference", GSection);
+        status =
+            status ? validate_world_package_reference(package, policy_ref,
+                                                      "UWorldPartition reference", GSection)
+                   : status;
         if (!status) {
             return std::unexpected(status.error());
         }

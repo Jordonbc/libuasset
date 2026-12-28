@@ -13,14 +13,14 @@ namespace libuasset {
 namespace {
 
 /** Fixed header size of one serialized thumbnail payload. */
-constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+constexpr std::uint64_t GThumbnailPayloadHeaderSize = 12U;
 
 /** Serialized byte length of every thumbnail payload plus its header. */
 std::uint64_t thumbnail_payloads_size(const ThumbnailSection& section) {
     std::uint64_t total = 0;
     for (const ThumbnailTableEntry& entry : section.entries) {
         const std::uint64_t size =
-            kThumbnailPayloadHeaderSize +
+            GThumbnailPayloadHeaderSize +
             static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
         if (total > std::numeric_limits<std::uint64_t>::max() - size) {
             return std::numeric_limits<std::uint64_t>::max();
@@ -36,7 +36,7 @@ Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blo
                                   const HeaderOffsets& offsets, const ExportTable& final_exports,
                                   bool using_original_layout, std::int64_t bulk_data_start_offset,
                                   std::int64_t payload_toc_offset, PackageSummary& summary) {
-    summary.name_count = static_cast<std::int32_t>(package.names.entries().size());
+    summary.name_count = static_cast<std::int32_t>(package.names.size());
     summary.name_offset = static_cast<std::int32_t>(offsets.name_offset);
     if (summary.versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData)) {
         // Explicit replacement payloads may reference arbitrary header-only
@@ -46,9 +46,9 @@ Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blo
         // name lies above the stored boundary. Untouched rewrites stay identical.
         bool needs_raise = summary.names_referenced_from_export_data_count < 0 ||
                            summary.names_referenced_from_export_data_count > summary.name_count;
-        const bool names_changed = package.loaded_name_count != package.names.entries().size();
+        const bool names_changed = package.loaded_name_count != package.names.size();
         const bool exports_changed =
-            final_exports.entries().size() != package.original_export_offsets.size();
+            final_exports.size() != package.original_export_offsets.size();
         bool payload_overridden = false;
         for (const std::optional<std::vector<std::uint8_t>>& override :
              package.export_payload_overrides) {
@@ -59,7 +59,7 @@ Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blo
         }
         if (!needs_raise && package.modified &&
             (payload_overridden || names_changed || exports_changed)) {
-            for (const ExportEntry& entry : final_exports.entries()) {
+            for (const ExportEntry& entry : final_exports) {
                 if (entry.object_name.index >= summary.names_referenced_from_export_data_count) {
                     needs_raise = true;
                     break;
@@ -86,9 +86,9 @@ Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blo
         summary.metadata_offset =
             package.loaded_from_source ? static_cast<std::int32_t>(offsets.metadata_offset) : 0;
     }
-    summary.import_count = static_cast<std::int32_t>(package.imports.entries().size());
+    summary.import_count = static_cast<std::int32_t>(package.imports.size());
     summary.import_offset = static_cast<std::int32_t>(offsets.import_offset);
-    summary.export_count = static_cast<std::int32_t>(final_exports.entries().size());
+    summary.export_count = static_cast<std::int32_t>(final_exports.size());
     summary.export_offset = static_cast<std::int32_t>(offsets.export_offset);
     if (summary.versions.ue5_at_least(ue5_version::kVerseCells)) {
         summary.cell_export_count = 0;

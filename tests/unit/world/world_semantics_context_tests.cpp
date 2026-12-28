@@ -116,7 +116,7 @@ void test_context_ownership(bool swapped) {
         local.add_tagged_export(export_ref(local_actor_class), "DerivedFinalActor",
                                 export_ref(level_export), owned_root_tags);
     // The owned root component's outer points back to the actor under test.
-    local.package->package.exports.entries()[owned_root].outer_index = export_ref(final_actor);
+    local.package->package.exports[owned_root].outer_index = export_ref(final_actor);
 
     uasset_actor_root_info root;
     std::memset(&root, 0x5A, sizeof(root));

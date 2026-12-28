@@ -27,7 +27,8 @@ struct uasset_tagged_property_list {
 ValueResult<ParsedTaggedExport>
 libuasset::c_api_detail::parse_tagged_export(const Package& package,
                                              const uasset_tagged_stream_range& range) {
-    const auto parsed = parse_property_stream_range(package, translate_tagged_range(range));
+    const ValueResult<ParsedPropertyStreamView> parsed =
+        parse_property_stream_range(package, translate_tagged_range(range));
     if (!parsed)
         return std::unexpected(parsed.error());
     return ParsedTaggedExport{parsed->payload, std::move(parsed->stream)};

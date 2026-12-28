@@ -3,6 +3,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 
 #include "core/error.h"
@@ -30,6 +32,9 @@ Status read_u32_field(BinaryReader& reader, const char* field, std::uint32_t& ou
 
 /** Reads one FGuid field. */
 Status read_guid_field(BinaryReader& reader, const char* field, Guid& out);
+
+/** Decodes an exact 16-byte FGuid byte slice, or returns nullopt on size/decode failure. */
+std::optional<Guid> decode_guid_bytes(std::span<const std::uint8_t> bytes, bool swapped) noexcept;
 
 /** Reads one one-byte enum field. */
 Status read_u8_field(BinaryReader& reader, const char* field, std::uint8_t& out);

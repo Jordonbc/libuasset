@@ -19,11 +19,11 @@ namespace libuasset {
 namespace {
 
 /** Minimum input size accepted before summary parsing. */
-constexpr std::uint64_t kMinimumPackageSize = 32U;
+constexpr std::uint64_t GMinimumPackageSize = 32U;
 /** Serialized trailing package end-tag size in bytes. */
-constexpr std::uint64_t kPackageEndTagSize = 4U;
+constexpr std::uint64_t GPackageEndTagSize = 4U;
 /** Serialized size of one int32 field in bytes. */
-constexpr std::uint64_t kInt32Size = 4U;
+constexpr std::uint64_t GInt32Size = 4U;
 
 /** Returns caller-requested named section bits as an unsigned mask. */
 std::uint32_t requested_table_mask() noexcept {
@@ -65,27 +65,27 @@ Status compute_end_tag_offset(const PackageSummary& summary, std::uint64_t file_
                               std::uint64_t& out_offset) {
     if (summary.payload_toc_offset > 0) {
         const std::uint64_t trailer_offset = static_cast<std::uint64_t>(summary.payload_toc_offset);
-        if (trailer_offset < kPackageEndTagSize) {
+        if (trailer_offset < GPackageEndTagSize) {
             return std::unexpected(
                 make_error(ErrorCategory::malformed_structure,
                            "PayloadTocOffset leaves no room for the package end tag", "summary",
                            trailer_offset));
         }
-        out_offset = trailer_offset - kPackageEndTagSize;
+        out_offset = trailer_offset - GPackageEndTagSize;
         return {};
     }
-    if (file_size < kPackageEndTagSize) {
+    if (file_size < GPackageEndTagSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package is shorter than its trailing end tag",
                                           "end-tag"));
     }
-    out_offset = file_size - kPackageEndTagSize;
+    out_offset = file_size - GPackageEndTagSize;
     return {};
 }
 
 /** Validates outer-index bounds for an import-only selection. */
 Status validate_selected_imports(const Package& package) {
-    for (const ImportEntry& entry : package.imports.entries()) {
+    for (const ImportEntry& entry : package.imports) {
         const Status status =
             validate_package_index(entry.outer_index, package.summary.export_count,
                                    package.summary.import_count, "import OuterIndex", 0);
@@ -111,7 +111,7 @@ Status read_selected_preload_dependencies(Package& package, BinaryReader& reader
     }
     const std::uint64_t offset =
         static_cast<std::uint64_t>(package.summary.preload_dependency_offset);
-    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * kInt32Size;
+    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * GInt32Size;
     if (offset == 0U || offset > header_limit || byte_count > header_limit - offset) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Preload dependency array is outside header bounds",
@@ -133,7 +133,7 @@ Status read_selected_preload_dependencies(Package& package, BinaryReader& reader
         }
         status =
             validate_package_index(dependency, export_count, import_count, "preload dependency",
-                                   section_reader.position() - kInt32Size);
+                                   section_reader.position() - GInt32Size);
         if (!status) {
             return status;
         }
@@ -167,15 +167,15 @@ Status read_selected_trailer(Package& package, BinaryReader& reader, std::uint64
     }
     const std::uint64_t trailer_offset =
         static_cast<std::uint64_t>(package.summary.payload_toc_offset);
-    if (trailer_offset < kPackageEndTagSize || trailer_offset > file_size) {
+    if (trailer_offset < GPackageEndTagSize || trailer_offset > file_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "PayloadTocOffset is outside file bounds", "trailer",
                                           trailer_offset));
     }
-    const std::uint64_t end_tag_offset = trailer_offset - kPackageEndTagSize;
+    const std::uint64_t end_tag_offset = trailer_offset - GPackageEndTagSize;
     BinaryReader end_tag_reader;
     Status status =
-        make_reader_at(reader, end_tag_offset, kPackageEndTagSize, "end-tag", end_tag_reader);
+        make_reader_at(reader, end_tag_offset, GPackageEndTagSize, "end-tag", end_tag_reader);
     if (!status) {
         return status;
     }
@@ -214,7 +214,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
             "section-inspection"));
     }
     const std::uint64_t file_size = static_cast<std::uint64_t>(bytes.size());
-    if (file_size < kMinimumPackageSize) {
+    if (file_size < GMinimumPackageSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package is shorter than the advisory 32-byte minimum",
                                           "summary", 0));
@@ -489,9 +489,9 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
     snapshot.loaded_sections = loaded_sections;
     snapshot.file_size = file_size;
     snapshot.summary = std::move(package.summary);
-    snapshot.names = std::move(package.names.entries());
-    snapshot.imports = std::move(package.imports.entries());
-    snapshot.exports = std::move(package.exports.entries());
+    snapshot.names = package.names.take_entries();
+    snapshot.imports = package.imports.take_entries();
+    snapshot.exports = package.exports.take_entries();
     snapshot.depends_export_dependencies = std::move(package.depends_map.export_dependencies);
     snapshot.preload_dependencies = std::move(package.preload_dependencies);
     snapshot.soft_package_references = std::move(package.soft_package_references.references);

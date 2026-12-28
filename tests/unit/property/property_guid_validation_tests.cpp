@@ -11,7 +11,7 @@
 
 #include "package/package.h"
 #include "package/package_validation.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/property_guid_schema_validation.h"
 
 namespace {
 
@@ -57,15 +57,15 @@ void put_guid(std::vector<std::uint8_t>& out, std::uint32_t seed) {
 }
 
 std::uint32_t ensure_name(libuasset::Package& package, std::string_view text) {
-    for (std::size_t index = 0U; index < package.names.entries().size(); ++index) {
-        if (package.names.entries()[index].name.to_utf8() == text) {
+    for (std::size_t index = 0U; index < package.names.size(); ++index) {
+        if (package.names[index].name.to_utf8() == text) {
             return static_cast<std::uint32_t>(index);
         }
     }
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(std::string(text));
-    const std::uint32_t index = static_cast<std::uint32_t>(package.names.entries().size());
-    package.names.entries().push_back(std::move(entry));
+    const std::uint32_t index = static_cast<std::uint32_t>(package.names.size());
+    package.names.push_back(std::move(entry));
     return index;
 }
 
@@ -76,8 +76,8 @@ std::int32_t add_import(libuasset::Package& package, uint32_t class_package, uin
     entry.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
     entry.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
     entry.outer_index = outer_index;
-    const std::int32_t reference = -static_cast<std::int32_t>(package.imports.entries().size()) - 1;
-    package.imports.entries().push_back(entry);
+    const std::int32_t reference = -static_cast<std::int32_t>(package.imports.size()) - 1;
+    package.imports.push_back(entry);
     return reference;
 }
 
@@ -89,7 +89,7 @@ void initialize_package(libuasset::Package& package, std::int32_t& out_object_cl
     package.summary.versions.ue5 = 1018;
     libuasset::NameEntry none_entry;
     none_entry.name = libuasset::FString::from_ascii("None");
-    package.names.entries().push_back(std::move(none_entry));
+    package.names.push_back(std::move(none_entry));
     const std::uint32_t core = ensure_name(package, "/Script/CoreUObject");
     const std::uint32_t engine = ensure_name(package, "/Script/Engine");
     const std::uint32_t package_kind = ensure_name(package, "Package");
@@ -113,10 +113,10 @@ std::size_t append_export(libuasset::Package& package, std::int32_t class_index,
     entry.has_script_offsets = true;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(payload.size());
-    const std::size_t index = package.exports.entries().size();
-    package.exports.entries().push_back(entry);
-    if (package.export_payload_overrides.size() < package.exports.entries().size()) {
-        package.export_payload_overrides.resize(package.exports.entries().size());
+    const std::size_t index = package.exports.size();
+    package.exports.push_back(entry);
+    if (package.export_payload_overrides.size() < package.exports.size()) {
+        package.export_payload_overrides.resize(package.exports.size());
     }
     package.export_payload_overrides[index] = std::move(payload);
     return index;

@@ -112,11 +112,11 @@ libuasset::Package make_source_package(std::uint64_t summary_end, std::uint64_t 
     libuasset::ExportEntry first;
     first.serial_offset = static_cast<std::int64_t>(kExportPayload0Offset);
     first.serial_size = static_cast<std::int64_t>(kExportPayload0Size);
-    package.exports.entries().push_back(first);
+    package.exports.push_back(first);
     libuasset::ExportEntry second;
     second.serial_offset = static_cast<std::int64_t>(kExportPayload1Offset);
     second.serial_size = static_cast<std::int64_t>(kExportPayload1Size);
-    package.exports.entries().push_back(second);
+    package.exports.push_back(second);
     package.original_export_offsets.push_back(first.serial_offset);
     package.original_export_offsets.push_back(second.serial_offset);
     package.original_export_sizes.push_back(first.serial_size);

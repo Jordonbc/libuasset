@@ -190,8 +190,8 @@ void test_name_duplicate_case_gate() {
         CHECK(status.has_value());
         CHECK(table.size() == 2U);
         if (table.size() == 2U) {
-            CHECK(table.entries()[0].name.to_utf8() == "Dup");
-            CHECK(table.entries()[1].name.to_utf8() == "dup");
+            CHECK(table[0].name.to_utf8() == "Dup");
+            CHECK(table[1].name.to_utf8() == "dup");
         }
         CHECK(count_duplicate_warnings(diagnostics) == expected[index]);
     }

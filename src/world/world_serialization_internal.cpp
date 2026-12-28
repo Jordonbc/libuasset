@@ -7,8 +7,8 @@
 
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
-#include "package/package_lookup.h"
 #include "package/package_tables.h"
+#include "world/world_package_reference.h"
 
 namespace libuasset {
 namespace {
@@ -28,17 +28,6 @@ Error world_error(ErrorCategory category, const std::string& message, const char
     error.path = path;
     error.limit = limit;
     return error;
-}
-
-/** Validates one package index against package tables. */
-Status validate_ref(const Package& package, std::int32_t reference, const char* field) {
-    const PackageIndexClassification classified = classify_package_index_for(package, reference);
-    if (!classified.valid) {
-        return std::unexpected(world_error(ErrorCategory::malformed_structure,
-                                           std::string(field) + " package index is out of range",
-                                           field, "valid-package-index"));
-    }
-    return {};
 }
 
 /** Validates an FString before serialization. */
@@ -78,7 +67,9 @@ encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
                                            "UWorld archive mode value is invalid",
                                            "World.ArchiveMode", "0|1"));
     }
-    Status ref = validate_ref(package, persistent_level, "UWorld PersistentLevel");
+    Status ref = validate_world_package_reference(package, persistent_level,
+                                                  "UWorld PersistentLevel", GSection,
+                                                  "UWorld PersistentLevel", "valid-package-index");
     if (!ref) {
         return std::unexpected(ref.error());
     }
@@ -108,12 +99,16 @@ encode_world_native_prefix(const Package& package, std::uint32_t archive_mode,
                                            "count-limit"));
     }
     for (const std::int32_t level_ref : level_refs) {
-        ref = validate_ref(package, level_ref, "UWorld Levels reference");
+        ref = validate_world_package_reference(
+            package, level_ref, "UWorld Levels reference", GSection, "UWorld Levels reference",
+            "valid-package-index");
         if (!ref) {
             return std::unexpected(ref.error());
         }
     }
-    ref = validate_ref(package, current_level, "UWorld CurrentLevel");
+    ref = validate_world_package_reference(package, current_level, "UWorld CurrentLevel",
+                                           GSection, "UWorld CurrentLevel",
+                                           "valid-package-index");
     if (!ref) {
         return std::unexpected(ref.error());
     }
@@ -157,8 +152,9 @@ encode_world_partition_native_prefix(const Package& package, std::uint32_t archi
         }
         writer.write_bool32(is_cooked);
         if (is_cooked && include_streaming_policy_on_cook_gate) {
-            const Status ref =
-                validate_ref(package, streaming_policy_ref, "WorldPartition StreamingPolicy");
+            const Status ref = validate_world_package_reference(
+                package, streaming_policy_ref, "WorldPartition StreamingPolicy", GSection,
+                "WorldPartition StreamingPolicy", "valid-package-index");
             if (!ref) {
                 return std::unexpected(ref.error());
             }
@@ -171,12 +167,16 @@ encode_world_partition_native_prefix(const Package& package, std::uint32_t archi
         }
         return writer.take_bytes();
     }
-    Status ref = validate_ref(package, external_data_layer_manager_ref,
-                              "WorldPartition ExternalDataLayerManager");
+    Status ref = validate_world_package_reference(
+        package, external_data_layer_manager_ref, "WorldPartition ExternalDataLayerManager",
+        GSection, "WorldPartition ExternalDataLayerManager", "valid-package-index");
     if (!ref) {
         return std::unexpected(ref.error());
     }
-    ref = validate_ref(package, streaming_policy_ref, "WorldPartition StreamingPolicy");
+    ref = validate_world_package_reference(package, streaming_policy_ref,
+                                           "WorldPartition StreamingPolicy", GSection,
+                                           "WorldPartition StreamingPolicy",
+                                           "valid-package-index");
     if (!ref) {
         return std::unexpected(ref.error());
     }

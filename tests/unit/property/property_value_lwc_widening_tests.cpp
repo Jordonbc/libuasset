@@ -41,7 +41,7 @@ struct Names {
 void add_name(libuasset::NameTable& table, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    table.entries().push_back(std::move(entry));
+    table.push_back(std::move(entry));
 }
 
 Names make_names() {

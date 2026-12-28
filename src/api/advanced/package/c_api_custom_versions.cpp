@@ -106,7 +106,7 @@ uasset_status uasset_package_declare_custom_version(uasset_package* package,
                                  ErrorCategory::invalid_argument, "Package is required");
     }
     Package& p = package->package;
-    if (!p.programmatic || !p.exports.entries().empty()) {
+    if (!p.programmatic || !p.exports.empty()) {
         return make_error_status(
             error, UASSET_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
             "Declare custom versions on a new package before adding exports", "custom-versions");

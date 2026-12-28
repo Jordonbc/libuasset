@@ -32,7 +32,7 @@ uasset_status uasset_package_decode_world_settings(
                                     "Package and outputs are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }

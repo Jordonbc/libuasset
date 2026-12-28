@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/error.h"
@@ -46,14 +47,11 @@ std::string name_table_duplicate_key(const std::string& text, bool case_preservi
  */
 class NameTable {
   public:
-    /** Returns the name entries in table order. */
-    const std::vector<NameEntry>& entries() const noexcept {
-        return entries_;
-    }
-    /** Returns mutable access to the name entries. */
-    std::vector<NameEntry>& entries() noexcept {
-        return entries_;
-    }
+    /** Iterator over name entries. */
+    using iterator = std::vector<NameEntry>::iterator;
+    /** Const iterator over name entries. */
+    using const_iterator = std::vector<NameEntry>::const_iterator;
+
     /** Returns the number of entries. */
     std::size_t size() const noexcept {
         return entries_.size();
@@ -62,6 +60,48 @@ class NameTable {
     bool empty() const noexcept {
         return entries_.empty();
     }
+    /** Returns the name entry at index. */
+    const NameEntry& operator[](std::size_t index) const noexcept {
+        return entries_[index];
+    }
+    /** Returns mutable access to the name entry at index. */
+    NameEntry& operator[](std::size_t index) noexcept {
+        return entries_[index];
+    }
+    /** Returns an iterator to the first entry. */
+    iterator begin() noexcept {
+        return entries_.begin();
+    }
+    /** Returns an iterator past the last entry. */
+    iterator end() noexcept {
+        return entries_.end();
+    }
+    /** Returns a const iterator to the first entry. */
+    const_iterator begin() const noexcept {
+        return entries_.begin();
+    }
+    /** Returns a const iterator past the last entry. */
+    const_iterator end() const noexcept {
+        return entries_.end();
+    }
+    /** Appends a name entry. */
+    void push_back(NameEntry entry) {
+        entries_.push_back(std::move(entry));
+    }
+    /** Removes all name entries. */
+    void clear() noexcept {
+        entries_.clear();
+    }
+    /** Resizes the name entry list. */
+    void resize(std::size_t count) {
+        entries_.resize(count);
+    }
+    /** Moves the name entries out of the table. */
+    std::vector<NameEntry> take_entries() noexcept {
+        return std::move(entries_);
+    }
+    /** Compares name tables by entries. */
+    bool operator==(const NameTable& other) const = default;
 
     /**
      * Returns the entry at index, or nullptr when index is invalid.
@@ -151,14 +191,11 @@ struct ImportEntry {
  */
 class ImportTable {
   public:
-    /** Returns import entries in table order. */
-    const std::vector<ImportEntry>& entries() const noexcept {
-        return entries_;
-    }
-    /** Returns mutable access to import entries. */
-    std::vector<ImportEntry>& entries() noexcept {
-        return entries_;
-    }
+    /** Iterator over import entries. */
+    using iterator = std::vector<ImportEntry>::iterator;
+    /** Const iterator over import entries. */
+    using const_iterator = std::vector<ImportEntry>::const_iterator;
+
     /** Returns the number of import entries. */
     std::size_t size() const noexcept {
         return entries_.size();
@@ -167,6 +204,52 @@ class ImportTable {
     bool empty() const noexcept {
         return entries_.empty();
     }
+    /** Returns the import entry at index. */
+    const ImportEntry& operator[](std::size_t index) const noexcept {
+        return entries_[index];
+    }
+    /** Returns mutable access to the import entry at index. */
+    ImportEntry& operator[](std::size_t index) noexcept {
+        return entries_[index];
+    }
+    /** Returns an iterator to the first entry. */
+    iterator begin() noexcept {
+        return entries_.begin();
+    }
+    /** Returns an iterator past the last entry. */
+    iterator end() noexcept {
+        return entries_.end();
+    }
+    /** Returns a const iterator to the first entry. */
+    const_iterator begin() const noexcept {
+        return entries_.begin();
+    }
+    /** Returns a const iterator past the last entry. */
+    const_iterator end() const noexcept {
+        return entries_.end();
+    }
+    /** Appends an import entry. */
+    void push_back(ImportEntry entry) {
+        entries_.push_back(std::move(entry));
+    }
+    /** Removes all import entries. */
+    void clear() noexcept {
+        entries_.clear();
+    }
+    /** Resizes the import entry list. */
+    void resize(std::size_t count) {
+        entries_.resize(count);
+    }
+    /** Removes the last import entry. */
+    void pop_back() noexcept {
+        entries_.pop_back();
+    }
+    /** Moves the import entries out of the table. */
+    std::vector<ImportEntry> take_entries() noexcept {
+        return std::move(entries_);
+    }
+    /** Compares import tables by entries. */
+    bool operator==(const ImportTable& other) const = default;
 
     /**
      * Parses the import table at offset within the header limit.
@@ -264,14 +347,11 @@ struct ExportEntry {
  */
 class ExportTable {
   public:
-    /** Returns export entries in table order. */
-    const std::vector<ExportEntry>& entries() const noexcept {
-        return entries_;
-    }
-    /** Returns mutable access to export entries. */
-    std::vector<ExportEntry>& entries() noexcept {
-        return entries_;
-    }
+    /** Iterator over export entries. */
+    using iterator = std::vector<ExportEntry>::iterator;
+    /** Const iterator over export entries. */
+    using const_iterator = std::vector<ExportEntry>::const_iterator;
+
     /** Returns the number of export entries. */
     std::size_t size() const noexcept {
         return entries_.size();
@@ -280,6 +360,56 @@ class ExportTable {
     bool empty() const noexcept {
         return entries_.empty();
     }
+    /** Returns the export entry at index. */
+    const ExportEntry& operator[](std::size_t index) const noexcept {
+        return entries_[index];
+    }
+    /** Returns mutable access to the export entry at index. */
+    ExportEntry& operator[](std::size_t index) noexcept {
+        return entries_[index];
+    }
+    /** Returns an iterator to the first entry. */
+    iterator begin() noexcept {
+        return entries_.begin();
+    }
+    /** Returns an iterator past the last entry. */
+    iterator end() noexcept {
+        return entries_.end();
+    }
+    /** Returns a const iterator to the first entry. */
+    const_iterator begin() const noexcept {
+        return entries_.begin();
+    }
+    /** Returns a const iterator past the last entry. */
+    const_iterator end() const noexcept {
+        return entries_.end();
+    }
+    /** Appends an export entry. */
+    void push_back(ExportEntry entry) {
+        entries_.push_back(std::move(entry));
+    }
+    /** Removes the last export entry. */
+    void pop_back() noexcept {
+        entries_.pop_back();
+    }
+    /** Removes all export entries. */
+    void clear() noexcept {
+        entries_.clear();
+    }
+    /** Resizes the export entry list. */
+    void resize(std::size_t count) {
+        entries_.resize(count);
+    }
+    /** Replaces all export entries. */
+    void replace_entries(std::vector<ExportEntry> entries) {
+        entries_ = std::move(entries);
+    }
+    /** Moves the export entries out of the table. */
+    std::vector<ExportEntry> take_entries() noexcept {
+        return std::move(entries_);
+    }
+    /** Compares export tables by entries. */
+    bool operator==(const ExportTable& other) const = default;
 
     /**
      * Parses the export table at offset within the header limit.

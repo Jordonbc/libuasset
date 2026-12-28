@@ -28,24 +28,6 @@ using libuasset::c_api_detail::make_uasset_strings_stack;
 namespace {
 
 /**
- * Resolves a metadata NameRef to a UTF-8 string.
- *
- * @param package Package providing the name table.
- * @param reference Name reference to resolve.
- * @param out Receives the resolved string.
- * @return Empty Status on success or malformed_structure Error.
- */
-libuasset::Status resolve_metadata_name(const libuasset::Package& package,
-                                        const libuasset::NameRef& reference, std::string& out) {
-    libuasset::ValueResult<std::string> resolved = libuasset::resolve_name_ref(package, reference);
-    if (!resolved) {
-        return std::unexpected(resolved.error());
-    }
-    out = std::move(*resolved);
-    return {};
-}
-
-/**
  * Returns a human-readable trailer access-mode name.
  *
  * @param access_mode Raw trailer access mode byte.
@@ -341,7 +323,7 @@ uasset_status uasset_package_get_metadata_object_tag(uasset_package* package, ui
             }
             std::string key;
             const libuasset::Status status =
-                resolve_metadata_name(package->package, tags[tag_index].key, key);
+                resolve_name_ref_text(package->package, tags[tag_index].key, key);
             if (!status) {
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
@@ -381,7 +363,7 @@ uasset_status uasset_package_get_metadata_root(uasset_package* package, uint32_t
             }
             std::string key;
             const libuasset::Status status =
-                resolve_metadata_name(package->package, entries[index].key, key);
+                resolve_name_ref_text(package->package, entries[index].key, key);
             if (!status) {
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
@@ -652,7 +634,7 @@ uasset_status uasset_package_get_export_metadata(uasset_package* package, uint32
                                          "Package and output pointers must be non-NULL");
             }
             const libuasset::Package& p = package->package;
-            if (export_index >= p.exports.entries().size()) {
+            if (export_index >= p.exports.size()) {
                 return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
                                          "Export index is out of range");

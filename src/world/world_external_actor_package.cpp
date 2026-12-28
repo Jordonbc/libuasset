@@ -98,7 +98,7 @@ void classify_package_path(const Package& package, ExternalActorPackageInspectio
 Status scan_exports(const Package& package, const void* local_handle,
                     const uasset_external_schema_context* context,
                     ExternalActorPackageInspection& result) {
-    const std::vector<ExportEntry>& entries = package.exports.entries();
+    const ExportTable& entries = package.exports;
     if (entries.size() > static_cast<std::size_t>(UINT32_MAX)) {
         return std::unexpected(malformed_error("Export table count exceeds output bounds"));
     }
@@ -181,7 +181,7 @@ Status resolve_actor_identity(const Package& package, const void* local_handle,
     if (result.unique_actor_export_index == GWorldNoExport) {
         return {};
     }
-    const ExportEntry& entry = package.exports.entries()[result.unique_actor_export_index];
+    const ExportEntry& entry = package.exports[result.unique_actor_export_index];
     const ValueResult<std::string> object_path =
         resolve_export_object_path(package, result.unique_actor_export_index);
     if (!object_path) {

@@ -56,21 +56,21 @@ libuasset::ExportEntry make_export(std::int64_t offset, std::int64_t size) {
 void test_large_valid_extents(void) {
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(GFourGiBExport, GFourGiBExport));
+        package.exports.push_back(make_export(GFourGiBExport, GFourGiBExport));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(GFourGiBExport, GFourGiBExport));
-        package.exports.entries().push_back(
+        package.exports.push_back(make_export(GFourGiBExport, GFourGiBExport));
+        package.exports.push_back(
             make_export(static_cast<std::int64_t>(GTwoGiBOffset), GLargePackageSize));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(
+        package.exports.push_back(
             make_export(static_cast<std::int64_t>(package.end_tag_offset), 0));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(libuasset::validate_export_ranges(package, file_size).has_value());
@@ -78,7 +78,7 @@ void test_large_valid_extents(void) {
     {
         const std::int64_t max_positive = std::numeric_limits<std::int64_t>::max();
         libuasset::Package package = make_package(std::numeric_limits<std::uint64_t>::max() - 1U);
-        package.exports.entries().push_back(make_export(max_positive, max_positive));
+        package.exports.push_back(make_export(max_positive, max_positive));
         CHECK(libuasset::validate_export_ranges(package, std::numeric_limits<std::uint64_t>::max())
                   .has_value());
     }
@@ -87,42 +87,42 @@ void test_large_valid_extents(void) {
 void test_large_extent_rejections(void) {
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(GFourGiBExport, GFourGiBExport));
+        package.exports.push_back(make_export(GFourGiBExport, GFourGiBExport));
         const std::uint64_t short_file = package.end_tag_offset - 1U;
         CHECK(!libuasset::validate_export_ranges(package, short_file).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(
+        package.exports.push_back(
             make_export(GFourGiBExport, GFourGiBExport + GLargePackageSize + 1));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(
+        package.exports.push_back(
             make_export(static_cast<std::int64_t>(package.end_tag_offset + 1U), 0));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(-1, 4));
+        package.exports.push_back(make_export(-1, 4));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(GFourGiBExport, -1));
+        package.exports.push_back(make_export(GFourGiBExport, -1));
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
-        package.exports.entries().push_back(make_export(GFourGiBExport, GFourGiBExport));
-        package.exports.entries().push_back(
+        package.exports.push_back(make_export(GFourGiBExport, GFourGiBExport));
+        package.exports.push_back(
             make_export(static_cast<std::int64_t>(GTwoGiBOffset), GLargePackageSize));
-        package.exports.entries().back().serial_offset =
+        package.exports[package.exports.size() - 1U].serial_offset =
             static_cast<std::int64_t>(GTwoGiBOffset - 8U);
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
@@ -130,7 +130,7 @@ void test_large_extent_rejections(void) {
     {
         const std::int64_t near_max = std::numeric_limits<std::int64_t>::max() - 4;
         libuasset::Package package = make_package(static_cast<std::uint64_t>(near_max));
-        package.exports.entries().push_back(make_export(near_max, 16));
+        package.exports.push_back(make_export(near_max, 16));
         CHECK(!libuasset::validate_export_ranges(package, static_cast<std::uint64_t>(near_max))
                    .has_value());
     }
@@ -141,16 +141,16 @@ void test_payload_range_guard_without_large_allocation(void) {
     package.loaded_from_source = true;
     std::vector<std::uint8_t> bytes = {0x11U, 0x22U, 0x33U, 0x44U};
     package.original_bytes = libuasset::ByteStorage(std::move(bytes));
-    package.exports.entries().push_back(make_export(GFourGiBExport, 4));
+    package.exports.push_back(make_export(GFourGiBExport, 4));
     std::span<const std::uint8_t> payload;
     CHECK(!package.get_export_payload(0U, payload));
     CHECK(payload.empty());
 
-    package.exports.entries()[0] = make_export(0, static_cast<std::int64_t>(GFourGiB));
+    package.exports[0] = make_export(0, static_cast<std::int64_t>(GFourGiB));
     CHECK(!package.get_export_payload(0U, payload));
     CHECK(payload.empty());
 
-    package.exports.entries()[0] = make_export(0, 4);
+    package.exports[0] = make_export(0, 4);
     CHECK(package.get_export_payload(0U, payload));
     CHECK(payload.size() == 4U && payload[0] == 0x11U && payload[3] == 0x44U);
 }

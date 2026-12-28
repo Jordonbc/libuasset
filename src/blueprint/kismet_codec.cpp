@@ -10,37 +10,37 @@ namespace libuasset::blueprint_kismet {
 
 namespace {
 
-constexpr std::uint64_t kInt32Bytes = 4U;
-constexpr std::uint64_t kNameBytes = 8U;
+constexpr std::uint64_t GInt32Bytes = 4U;
+constexpr std::uint64_t GNameBytes = 8U;
 
 /** Computes the fixed serialized layout tail following the bytecode blob. */
 std::uint64_t layout_tail_bytes(const NativeObjectInfo& info) {
     if (info.kind == NativeObjectKind::struct_type) {
-        return info.has_struct_flags ? kInt32Bytes : 0U;
+        return info.has_struct_flags ? GInt32Bytes : 0U;
     }
     if (info.kind == NativeObjectKind::function) {
-        std::uint64_t tail = kInt32Bytes; /* FunctionFlags */
+        std::uint64_t tail = GInt32Bytes; /* FunctionFlags */
         if (info.has_rep_offset) {
             tail += 2U;
         }
         if (info.has_event_graph) {
-            tail += kInt32Bytes + kInt32Bytes;
+            tail += GInt32Bytes + GInt32Bytes;
         }
         return tail;
     }
     if (info.kind == NativeObjectKind::class_type) {
-        return kInt32Bytes +
-               static_cast<std::uint64_t>(info.func_map_count) * (kNameBytes + kInt32Bytes) +
-               kInt32Bytes + /* ClassFlags */
-               kInt32Bytes + /* ClassWithin */
-               kNameBytes +  /* ClassConfigName */
-               kInt32Bytes +
+        return GInt32Bytes +
+               static_cast<std::uint64_t>(info.func_map_count) * (GNameBytes + GInt32Bytes) +
+               GInt32Bytes + /* ClassFlags */
+               GInt32Bytes + /* ClassWithin */
+               GNameBytes +  /* ClassConfigName */
+               GInt32Bytes +
                static_cast<std::uint64_t>(info.interface_count) *
-                   (kInt32Bytes + kInt32Bytes + kInt32Bytes) +
-               kInt32Bytes + /* ClassGeneratedBy */
-               kInt32Bytes + /* bDeprecatedForceScriptOrder bool32 */
-               kNameBytes +  /* dummy FName */
-               (info.has_is_cooked ? kInt32Bytes : 0U) + kInt32Bytes /* CDO ref */;
+                   (GInt32Bytes + GInt32Bytes + GInt32Bytes) +
+               GInt32Bytes + /* ClassGeneratedBy */
+               GInt32Bytes + /* bDeprecatedForceScriptOrder bool32 */
+               GNameBytes +  /* dummy FName */
+               (info.has_is_cooked ? GInt32Bytes : 0U) + GInt32Bytes /* CDO ref */;
     }
     return 0U;
 }
@@ -64,17 +64,17 @@ bool derive_bytecode_offsets(const Package& package, std::uint32_t export_index,
     }
     const std::uint64_t bytecode_end = info.trailing_offset - tail;
     const std::uint64_t serialized = info.serialized_script_size;
-    if (bytecode_end < serialized || bytecode_end - serialized < 2U * kInt32Bytes) {
+    if (bytecode_end < serialized || bytecode_end - serialized < 2U * GInt32Bytes) {
         return false;
     }
     const std::uint64_t bytecode_offset = bytecode_end - serialized;
-    const std::uint64_t sizes_offset = bytecode_offset - 2U * kInt32Bytes;
+    const std::uint64_t sizes_offset = bytecode_offset - 2U * GInt32Bytes;
     if (sizes_offset < info.native_tail_offset || bytecode_end > payload.size()) {
         return false;
     }
     const BinaryReader payload_reader(payload, package.byte_swapped);
     ValueResult<BinaryReader> size_reader =
-        payload_reader.reader_at(sizes_offset, 2U * kInt32Bytes);
+        payload_reader.reader_at(sizes_offset, 2U * GInt32Bytes);
     if (!size_reader) {
         return false;
     }

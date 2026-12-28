@@ -33,7 +33,7 @@ struct ExportAppendCheckpoint {
 
 ExportAppendCheckpoint capture_export_append(const Package& package) {
     ExportAppendCheckpoint checkpoint;
-    checkpoint.export_count = package.exports.entries().size();
+    checkpoint.export_count = package.exports.size();
     checkpoint.override_count = package.export_payload_overrides.size();
     checkpoint.depends_count = package.depends_map.export_dependencies.size();
     checkpoint.proof_count = package.loaded_export_append_proofs.size();
@@ -45,8 +45,8 @@ ExportAppendCheckpoint capture_export_append(const Package& package) {
 }
 
 void rollback_export_append(Package& package, const ExportAppendCheckpoint& checkpoint) noexcept {
-    while (package.exports.entries().size() > checkpoint.export_count) {
-        package.exports.entries().pop_back();
+    while (package.exports.size() > checkpoint.export_count) {
+        package.exports.pop_back();
     }
     while (package.export_payload_overrides.size() > checkpoint.override_count) {
         package.export_payload_overrides.pop_back();

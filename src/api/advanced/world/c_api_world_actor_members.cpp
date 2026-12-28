@@ -413,7 +413,7 @@ uasset_status decode_soft_object_array_value(const uasset_package* package,
 uasset_status open_export_properties(const uasset_package* package, std::uint32_t export_index,
                                      uasset_object_property_frame& frame, PropertyListOwner& list,
                                      uasset_error* error) {
-    if (export_index >= package->package.exports.entries().size()) {
+    if (export_index >= package->package.exports.size()) {
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
     }
     uasset_tagged_property_list* raw = nullptr;

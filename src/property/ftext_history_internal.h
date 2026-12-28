@@ -105,7 +105,7 @@ inline Status replace_field(Package& package, uint32_t export_index, const Field
         return {};
     std::vector<uint8_t> replacement(field.payload.begin(), field.payload.end());
     std::copy(bytes.begin(), bytes.end(), replacement.begin() + static_cast<ptrdiff_t>(offset));
-    const ExportEntry& item = package.exports.entries()[export_index];
+    const ExportEntry& item = package.exports[export_index];
     return package.set_export_payload(export_index, replacement,
                                       item.script_serialization_start_offset,
                                       item.script_serialization_end_offset);

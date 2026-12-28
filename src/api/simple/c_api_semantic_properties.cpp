@@ -171,7 +171,7 @@ uasset_status find_name_for_edit(const libuasset::Package& package, const char* 
     if (text == nullptr) {
         return invalid(error, "Name edit requires non-NULL UTF-8 text");
     }
-    const std::vector<libuasset::NameEntry>& entries = package.names.entries();
+    const libuasset::NameTable& entries = package.names;
     std::uint32_t matches = 0U;
     std::size_t found = 0U;
     for (std::size_t index = 0U; index < entries.size(); ++index) {

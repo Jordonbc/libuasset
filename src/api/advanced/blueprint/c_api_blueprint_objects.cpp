@@ -27,6 +27,8 @@ using libuasset::blueprint_reflected::ReflectedObject;
 using libuasset::blueprint_reflected::ReflectedTag;
 using libuasset::blueprint_reflected::ReflectedTagState;
 using libuasset::c_api_blueprint_detail::copy_string;
+using libuasset::c_api_blueprint_detail::decoded_array_count;
+using libuasset::c_api_blueprint_detail::decoded_document;
 using libuasset::c_api_blueprint_detail::fail;
 using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_detail::guard_tagged_operation;
@@ -39,30 +41,10 @@ std::optional<ReflectedField> resolve_public_field(uint32_t field_id) {
     return libuasset::c_api_blueprint_detail::field_from_public(field_id);
 }
 
-/** Decoded value document for a tag, or nullptr when unavailable. */
-const libuasset::DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
-    if (record == nullptr || record->state != ReflectedTagState::decoded ||
-        record->document.nodes.empty()) {
-        return nullptr;
-    }
-    return &record->document;
-}
-
 /** Copies one optional scalar reference field. */
 std::int32_t optional_ref(const DecodedObject& object, ReflectedField field, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object.reflected, field);
-    const libuasset::DecodedPropertyValue* document = decoded_document(record);
-    present = false;
-    if (document == nullptr) {
-        return 0;
-    }
-    const ValueResult<std::int32_t> reference =
-        libuasset::blueprint_value::node_to_package_index(*document, 0U);
-    if (!reference) {
-        return 0;
-    }
-    present = true;
-    return *reference;
+    return libuasset::c_api_blueprint_detail::optional_ref(
+        libuasset::blueprint_reflected::find_tag(object.reflected, field), present);
 }
 
 /** Copies one optional scalar integer value. */
@@ -70,59 +52,22 @@ template <typename T>
 T optional_int(const DecodedObject& object, ReflectedField field, bool& present,
                bool unsigned_read) {
     const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object.reflected, field);
-    const libuasset::DecodedPropertyValue* document = decoded_document(record);
-    present = false;
-    if (document == nullptr) {
-        return 0;
-    }
     if (unsigned_read) {
-        const ValueResult<std::uint64_t> value =
-            libuasset::blueprint_value::node_to_u64(*document, 0U);
-        if (!value) {
-            return 0;
-        }
-        present = true;
-        return static_cast<T>(*value);
+        return static_cast<T>(libuasset::c_api_blueprint_detail::optional_u64(record, present));
     }
-    const ValueResult<std::int64_t> value = libuasset::blueprint_value::node_to_i64(*document, 0U);
-    if (!value) {
-        return 0;
-    }
-    present = true;
-    return static_cast<T>(*value);
+    return static_cast<T>(libuasset::c_api_blueprint_detail::optional_i64(record, present));
 }
 
 /** Copies one optional boolean value. */
 bool optional_bool(const DecodedObject& object, ReflectedField field, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object.reflected, field);
-    const libuasset::DecodedPropertyValue* document = decoded_document(record);
-    present = false;
-    if (document == nullptr) {
-        return false;
-    }
-    const ValueResult<bool> value = libuasset::blueprint_value::node_to_bool(*document, 0U);
-    if (!value) {
-        return false;
-    }
-    present = true;
-    return *value;
+    return libuasset::c_api_blueprint_detail::optional_bool(
+        libuasset::blueprint_reflected::find_tag(object.reflected, field), present);
 }
 
 /** Copies one optional GUID field. */
 libuasset::Guid optional_guid(const DecodedObject& object, ReflectedField field, bool& present) {
-    const ReflectedTag* record = libuasset::blueprint_reflected::find_tag(object.reflected, field);
-    const libuasset::DecodedPropertyValue* document = decoded_document(record);
-    present = false;
-    if (document == nullptr) {
-        return {};
-    }
-    const ValueResult<libuasset::Guid> value =
-        libuasset::blueprint_value::node_to_guid(*document, 0U);
-    if (!value) {
-        return {};
-    }
-    present = true;
-    return *value;
+    return libuasset::c_api_blueprint_detail::optional_guid(
+        libuasset::blueprint_reflected::find_tag(object.reflected, field), present);
 }
 
 /** Validates and converts the public gate context. */
@@ -625,18 +570,7 @@ uasset_status uasset_blueprint_object_ref_array_count(const uasset_blueprint_obj
             *out_count = 0U;
             const ReflectedTag* record =
                 libuasset::c_api_blueprint_detail::find_field_tag(object->data, field_id);
-            const libuasset::DecodedPropertyValue* document = decoded_document(record);
-            if (document == nullptr) {
-                return UASSET_OK;
-            }
-            const libuasset::DecodedValueNode* root =
-                libuasset::blueprint_value::node_at(*document, 0U);
-            if (root == nullptr || root->kind != UASSET_VALUE_ARRAY) {
-                return UASSET_OK;
-            }
-            const std::vector<std::uint32_t> children =
-                libuasset::blueprint_value::child_nodes(*document, 0U);
-            *out_count = static_cast<uint32_t>(children.size());
+            *out_count = decoded_array_count(record);
             return UASSET_OK;
         },
         GSection, "Unexpected Blueprint reference array count failure");

@@ -113,12 +113,12 @@ uasset_status uasset_package_find_material_editor_only_data_export(const uasset_
                                     "Package and outputs are required", GSection);
             }
             const Package& source = package->package;
-            if (material_export_index >= source.exports.entries().size()) {
+            if (material_export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
             const libuasset::ExportEntry& material =
-                source.exports.entries()[material_export_index];
+                source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -146,7 +146,7 @@ uasset_status uasset_package_find_material_editor_only_data_export(const uasset_
             uint8_t found = 0U;
             uint32_t found_index = 0U;
             try {
-                const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+                const libuasset::ExportTable& exports = source.exports;
                 for (std::size_t index = 0U; index < exports.size(); ++index) {
                     if (index == material_export_index) {
                         continue;
@@ -185,11 +185,11 @@ uasset_status uasset_package_decode_material_interface_cached_stream_export(
                                     "Package and output are required", GSection);
             }
             const Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -271,11 +271,11 @@ uasset_status uasset_package_decode_material_instance_cached_stream_export(
                                     "Package and output are required", GSection);
             }
             const Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -375,12 +375,12 @@ uasset_status uasset_package_get_material_interface_subobjects_info(
                                     "Package and output are required", GSection);
             }
             const Package& source = package->package;
-            if (material_export_index >= source.exports.entries().size()) {
+            if (material_export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
             const libuasset::ExportEntry& material =
-                source.exports.entries()[material_export_index];
+                source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -408,7 +408,7 @@ uasset_status uasset_package_get_material_interface_subobjects_info(
             uint32_t count = 0U;
             uint32_t editor_count = 0U;
             try {
-                const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+                const libuasset::ExportTable& exports = source.exports;
                 for (std::size_t index = 0U; index < exports.size(); ++index) {
                     if (index == material_export_index || exports[index].outer_index != owner_ref) {
                         continue;
@@ -448,12 +448,12 @@ uasset_status uasset_package_get_material_interface_subobject(
                                     "Package and output are required", GSection);
             }
             const Package& source = package->package;
-            if (material_export_index >= source.exports.entries().size()) {
+            if (material_export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
             const libuasset::ExportEntry& material =
-                source.exports.entries()[material_export_index];
+                source.exports[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -478,7 +478,7 @@ uasset_status uasset_package_get_material_interface_subobject(
             }
             const std::string expected_name = *owner_name + GEditorOnlyDataSuffix;
             const std::int32_t owner_ref = static_cast<std::int32_t>(material_export_index) + 1;
-            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            const libuasset::ExportTable& exports = source.exports;
             std::size_t target = exports.size();
             uint32_t ordinal = 0U;
             for (std::size_t child = 0U; child < exports.size(); ++child) {

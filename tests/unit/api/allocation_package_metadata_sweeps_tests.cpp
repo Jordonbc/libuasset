@@ -101,7 +101,7 @@ void test_metadata_getter_sweeps(uasset_package* package) {
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
-    libuasset::ExportEntry& edge_source_export = package->package.exports.entries()[0];
+    libuasset::ExportEntry& edge_source_export = package->package.exports[0];
     edge_source_export.first_export_dependency = 0;
     edge_source_export.serialization_before_serialization_dependencies = 1;
     CHECK(uasset_package_dependency_edge_count(package) > 0U);
@@ -483,7 +483,7 @@ void test_unknown_range_sweep() {
     libuasset::ExportEntry entry;
     entry.serial_offset = 32;
     entry.serial_size = 8;
-    package.exports.entries().push_back(entry);
+    package.exports.push_back(entry);
     package.original_export_offsets = {32};
     package.original_export_sizes = {8};
     uasset_package handle{};

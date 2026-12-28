@@ -64,7 +64,7 @@ void test_class_schema_limits() {
     }
     package->package.summary.versions.ue4 = kUe4Version;
     package->package.summary.versions.ue5 = kUe5Version;
-    libuasset::ExportEntry& entry = package->package.exports.entries()[0];
+    libuasset::ExportEntry& entry = package->package.exports[0];
     entry.object_flags = kClassDefaultObjectFlag;
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;

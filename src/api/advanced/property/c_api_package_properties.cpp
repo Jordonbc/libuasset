@@ -45,7 +45,7 @@ uasset_status uasset_package_property_count(uasset_package* package, uint32_t ex
             if (package == nullptr || out_count == nullptr) {
                 return invalid(error, "Package and count output must be non-NULL");
             }
-            const auto frame =
+            const libuasset::ValueResult<libuasset::ObjectPropertyFrameRead> frame =
                 libuasset::read_export_property_frame(package->package, export_index);
             if (!frame) {
                 set_error(error, frame.error());
@@ -69,13 +69,13 @@ uasset_status uasset_package_get_property_name(uasset_package* package, uint32_t
             if (package == nullptr || out_name == nullptr) {
                 return invalid(error, "Package and output string must be non-NULL");
             }
-            const auto frame =
+            const libuasset::ValueResult<libuasset::ObjectPropertyFrameRead> frame =
                 libuasset::read_export_property_frame(package->package, export_index);
             if (!frame) {
                 set_error(error, frame.error());
                 return status_from_category(frame.error().category);
             }
-            const auto& tags = frame->parsed.properties;
+            const std::vector<libuasset::TaggedPropertyTag>& tags = frame->parsed.properties;
             if (ordinal >= tags.size() || tags[ordinal].terminator) {
                 return missing_property(error, ordinal);
             }
@@ -91,7 +91,7 @@ uasset_status uasset_package_get_property_bool(uasset_package* package, uint32_t
             if (package == nullptr || out_value == nullptr) {
                 return invalid(error, "Package and bool output must be non-NULL");
             }
-            const auto field =
+            const libuasset::ValueResult<libuasset::BoolPropertyField> field =
                 libuasset::locate_bool_property_field(package->package, export_index, ordinal);
             if (!field) {
                 set_error(error, field.error());
@@ -110,7 +110,7 @@ uasset_status uasset_package_set_property_bool(uasset_package* package, uint32_t
             if (package == nullptr || value > 1U) {
                 return invalid(error, "Package must be non-NULL and bool value 0 or 1");
             }
-            const auto field =
+            const libuasset::ValueResult<libuasset::BoolPropertyField> field =
                 libuasset::locate_bool_property_field(package->package, export_index, ordinal);
             if (!field) {
                 set_error(error, field.error());
@@ -141,7 +141,7 @@ uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_
             if (package == nullptr || out_value == nullptr) {
                 return invalid(error, "Package and int32 output must be non-NULL");
             }
-            const auto field =
+            const libuasset::ValueResult<libuasset::NumericPropertyField> field =
                 libuasset::locate_numeric_property_field(package->package, export_index, ordinal);
             if (!field) {
                 set_error(error, field.error());
@@ -150,7 +150,8 @@ uasset_status uasset_package_get_property_int32(uasset_package* package, uint32_
             if (field->type->kind != libuasset::NumericKind::int32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
-            const auto decoded = libuasset::decode_numeric_scalar(
+            const libuasset::ValueResult<libuasset::NumericValue> decoded =
+                libuasset::decode_numeric_scalar(
                 *field->type, package->package.byte_swapped != 0,
                 field->export_bytes.subspan(field->offset, field->type->width));
             if (!decoded) {
@@ -170,7 +171,7 @@ uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_
             if (package == nullptr) {
                 return invalid(error, "Package must be non-NULL");
             }
-            const auto field =
+            const libuasset::ValueResult<libuasset::NumericPropertyField> field =
                 libuasset::locate_numeric_property_field(package->package, export_index, ordinal);
             if (!field) {
                 set_error(error, field.error());
@@ -179,7 +180,8 @@ uasset_status uasset_package_set_property_int32(uasset_package* package, uint32_
             if (field->type->kind != libuasset::NumericKind::int32) {
                 return invalid(error, "Property is not a plain IntProperty");
             }
-            const auto current = libuasset::decode_numeric_scalar(
+            const libuasset::ValueResult<libuasset::NumericValue> current =
+                libuasset::decode_numeric_scalar(
                 *field->type, package->package.byte_swapped != 0,
                 field->export_bytes.subspan(field->offset, field->type->width));
             if (!current) {

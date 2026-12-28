@@ -18,6 +18,7 @@
 namespace {
 
 using libuasset::ExportEntry;
+using libuasset::ExportTable;
 using libuasset::Package;
 using libuasset::Status;
 using libuasset::TaggedPropertyStream;
@@ -184,7 +185,7 @@ uasset_status uasset_package_detect_export_property_prefix(const uasset_package*
                     "Package and prefix info output are required", GSection);
             }
             const Package& source = package->package;
-            const std::vector<ExportEntry>& exports = source.exports.entries();
+            const ExportTable& exports = source.exports;
             if (export_index >= exports.size()) {
                 return libuasset::c_api_detail::tagged_error(
                     error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range", GSection);

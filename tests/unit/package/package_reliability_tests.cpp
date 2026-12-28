@@ -148,31 +148,31 @@ void test_64_bit_export_ranges_and_field_round_trip() {
     export_entry.serial_offset = static_cast<std::int64_t>(kFourGiB);
     export_entry.serial_size = 16;
     export_entry.first_export_dependency = -1;
-    package.exports.entries().push_back(export_entry);
+    package.exports.push_back(export_entry);
     const std::uint64_t file_size = kFourGiB + 20U;
     CHECK(libuasset::validate_export_ranges(package, file_size).has_value());
 
     // Overflowing 64-bit offset+size must fail closed.
     libuasset::Package overflow = package;
-    overflow.exports.entries()[0].serial_offset = std::numeric_limits<std::int64_t>::max() - 4;
-    overflow.exports.entries()[0].serial_size = 16;
+    overflow.exports[0].serial_offset = std::numeric_limits<std::int64_t>::max() - 4;
+    overflow.exports[0].serial_size = 16;
     overflow.end_tag_offset =
         static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() - 4);
     CHECK(!libuasset::validate_export_ranges(overflow, file_size).has_value());
 
     libuasset::Package huge_size = package;
-    huge_size.exports.entries()[0].serial_size = std::numeric_limits<std::int64_t>::max();
+    huge_size.exports[0].serial_size = std::numeric_limits<std::int64_t>::max();
     CHECK(!libuasset::validate_export_ranges(huge_size, file_size).has_value());
 
     libuasset::Package negative = package;
-    negative.exports.entries()[0].serial_offset = -1;
+    negative.exports[0].serial_offset = -1;
     CHECK(!libuasset::validate_export_ranges(negative, file_size).has_value());
 
     // 64-bit export fields round-trip through the binary table codec.
     libuasset::NameTable names;
     libuasset::NameEntry name_entry;
     name_entry.name = libuasset::FString::from_ascii("Asset");
-    names.entries().push_back(std::move(name_entry));
+    names.push_back(std::move(name_entry));
     libuasset::ExportTable table;
     libuasset::ExportEntry wide;
     wide.class_index = 0;
@@ -181,7 +181,7 @@ void test_64_bit_export_ranges_and_field_round_trip() {
     wide.serial_size = 0x100000000LL;
     wide.first_export_dependency = -1;
     wide.has_script_offsets = true;
-    table.entries().push_back(wide);
+    table.push_back(wide);
     libuasset::BinaryWriter writer;
     for (int index = 0; index < 8; ++index) {
         writer.write_u8(0U);
@@ -197,8 +197,8 @@ void test_64_bit_export_ranges_and_field_round_trip() {
                     diagnostics, end_offset)
               .has_value());
     if (parsed.size() == 1U) {
-        CHECK(parsed.entries()[0].serial_offset == 0x100000020LL);
-        CHECK(parsed.entries()[0].serial_size == 0x100000000LL);
+        CHECK(parsed[0].serial_offset == 0x100000020LL);
+        CHECK(parsed[0].serial_size == 0x100000000LL);
     }
 }
 

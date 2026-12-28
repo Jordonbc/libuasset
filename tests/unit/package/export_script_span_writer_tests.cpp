@@ -62,7 +62,7 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
 
     // Inject impossible internal metadata after valid C authoring. The write
     // validator must reject it before building bytes, even without reparse.
-    auto& internal = package->package.exports.entries().front();
+    auto& internal = package->package.exports[0];
     internal.script_serialization_start_offset = 1;
     internal.script_serialization_end_offset = stores_offsets ? 1 : 2;
     uasset_write_options options{};

@@ -13,17 +13,17 @@ namespace libuasset {
 
 namespace {
 
-constexpr const char* kEmptyDeclarationDetail =
+constexpr const char* GEmptyDeclarationDetail =
     "Soft package reference entry is None or empty and is ignored by normalization";
-constexpr const char* kDuplicateDeclarationDetail =
+constexpr const char* GDuplicateDeclarationDetail =
     "Duplicate soft package reference declaration is collapsed by normalized set";
-constexpr const char* kSelfReferenceDetail =
+constexpr const char* GSelfReferenceDetail =
     "Soft dependency targets the current package and is excluded from external dependencies";
-constexpr const char* kPathWithoutPackageDetail =
+constexpr const char* GPathWithoutPackageDetail =
     "Non-null soft object path has no collectable non-None package part and is not extracted";
-constexpr const char* kUndeclaredPathDetail =
+constexpr const char* GUndeclaredPathDetail =
     "Soft object path package is absent from soft package reference declarations";
-constexpr const char* kUnresolvedTargetDetail =
+constexpr const char* GUnresolvedTargetDetail =
     "External soft dependency target is unresolved from this package alone; missing targets "
     "are semantic findings, not structural failures";
 
@@ -69,7 +69,7 @@ collect_soft_dependency_findings(const Package& package) {
         if (package.names.is_none(reference)) {
             add_finding(findings, SoftDependencyFindingKind::empty_declaration,
                         soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
-                        std::string(), kEmptyDeclarationDetail);
+                        std::string(), GEmptyDeclarationDetail);
             continue;
         }
         ValueResult<std::string> name = resolve_name_ref(package, reference);
@@ -79,20 +79,20 @@ collect_soft_dependency_findings(const Package& package) {
         if (name->empty() || *name == "None") {
             add_finding(findings, SoftDependencyFindingKind::empty_declaration,
                         soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
-                        std::string(), kEmptyDeclarationDetail);
+                        std::string(), GEmptyDeclarationDetail);
             continue;
         }
         if (package_contains_name_case_insensitive(seen_declarations, *name)) {
             add_finding(findings, SoftDependencyFindingKind::duplicate_declaration,
                         soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
-                        *name, kDuplicateDeclarationDetail);
+                        *name, GDuplicateDeclarationDetail);
         } else {
             seen_declarations.push_back(*name);
         }
         if (!self_name.empty() && object_paths_equal(*name, self_name)) {
             add_finding(findings, SoftDependencyFindingKind::self_reference,
                         soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
-                        *name, kSelfReferenceDetail);
+                        *name, GSelfReferenceDetail);
         }
     }
 
@@ -109,14 +109,14 @@ collect_soft_dependency_findings(const Package& package) {
             if (!is_null_soft_path(package, path)) {
                 add_finding(findings, SoftDependencyFindingKind::path_without_package,
                             soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
-                            std::string(), kPathWithoutPackageDetail);
+                            std::string(), GPathWithoutPackageDetail);
             }
             continue;
         }
         if (!self_name.empty() && object_paths_equal(package_part, self_name)) {
             add_finding(findings, SoftDependencyFindingKind::self_reference,
                         soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
-                        package_part, kSelfReferenceDetail);
+                        package_part, GSelfReferenceDetail);
             continue;
         }
         if (!package_contains_name_case_insensitive(normalized->soft_package_declarations,
@@ -125,7 +125,7 @@ collect_soft_dependency_findings(const Package& package) {
             reported_undeclared.push_back(package_part);
             add_finding(findings, SoftDependencyFindingKind::undeclared_path_package,
                         soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
-                        package_part, kUndeclaredPathDetail);
+                        package_part, GUndeclaredPathDetail);
         }
     }
 
@@ -155,7 +155,7 @@ collect_soft_dependency_findings(const Package& package) {
             flags |= soft_dependency_source::kHardImport;
         }
         add_finding(findings, SoftDependencyFindingKind::unresolved_target, flags,
-                    static_cast<std::uint32_t>(index), target, kUnresolvedTargetDetail);
+                    static_cast<std::uint32_t>(index), target, GUnresolvedTargetDetail);
     }
     return findings;
 }

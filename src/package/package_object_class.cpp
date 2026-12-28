@@ -35,7 +35,7 @@ bool package_name_is_ascii(const Package& package, const NameRef& name, std::str
 }
 
 const ImportEntry* package_import_at(const Package& package, std::int32_t index) noexcept {
-    const std::vector<ImportEntry>& imports = package.imports.entries();
+    const ImportTable& imports = package.imports;
     if (index >= 0) {
         return nullptr;
     }

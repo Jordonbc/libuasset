@@ -99,12 +99,12 @@ void extract_reference_property(const Package& package, const TaggedPropertyStre
 ExportClassMetadata extract_export_class_metadata(const Package& package,
                                                   std::uint32_t export_index) {
     ExportClassMetadata result;
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         result.parent_class_state = ExportMetadataState::unavailable;
         result.generated_class_state = ExportMetadataState::unavailable;
         return result;
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     if (!entry.has_script_offsets) {
         result.parent_class_state = ExportMetadataState::unsupported;
         result.generated_class_state = ExportMetadataState::unsupported;

@@ -16,9 +16,9 @@ namespace libuasset {
 namespace {
 
 /** Minimum fixed bytes of a world tile info section before variable strings. */
-constexpr std::uint64_t kWorldTileMinSize = 76U;
+constexpr std::uint64_t GWorldTileMinSize = 76U;
 /** Serialized size of one world tile LOD info entry. */
-constexpr std::uint64_t kWorldTileLodEntrySize = 20U;
+constexpr std::uint64_t GWorldTileLodEntrySize = 20U;
 constexpr const char* GWorldTileSection = "world-tile-info";
 constexpr const char* GWorldTileOffsetPath = "WorldTileInfoDataOffset";
 
@@ -83,7 +83,7 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, parsed.offset, header_limit, "world-tile-info", kWorldTileMinSize, section_reader);
+        reader, parsed.offset, header_limit, "world-tile-info", GWorldTileMinSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -140,7 +140,7 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     }
     parsed.info.parent_tile_package_name = std::move(*parent_name);
     std::int32_t lod_count = 0;
-    status = read_bounded_collection_count(section_reader, lod_count, kWorldTileLodEntrySize,
+    status = read_bounded_collection_count(section_reader, lod_count, GWorldTileLodEntrySize,
                                            limits.max_container_elements, "world-tile-info");
     if (!status) {
         return status;
@@ -244,7 +244,7 @@ Status WorldTileInfoSection::write(BinaryWriter& writer, const PackageFileVersio
         staged.write_i32(lod.reserved3);
     }
     staged.write_i32(info.z_order);
-    if (staged.size() < kWorldTileMinSize) {
+    if (staged.size() < GWorldTileMinSize) {
         return std::unexpected(
             make_error(ErrorCategory::internal_error, "World tile writer emitted a short section"));
     }

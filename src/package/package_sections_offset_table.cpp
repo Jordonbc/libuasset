@@ -21,13 +21,13 @@ namespace libuasset {
 namespace {
 
 /** Maximum number of tables allowed in an offset table overflow chain. */
-constexpr std::size_t kMaxOffsetTableChain = 64U;
+constexpr std::size_t GMaxOffsetTableChain = 64U;
 /** Serialized size of the trailing package file tag. */
-constexpr std::uint64_t kPackageEndTagSize = 4U;
+constexpr std::uint64_t GPackageEndTagSize = 4U;
 /** Minimum serialized size of one offset table entry. */
-constexpr std::uint8_t kOffsetTableMinEntrySize = kOffsetTableEntrySize;
+constexpr std::uint8_t GOffsetTableMinEntrySize = kOffsetTableEntrySize;
 /** Number of header-sized slots preceding offset table rows. */
-constexpr std::uint64_t kOffsetTableHeaderSlots = 1U;
+constexpr std::uint64_t GOffsetTableHeaderSlots = 1U;
 
 /** Builds a structured offset-table malformed error with path and limit. */
 Error offset_table_error(std::string message, std::uint64_t offset, std::string path,
@@ -48,10 +48,10 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         *this = std::move(parsed);
         return {};
     }
-    if (reader.size() < kPackageEndTagSize) {
+    if (reader.size() < GPackageEndTagSize) {
         return std::unexpected(
             offset_table_error("Package buffer is too small for offset table bounds", table_offset,
-                               "offset-table", "file_size>=" + std::to_string(kPackageEndTagSize)));
+                               "offset-table", "file_size>=" + std::to_string(GPackageEndTagSize)));
     }
     std::vector<std::uint64_t> visited;
     std::uint64_t current = table_offset;
@@ -61,10 +61,10 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
     std::uint64_t next_overflow = 0;
     std::uint64_t primary_end = table_offset;
     while (current != 0) {
-        if (visited.size() >= kMaxOffsetTableChain) {
+        if (visited.size() >= GMaxOffsetTableChain) {
             return std::unexpected(offset_table_error(
                 "Offset table overflow chain is too long", current, "offset-table.overflowChain",
-                "tables<=" + std::to_string(kMaxOffsetTableChain - 1U)));
+                "tables<=" + std::to_string(GMaxOffsetTableChain - 1U)));
         }
         if ((current & kOffsetTableAlignmentMask) != 0U) {
             return std::unexpected(offset_table_error(
@@ -79,7 +79,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             }
         }
         const std::uint64_t allowed_limit =
-            primary ? header_limit : reader.size() - kPackageEndTagSize;
+            primary ? header_limit : reader.size() - GPackageEndTagSize;
         const char* const offset_field = primary ? "OffsetTableOffset" : "OverflowOffset";
         const Status header_span = validate_section_range_bounds(
             current, kOffsetTableFixedHeaderSize, allowed_limit, "offset-table", offset_field);
@@ -142,16 +142,16 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                 "supported=" + std::to_string(kOffsetTableVersion),
                 ErrorCategory::unsupported_version));
         }
-        if (entry_size < kOffsetTableMinEntrySize) {
+        if (entry_size < GOffsetTableMinEntrySize) {
             return std::unexpected(offset_table_error(
                 "Offset table entry size is below 16", current, "offset-table.Header.EntrySize",
-                "minimum=" + std::to_string(kOffsetTableMinEntrySize)));
+                "minimum=" + std::to_string(GOffsetTableMinEntrySize)));
         }
         // Specifications/02-Package-Layout.md section 5.2 requires a reader to
         // validate entry size >= 16. Newer layouts may widen entries; the first
         // 16 bytes keep the documented fields and trailing bytes are skipped.
         const std::uint64_t entry_extension =
-            static_cast<std::uint64_t>(entry_size) - kOffsetTableMinEntrySize;
+            static_cast<std::uint64_t>(entry_size) - GOffsetTableMinEntrySize;
         if (primary) {
             table_version = version;
             table_entry_size = entry_size;
@@ -164,7 +164,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                     "|multiple_of=" + std::to_string(entry_size)));
         }
         const std::uint64_t row_count =
-            static_cast<std::uint64_t>(size_low / entry_size) - kOffsetTableHeaderSlots;
+            static_cast<std::uint64_t>(size_low / entry_size) - GOffsetTableHeaderSlots;
         if (row_count > limits.max_section_entries) {
             return std::unexpected(offset_table_error(
                 "Offset table row count exceeds limit", current, "offset-table.RowCount",
@@ -385,8 +385,8 @@ Status validate_offset_table_physical_ranges(const Package& package) {
     const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
     std::uint64_t tag_extent = 0U;
     if (package.end_tag_offset != 0U &&
-        package.end_tag_offset <= std::numeric_limits<std::uint64_t>::max() - kPackageEndTagSize) {
-        tag_extent = package.end_tag_offset + kPackageEndTagSize;
+        package.end_tag_offset <= std::numeric_limits<std::uint64_t>::max() - GPackageEndTagSize) {
+        tag_extent = package.end_tag_offset + GPackageEndTagSize;
     }
     const std::uint64_t extent = std::max(file_size, tag_extent);
     for (const PhysicalTableSpan& span : spans) {
@@ -419,8 +419,8 @@ Status validate_offset_table_physical_ranges(const Package& package) {
     }
     if (package.end_tag_offset != 0U) {
         const std::uint64_t end_tag_end =
-            package.end_tag_offset <= std::numeric_limits<std::uint64_t>::max() - kPackageEndTagSize
-                ? package.end_tag_offset + kPackageEndTagSize
+            package.end_tag_offset <= std::numeric_limits<std::uint64_t>::max() - GPackageEndTagSize
+                ? package.end_tag_offset + GPackageEndTagSize
                 : std::numeric_limits<std::uint64_t>::max();
         for (const PhysicalTableSpan& span : spans) {
             if (span.end > package.end_tag_offset) {
@@ -463,8 +463,8 @@ Status validate_offset_table_physical_ranges(const Package& package) {
     for (const SectionRange& range : package.thumbnail_payload_ranges) {
         append_physical_region(regions, "thumbnail payload", range);
     }
-    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    for (std::size_t index = 0U; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         append_export_physical_region(regions, "export[" + std::to_string(index) + "] payload",
                                       entry.serial_offset, entry.serial_size);
     }

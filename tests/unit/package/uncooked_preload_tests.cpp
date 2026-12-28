@@ -59,10 +59,10 @@ bool check_new_package(std::int32_t ue4) {
         return false;
     }
     options.verify_after_write = false;
-    package->exports.entries()[index].first_export_dependency = 0;
+    package->exports[index].first_export_dependency = 0;
     const libuasset::ValueResult<libuasset::WriteResult> invalid_entry =
         libuasset::serialize_package(*package, options);
-    package->exports.entries()[index].first_export_dependency = -1;
+    package->exports[index].first_export_dependency = -1;
     package->summary.preload_dependency_count = 0;
     const libuasset::ValueResult<libuasset::WriteResult> invalid_count =
         libuasset::serialize_package(*package, options);
@@ -80,13 +80,13 @@ bool check_source_preservation() {
     const std::vector<std::uint8_t> fixture = test_fixtures::build_metadata_rich_package();
     libuasset::ValueResult<libuasset::Package> source =
         libuasset::load_package_from_memory(fixture, {});
-    if (!source || source->exports.entries().empty() ||
+    if (!source || source->exports.empty() ||
         source->preload_dependencies != std::vector<std::int32_t>{2}) {
         return false;
     }
     // Set up a valid one-element range against the fixture's real table; serialize once
     // to produce canonical bytes (the synthetic fixture uses a placeholder SavedHash).
-    libuasset::ExportEntry& export_entry = source->exports.entries().front();
+    libuasset::ExportEntry& export_entry = source->exports[0];
     export_entry.first_export_dependency = 0;
     export_entry.create_before_create_dependencies = 1;
     const libuasset::ValueResult<libuasset::WriteResult> supplied =
@@ -97,9 +97,9 @@ bool check_source_preservation() {
     }
     libuasset::ValueResult<libuasset::Package> loaded =
         libuasset::load_package_from_memory(supplied->bytes, {});
-    if (!loaded || loaded->exports.entries().empty() ||
-        loaded->exports.entries().front().first_export_dependency != 0 ||
-        loaded->exports.entries().front().create_before_create_dependencies != 1 ||
+    if (!loaded || loaded->exports.empty() ||
+        loaded->exports[0].first_export_dependency != 0 ||
+        loaded->exports[0].create_before_create_dependencies != 1 ||
         loaded->summary.preload_dependency_count != 1 ||
         loaded->preload_dependencies != source->preload_dependencies) {
         return false;

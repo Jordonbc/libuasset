@@ -19,17 +19,17 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "schema-list";
-constexpr std::uint64_t kMaxSchemaNodes = 65536ULL;
-constexpr std::size_t kMaxNestingDepth = 64U;
-constexpr std::size_t kNameRefBytes = 8U;
-constexpr std::size_t kUint32Bytes = 4U;
-constexpr std::size_t kFieldBasePrefixBytes = kNameRefBytes + kUint32Bytes + kUint32Bytes;
-constexpr std::size_t kFPropertyBaseBytes = 27U;
-constexpr std::size_t kMinFieldEntryBytes =
-    kNameRefBytes + kFieldBasePrefixBytes + kFPropertyBaseBytes;
-constexpr std::size_t kMinMetadataPairBytes = kNameRefBytes + kUint32Bytes;
-constexpr std::uint32_t kMinArrayDim = 1U;
-constexpr std::uint32_t kMinElementSize = 0U;
+constexpr std::uint64_t GMaxSchemaNodes = 65536ULL;
+constexpr std::size_t GMaxNestingDepth = 64U;
+constexpr std::size_t GNameRefBytes = 8U;
+constexpr std::size_t GUint32Bytes = 4U;
+constexpr std::size_t GFieldBasePrefixBytes = GNameRefBytes + GUint32Bytes + GUint32Bytes;
+constexpr std::size_t GFPropertyBaseBytes = 27U;
+constexpr std::size_t GMinFieldEntryBytes =
+    GNameRefBytes + GFieldBasePrefixBytes + GFPropertyBaseBytes;
+constexpr std::size_t GMinMetadataPairBytes = GNameRefBytes + GUint32Bytes;
+constexpr std::uint32_t GMinArrayDim = 1U;
+constexpr std::uint32_t GMinElementSize = 0U;
 
 /**
  * Maps one serialized field type FName string to its public property kind.
@@ -41,7 +41,7 @@ struct PropertyTypeEntry {
     SchemaPropertyKind kind;
 };
 
-constexpr PropertyTypeEntry kPropertyTypes[] = {
+constexpr PropertyTypeEntry GPropertyTypes[] = {
     {"Int8Property", GSchemaPropertyInt8},
     {"Int16Property", GSchemaPropertyInt16},
     {"IntProperty", GSchemaPropertyInt32},
@@ -109,16 +109,16 @@ class SchemaParser {
             return std::unexpected(malformed_error("PropertyCount is negative", 0U));
         }
         const std::uint64_t count = static_cast<std::uint64_t>(property_count);
-        if (count > limits_.max_section_entries || count > kMaxSchemaNodes) {
+        if (count > limits_.max_section_entries || count > GMaxSchemaNodes) {
             return std::unexpected(
-                malformed_error("PropertyCount exceeds configured limit", kUint32Bytes));
+                malformed_error("PropertyCount exceeds configured limit", GUint32Bytes));
         }
-        if (count > reader_.remaining() / kMinFieldEntryBytes) {
+        if (count > reader_.remaining() / GMinFieldEntryBytes) {
             return std::unexpected(
-                malformed_error("PropertyCount exceeds remaining input", kUint32Bytes));
+                malformed_error("PropertyCount exceeds remaining input", GUint32Bytes));
         }
-        if (count + 1U > kMaxSchemaNodes) {
-            return std::unexpected(malformed_error("Schema node budget exceeded", kUint32Bytes));
+        if (count + 1U > GMaxSchemaNodes) {
+            return std::unexpected(malformed_error("Schema node budget exceeded", GUint32Bytes));
         }
 
         SchemaNodeDescriptor root{};
@@ -235,7 +235,7 @@ class SchemaParser {
             return GSchemaPropertyUnknown;
         }
         const std::string text = entry->name.to_utf8();
-        for (const PropertyTypeEntry& type : kPropertyTypes) {
+        for (const PropertyTypeEntry& type : GPropertyTypes) {
             if (type.name == std::string_view(text.data(), text.size())) {
                 return type.kind;
             }
@@ -245,7 +245,7 @@ class SchemaParser {
 
     /** Appends a node, initializes links and attaches it under parent. */
     Status add_node(std::uint32_t parent, SchemaNodeDescriptor info, std::uint32_t& out_index) {
-        if (static_cast<std::uint64_t>(nodes_.size()) >= kMaxSchemaNodes) {
+        if (static_cast<std::uint64_t>(nodes_.size()) >= GMaxSchemaNodes) {
             return std::unexpected(
                 malformed_error("Schema node budget exceeded", reader_.position()));
         }
@@ -274,9 +274,9 @@ class SchemaParser {
     Status parse_field(std::uint32_t parent, std::uint32_t role, std::size_t depth, bool allow_none,
                        std::uint32_t& out_index) {
         const std::uint64_t entry_start = reader_.position();
-        const std::size_t max_depth = limits_.max_nesting_depth < kMaxNestingDepth
+        const std::size_t max_depth = limits_.max_nesting_depth < GMaxNestingDepth
                                           ? limits_.max_nesting_depth
-                                          : kMaxNestingDepth;
+                                          : GMaxNestingDepth;
         if (depth > max_depth) {
             return std::unexpected(
                 malformed_error("Schema nesting depth exceeds configured limit", entry_start));
@@ -378,7 +378,7 @@ class SchemaParser {
         if (!status) {
             return status;
         }
-        if (array_dim < static_cast<std::int32_t>(kMinArrayDim)) {
+        if (array_dim < static_cast<std::int32_t>(GMinArrayDim)) {
             return std::unexpected(
                 malformed_error("ArrayDim must be at least 1", array_dim_offset));
         }
@@ -390,7 +390,7 @@ class SchemaParser {
         if (!status) {
             return status;
         }
-        if (element_size < static_cast<std::int32_t>(kMinElementSize)) {
+        if (element_size < static_cast<std::int32_t>(GMinElementSize)) {
             return std::unexpected(malformed_error("ElementSize is negative", element_size_offset));
         }
         nodes_[field_index].info.element_size = element_size;
@@ -467,20 +467,20 @@ class SchemaParser {
         }
         if (pair_count < 0) {
             return std::unexpected(malformed_error("Metadata pair count is negative",
-                                                   reader_.position() - kUint32Bytes));
+                                                   reader_.position() - GUint32Bytes));
         }
         const std::uint64_t count = static_cast<std::uint64_t>(pair_count);
         if (count > limits_.max_metadata_entries) {
             return std::unexpected(malformed_error("Metadata pair count exceeds configured limit",
-                                                   reader_.position() - kUint32Bytes));
+                                                   reader_.position() - GUint32Bytes));
         }
-        if (count > reader_.remaining() / kMinMetadataPairBytes) {
+        if (count > reader_.remaining() / GMinMetadataPairBytes) {
             return std::unexpected(malformed_error("Metadata pair count exceeds remaining input",
-                                                   reader_.position() - kUint32Bytes));
+                                                   reader_.position() - GUint32Bytes));
         }
-        if (static_cast<std::uint64_t>(nodes_.size()) + count > kMaxSchemaNodes) {
+        if (static_cast<std::uint64_t>(nodes_.size()) + count > GMaxSchemaNodes) {
             return std::unexpected(
-                malformed_error("Schema node budget exceeded", reader_.position() - kUint32Bytes));
+                malformed_error("Schema node budget exceeded", reader_.position() - GUint32Bytes));
         }
         for (std::int32_t index = 0; index < pair_count; ++index) {
             const std::uint64_t pair_start = reader_.position();
@@ -749,7 +749,7 @@ class SchemaParser {
 } // namespace
 
 bool is_builtin_schema_property_type(std::string_view name) noexcept {
-    for (const PropertyTypeEntry& type : kPropertyTypes) {
+    for (const PropertyTypeEntry& type : GPropertyTypes) {
         if (type.name == name) {
             return true;
         }

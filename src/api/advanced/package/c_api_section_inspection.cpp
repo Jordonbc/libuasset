@@ -33,7 +33,7 @@ using libuasset::c_api_detail::status_from_category;
 using namespace libuasset::inspection_api;
 
 /** Source label used for opened in-memory inputs. */
-constexpr const char* kMemorySource = "<memory>";
+constexpr const char* GMemorySource = "<memory>";
 
 /** Writes one import entry into the public aggregate. */
 void fill_import_info(const libuasset::ImportEntry& entry, uasset_import_info& out_info) noexcept {
@@ -81,7 +81,7 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
             libuasset::ValueResult<SectionInspectionSnapshot> snapshot =
                 libuasset::inspect_package_sections(bytes, section_flags, parsed_limits);
             if (!snapshot) {
-                set_error(error, libuasset::add_source_context(snapshot.error(), kMemorySource));
+                set_error(error, libuasset::add_source_context(snapshot.error(), GMemorySource));
                 return status_from_category(snapshot.error().category);
             }
             std::unique_ptr<uasset_package_inspection> handle =

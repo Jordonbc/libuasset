@@ -17,11 +17,11 @@ using namespace libuasset::c_api_detail;
 
 namespace {
 
-constexpr const char* kNumericSection = "numeric-property";
+constexpr const char* GNumericSection = "numeric-property";
 
 uasset_status numeric_error(uasset_error* error, uasset_status code,
                             const char* description) noexcept {
-    return tagged_error(error, code, description, kNumericSection);
+    return tagged_error(error, code, description, GNumericSection);
 }
 
 } // namespace
@@ -36,14 +36,14 @@ uasset_status uasset_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_
             const NumericType* type = numeric_type_from_public(kind);
             if (type == nullptr)
                 return numeric_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
-            const auto result =
+            const ValueResult<NumericValue> result =
                 decode_numeric_scalar(*type, swapped != 0, std::span<const uint8_t>(data, size));
             if (!result)
                 return set_error(error, result.error());
             *out = public_numeric_value(*result);
             return UASSET_OK;
         },
-        kNumericSection, "Unexpected numeric scalar decode error");
+        GNumericSection, "Unexpected numeric scalar decode error");
 }
 
 uasset_status uasset_numeric_encode(const uasset_numeric_value* value, uint8_t swapped,
@@ -65,7 +65,7 @@ uasset_status uasset_numeric_encode(const uasset_numeric_value* value, uint8_t s
                                                         std::span<uint8_t>(out, size));
             return result ? UASSET_OK : set_error(error, result.error());
         },
-        kNumericSection, "Unexpected numeric scalar encode error");
+        GNumericSection, "Unexpected numeric scalar encode error");
 }
 
 uasset_status uasset_package_get_numeric_property(uasset_package* package,
@@ -82,7 +82,7 @@ uasset_status uasset_package_get_numeric_property(uasset_package* package,
                 package->package, translate_tagged_range(*range), property_index);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = decode_numeric_scalar(
+            const ValueResult<NumericValue> value = decode_numeric_scalar(
                 *field->type, package->package.byte_swapped,
                 field->export_bytes.subspan(field->offset, field->type->width));
             if (!value)
@@ -90,7 +90,7 @@ uasset_status uasset_package_get_numeric_property(uasset_package* package,
             *out = public_numeric_value(*value);
             return UASSET_OK;
         },
-        kNumericSection, "Unexpected numeric property error");
+        GNumericSection, "Unexpected numeric property error");
 }
 
 uasset_status uasset_package_set_numeric_property(uasset_package* package,
@@ -122,5 +122,5 @@ uasset_status uasset_package_set_numeric_property(uasset_package* package,
                                                         std::move(replacement));
             return result ? UASSET_OK : set_error(error, result.error());
         },
-        kNumericSection, "Unexpected numeric property error");
+        GNumericSection, "Unexpected numeric property error");
 }

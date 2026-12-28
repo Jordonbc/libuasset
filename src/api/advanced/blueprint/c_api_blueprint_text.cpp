@@ -21,14 +21,14 @@
 namespace {
 
 constexpr const char* GSection = "blueprint";
-constexpr std::int8_t kHistoryNone = -1;
-constexpr std::int8_t kHistoryBase = 0;
-constexpr std::int8_t kHistoryNamedFormat = 1;
-constexpr std::int8_t kHistoryOrderedFormat = 2;
-constexpr std::int8_t kHistoryArgumentFormat = 3;
-constexpr std::int8_t kHistoryTransform = 10;
-constexpr std::uint8_t kTransformToUpper = 1U;
-constexpr std::uint32_t kAsciiLimit = 0x80U;
+constexpr std::int8_t GHistoryNone = -1;
+constexpr std::int8_t GHistoryBase = 0;
+constexpr std::int8_t GHistoryNamedFormat = 1;
+constexpr std::int8_t GHistoryOrderedFormat = 2;
+constexpr std::int8_t GHistoryArgumentFormat = 3;
+constexpr std::int8_t GHistoryTransform = 10;
+constexpr std::uint8_t GTransformToUpper = 1U;
+constexpr std::uint32_t GAsciiLimit = 0x80U;
 
 using libuasset::Error;
 using libuasset::ErrorCategory;
@@ -150,7 +150,7 @@ ValueResult<std::string> node_fstring_text(const uasset_property_value* value,
 ValueResult<std::string> transform_ascii(std::string text, bool to_upper) {
     for (char& byte : text) {
         const unsigned char value = static_cast<unsigned char>(byte);
-        if (value >= kAsciiLimit) {
+        if (value >= GAsciiLimit) {
             return std::unexpected(libuasset::make_error(
                 ErrorCategory::unsupported_operation,
                 "FText Transform of non-ASCII source requires locale case mapping", GSection));
@@ -174,7 +174,7 @@ ValueResult<std::string> materialize_node(const uasset_property_value* value, st
         return std::unexpected(libuasset::make_error(ErrorCategory::unsupported_operation,
                                                      "Value node is not an FText", GSection));
     }
-    if (root->text_history == kHistoryNone) {
+    if (root->text_history == GHistoryNone) {
         const ValueResult<std::optional<std::uint32_t>> marker =
             child_named(value, *root, "HasCultureInvariantString");
         if (!marker) {
@@ -201,7 +201,7 @@ ValueResult<std::string> materialize_node(const uasset_property_value* value, st
         }
         return std::string();
     }
-    if (root->text_history == kHistoryBase) {
+    if (root->text_history == GHistoryBase) {
         const ValueResult<std::optional<std::uint32_t>> source =
             child_named(value, *root, "SourceString");
         if (!source) {
@@ -213,7 +213,7 @@ ValueResult<std::string> materialize_node(const uasset_property_value* value, st
         }
         return node_fstring_text(value, **source);
     }
-    if (root->text_history == kHistoryTransform) {
+    if (root->text_history == GHistoryTransform) {
         const ValueResult<std::optional<std::uint32_t>> source_text =
             child_named(value, *root, "SourceText");
         if (!source_text) {
@@ -242,15 +242,15 @@ ValueResult<std::string> materialize_node(const uasset_property_value* value, st
         if (!type_info) {
             return std::unexpected(type_info.error());
         }
-        if (type_info->kind != UASSET_VALUE_UINT8 || type_info->byte_value > kTransformToUpper) {
+        if (type_info->kind != UASSET_VALUE_UINT8 || type_info->byte_value > GTransformToUpper) {
             return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
                                                          "Transform FText TransformType is invalid",
                                                          GSection));
         }
-        return transform_ascii(std::move(*source), type_info->byte_value == kTransformToUpper);
+        return transform_ascii(std::move(*source), type_info->byte_value == GTransformToUpper);
     }
-    if (root->text_history == kHistoryNamedFormat || root->text_history == kHistoryOrderedFormat ||
-        root->text_history == kHistoryArgumentFormat) {
+    if (root->text_history == GHistoryNamedFormat || root->text_history == GHistoryOrderedFormat ||
+        root->text_history == GHistoryArgumentFormat) {
         const ValueResult<std::optional<std::uint32_t>> format =
             child_named(value, *root, "FormatText");
         if (!format) {

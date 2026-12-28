@@ -16,10 +16,10 @@ namespace {
 std::int32_t package_index_outer(const Package& package,
                                  const PackageIndexClassification& classification) noexcept {
     if (classification.kind == PackageIndexKind::local_export) {
-        return package.exports.entries()[static_cast<std::size_t>(classification.resolved_index)]
+        return package.exports[static_cast<std::size_t>(classification.resolved_index)]
             .outer_index;
     }
-    return package.imports.entries()[static_cast<std::size_t>(classification.resolved_index)]
+    return package.imports[static_cast<std::size_t>(classification.resolved_index)]
         .outer_index;
 }
 

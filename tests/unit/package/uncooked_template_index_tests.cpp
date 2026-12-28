@@ -100,7 +100,7 @@ bool refuses_authoring(std::int32_t ue4, const std::filesystem::path& output_dir
 
     // Represent impossible state reached by a native caller. The writer must
     // fail independently of authoring, without relying on post-write reparse.
-    package->package.exports.entries().front().template_index = kTemplate;
+    package->package.exports[0].template_index = kTemplate;
     uasset_write_options write;
     uasset_write_options_init(&write);
     write.verify_after_write = 0;

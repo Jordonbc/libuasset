@@ -240,9 +240,9 @@ ContextSemanticsFixture make_context_semantics_fixture() {
     fixture.actor_export =
         fixture.local.add_tagged_export(export_ref(local_actor_class), "OwnedActorExport",
                                         export_ref(fixture.level_export), actor_tags);
-    fixture.local.package->package.exports.entries()[fixture.scene_export].outer_index =
+    fixture.local.package->package.exports[fixture.scene_export].outer_index =
         export_ref(fixture.actor_export);
-    fixture.local.package->package.exports.entries()[fixture.component_export].outer_index =
+    fixture.local.package->package.exports[fixture.component_export].outer_index =
         export_ref(fixture.actor_export);
 
     if (!create_context(fixture.context) ||

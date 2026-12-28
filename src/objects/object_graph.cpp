@@ -77,7 +77,7 @@ bool outer_chain_has_problem(const Package& package, std::int32_t index);
 
 /** Classifies an import target by walking its outer chain without external loading. */
 ObjectGraphResolution resolve_import_resolution(const Package& package, std::size_t import_index) {
-    const std::vector<ImportEntry>& imports = package.imports.entries();
+    const ImportTable& imports = package.imports;
     if (import_index >= imports.size() || import_index >= static_cast<std::size_t>(INT32_MAX / 2)) {
         return ObjectGraphResolution::invalid;
     }
@@ -466,8 +466,8 @@ void scan_native_object_edges(const Package& package, std::uint32_t export_index
 ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
                                                     bool duplicate_archive) {
     ObjectGraphSnapshot result;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
-    const std::vector<ImportEntry>& imports = package.imports.entries();
+    const ExportTable& exports = package.exports;
+    const ImportTable& imports = package.imports;
     result.exports.reserve(exports.size());
     result.imports.reserve(imports.size());
     std::vector<ObjectGraphResolution> import_resolutions;

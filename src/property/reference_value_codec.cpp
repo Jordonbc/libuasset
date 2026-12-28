@@ -373,7 +373,7 @@ Status write_reference_property_value(Package& package, PropertyStreamRange rang
  }
  const std::size_t value_offset = offset + static_cast<std::size_t>(located->value_offset);
  write_index(package_index, package.byte_swapped, next.data() + value_offset);
- const ExportEntry& entry = package.exports.entries()[range.export_index];
+ const ExportEntry& entry = package.exports[range.export_index];
  return package.set_export_payload(range.export_index, next,
   entry.script_serialization_start_offset, entry.script_serialization_end_offset);
 }
@@ -389,13 +389,13 @@ Status write_lazy_reference_property_value(Package& package, PropertyStreamRange
   return write_reference_property_value(package, range, ordinal,
    static_cast<std::uint32_t>(ReferenceFieldKind::lazy), 0, true);
  }
- const std::size_t export_count = package.exports.entries().size();
+ const std::size_t export_count = package.exports.size();
  const std::int64_t export_index = static_cast<std::int64_t>(package_index) - 1;
  if (export_index < 0 || static_cast<std::size_t>(export_index) >= export_count) {
   return std::unexpected(make_error(ErrorCategory::invalid_argument,
    "Lazy retarget must point to an existing local export", GSection));
  }
- const ExportEntry& target = package.exports.entries()[static_cast<std::size_t>(export_index)];
+ const ExportEntry& target = package.exports[static_cast<std::size_t>(export_index)];
  if (!target.has_script_offsets || target.script_serialization_start_offset != 0 ||
   target.script_serialization_end_offset <= 0) {
   return std::unexpected(make_error(ErrorCategory::unsupported_operation,

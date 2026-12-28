@@ -379,15 +379,15 @@ struct Package {
 
     /** Returns the number of export table entries. */
     std::size_t export_count() const noexcept {
-        return exports.entries().size();
+        return exports.size();
     }
     /** Returns the number of import table entries. */
     std::size_t import_count() const noexcept {
-        return imports.entries().size();
+        return imports.size();
     }
     /** Returns the number of name table entries. */
     std::size_t name_count() const noexcept {
-        return names.entries().size();
+        return names.size();
     }
 
     /**

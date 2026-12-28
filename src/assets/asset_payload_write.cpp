@@ -24,7 +24,7 @@ Status require_versioned_editor_package(const Package& package) {
 }
 
 Status find_none_reference(const Package& package, NameRef& out) {
-    const std::vector<NameEntry>& entries = package.names.entries();
+    const NameTable& entries = package.names;
     for (std::size_t index = 0U; index < entries.size(); ++index) {
         const NameRef candidate{static_cast<std::int32_t>(index), 0};
         if (package.names.is_none(candidate)) {

@@ -15,43 +15,43 @@ namespace libuasset {
 namespace {
 
 /** Length of the literal None name. */
-constexpr std::size_t kNoneStringLength = 4U;
+constexpr std::size_t GNoneStringLength = 4U;
 
 /** Serialized size of one 32-bit field. */
-constexpr std::uint64_t kInt32FieldSize = 4U;
+constexpr std::uint64_t GInt32FieldSize = 4U;
 
 /** Serialized size of one 64-bit field. */
-constexpr std::uint64_t kInt64FieldSize = 8U;
+constexpr std::uint64_t GInt64FieldSize = 8U;
 
 /** Serialized size of one bool32 field. */
-constexpr std::uint64_t kBool32FieldSize = 4U;
+constexpr std::uint64_t GBool32FieldSize = 4U;
 
 /** Serialized size of one FName reference (index and number). */
-constexpr std::uint64_t kNameRefFieldSize = 8U;
+constexpr std::uint64_t GNameRefFieldSize = 8U;
 
 /** Serialized size of one FGuid field. */
-constexpr std::uint64_t kGuidFieldSize = 4U * kInt32FieldSize;
+constexpr std::uint64_t GGuidFieldSize = 4U * GInt32FieldSize;
 
 /** Serialized size of the five preload dependency indices. */
-constexpr std::uint64_t kPreloadDependenciesFieldSize = 5U * kInt32FieldSize;
+constexpr std::uint64_t GPreloadDependenciesFieldSize = 5U * GInt32FieldSize;
 
 /** Serialized size of the script serialization start/end offsets. */
-constexpr std::uint64_t kScriptSerializationOffsetsFieldSize = 2U * kInt64FieldSize;
+constexpr std::uint64_t GScriptSerializationOffsetsFieldSize = 2U * GInt64FieldSize;
 
 /** Minimum bytes required before reading a name table entry. */
-constexpr std::uint64_t kNameEntryMinimumSize = 4U;
+constexpr std::uint64_t GNameEntryMinimumSize = 4U;
 
 /** Serialized size of the two name hash fields when present. */
-constexpr std::uint64_t kNameHashesFieldSize = 4U;
+constexpr std::uint64_t GNameHashesFieldSize = 4U;
 
 /** Package index bias converting zero-based array indices to package indices. */
-constexpr std::int64_t kPackageIndexBias = 1;
+constexpr std::int64_t GPackageIndexBias = 1;
 
 /** Legacy UTF-16 code unit that terminates decoded strings for compatibility. */
-constexpr char16_t kLegacyUtf16Terminator = 0xFFFFU;
+constexpr char16_t GLegacyUtf16Terminator = 0xFFFFU;
 
 /** Largest code unit that decodes to one ASCII byte. */
-constexpr char16_t kMaxAsciiUnit = 0x7FU;
+constexpr char16_t GMaxAsciiUnit = 0x7FU;
 
 /** Builds the duplicate-detection key for the package's name comparison rules. */
 std::string name_duplicate_key(const std::string& text, bool case_preserving) {
@@ -75,10 +75,10 @@ bool is_none_string(const FString& value) noexcept {
     if (value.encoding == FString::Encoding::utf16) {
         std::size_t matched = 0U;
         for (char16_t unit : value.utf16) {
-            if (unit == kLegacyUtf16Terminator) {
+            if (unit == GLegacyUtf16Terminator) {
                 break;
             }
-            if (unit > kMaxAsciiUnit || matched >= kNoneStringLength) {
+            if (unit > GMaxAsciiUnit || matched >= GNoneStringLength) {
                 return false;
             }
             if (ascii_lower(static_cast<char>(unit)) != ascii_lower(kNone[matched])) {
@@ -86,12 +86,12 @@ bool is_none_string(const FString& value) noexcept {
             }
             ++matched;
         }
-        return matched == kNoneStringLength;
+        return matched == GNoneStringLength;
     }
-    if (value.ansi.size() != kNoneStringLength) {
+    if (value.ansi.size() != GNoneStringLength) {
         return false;
     }
-    for (std::size_t index = 0U; index < kNoneStringLength; ++index) {
+    for (std::size_t index = 0U; index < GNoneStringLength; ++index) {
         if (ascii_lower(value.ansi[index]) != ascii_lower(kNone[index])) {
             return false;
         }
@@ -176,13 +176,13 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
     BinaryReader table_reader;
     const Status reader_status =
         make_header_reader(reader, static_cast<std::uint64_t>(name_offset), header_limit,
-                           "name-table", kNameEntryMinimumSize, table_reader);
+                           "name-table", GNameEntryMinimumSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
     const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
     const std::uint64_t minimum_entry_size =
-        kNameEntryMinimumSize + (has_hashes ? kNameHashesFieldSize : 0U);
+        GNameEntryMinimumSize + (has_hashes ? GNameHashesFieldSize : 0U);
     if (static_cast<std::uint64_t>(name_count) > table_reader.remaining() / minimum_entry_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Name table count exceeds remaining input", "name-table",
@@ -281,12 +281,12 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "import-table"));
     }
     std::uint64_t min_entry_size =
-        kNameRefFieldSize + kNameRefFieldSize + kInt32FieldSize + kNameRefFieldSize;
+        GNameRefFieldSize + GNameRefFieldSize + GInt32FieldSize + GNameRefFieldSize;
     if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
-        min_entry_size += kNameRefFieldSize;
+        min_entry_size += GNameRefFieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += kBool32FieldSize;
+        min_entry_size += GBool32FieldSize;
     }
     BinaryReader table_reader;
     const Status reader_status =
@@ -407,35 +407,35 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "export-table"));
     }
     std::uint64_t min_entry_size =
-        kInt32FieldSize + kInt32FieldSize + kInt32FieldSize + kNameRefFieldSize + kInt32FieldSize +
-        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? kInt64FieldSize
-                                                                  : kInt32FieldSize) +
-        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? kInt64FieldSize
-                                                                  : kInt32FieldSize) +
-        kBool32FieldSize + kBool32FieldSize + kBool32FieldSize + kInt32FieldSize;
+        GInt32FieldSize + GInt32FieldSize + GInt32FieldSize + GNameRefFieldSize + GInt32FieldSize +
+        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? GInt64FieldSize
+                                                                  : GInt32FieldSize) +
+        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? GInt64FieldSize
+                                                                  : GInt32FieldSize) +
+        GBool32FieldSize + GBool32FieldSize + GBool32FieldSize + GInt32FieldSize;
     if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
-        min_entry_size += kInt32FieldSize;
+        min_entry_size += GInt32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kLoadForEditorGame)) {
-        min_entry_size += kBool32FieldSize;
+        min_entry_size += GBool32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kCookedAssetsInEditor)) {
-        min_entry_size += kBool32FieldSize;
+        min_entry_size += GBool32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        min_entry_size += kPreloadDependenciesFieldSize;
+        min_entry_size += GPreloadDependenciesFieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += kBool32FieldSize;
+        min_entry_size += GBool32FieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kTrackObjectExportIsInherited)) {
-        min_entry_size += kBool32FieldSize;
+        min_entry_size += GBool32FieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        min_entry_size += kScriptSerializationOffsetsFieldSize;
+        min_entry_size += GScriptSerializationOffsetsFieldSize;
     }
     if (versions.ue5 < ue5_version::kRemoveObjectExportPackageGuid) {
-        min_entry_size += kGuidFieldSize;
+        min_entry_size += GGuidFieldSize;
     }
     BinaryReader table_reader;
     const Status reader_status =
@@ -657,7 +657,7 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index, std::i
         return result;
     }
     if (raw_index > 0) {
-        const std::int64_t export_index = static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
+        const std::int64_t export_index = static_cast<std::int64_t>(raw_index) - GPackageIndexBias;
         if (export_index >= 0 && export_index < static_cast<std::int64_t>(export_count)) {
             result.kind = PackageIndexKind::local_export;
             result.resolved_index = static_cast<std::int32_t>(export_index);
@@ -668,7 +668,7 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index, std::i
         }
         return result;
     }
-    const std::int64_t import_index = -static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
+    const std::int64_t import_index = -static_cast<std::int64_t>(raw_index) - GPackageIndexBias;
     if (import_index >= 0 && import_index < static_cast<std::int64_t>(import_count)) {
         result.kind = PackageIndexKind::imported_reference;
         result.resolved_index = static_cast<std::int32_t>(import_index);

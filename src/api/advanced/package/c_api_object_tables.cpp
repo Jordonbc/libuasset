@@ -30,12 +30,12 @@ extern "C" {
 
 uint32_t uasset_package_import_count(uasset_package* package) {
     return package == nullptr ? 0U
-                              : static_cast<uint32_t>(package->package.imports.entries().size());
+                              : static_cast<uint32_t>(package->package.imports.size());
 }
 
 uint32_t uasset_package_export_count(uasset_package* package) {
     return package == nullptr ? 0U
-                              : static_cast<uint32_t>(package->package.exports.entries().size());
+                              : static_cast<uint32_t>(package->package.exports.size());
 }
 
 uasset_status uasset_package_get_import(uasset_package* package, uint32_t import_index,
@@ -45,10 +45,10 @@ uasset_status uasset_package_get_import(uasset_package* package, uint32_t import
             if (package == nullptr || out_info == nullptr) {
                 return make_invalid(error, "Package and output info must be non-NULL");
             }
-            if (import_index >= package->package.imports.entries().size()) {
+            if (import_index >= package->package.imports.size()) {
                 return make_invalid(error, "Import index is out of range");
             }
-            const libuasset::ImportEntry& entry = package->package.imports.entries()[import_index];
+            const libuasset::ImportEntry& entry = package->package.imports[import_index];
             std::memset(out_info, 0, sizeof(*out_info));
             out_info->class_package =
                 uasset_name_ref{entry.class_package.index, entry.class_package.number};
@@ -71,10 +71,10 @@ uasset_status uasset_package_get_export(uasset_package* package, uint32_t export
             if (package == nullptr || out_info == nullptr) {
                 return make_invalid(error, "Package and output info must be non-NULL");
             }
-            if (export_index >= package->package.exports.entries().size()) {
+            if (export_index >= package->package.exports.size()) {
                 return make_invalid(error, "Export index is out of range");
             }
-            const libuasset::ExportEntry& entry = package->package.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = package->package.exports[export_index];
             fill_export_info(entry, *out_info);
             return UASSET_OK;
         });

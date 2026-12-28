@@ -118,7 +118,7 @@ void check_parsed_section(const libuasset::AssetRegistrySection& section, bool e
 void check_effective_defaults(const libuasset::AssetRegistrySection& section) {
     uasset_package handle;
     handle.package.asset_registry = section;
-    handle.package.imports.entries().resize(2U);
+    handle.package.imports.resize(2U);
     handle.package.soft_package_references.references.resize(1U);
     handle.package.summary.package_flags = libuasset::package_flags::kFilterEditorOnly;
     uasset_error error;

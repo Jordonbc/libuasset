@@ -18,6 +18,7 @@
 #include "package/package_section_validation.h"
 #include "package/package_sections.h"
 #include "package/package_validation.h"
+#include "package/package_writer.h"
 #include "support/package/golden_packages.h"
 
 namespace {
@@ -213,8 +214,8 @@ libuasset::Package make_direct_package() {
     libuasset::ExportEntry second;
     second.serial_offset = 147;
     second.serial_size = 5;
-    package.exports.entries().push_back(first);
-    package.exports.entries().push_back(second);
+    package.exports.push_back(first);
+    package.exports.push_back(second);
     package.offset_table.present = true;
     package.offset_table.offset = 32U;
     package.offset_table.end_offset = 64U;
@@ -541,7 +542,7 @@ void test_public_report_and_writer_reject_overflow_overlap() {
     libuasset::Package writer_package = *parsed;
     writer_package.offset_table.table_ranges[1U] = libuasset::OffsetTableRange{716U, 740U};
     const std::vector<std::uint8_t> replacement(
-        static_cast<std::size_t>(writer_package.exports.entries()[0].serial_size), 0x5AU);
+        static_cast<std::size_t>(writer_package.exports[0].serial_size), 0x5AU);
     CHECK(writer_package.set_export_payload(0U, replacement, 0, 0).has_value());
     libuasset::WriteOptions write_options;
     write_options.verify_after_write = false;
@@ -561,7 +562,7 @@ void test_public_report_and_writer_reject_overflow_overlap() {
     libuasset::Package valid_package = *parsed;
     valid_package.offset_table.table_ranges[1U] = libuasset::OffsetTableRange{724U, 740U};
     const std::vector<std::uint8_t> valid_replacement(
-        static_cast<std::size_t>(valid_package.exports.entries()[0].serial_size), 0x5AU);
+        static_cast<std::size_t>(valid_package.exports[0].serial_size), 0x5AU);
     CHECK(valid_package.set_export_payload(0U, valid_replacement, 0, 0).has_value());
     const libuasset::ValueResult<libuasset::WriteResult> valid_written =
         libuasset::serialize_package(valid_package, write_options);

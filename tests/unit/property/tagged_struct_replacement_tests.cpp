@@ -555,7 +555,7 @@ void run(const char* path, bool swapped) {
         CHECK(sentinel == edit.get());
     }
     constexpr std::uint32_t GClassDefaultObject = 0x00000010U;
-    author->package.exports.entries()[GFirstExport].object_flags |= GClassDefaultObject;
+    author->package.exports[GFirstExport].object_flags |= GClassDefaultObject;
     const ExportWire cdo = export_wire(original, swapped, RE_FLAG_STANDARD, true);
     set_source(author.get(), cdo);
     check_discovered(author.get(), true, RE_FLAG_STANDARD, true);

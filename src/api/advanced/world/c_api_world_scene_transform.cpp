@@ -112,7 +112,7 @@ uasset_status uasset_package_resolve_scene_component_world_transform(
                                     GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
@@ -199,7 +199,7 @@ uasset_status uasset_package_resolve_scene_component_world_transform_with_contex
                             "Package and output are required");
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             std::vector<SceneTransformBoundaryFrame> frames;

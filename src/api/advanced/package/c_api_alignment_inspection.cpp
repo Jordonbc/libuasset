@@ -25,7 +25,7 @@ using libuasset::c_api_detail::set_bounded_error;
 /** Error section used for alignment inspection failures. */
 constexpr const char* GSection = "alignment-inspection";
 /** Required start alignment for offset table blocks. */
-constexpr std::uint64_t kFourByteAlignment = 4U;
+constexpr std::uint64_t GFourByteAlignment = 4U;
 
 /** Converts vector size to public count, clamping only above the API range. */
 std::uint32_t public_count(std::size_t count) noexcept {
@@ -95,7 +95,7 @@ std::uint32_t span_aligned(const AlignmentSpan& span) noexcept {
     if (span.requirement != AlignmentRequirement::four_byte) {
         return 1U;
     }
-    return (span.offset % kFourByteAlignment) == 0U ? 1U : 0U;
+    return (span.offset % GFourByteAlignment) == 0U ? 1U : 0U;
 }
 
 /** Maps one internal span to the public fixed-layout structure. */

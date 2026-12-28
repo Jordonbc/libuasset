@@ -25,10 +25,10 @@ namespace libuasset {
 namespace {
 
 /** Storage word value with every bit set. */
-constexpr std::uint32_t kBitArrayAllOnes = 0xFFFFFFFFU;
+constexpr std::uint32_t GBitArrayAllOnes = 0xFFFFFFFFU;
 
 /** Fixed header size of one serialized thumbnail payload. */
-constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+constexpr std::uint64_t GThumbnailPayloadHeaderSize = 12U;
 
 } // namespace
 
@@ -165,14 +165,14 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
             versions.ue4_at_least(ue4_version::kAssetRegistryDependencyFlags);
         blobs.registry.dependency.present = blobs.registry.has_dependency_offset_field;
         const std::int32_t import_count =
-            static_cast<std::int32_t>(package.imports.entries().size());
+            static_cast<std::int32_t>(package.imports.size());
         const std::int32_t soft_count =
             static_cast<std::int32_t>(package.soft_package_references.references.size());
         blobs.registry.dependency.import_used_in_game = BitArray{};
         blobs.registry.dependency.import_used_in_game.num_bits = import_count;
         const std::size_t import_words =
             (static_cast<std::size_t>(import_count) + kBitArrayWordMask) / kBitArrayWordBits;
-        blobs.registry.dependency.import_used_in_game.words.assign(import_words, kBitArrayAllOnes);
+        blobs.registry.dependency.import_used_in_game.words.assign(import_words, GBitArrayAllOnes);
         if (!blobs.registry.dependency.import_used_in_game.words.empty() &&
             (static_cast<std::uint32_t>(import_count) & kBitArrayWordMask) != 0U) {
             blobs.registry.dependency.import_used_in_game.words.back() =
@@ -183,7 +183,7 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
         const std::size_t soft_words =
             (static_cast<std::size_t>(soft_count) + kBitArrayWordMask) / kBitArrayWordBits;
         blobs.registry.dependency.soft_package_used_in_game.words.assign(soft_words,
-                                                                         kBitArrayAllOnes);
+                                                                         GBitArrayAllOnes);
         if (!blobs.registry.dependency.soft_package_used_in_game.words.empty() &&
             (static_cast<std::uint32_t>(soft_count) & kBitArrayWordMask) != 0U) {
             blobs.registry.dependency.soft_package_used_in_game.words.back() =
@@ -500,7 +500,7 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
         std::uint64_t payload_total = 0;
         for (const ThumbnailTableEntry& entry : blobs.thumbnails.entries) {
             const std::uint64_t payload_size =
-                kThumbnailPayloadHeaderSize +
+                GThumbnailPayloadHeaderSize +
                 static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
             if (payload_total > std::numeric_limits<std::uint64_t>::max() - payload_size) {
                 return std::unexpected(
@@ -538,7 +538,7 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
             const ThumbnailTableEntry& entry = blobs.thumbnails.entries[index];
             const SectionRange& range = package.thumbnail_payload_ranges[index];
             const std::uint64_t expected_size =
-                kThumbnailPayloadHeaderSize +
+                GThumbnailPayloadHeaderSize +
                 static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
             if (!range.present || range.end < range.offset ||
                 range.offset != entry.original_payload_offset ||

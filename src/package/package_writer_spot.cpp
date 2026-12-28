@@ -13,16 +13,16 @@ namespace libuasset {
 namespace {
 
 /** Named rows qualified by the exact ranges read independently of the SPOT table. */
-constexpr std::array<char, 4> kSpotNameMap = {'n', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kSpotImportMap = {'i', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kSpotExportPayload = {'u', 'e', 'x', 'p'};
+constexpr std::array<char, 4> GSpotNameMap = {'n', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GSpotImportMap = {'i', 'm', 'a', 'p'};
+constexpr std::array<char, 4> GSpotExportPayload = {'u', 'e', 'x', 'p'};
 
 /** SPOT v1 physical row width and start of the packed offset/size fields. */
-constexpr std::size_t kSpotRowSize = 16U;
-constexpr std::size_t kSpotSpanFields = 6U;
-constexpr unsigned kSpotLowPartBits = 32U;
-constexpr std::uint64_t kSpotComponentLimit = 1ULL << 40U;
-constexpr std::uint64_t kEndTagSize = sizeof(std::uint32_t);
+constexpr std::size_t GSpotRowSize = 16U;
+constexpr std::size_t GSpotSpanFields = 6U;
+constexpr unsigned GSpotLowPartBits = 32U;
+constexpr std::uint64_t GSpotComponentLimit = 1ULL << 40U;
+constexpr std::uint64_t GEndTagSize = sizeof(std::uint32_t);
 
 /** Tests a previously validated offset-table span against the actual emitted header. */
 bool same_header_bytes(std::span<const std::uint8_t> original, std::span<const std::uint8_t> header,
@@ -44,7 +44,7 @@ bool is_proved_single_export(const Package& package, const HeaderOffsets& offset
     return !package.has_trailer && package.summary.payload_toc_offset <= 0 &&
            (bulk <= 0 || static_cast<std::uint64_t>(bulk) == end) &&
            end <= package.original_bytes.size() &&
-           package.original_bytes.size() - end == kEndTagSize &&
+           package.original_bytes.size() - end == GEndTagSize &&
            !package.export_payload_overrides.empty() && package.export_payload_overrides.front() &&
            package.exports.size() == 1U && package.original_export_offsets.size() == 1U &&
            package.original_export_sizes.size() == 1U &&
@@ -85,7 +85,7 @@ ValueResult<SpotResizePlan> plan_spot_resize(const Package& package, const Heade
         if (row.reserved != 0U) {
             return fail("a row has nonzero reserved data");
         }
-        if (row.fourcc == kSpotExportPayload) {
+        if (row.fourcc == GSpotExportPayload) {
             if (plan.payload_row != nullptr || !is_proved_single_export(package, offsets, row)) {
                 return fail("the payload row does not uniquely cover one replaced whole export");
             }
@@ -93,11 +93,11 @@ ValueResult<SpotResizePlan> plan_spot_resize(const Package& package, const Heade
             continue;
         }
         const SectionRange* range = nullptr;
-        if (row.fourcc == kSpotNameMap && checked_name == nullptr &&
+        if (row.fourcc == GSpotNameMap && checked_name == nullptr &&
             offsets.name_offset == package.name_range.offset) {
             checked_name = &package.name_range;
             range = checked_name;
-        } else if (row.fourcc == kSpotImportMap && checked_import == nullptr &&
+        } else if (row.fourcc == GSpotImportMap && checked_import == nullptr &&
                    offsets.import_offset == package.import_range.offset) {
             checked_import = &package.import_range;
             range = checked_import;
@@ -119,24 +119,24 @@ ValueResult<SpotResizePlan> plan_spot_resize(const Package& package, const Heade
 
 Status patch_spot_payload_span(std::span<std::uint8_t> row, bool swapped, std::uint64_t offset,
                                std::uint64_t size) {
-    if (offset >= kSpotComponentLimit || size == 0 || size >= kSpotComponentLimit) {
+    if (offset >= GSpotComponentLimit || size == 0 || size >= GSpotComponentLimit) {
         return std::unexpected(make_error(ErrorCategory::preservation,
                                           "Payload span cannot be stored in a nonempty 40-bit row",
                                           "offset-table"));
     }
-    if (row.size() != kSpotRowSize ||
-        !std::ranges::equal(row.first(kSpotExportPayload.size()), kSpotExportPayload) ||
-        row[kSpotExportPayload.size()] != 0 || row[kSpotExportPayload.size() + 1U] != 0) {
+    if (row.size() != GSpotRowSize ||
+        !std::ranges::equal(row.first(GSpotExportPayload.size()), GSpotExportPayload) ||
+        row[GSpotExportPayload.size()] != 0 || row[GSpotExportPayload.size() + 1U] != 0) {
         return std::unexpected(make_error(ErrorCategory::preservation,
                                           "Expected the original v1 payload span row",
                                           "offset-table"));
     }
     BinaryWriter writer(swapped);
-    writer.write_u8(static_cast<std::uint8_t>(offset >> kSpotLowPartBits));
-    writer.write_u8(static_cast<std::uint8_t>(size >> kSpotLowPartBits));
+    writer.write_u8(static_cast<std::uint8_t>(offset >> GSpotLowPartBits));
+    writer.write_u8(static_cast<std::uint8_t>(size >> GSpotLowPartBits));
     writer.write_u32(static_cast<std::uint32_t>(offset));
     writer.write_u32(static_cast<std::uint32_t>(size));
-    std::ranges::copy(writer.view(), row.subspan(kSpotSpanFields).begin());
+    std::ranges::copy(writer.view(), row.subspan(GSpotSpanFields).begin());
     return {};
 }
 
@@ -162,15 +162,15 @@ Status finish_spot_resize(const Package& package, const SpotResizePlan& plan,
         return {};
     }
     const OffsetTableRow& row = *plan.payload_row;
-    if (row.wire_offset < table.offset || row.wire_offset - table.offset < kSpotRowSize ||
-        (row.wire_offset - table.offset) % kSpotRowSize != 0 ||
-        row.wire_offset > table.end_offset || kSpotRowSize > table.end_offset - row.wire_offset ||
+    if (row.wire_offset < table.offset || row.wire_offset - table.offset < GSpotRowSize ||
+        (row.wire_offset - table.offset) % GSpotRowSize != 0 ||
+        row.wire_offset > table.end_offset || GSpotRowSize > table.end_offset - row.wire_offset ||
         final_exports.size() != 1U) {
         return std::unexpected(make_error(ErrorCategory::preservation,
                                           "Cannot prove the payload row position", "offset-table",
                                           table.offset));
     }
-    const ExportEntry& final_export = final_exports.entries().front();
+    const ExportEntry& final_export = final_exports[0U];
     if (final_export.serial_offset < 0 || final_export.serial_size <= 0) {
         return std::unexpected(make_error(ErrorCategory::preservation,
                                           "Retargeted export requires a nonempty payload span",
@@ -184,7 +184,7 @@ Status finish_spot_resize(const Package& package, const SpotResizePlan& plan,
                                           "offset-table", row.wire_offset));
     }
     return patch_spot_payload_span(
-        header.subspan(static_cast<std::size_t>(row.wire_offset), kSpotRowSize),
+        header.subspan(static_cast<std::size_t>(row.wire_offset), GSpotRowSize),
         package.byte_swapped, offset, size);
 }
 

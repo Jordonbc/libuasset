@@ -57,10 +57,10 @@ libuasset::Package make_package(bool swapped, std::int32_t ue4, std::int32_t ue5
     package.summary.versions.ue4 = ue4;
     package.summary.versions.ue5 = ue5;
     package.summary.versions.licensee = 0;
-    package.names.entries().resize(names.size() + 1U);
-    package.names.entries()[0].name = libuasset::FString::from_ascii("None");
+    package.names.resize(names.size() + 1U);
+    package.names[0].name = libuasset::FString::from_ascii("None");
     for (std::size_t index = 0; index < names.size(); ++index) {
-        package.names.entries()[index + 1U].name = libuasset::FString::from_ascii(names[index]);
+        package.names[index + 1U].name = libuasset::FString::from_ascii(names[index]);
     }
     return package;
 }
@@ -268,13 +268,13 @@ void test_legacy_zero_mask_extension_relocation_proof() {
         package_import.class_package = {6, 0};
         package_import.class_name = {3, 0};
         package_import.object_name = {6, 0};
-        package.imports.entries().push_back(package_import);
+        package.imports.push_back(package_import);
         libuasset::ImportEntry object_class;
         object_class.class_package = {6, 0};
         object_class.class_name = {4, 0};
         object_class.object_name = {5, 0};
         object_class.outer_index = -1;
-        package.imports.entries().push_back(object_class);
+        package.imports.push_back(object_class);
 
         libuasset::PropertyTagDescriptor first;
         first.name = {1, 0};

@@ -37,6 +37,7 @@ using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_uasset_string;
 using libuasset::c_api_detail::OwnedUassetString;
+using libuasset::c_api_detail::resolve_name_text_or_empty;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -74,13 +75,6 @@ std::string package_short_name(const std::string& package_path) {
         return package_path;
     }
     return package_path.substr(slash + 1U);
-}
-
-/** Resolves an FName reference to text when possible. */
-std::string resolve_name_text(const libuasset::Package& package, uasset_name_ref name) {
-    const ValueResult<std::string> resolved =
-        libuasset::resolve_name_ref(package, {name.index, name.number});
-    return resolved ? *resolved : std::string();
 }
 
 /** Compares tile numeric metadata against the local summary tile info. */
@@ -133,7 +127,7 @@ uasset_status uasset_package_validate_world_composition_consistency(
             result.struct_size = sizeof(result);
             result.cross_package_existence_unverified = 1U;
             result.has_world_tile_section = source.world_tile_info.present ? 1U : 0U;
-            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            const libuasset::ExportTable& exports = source.exports;
             result.export_count = static_cast<std::uint32_t>(exports.size());
             for (std::uint32_t export_index = 0U; export_index < exports.size(); ++export_index) {
                 const ValueResult<std::string> class_path =
@@ -226,7 +220,10 @@ uasset_status uasset_package_validate_world_composition_consistency(
                     return status;
                 }
                 const std::string tile_name =
-                    package_ref.index <= 0 ? std::string() : resolve_name_text(source, package_ref);
+                    package_ref.index <= 0
+                        ? std::string()
+                        : resolve_name_text_or_empty(
+                              source, libuasset::NameRef{package_ref.index, package_ref.number});
                 if (tile_name.empty()) {
                     result.issue_flags |= GIssueEmptyTile;
                 }
@@ -347,7 +344,7 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
             report->summary.struct_size = sizeof(report->summary);
             std::set<std::string> level_instance_guids;
             std::set<std::string> actor_instance_guids;
-            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            const libuasset::ExportTable& exports = source.exports;
             report->summary.export_count = static_cast<std::uint32_t>(exports.size());
             for (std::uint32_t export_index = 0U; export_index < exports.size(); ++export_index) {
                 bool is_level_instance = false;

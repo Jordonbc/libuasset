@@ -24,17 +24,17 @@ using namespace blueprint_wire;
 namespace {
 
 constexpr const char* GSection = "blueprint";
-constexpr const char* kVarName = "VarName";
-constexpr const char* kVarGuid = "VarGuid";
-constexpr const char* kVarType = "VarType";
-constexpr const char* kFriendlyName = "FriendlyName";
-constexpr const char* kCategory = "Category";
-constexpr const char* kPropertyFlags = "PropertyFlags";
-constexpr const char* kRepNotifyFunc = "RepNotifyFunc";
-constexpr const char* kReplicationCondition = "ReplicationCondition";
-constexpr const char* kMetaDataArray = "MetaDataArray";
-constexpr const char* kDefaultValue = "DefaultValue";
-constexpr std::size_t kMinMetadataElementBytes = 8U;
+constexpr const char* GVarName = "VarName";
+constexpr const char* GVarGuid = "VarGuid";
+constexpr const char* GVarType = "VarType";
+constexpr const char* GFriendlyName = "FriendlyName";
+constexpr const char* GCategory = "Category";
+constexpr const char* GPropertyFlags = "PropertyFlags";
+constexpr const char* GRepNotifyFunc = "RepNotifyFunc";
+constexpr const char* GReplicationCondition = "ReplicationCondition";
+constexpr const char* GMetaDataArray = "MetaDataArray";
+constexpr const char* GDefaultValue = "DefaultValue";
+constexpr std::size_t GMinMetadataElementBytes = 8U;
 
 /** Context carried through variable field decoders. */
 struct ParseContext {
@@ -170,7 +170,7 @@ Error write_error(ErrorCategory category, const std::string& message) {
 
 NameRef require_name_text(const Package& package, const char* text) {
     const std::string_view wanted(text);
-    const std::vector<NameEntry>& entries = package.names.entries();
+    const NameTable& entries = package.names;
     for (std::size_t index = 0U; index < entries.size(); ++index) {
         if (entries[index].name.to_utf8() == wanted) {
             return NameRef{static_cast<std::int32_t>(index), 0};
@@ -497,7 +497,7 @@ ValueResult<std::vector<std::uint8_t>> encode_variable_impl(const Package& packa
 
     const PropertyTagEncodingContext context{&package, nullptr};
     std::vector<std::uint8_t> encoded;
-    for (const auto& entry : entries) {
+    for (const std::pair<PropertyTagDescriptor, std::vector<std::uint8_t>>& entry : entries) {
         const Status status = append_encoded_entry(encoded, entry.first, entry.second, context);
         if (!status) {
             return std::unexpected(status.error());
@@ -568,7 +568,7 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
     std::int32_t count = 0;
     const Status count_status = reader.read_i32(count);
     if (!count_status) {
-        return std::unexpected(reader_error(count_status.error(), kMetaDataArray));
+        return std::unexpected(reader_error(count_status.error(), GMetaDataArray));
     }
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
@@ -584,7 +584,7 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
                                            "MetaDataArray count exceeds the configured entry limit",
                                            GSection, 0U, "metadata_array", max_entries));
     }
-    if (static_cast<std::uint64_t>(count) > reader.remaining() / kMinMetadataElementBytes) {
+    if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinMetadataElementBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "MetaDataArray count exceeds remaining bytes", GSection));
     }
@@ -657,11 +657,11 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
     const std::string& name = tag.name_text;
     auto mark_unknown = [&]() { ++out.unknown_property_count; };
 
-    if (!scalar_field_index_ok(tag) && name != kMetaDataArray) {
+    if (!scalar_field_index_ok(tag) && name != GMetaDataArray) {
         mark_unknown();
         return {};
     }
-    if (name == kVarName) {
+    if (name == GVarName) {
         if (!root_is(tag, "NameProperty") || out.has_var_name) {
             if (!root_is(tag, "NameProperty")) {
                 mark_unknown();
@@ -672,7 +672,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         std::string text;
         ValueResult<NameRef> reference =
-            parse_name_value(package, *value, format.swapped, kVarName, text);
+            parse_name_value(package, *value, format.swapped, GVarName, text);
         if (!reference) {
             return std::unexpected(reference.error());
         }
@@ -681,7 +681,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         out.has_var_name = true;
         return {};
     }
-    if (name == kVarGuid) {
+    if (name == GVarGuid) {
         if (out.has_var_guid) {
             mark_unknown();
             return {};
@@ -695,18 +695,16 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "VarGuid value is not sixteen bytes", GSection));
         }
-        BinaryReader reader(*value, format.swapped);
-        Guid guid;
-        const Status read = reader.read_guid(guid);
-        if (!read || !reader.at_end()) {
+        const std::optional<Guid> guid = decode_guid_bytes(*value, format.swapped);
+        if (!guid) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "VarGuid value is truncated", GSection));
         }
-        out.var_guid = guid;
+        out.var_guid = *guid;
         out.has_var_guid = true;
         return {};
     }
-    if (name == kVarType) {
+    if (name == GVarType) {
         if (out.has_var_type) {
             mark_unknown();
             return {};
@@ -731,13 +729,13 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         out.has_var_type = true;
         return {};
     }
-    if (name == kFriendlyName) {
+    if (name == GFriendlyName) {
         if (!root_is(tag, "StrProperty")) {
             mark_unknown();
             return {};
         }
         ValueResult<std::string> text =
-            parse_fstring(*value, format.swapped, package.limits, kFriendlyName);
+            parse_fstring(*value, format.swapped, package.limits, GFriendlyName);
         if (!text) {
             return std::unexpected(text.error());
         }
@@ -745,7 +743,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         out.has_friendly_name = true;
         return {};
     }
-    if (name == kCategory) {
+    if (name == GCategory) {
         if (!root_is(tag, "TextProperty")) {
             mark_unknown();
             return {};
@@ -762,7 +760,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         return {};
     }
-    if (name == kPropertyFlags) {
+    if (name == GPropertyFlags) {
         if (!root_is(tag, "UInt64Property") && !root_is(tag, "Int64Property")) {
             mark_unknown();
             return {};
@@ -782,14 +780,14 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         out.has_property_flags = true;
         return {};
     }
-    if (name == kRepNotifyFunc) {
+    if (name == GRepNotifyFunc) {
         if (!root_is(tag, "NameProperty")) {
             mark_unknown();
             return {};
         }
         std::string text;
         ValueResult<NameRef> reference =
-            parse_name_value(package, *value, format.swapped, kRepNotifyFunc, text);
+            parse_name_value(package, *value, format.swapped, GRepNotifyFunc, text);
         if (!reference) {
             return std::unexpected(reference.error());
         }
@@ -798,7 +796,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         out.has_rep_notify = true;
         return {};
     }
-    if (name == kReplicationCondition) {
+    if (name == GReplicationCondition) {
         if (root_is(tag, "ByteProperty") || root_is(tag, "EnumProperty")) {
             const ValueResult<PropertyTypeSpec> type = tag_type(package, tag);
             bool enum_form = root_is(tag, "EnumProperty");
@@ -808,7 +806,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             if (enum_form) {
                 std::string text;
                 ValueResult<NameRef> reference =
-                    parse_name_value(package, *value, format.swapped, kReplicationCondition, text);
+                    parse_name_value(package, *value, format.swapped, GReplicationCondition, text);
                 if (!reference) {
                     return std::unexpected(reference.error());
                 }
@@ -829,7 +827,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         mark_unknown();
         return {};
     }
-    if (name == kMetaDataArray) {
+    if (name == GMetaDataArray) {
         if (!root_is(tag, "ArrayProperty")) {
             mark_unknown();
             return {};
@@ -840,13 +838,13 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         return {};
     }
-    if (name == kDefaultValue) {
+    if (name == GDefaultValue) {
         if (!root_is(tag, "StrProperty")) {
             mark_unknown();
             return {};
         }
         ValueResult<std::string> text =
-            parse_fstring(*value, format.swapped, package.limits, kDefaultValue);
+            parse_fstring(*value, format.swapped, package.limits, GDefaultValue);
         if (!text) {
             return std::unexpected(text.error());
         }

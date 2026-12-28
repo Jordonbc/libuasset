@@ -23,7 +23,7 @@ namespace {
 
 constexpr const char* GSection = "blueprint";
 
-constexpr std::int32_t kEdGraphPinOptimizedBlueprints = 4;
+constexpr std::int32_t GEdGraphPinOptimizedBlueprints = 4;
 
 /** Copies the private frame metadata shared with reflected parsing. */
 blueprint_reflected::ReflectedFrame reflected_frame_from(const ObjectPropertyFrameRead& read) {
@@ -124,7 +124,7 @@ Status extract_node_guid(const blueprint_reflected::ReflectedObject& object, Net
 Status decode_node(const Package& package, std::uint32_t export_index,
                    const BlueprintFormat& format, NetworkNode& out) {
     out.export_index = export_index;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     const std::uint32_t kind =
         blueprint_reflected::classify_object_path(package, exports[export_index].class_index);
     if (kind != blueprint_reflected::object_kind::ed_graph_node) {
@@ -169,7 +169,7 @@ Status decode_node(const Package& package, std::uint32_t export_index,
         out.state = NodeState::pins_unavailable;
         return {};
     }
-    if (format.blueprints_object_version < kEdGraphPinOptimizedBlueprints) {
+    if (format.blueprints_object_version < GEdGraphPinOptimizedBlueprints) {
         out.state = NodeState::pins_unavailable;
         return {};
     }
@@ -282,11 +282,11 @@ void resolve_links(Network& network) {
 
 ValueResult<Network> decode_network(const Package& package, std::uint32_t export_index,
                                     const BlueprintFormat& format) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const std::uint32_t root_kind =
         blueprint_reflected::classify_object_path(package, entry.class_index);
     if (root_kind != blueprint_reflected::object_kind::ed_graph) {
@@ -354,7 +354,7 @@ ValueResult<Network> decode_network(const Package& package, std::uint32_t export
             continue;
         }
         const std::optional<std::uint32_t> target = local_export_index(package, *reference);
-        if (!target.has_value() || *target >= package.exports.entries().size()) {
+        if (!target.has_value() || *target >= package.exports.size()) {
             node.state = NodeState::malformed;
             network.nodes.push_back(std::move(node));
             continue;

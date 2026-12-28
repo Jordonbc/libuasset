@@ -27,11 +27,11 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 /** Error section for dedicated material and import-data readers. */
-constexpr const char* kMaterialSection = "material-asset-readers";
+constexpr const char* GMaterialSection = "material-asset-readers";
 /** Documented asset-import-data class path. */
-constexpr const char* kAssetImportDataClassPath = "/Script/Engine.AssetImportData";
+constexpr const char* GAssetImportDataClassPath = "/Script/Engine.AssetImportData";
 /** Documented base asset-user-data class path. */
-constexpr const char* kAssetUserDataBaseClassPath = "/Script/Engine.AssetUserData";
+constexpr const char* GAssetUserDataBaseClassPath = "/Script/Engine.AssetUserData";
 
 /** Decodes the optional JSON FString while allowing a skipped text output. */
 uasset_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t size,
@@ -39,7 +39,7 @@ uasset_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t si
                                  size_t* out_consumed, uasset_error* error) {
     const ValueResult<std::string> json = libuasset::asset_wire::decode_import_data_json(
         swapped != 0U, std::span<const std::uint8_t>(data, size),
-        has_json_blob_gate != 0U, *out_consumed, kMaterialSection);
+        has_json_blob_gate != 0U, *out_consumed, GMaterialSection);
     if (!json) {
         return set_error(error, json.error());
     }
@@ -63,12 +63,12 @@ uasset_status uasset_material_force_nanite_usage_decode(
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and outputs are required", kMaterialSection);
+                                    "Input and outputs are required", GMaterialSection);
             }
             const ValueResult<libuasset::asset_wire::MaterialFieldBoolDecode> decoded =
                 libuasset::asset_wire::decode_material_force_nanite_usage(
                     swapped != 0U, std::span<const std::uint8_t>(data, size),
-                    has_nanite_force_usage_gate != 0U, kMaterialSection);
+                    has_nanite_force_usage_gate != 0U, GMaterialSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -82,7 +82,7 @@ uasset_status uasset_material_force_nanite_usage_decode(
             *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected bForceNaniteUsage decode failure");
+        GMaterialSection, "Unexpected bForceNaniteUsage decode failure");
 }
 
 uasset_status uasset_material_expression_legacy_color_decode(
@@ -93,12 +93,12 @@ uasset_status uasset_material_expression_legacy_color_decode(
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and outputs are required", kMaterialSection);
+                                    "Input and outputs are required", GMaterialSection);
             }
             const ValueResult<libuasset::asset_wire::MaterialFieldWordDecode> decoded =
                 libuasset::asset_wire::decode_material_expression_legacy_color(
                     swapped != 0U, std::span<const std::uint8_t>(data, size),
-                    has_legacy_color_input != 0U, kMaterialSection);
+                    has_legacy_color_input != 0U, GMaterialSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -112,7 +112,7 @@ uasset_status uasset_material_expression_legacy_color_decode(
             *out_consumed = decoded->consumed;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected legacy expression color decode failure");
+        GMaterialSection, "Unexpected legacy expression color decode failure");
 }
 
 uasset_status uasset_package_decode_material_shader_maps(
@@ -124,14 +124,14 @@ uasset_status uasset_package_decode_material_shader_maps(
             if (package == nullptr || out == nullptr || (out_blocks == nullptr && capacity != 0U)) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Package, output and block storage are required",
-                                    kMaterialSection);
+                                    GMaterialSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kMaterialSection);
+                                    "Export index is out of range", GMaterialSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -146,12 +146,12 @@ uasset_status uasset_package_decode_material_shader_maps(
             }
             if (classification.family != UASSET_ASSET_FAMILY_MATERIAL) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a documented UMaterial", kMaterialSection);
+                                    "Export is not a documented UMaterial", GMaterialSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", kMaterialSection);
+                                    "Export payload is unavailable", GMaterialSection);
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
@@ -165,13 +165,13 @@ uasset_status uasset_package_decode_material_shader_maps(
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "Material native tail offset exceeds export payload",
-                                    kMaterialSection);
+                                    GMaterialSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
             const ValueResult<libuasset::asset_wire::ShaderMapsDecodeResult> decoded =
                 libuasset::asset_wire::decode_material_shader_maps(
-                    source.byte_swapped, tail, libuasset::ParseLimits{}, kMaterialSection);
+                    source.byte_swapped, tail, libuasset::ParseLimits{}, GMaterialSection);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -198,7 +198,7 @@ uasset_status uasset_package_decode_material_shader_maps(
             *out = result;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected material shader-map inspection failure");
+        GMaterialSection, "Unexpected material shader-map inspection failure");
 }
 
 uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
@@ -210,7 +210,7 @@ uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint
         [&]() -> uasset_status {
             if ((data == nullptr && size != 0U) || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Input and output record are required", kMaterialSection);
+                                    "Input and output record are required", GMaterialSection);
             }
             size_t consumed = 0U;
             const uasset_status status = decode_import_json(swapped, data, size, has_json_blob_gate,
@@ -230,7 +230,7 @@ uasset_status uasset_asset_import_data_record_decode(uint8_t swapped, const uint
             *out = result;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected asset import-data record decode failure");
+        GMaterialSection, "Unexpected asset import-data record decode failure");
 }
 
 uasset_status uasset_package_decode_asset_import_data_export(
@@ -241,14 +241,14 @@ uasset_status uasset_package_decode_asset_import_data_export(
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", kMaterialSection);
+                                    "Package and output are required", GMaterialSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kMaterialSection);
+                                    "Export index is out of range", GMaterialSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -262,15 +262,15 @@ uasset_status uasset_package_decode_asset_import_data_export(
                 return classify_status;
             }
             if (classification.family != UASSET_ASSET_FAMILY_ASSET_IMPORT_DATA ||
-                *class_path != kAssetImportDataClassPath) {
+                *class_path != GAssetImportDataClassPath) {
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a documented UAssetImportData",
-                                    kMaterialSection);
+                                    GMaterialSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", kMaterialSection);
+                                    "Export payload is unavailable", GMaterialSection);
             }
             uasset_asset_import_data_record_info record;
             std::memset(&record, 0, sizeof(record));
@@ -294,7 +294,7 @@ uasset_status uasset_package_decode_asset_import_data_export(
             *out = result;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected package asset import-data inspection failure");
+        GMaterialSection, "Unexpected package asset import-data inspection failure");
 }
 
 uasset_status uasset_asset_user_data_classify(const char* class_path,
@@ -305,15 +305,15 @@ uasset_status uasset_asset_user_data_classify(const char* class_path,
         [&]() -> uasset_status {
             if (class_path == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Class path and output are required", kMaterialSection);
+                                    "Class path and output are required", GMaterialSection);
             }
-            if (std::strcmp(class_path, kAssetUserDataBaseClassPath) != 0) {
+            if (std::strcmp(class_path, GAssetUserDataBaseClassPath) != 0) {
                 return make_error_status(
                     error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                     libuasset::ErrorCategory::unsupported_operation,
                     "Only the documented UAssetUserData base class is statically identifiable; "
                     "subclasses require class-hierarchy resolution",
-                    kMaterialSection);
+                    GMaterialSection);
             }
             uasset_asset_class_info classification;
             std::memset(&classification, 0, sizeof(classification));
@@ -334,5 +334,5 @@ uasset_status uasset_asset_user_data_classify(const char* class_path,
             *out = result;
             return UASSET_OK;
         },
-        kMaterialSection, "Unexpected asset user-data classification failure");
+        GMaterialSection, "Unexpected asset user-data classification failure");
 }

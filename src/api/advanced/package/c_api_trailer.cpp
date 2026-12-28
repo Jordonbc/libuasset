@@ -24,11 +24,11 @@ namespace {
 /** Error section for trailer payload accessor failures. */
 constexpr const char* GSection = "trailer-payload";
 
-constexpr std::size_t kCompressedHeaderSize = 64U;
-constexpr std::size_t kMethodOffset = 8U;
-constexpr std::size_t kRawSizeOffset = 16U;
-constexpr std::size_t kStoredSizeOffset = 24U;
-constexpr std::uint8_t kMethodNone = 0U;
+constexpr std::size_t GCompressedHeaderSize = 64U;
+constexpr std::size_t GMethodOffset = 8U;
+constexpr std::size_t GRawSizeOffset = 16U;
+constexpr std::size_t GStoredSizeOffset = 24U;
+constexpr std::uint8_t GMethodNone = 0U;
 
 // These fields are big-endian even in a little-endian UE package.
 std::uint64_t read_header_u64(const std::uint8_t* at) noexcept {
@@ -50,12 +50,12 @@ uasset_status trailer_view_error(uasset_error* error, libuasset::ErrorCategory c
 
 namespace {
 
-constexpr std::uint32_t kTrailerAccessLocal = 0U;
-constexpr std::uint32_t kTrailerAccessReferenced = 1U;
-constexpr std::uint32_t kTrailerAccessVirtualized = 2U;
-constexpr std::uint16_t kTrailerKnownFilterMask = 0x001FU;
-constexpr std::uint32_t kTrailerVersionOne = 1U;
-constexpr std::uint32_t kTrailerVersionTwo = 2U;
+constexpr std::uint32_t GTrailerAccessLocal = 0U;
+constexpr std::uint32_t GTrailerAccessReferenced = 1U;
+constexpr std::uint32_t GTrailerAccessVirtualized = 2U;
+constexpr std::uint16_t GTrailerKnownFilterMask = 0x001FU;
+constexpr std::uint32_t GTrailerVersionOne = 1U;
+constexpr std::uint32_t GTrailerVersionTwo = 2U;
 
 /** Builds a bounded error status for authored trailer validation failures. */
 uasset_status trailer_input_error(uasset_error* error, uasset_status status,
@@ -83,8 +83,8 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
                     error, UASSET_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
                     "Package trailer version 0 layout is unresolved; refusing construction");
             }
-            if (version != static_cast<int32_t>(kTrailerVersionOne) &&
-                version != static_cast<int32_t>(kTrailerVersionTwo)) {
+            if (version != static_cast<int32_t>(GTrailerVersionOne) &&
+                version != static_cast<int32_t>(GTrailerVersionTwo)) {
                 return trailer_input_error(error, UASSET_ERROR_UNSUPPORTED_VERSION,
                                            ErrorCategory::unsupported_version,
                                            "Authored package trailer requires version 1 or 2");
@@ -104,8 +104,8 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
                         "Trailer payload input struct_size does not match the structure size");
                 }
                 if (input.reserved != 0U || input.flags != 0U ||
-                    (input.filter_flags & static_cast<uint16_t>(~kTrailerKnownFilterMask)) != 0U ||
-                    (version == static_cast<int32_t>(kTrailerVersionOne) &&
+                    (input.filter_flags & static_cast<uint16_t>(~GTrailerKnownFilterMask)) != 0U ||
+                    (version == static_cast<int32_t>(GTrailerVersionOne) &&
                      input.filter_flags != 0U)) {
                     return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                ErrorCategory::invalid_argument,
@@ -115,7 +115,7 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
                 entry.flags = input.flags;
                 entry.filter_flags = input.filter_flags;
                 entry.access_mode = input.access_mode;
-                if (input.access_mode == kTrailerAccessLocal) {
+                if (input.access_mode == GTrailerAccessLocal) {
                     if (input.payload == nullptr && input.payload_size != 0U) {
                         return trailer_input_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                                    ErrorCategory::invalid_argument,
@@ -143,7 +143,7 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
                     entry.encoded_payload = std::move(*encoded);
                     entry.compressed_size =
                         static_cast<std::uint64_t>(entry.encoded_payload.size());
-                } else if (input.access_mode == kTrailerAccessReferenced) {
+                } else if (input.access_mode == GTrailerAccessReferenced) {
                     if (input.has_identifier == 0U || input.offset_in_file < 0 ||
                         input.compressed_size == std::numeric_limits<std::uint64_t>::max()) {
                         return trailer_input_error(
@@ -155,7 +155,7 @@ uasset_status uasset_package_set_trailer_payloads(uasset_package* package, int32
                     entry.offset_in_file = input.offset_in_file;
                     entry.compressed_size = input.compressed_size;
                     entry.raw_size = input.raw_size;
-                } else if (input.access_mode == kTrailerAccessVirtualized) {
+                } else if (input.access_mode == GTrailerAccessVirtualized) {
                     if (input.has_identifier == 0U) {
                         return trailer_input_error(
                             error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
@@ -257,18 +257,18 @@ uasset_status uasset_package_validate_trailer_local_uncompressed_header(
                 return status;
             }
             using libuasset::ErrorCategory;
-            if (size < kCompressedHeaderSize) {
+            if (size < GCompressedHeaderSize) {
                 return trailer_view_error(
                     error, ErrorCategory::malformed_structure,
                     "Local trailer buffer is smaller than its 64-byte header");
             }
-            if (data[kMethodOffset] != kMethodNone) {
+            if (data[GMethodOffset] != GMethodNone) {
                 return trailer_view_error(error, ErrorCategory::unsupported_operation,
                                           "Only method-None trailer payload headers are supported");
             }
             const libuasset::TrailerLookupEntry& entry = package->package.trailer.entries[index];
-            const std::uint64_t raw = read_header_u64(data + kRawSizeOffset);
-            if (read_header_u64(data + kStoredSizeOffset) != size ||
+            const std::uint64_t raw = read_header_u64(data + GRawSizeOffset);
+            if (read_header_u64(data + GStoredSizeOffset) != size ||
                 entry.compressed_size != size) {
                 return trailer_view_error(
                     error, ErrorCategory::malformed_structure,
@@ -279,7 +279,7 @@ uasset_status uasset_package_validate_trailer_local_uncompressed_header(
                     error, ErrorCategory::malformed_structure,
                     "Trailer header raw size disagrees with the lookup entry");
             }
-            if (raw != size - kCompressedHeaderSize) {
+            if (raw != size - GCompressedHeaderSize) {
                 return trailer_view_error(error, ErrorCategory::malformed_structure,
                                           "Uncompressed trailer size does not match its raw bytes");
             }

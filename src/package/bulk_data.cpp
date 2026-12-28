@@ -17,15 +17,15 @@ namespace libuasset {
 namespace {
 
 /** Byte widths for wire fields. */
-constexpr std::size_t kUint8Size = 1U;
-constexpr std::size_t kUint16Size = 2U;
-constexpr std::size_t kUint32Size = 4U;
-constexpr std::size_t kUint64Size = 8U;
-constexpr std::size_t kGuidWordCount = 4U;
-constexpr std::size_t kIoHashSize = 20U;
+constexpr std::size_t GUint8Size = 1U;
+constexpr std::size_t GUint16Size = 2U;
+constexpr std::size_t GUint32Size = 4U;
+constexpr std::size_t GUint64Size = 8U;
+constexpr std::size_t GGuidWordCount = 4U;
+constexpr std::size_t GIoHashSize = 20U;
 
 /** Bits per byte for little-endian assembly. */
-constexpr unsigned kBitsPerByte = 8U;
+constexpr unsigned GBitsPerByte = 8U;
 
 /** Checks a field range and provides a deterministic truncation error. */
 class ByteCursor {
@@ -41,52 +41,52 @@ class ByteCursor {
     }
 
     bool read_u8(std::uint8_t& out) noexcept {
-        if (!require(kUint8Size)) {
+        if (!require(GUint8Size)) {
             return false;
         }
         out = data_[position_];
-        position_ += kUint8Size;
+        position_ += GUint8Size;
         return true;
     }
 
     bool read_u16(std::uint16_t& out) noexcept {
-        if (!require(kUint16Size)) {
+        if (!require(GUint16Size)) {
             return false;
         }
         const std::uint16_t raw =
             static_cast<std::uint16_t>(data_[position_]) |
             static_cast<std::uint16_t>(static_cast<std::uint16_t>(data_[position_ + 1U])
-                                       << kBitsPerByte);
+                                       << GBitsPerByte);
         out = swapped_ ? std::byteswap(raw) : raw;
-        position_ += kUint16Size;
+        position_ += GUint16Size;
         return true;
     }
 
     bool read_u32(std::uint32_t& out) noexcept {
-        if (!require(kUint32Size)) {
+        if (!require(GUint32Size)) {
             return false;
         }
         std::uint32_t raw = 0U;
-        for (std::size_t index = 0U; index < kUint32Size; ++index) {
+        for (std::size_t index = 0U; index < GUint32Size; ++index) {
             raw |= static_cast<std::uint32_t>(data_[position_ + index])
-                   << static_cast<unsigned>(index * kBitsPerByte);
+                   << static_cast<unsigned>(index * GBitsPerByte);
         }
         out = swapped_ ? std::byteswap(raw) : raw;
-        position_ += kUint32Size;
+        position_ += GUint32Size;
         return true;
     }
 
     bool read_u64(std::uint64_t& out) noexcept {
-        if (!require(kUint64Size)) {
+        if (!require(GUint64Size)) {
             return false;
         }
         std::uint64_t raw = 0U;
-        for (std::size_t index = 0U; index < kUint64Size; ++index) {
+        for (std::size_t index = 0U; index < GUint64Size; ++index) {
             raw |= static_cast<std::uint64_t>(data_[position_ + index])
-                   << static_cast<unsigned>(index * kBitsPerByte);
+                   << static_cast<unsigned>(index * GBitsPerByte);
         }
         out = swapped_ ? std::byteswap(raw) : raw;
-        position_ += kUint64Size;
+        position_ += GUint64Size;
         return true;
     }
 
@@ -291,7 +291,7 @@ ValueResult<std::size_t> decode_editor_bulk_data(std::span<const std::uint8_t> d
     }
     decoded.flags = flags;
 
-    std::array<std::uint32_t, kGuidWordCount> words{};
+    std::array<std::uint32_t, GGuidWordCount> words{};
     for (std::size_t index = 0U; index < words.size(); ++index) {
         if (!cursor.read_u32(words[index])) {
             return std::unexpected(truncated_error("BulkDataId", cursor.position()));
@@ -299,7 +299,7 @@ ValueResult<std::size_t> decode_editor_bulk_data(std::span<const std::uint8_t> d
     }
     decoded.bulk_data_id_words = words;
 
-    std::array<std::uint8_t, kIoHashSize> content_id{};
+    std::array<std::uint8_t, GIoHashSize> content_id{};
     if (!cursor.read_bytes(content_id.size(), content_id.data())) {
         return std::unexpected(truncated_error("PayloadContentId", cursor.position()));
     }

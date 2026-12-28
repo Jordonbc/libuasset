@@ -73,21 +73,21 @@ void verify_reopened(const Package& original, const Package& reopened,
     RC_ASSERT(reopened.name_count() == original.name_count());
     RC_ASSERT(reopened.name_count() == expected_names.size());
     for (std::size_t index = 0; index < expected_names.size(); ++index) {
-        RC_ASSERT(reopened.names.entries()[index].name.to_utf8() == expected_names[index]);
+        RC_ASSERT(reopened.names[index].name.to_utf8() == expected_names[index]);
     }
 
     RC_ASSERT(reopened.import_count() == original.import_count());
     RC_ASSERT(reopened.import_count() == 2);
     for (std::size_t index = 0; index < original.import_count(); ++index) {
-        RC_ASSERT(reopened.imports.entries()[index] == original.imports.entries()[index]);
+        RC_ASSERT(reopened.imports[index] == original.imports[index]);
     }
 
     RC_ASSERT(reopened.export_count() == original.export_count());
     RC_ASSERT(reopened.export_count() >= 1);
     RC_ASSERT(reopened.summary.package_flags == expected_package_flags);
     for (std::size_t index = 0; index < original.export_count(); ++index) {
-        const ExportEntry& before = original.exports.entries()[index];
-        const ExportEntry& after = reopened.exports.entries()[index];
+        const ExportEntry& before = original.exports[index];
+        const ExportEntry& after = reopened.exports[index];
         RC_ASSERT(after.class_index == before.class_index);
         RC_ASSERT(after.super_index == before.super_index);
         RC_ASSERT(after.template_index == before.template_index);

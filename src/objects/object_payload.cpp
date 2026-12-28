@@ -397,7 +397,7 @@ ValueResult<ObjectPayloadSnapshot> decode_payload_frame(const Package& package,
                                                         std::uint32_t export_index,
                                                         ObjectPayloadDecodeFailure& out_failure) {
     out_failure = ObjectPayloadDecodeFailure::none;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         out_failure = ObjectPayloadDecodeFailure::invalid_argument;
         return std::unexpected(
@@ -471,7 +471,7 @@ ExportPayloadState classify_failure(ObjectPayloadDecodeFailure failure) noexcept
 Status classify_export_payload(const Package& package, std::uint32_t export_index,
                                ExportPayloadState& out_state, ObjectPayloadInfo& out_info,
                                Error& out_detail) {
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
@@ -508,7 +508,7 @@ Status classify_export_payload(const Package& package, std::uint32_t export_inde
 
 Status classify_export_native_support(const Package& package, std::uint32_t export_index,
                                       ExportNativeSupport& out_support) {
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));

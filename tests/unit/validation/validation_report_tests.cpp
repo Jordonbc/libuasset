@@ -88,7 +88,7 @@ void test_structural_layer() {
     entry.serial_size = 10;
     entry.serial_offset = 0;
     entry.first_export_dependency = -1;
-    handle.package.exports.entries().push_back(entry);
+    handle.package.exports.push_back(entry);
     const std::size_t diagnostics_before = handle.package.diagnostics.items().size();
 
     bool ok = false;

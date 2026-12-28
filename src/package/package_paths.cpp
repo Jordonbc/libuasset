@@ -40,8 +40,8 @@ ValueResult<std::string> resolve_name_ref(const Package& package, const NameRef&
 ValueResult<ObjectPathDerivation> derive_object_path(const Package& package,
                                                      std::int32_t package_index,
                                                      std::string_view package_path_hint) {
-    const std::int32_t export_count = bounded_index_count(package.exports.entries().size());
-    const std::int32_t import_count = bounded_index_count(package.imports.entries().size());
+    const std::int32_t export_count = bounded_index_count(package.exports.size());
+    const std::int32_t import_count = bounded_index_count(package.imports.size());
     const PackageIndexClassification classification =
         classify_package_index(package_index, export_count, import_count);
     if (!classification.valid) {
@@ -65,11 +65,11 @@ ValueResult<ObjectPathDerivation> derive_object_path(const Package& package,
         if (current > 0) {
             const std::size_t index = static_cast<std::size_t>(current - 1);
             const std::pair<bool, std::uint32_t> node{true, static_cast<std::uint32_t>(index)};
-            if (index >= package.exports.entries().size() || visited.count(node) != 0) {
+            if (index >= package.exports.size() || visited.count(node) != 0) {
                 return std::unexpected(object_path_error("Invalid or cyclic export outer chain"));
             }
             visited.insert(node);
-            const ExportEntry& entry = package.exports.entries()[index];
+            const ExportEntry& entry = package.exports[index];
             ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
             if (!name) {
                 return std::unexpected(name.error());
@@ -80,11 +80,11 @@ ValueResult<ObjectPathDerivation> derive_object_path(const Package& package,
             const std::size_t index =
                 static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
             const std::pair<bool, std::uint32_t> node{false, static_cast<std::uint32_t>(index)};
-            if (index >= package.imports.entries().size() || visited.count(node) != 0) {
+            if (index >= package.imports.size() || visited.count(node) != 0) {
                 return std::unexpected(object_path_error("Invalid or cyclic import outer chain"));
             }
             visited.insert(node);
-            const ImportEntry& entry = package.imports.entries()[index];
+            const ImportEntry& entry = package.imports[index];
             ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
             if (!name) {
                 return std::unexpected(name.error());
@@ -163,7 +163,7 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
 /// Resolves one local export to its stored canonical object path.
 ValueResult<std::string> resolve_export_object_path(const Package& package,
                                                     std::uint32_t export_index) {
-    if (static_cast<std::uint64_t>(export_index) >= package.exports.entries().size()) {
+    if (static_cast<std::uint64_t>(export_index) >= package.exports.size()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Export index is out of range", "object-reference"));
     }
@@ -179,7 +179,7 @@ ValueResult<std::string> resolve_export_object_path(const Package& package,
 /// Finds the first local export whose canonical path equals path under ASCII case folding.
 ValueResult<std::optional<std::uint32_t>> find_export_index_by_path(const Package& package,
                                                                     std::string_view path) {
-    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
+    for (std::size_t index = 0U; index < package.exports.size(); ++index) {
         ValueResult<std::string> candidate =
             resolve_export_object_path(package, static_cast<std::uint32_t>(index));
         if (!candidate) {

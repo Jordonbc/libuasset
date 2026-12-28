@@ -131,7 +131,7 @@ libuasset::NameTable make_none_name_table() {
     libuasset::NameTable names;
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii("None");
-    names.entries().push_back(std::move(entry));
+    names.push_back(std::move(entry));
     return names;
 }
 
@@ -143,14 +143,14 @@ void test_name_table_bounds_and_transaction() {
     libuasset::NameTable table;
     libuasset::NameEntry existing;
     existing.name = libuasset::FString::from_ascii("Existing");
-    table.entries().push_back(existing);
+    table.push_back(existing);
 
     {
         std::vector<std::uint8_t> bytes(kTableOffset, 0U);
         libuasset::BinaryReader reader(bytes);
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
                                    bytes.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table.entries()[0].name.to_utf8() == "Existing" &&
+        CHECK(table.size() == 1U && table[0].name.to_utf8() == "Existing" &&
               end == 777U && diagnostics.items().empty());
     }
     {
@@ -238,11 +238,11 @@ void test_import_table_bounds_and_transaction() {
         libuasset::ImportTable table;
         libuasset::ImportEntry existing;
         existing.object_name = libuasset::NameRef{kExistingNameIndex, 0};
-        table.entries().push_back(existing);
+        table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
                                    names, valid.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table.entries()[0].object_name.index == kExistingNameIndex &&
+        CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
     {
@@ -272,11 +272,11 @@ void test_import_table_bounds_and_transaction() {
         libuasset::ImportTable table;
         libuasset::ImportEntry existing;
         existing.object_name = libuasset::NameRef{kExistingNameIndex, 0};
-        table.entries().push_back(existing);
+        table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
                                    names, invalid_ref.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table.entries()[0].object_name.index == kExistingNameIndex &&
+        CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
 }
@@ -317,11 +317,11 @@ void test_export_table_bounds_and_transaction() {
         libuasset::ExportTable table;
         libuasset::ExportEntry existing;
         existing.object_name = libuasset::NameRef{kExistingNameIndex, 0};
-        table.entries().push_back(existing);
+        table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, -1, static_cast<std::int32_t>(kTableOffset), versions,
                                    names, valid.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table.entries()[0].object_name.index == kExistingNameIndex &&
+        CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
     {
@@ -358,11 +358,11 @@ void test_export_table_bounds_and_transaction() {
         libuasset::ExportTable table;
         libuasset::ExportEntry existing;
         existing.object_name = libuasset::NameRef{kExistingNameIndex, 0};
-        table.entries().push_back(existing);
+        table.push_back(existing);
         std::uint64_t end = 777U;
         check_malformed(table.read(reader, 1, static_cast<std::int32_t>(kTableOffset), versions,
                                    names, invalid_ref.size(), limits, diagnostics, end));
-        CHECK(table.size() == 1U && table.entries()[0].object_name.index == kExistingNameIndex &&
+        CHECK(table.size() == 1U && table[0].object_name.index == kExistingNameIndex &&
               end == 777U);
     }
 }

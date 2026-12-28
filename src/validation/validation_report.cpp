@@ -20,7 +20,8 @@
 #include "package/package_util.h"
 #include "package/package_validation.h"
 #include "package/package_writer.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/editor_metadata_consistency.h"
+#include "validation/semantic_validation_policy.h"
 #include "validation/soft_dependency_validation.h"
 
 namespace libuasset {
@@ -121,19 +122,19 @@ Status validate_original_source_layout(Package& working) {
     const std::vector<std::int64_t>& offsets = working.original_export_offsets;
     const std::vector<std::int64_t>& sizes = working.original_export_sizes;
     const std::size_t original_count = offsets.size();
-    if (original_count != sizes.size() || original_count > working.exports.entries().size()) {
+    if (original_count != sizes.size() || original_count > working.exports.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Original export extent metadata does not match the "
                                           "loaded export table",
                                           "export-table"));
     }
-    std::vector<ExportEntry> effective_exports = std::move(working.exports.entries());
+    std::vector<ExportEntry> effective_exports = working.exports.take_entries();
     const auto restore_effective_exports = [&working, &effective_exports]() {
-        working.exports.entries() = std::move(effective_exports);
+        working.exports.replace_entries(std::move(effective_exports));
     };
-    working.exports.entries().resize(original_count);
+    working.exports.resize(original_count);
     for (std::size_t index = 0U; index < original_count; ++index) {
-        ExportEntry& entry = working.exports.entries()[index];
+        ExportEntry& entry = working.exports[index];
         entry.serial_offset = offsets[index];
         entry.serial_size = sizes[index];
         entry.script_serialization_start_offset = 0;
@@ -155,8 +156,8 @@ Status validate_effective_payloads(const Package& package) {
     const bool stores_offsets =
         package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
     const std::size_t original_count = package.original_export_offsets.size();
-    for (std::size_t index = 0U; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    for (std::size_t index = 0U; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         const std::string path = "export[" + std::to_string(index) + "]";
         std::span<const std::uint8_t> payload;
         if (!package.get_export_payload(static_cast<std::uint32_t>(index), payload)) {
@@ -226,7 +227,7 @@ void append_effective_checks(const Package& package, BucketArray& buckets, Valid
             append_reported_error(buckets, preload_status.error(), mode);
         }
         if (package.depends_map.present &&
-            package.depends_map.export_dependencies.size() != package.exports.entries().size()) {
+            package.depends_map.export_dependencies.size() != package.exports.size()) {
             append_structural_error(buckets,
                                     "DependsMap entry count does not match the effective "
                                     "ExportCount",

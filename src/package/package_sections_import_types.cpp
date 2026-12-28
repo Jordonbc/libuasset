@@ -15,11 +15,11 @@ namespace libuasset {
 namespace {
 
 /** Serialized size of a 32-bit field. */
-constexpr std::uint64_t kInt32Size = 4U;
+constexpr std::uint64_t GInt32Size = 4U;
 /** Serialized size of one type resource: four name references. */
-constexpr std::uint64_t kTypeResourceSize = 32U;
+constexpr std::uint64_t GTypeResourceSize = 32U;
 /** Serialized size of one hierarchy entry header: package index and supertype count. */
-constexpr std::uint64_t kHierarchyEntryHeaderSize = 2U * kInt32Size;
+constexpr std::uint64_t GHierarchyEntryHeaderSize = 2U * GInt32Size;
 
 } // namespace
 
@@ -64,13 +64,13 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, parsed.offset, header_limit, "import-type-hierarchies", kInt32Size, section_reader);
+        reader, parsed.offset, header_limit, "import-type-hierarchies", GInt32Size, section_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::int32_t entry_count = 0;
     Status status =
-        read_bounded_collection_count(section_reader, entry_count, kHierarchyEntryHeaderSize,
+        read_bounded_collection_count(section_reader, entry_count, GHierarchyEntryHeaderSize,
                                       limits.max_section_entries, "import-type-hierarchies");
     if (!status) {
         return status;
@@ -80,7 +80,7 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
             make_error(ErrorCategory::malformed_structure,
                        "Import type hierarchy section entry count " + std::to_string(entry_count) +
                            " does not match summary count " + std::to_string(expected_count),
-                       "import-type-hierarchies", section_reader.position() - kInt32Size));
+                       "import-type-hierarchies", section_reader.position() - GInt32Size));
     }
     parsed.entries.reserve(static_cast<std::size_t>(entry_count));
     for (std::int32_t index = 0; index < entry_count; ++index) {
@@ -91,13 +91,13 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
         }
         status = validate_package_index(entry.package_index, export_count, import_count,
                                         "import-type-hierarchies",
-                                        section_reader.position() - kInt32Size);
+                                        section_reader.position() - GInt32Size);
         if (!status) {
             return status;
         }
         std::int32_t super_count = 0;
         status =
-            read_bounded_collection_count(section_reader, super_count, kTypeResourceSize,
+            read_bounded_collection_count(section_reader, super_count, GTypeResourceSize,
                                           limits.max_section_entries, "import-type-hierarchies");
         if (!status) {
             return status;

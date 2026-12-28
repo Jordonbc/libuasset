@@ -53,7 +53,7 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "blueprint-validation";
-constexpr uint32_t kNoIndex = UINT32_MAX;
+constexpr uint32_t GNoIndex = UINT32_MAX;
 
 using GuidKey = std::array<std::uint32_t, 4U>;
 using GuidIndex = std::map<GuidKey, std::size_t>;
@@ -264,14 +264,14 @@ void validate_guid_map(const std::vector<MapEntryInfo>& entries, uint32_t export
             name_index.emplace(entry.name, index);
         if (!name_seen.second) {
             diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_NAME, UASSET_SEVERITY_ERROR,
-                            export_index, kNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
+                            export_index, GNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
                             &entries[name_seen.first->second].guid);
         }
         const GuidKey key = guid_key(entry.guid);
         const std::pair<GuidIndex::iterator, bool> guid_seen = guid_index.emplace(key, index);
         if (!guid_seen.second) {
             diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_PROPERTY_GUID, UASSET_SEVERITY_ERROR,
-                            export_index, kNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
+                            export_index, GNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
                             nullptr);
         }
     }
@@ -318,17 +318,17 @@ void validate_tags(const uasset_blueprint_object* object, const std::vector<MapE
             const MapEntryInfo* mapped = find_by_guid(entries, guid_index, tag_guid);
             if (mapped == nullptr) {
                 diagnostics.add(UASSET_BP_VALIDATION_UNKNOWN_PROPERTY_GUID, UASSET_SEVERITY_WARNING,
-                                export_index, kNoIndex, 0, static_cast<int32_t>(tag.matched_field),
+                                export_index, GNoIndex, 0, static_cast<int32_t>(tag.matched_field),
                                 &tag_guid, nullptr);
             } else if (mapped->name != tag_name) {
                 diagnostics.add(UASSET_BP_VALIDATION_PROPERTY_GUID_REDIRECT, UASSET_SEVERITY_INFO,
-                                export_index, kNoIndex, 0, static_cast<int32_t>(tag.matched_field),
+                                export_index, GNoIndex, 0, static_cast<int32_t>(tag.matched_field),
                                 &tag_guid, nullptr);
             }
             const MapEntryInfo* named = find_by_name(entries, name_index, tag_name);
             if (named != nullptr && named->guid != tag_guid) {
                 diagnostics.add(UASSET_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH,
-                                UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                UASSET_SEVERITY_ERROR, export_index, GNoIndex, 0,
                                 static_cast<int32_t>(tag.matched_field), &tag_guid, &named->guid);
             }
         }
@@ -371,7 +371,7 @@ void validate_variables(const uasset_blueprint_object* object,
                 }
                 if (is_zero_guid(var_guid)) {
                     diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_ZERO, UASSET_SEVERITY_ERROR,
-                                    export_index, kNoIndex, 0, static_cast<int32_t>(index),
+                                    export_index, GNoIndex, 0, static_cast<int32_t>(index),
                                     &var_guid, nullptr);
                 }
                 const std::map<GuidKey, uint32_t>::const_iterator prior =
@@ -387,17 +387,17 @@ void validate_variables(const uasset_blueprint_object* object,
                     const MapEntryInfo* mapped = find_by_guid(entries, guid_index, var_guid);
                     if (mapped == nullptr) {
                         diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_UNMAPPED,
-                                        UASSET_SEVERITY_WARNING, export_index, kNoIndex, 0,
+                                        UASSET_SEVERITY_WARNING, export_index, GNoIndex, 0,
                                         static_cast<int32_t>(index), &var_guid, nullptr);
                     } else if (!var_name.empty() && mapped->name != var_name) {
                         diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH,
-                                        UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                        UASSET_SEVERITY_ERROR, export_index, GNoIndex, 0,
                                         static_cast<int32_t>(index), &var_guid, nullptr);
                     }
                     const MapEntryInfo* named = find_by_name(entries, name_index, var_name);
                     if (named != nullptr && named->guid != var_guid) {
                         diagnostics.add(UASSET_BP_VALIDATION_VAR_GUID_MISMATCH,
-                                        UASSET_SEVERITY_ERROR, export_index, kNoIndex, 0,
+                                        UASSET_SEVERITY_ERROR, export_index, GNoIndex, 0,
                                         static_cast<int32_t>(index), &var_guid, &named->guid);
                     }
                 }
@@ -425,14 +425,14 @@ void validate_pin_ref(const libuasset::Package& package, const PinRefInfo& ref,
     ++ref_count;
     if (is_zero_guid(ref.pin_guid)) {
         diagnostics.add(UASSET_BP_VALIDATION_PIN_GUID_ZERO, UASSET_SEVERITY_ERROR, source_export,
-                        kNoIndex, ref.owning_node, static_cast<int32_t>(source_pin_index),
+                        GNoIndex, ref.owning_node, static_cast<int32_t>(source_pin_index),
                         &ref.pin_guid, nullptr);
     }
     const std::optional<uint32_t> target_export = local_export_ref(package, ref.owning_node);
     if (!target_export.has_value() || *target_export >= node_slot_by_export.size() ||
         node_slot_by_export[*target_export] < 0) {
         diagnostics.add(UASSET_BP_VALIDATION_PIN_REF_MISSING_NODE, UASSET_SEVERITY_ERROR,
-                        source_export, target_export.value_or(kNoIndex), ref.owning_node,
+                        source_export, target_export.value_or(GNoIndex), ref.owning_node,
                         static_cast<int32_t>(source_pin_index), &ref.pin_guid, nullptr);
         return;
     }
@@ -474,7 +474,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
                 return context_status;
             }
             const libuasset::Package& source = package->package;
-            const std::size_t export_count = source.exports.entries().size();
+            const std::size_t export_count = source.exports.size();
             if (export_count > static_cast<std::size_t>(INT32_MAX)) {
                 return libuasset::c_api_blueprint_detail::fail(
                     error, UASSET_ERROR_INTERNAL, "Package export count exceeds validation range");
@@ -489,7 +489,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
             uint32_t variable_count = 0U;
 
             for (uint32_t export_index = 0U; export_index < export_count; ++export_index) {
-                const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+                const libuasset::ExportEntry& entry = source.exports[export_index];
                 const uint32_t kind = classify_object_path(source, entry.class_index);
                 if (kind == UASSET_BLUEPRINT_OBJECT_UNKNOWN) {
                     continue;
@@ -567,7 +567,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
                             }
                         } else if (pins_status == UASSET_ERROR_UNSUPPORTED_OPERATION) {
                             diagnostics.add(UASSET_BP_VALIDATION_NODE_PINS_UNAVAILABLE,
-                                            UASSET_SEVERITY_WARNING, export_index, kNoIndex, 0, 0,
+                                            UASSET_SEVERITY_WARNING, export_index, GNoIndex, 0, 0,
                                             nullptr, nullptr);
                         } else {
                             const libuasset::Error converted =
@@ -625,12 +625,12 @@ uasset_status uasset_blueprint_validate_package_graphs(
                     const PinInfo& pin = node.pins[pin_index];
                     if (is_zero_guid(pin.pin_id)) {
                         diagnostics.add(UASSET_BP_VALIDATION_PIN_GUID_ZERO, UASSET_SEVERITY_ERROR,
-                                        node.export_index, kNoIndex, pin.owning_node,
+                                        node.export_index, GNoIndex, pin.owning_node,
                                         static_cast<int32_t>(pin_index), &pin.pin_id, nullptr);
                     }
                     if (pin.owning_node != static_cast<int32_t>(node.export_index + 1U)) {
                         diagnostics.add(UASSET_BP_VALIDATION_PIN_OWNING_NODE_MISMATCH,
-                                        UASSET_SEVERITY_ERROR, node.export_index, kNoIndex,
+                                        UASSET_SEVERITY_ERROR, node.export_index, GNoIndex,
                                         pin.owning_node, static_cast<int32_t>(pin_index),
                                         &pin.pin_id, nullptr);
                     }
@@ -640,7 +640,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
                             seen_pin_ids.emplace(key, static_cast<std::uint32_t>(pin_index));
                         if (!inserted.second) {
                             diagnostics.add(UASSET_BP_VALIDATION_DUPLICATE_PIN_ID,
-                                            UASSET_SEVERITY_ERROR, node.export_index, kNoIndex,
+                                            UASSET_SEVERITY_ERROR, node.export_index, GNoIndex,
                                             pin.owning_node, static_cast<int32_t>(pin_index),
                                             &pin.pin_id, &node.pins[inserted.first->second].pin_id);
                         }
@@ -682,7 +682,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
                     const std::optional<uint32_t> target = local_export_ref(source, raw_ref);
                     if (!target.has_value() || *target >= export_count) {
                         diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_INVALID,
-                                        UASSET_SEVERITY_ERROR, graph.export_index, kNoIndex,
+                                        UASSET_SEVERITY_ERROR, graph.export_index, GNoIndex,
                                         raw_ref, 0, nullptr, nullptr);
                     } else if (node_slot_by_export[*target] < 0) {
                         diagnostics.add(UASSET_BP_VALIDATION_GRAPH_NODE_REF_NOT_NODE,
@@ -696,7 +696,7 @@ uasset_status uasset_blueprint_validate_package_graphs(
                         graph_slot_by_export[*target] < 0) {
                         diagnostics.add(UASSET_BP_VALIDATION_GRAPH_SUBGRAPH_REF_INVALID,
                                         UASSET_SEVERITY_ERROR, graph.export_index,
-                                        target.value_or(kNoIndex), raw_ref, 0, nullptr, nullptr);
+                                        target.value_or(GNoIndex), raw_ref, 0, nullptr, nullptr);
                     }
                 }
             }

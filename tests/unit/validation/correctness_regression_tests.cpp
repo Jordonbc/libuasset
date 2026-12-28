@@ -172,7 +172,7 @@ void add_export(libuasset::Package& package, std::int64_t offset, std::int64_t s
     libuasset::ExportEntry entry;
     entry.serial_offset = offset;
     entry.serial_size = size;
-    package.exports.entries().push_back(entry);
+    package.exports.push_back(entry);
 }
 
 libuasset::Package make_export_validation_package() {

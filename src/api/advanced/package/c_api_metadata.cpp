@@ -27,13 +27,13 @@ using namespace libuasset::c_api_detail;
 namespace {
 
 /** Maximum bits in a 32-bit package flag mask. */
-constexpr std::uint32_t kFlagBitCount = 32U;
+constexpr std::uint32_t GFlagBitCount = 32U;
 /** Bits per hexadecimal digit. */
-constexpr unsigned kHexDigitBits = 4U;
+constexpr unsigned GHexDigitBits = 4U;
 /** Mask for one hexadecimal digit. */
-constexpr std::uint32_t kHexDigitMask = 0x0FU;
+constexpr std::uint32_t GHexDigitMask = 0x0FU;
 /** Number of hexadecimal digits in a 32-bit formatted value. */
-constexpr int kHexU32Digits = 8;
+constexpr int GHexU32Digits = 8;
 
 struct FlagDescriptor {
     std::uint32_t bit;
@@ -81,11 +81,11 @@ const std::array<FlagDescriptor, 27>& package_flag_descriptors() {
  */
 std::string hex_u32_upper(std::uint32_t value) {
     static constexpr char kDigits[] = "0123456789ABCDEF";
-    std::string out(static_cast<std::size_t>(kHexU32Digits), '0');
-    for (int index = kHexU32Digits - 1; index >= 0; --index) {
-        const unsigned shift = static_cast<unsigned>(index) * kHexDigitBits;
-        out[static_cast<std::size_t>(kHexU32Digits - 1 - index)] =
-            kDigits[(value >> shift) & kHexDigitMask];
+    std::string out(static_cast<std::size_t>(GHexU32Digits), '0');
+    for (int index = GHexU32Digits - 1; index >= 0; --index) {
+        const unsigned shift = static_cast<unsigned>(index) * GHexDigitBits;
+        out[static_cast<std::size_t>(GHexU32Digits - 1 - index)] =
+            kDigits[(value >> shift) & GHexDigitMask];
     }
     return out;
 }
@@ -373,7 +373,7 @@ uasset_status uasset_package_describe_flags(uasset_package* package, uint32_t fl
                         names += descriptor.name;
                     }
                 }
-                for (std::uint32_t bit = 0U; bit < kFlagBitCount; ++bit) {
+                for (std::uint32_t bit = 0U; bit < GFlagBitCount; ++bit) {
                     const std::uint32_t value = 1U << bit;
                     if ((flags & value) == 0U) {
                         continue;
@@ -408,7 +408,8 @@ uasset_status uasset_package_get_engine_version(uasset_package* package,
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointers must be non-NULL");
             }
-            const auto kind_bits = enum_storage_bits(kind);
+            const std::underlying_type_t<uasset_engine_version_kind> kind_bits =
+                enum_storage_bits(kind);
             if (kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
                                  UASSET_ENGINE_VERSION_SAVED) &&
                 kind_bits != static_cast<std::underlying_type_t<uasset_engine_version_kind>>(
@@ -476,9 +477,9 @@ uasset_status uasset_package_get_engine_version(uasset_package* package,
                 legacy.major = 4;
                 legacy.changelist = static_cast<std::uint32_t>(summary.engine_changelist);
             }
-            const auto& stored =
+            const libuasset::EngineVersion& stored =
                 saved ? summary.saved_by_engine_version : summary.compatible_with_engine_version;
-            const auto& version = derived ? legacy : stored;
+            const libuasset::EngineVersion& version = derived ? legacy : stored;
             uasset_engine_version_info staged_info;
             std::memset(&staged_info, 0, sizeof(staged_info));
             staged_info.struct_size =
@@ -551,12 +552,12 @@ uasset_status uasset_package_get_guid(uasset_package* package, uasset_guid_kind 
                                          ErrorCategory::invalid_argument,
                                          "Package and output pointers must be non-NULL");
             }
-            const auto kind_bits = enum_storage_bits(kind);
-            const auto legacy_kind =
+            const std::underlying_type_t<uasset_guid_kind> kind_bits = enum_storage_bits(kind);
+            const std::underlying_type_t<uasset_guid_kind> legacy_kind =
                 static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_LEGACY);
-            const auto persistent_kind =
+            const std::underlying_type_t<uasset_guid_kind> persistent_kind =
                 static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_PERSISTENT);
-            const auto owner_kind =
+            const std::underlying_type_t<uasset_guid_kind> owner_kind =
                 static_cast<std::underlying_type_t<uasset_guid_kind>>(UASSET_GUID_OWNER);
             if (kind_bits != legacy_kind && kind_bits != persistent_kind &&
                 kind_bits != owner_kind) {

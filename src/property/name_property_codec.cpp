@@ -23,7 +23,7 @@ ValueResult<NameRef> read_bare_name_property(const Package& package,
                                           "name-property"));
     BinaryReader reader(wire, package.byte_swapped);
     NameRef value{};
-    const auto status = reader.read_name_ref(value);
+    const Status status = reader.read_name_ref(value);
     if (!status)
         return std::unexpected(status.error());
     if (!name_property_index_exists(package, value.index))

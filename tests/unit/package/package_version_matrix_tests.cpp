@@ -47,7 +47,7 @@ libuasset::NameTable make_names() {
     libuasset::NameTable names;
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii("Asset");
-    names.entries().push_back(std::move(entry));
+    names.push_back(std::move(entry));
     return names;
 }
 
@@ -70,8 +70,8 @@ void test_name_table_hash_gate() {
             table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end).has_value());
         CHECK(table.size() == 1U);
         if (table.size() == 1U) {
-            CHECK(!table.entries()[0].has_hashes);
-            CHECK(table.entries()[0].name.to_utf8() == "Alpha");
+            CHECK(!table[0].has_hashes);
+            CHECK(table[0].name.to_utf8() == "Alpha");
         }
         libuasset::BinaryWriter writer;
         CHECK(table.write(writer, versions).has_value());
@@ -89,9 +89,9 @@ void test_name_table_hash_gate() {
             table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end).has_value());
         CHECK(table.size() == 1U);
         if (table.size() == 1U) {
-            CHECK(table.entries()[0].has_hashes);
-            CHECK(table.entries()[0].non_case_preserving_hash == 0x1234U);
-            CHECK(table.entries()[0].case_preserving_hash == 0x5678U);
+            CHECK(table[0].has_hashes);
+            CHECK(table[0].non_case_preserving_hash == 0x1234U);
+            CHECK(table[0].case_preserving_hash == 0x5678U);
         }
         libuasset::BinaryWriter writer;
         CHECK(table.write(writer, versions).has_value());
@@ -110,9 +110,9 @@ void test_name_table_hash_gate() {
                   .has_value());
         CHECK(swapped_table.size() == 1U);
         if (swapped_table.size() == 1U) {
-            CHECK(swapped_table.entries()[0].name.to_utf8() == "Alpha");
-            CHECK(swapped_table.entries()[0].non_case_preserving_hash == 0x1234U);
-            CHECK(swapped_table.entries()[0].case_preserving_hash == 0x5678U);
+            CHECK(swapped_table[0].name.to_utf8() == "Alpha");
+            CHECK(swapped_table[0].non_case_preserving_hash == 0x1234U);
+            CHECK(swapped_table[0].case_preserving_hash == 0x5678U);
         }
     }
 }
@@ -134,7 +134,7 @@ libuasset::ImportEntry roundtrip_import_entry(const libuasset::PackageFileVersio
     libuasset::ImportTable table;
     libuasset::ImportEntry input = make_import();
     input.outer_index = -3;
-    table.entries().push_back(input);
+    table.push_back(input);
     libuasset::BinaryWriter writer(swapped);
     // Add an 8-byte prefix so table offset is nonzero.
     for (int index = 0; index < 8; ++index) {
@@ -150,7 +150,7 @@ libuasset::ImportEntry roundtrip_import_entry(const libuasset::PackageFileVersio
     ok = ok &&
          parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
              .has_value();
-    return parsed.size() == 1U ? parsed.entries()[0] : libuasset::ImportEntry{};
+    return parsed.size() == 1U ? parsed[0] : libuasset::ImportEntry{};
 }
 
 void test_import_table_version_gates() {
@@ -214,7 +214,7 @@ libuasset::ExportEntry roundtrip_export_entry(const libuasset::PackageFileVersio
                                               bool swapped, libuasset::ExportEntry input,
                                               bool& ok) {
     libuasset::ExportTable table;
-    table.entries().push_back(input);
+    table.push_back(input);
     libuasset::BinaryWriter writer(swapped);
     for (int index = 0; index < 8; ++index) {
         writer.write_u8(0U);
@@ -229,7 +229,7 @@ libuasset::ExportEntry roundtrip_export_entry(const libuasset::PackageFileVersio
     ok = ok &&
          parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
              .has_value();
-    return parsed.size() == 1U ? parsed.entries()[0] : libuasset::ExportEntry{};
+    return parsed.size() == 1U ? parsed[0] : libuasset::ExportEntry{};
 }
 
 void expect_export_common(const libuasset::ExportEntry& entry) {

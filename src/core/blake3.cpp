@@ -12,11 +12,11 @@ namespace libuasset {
 namespace {
 
 /** Size of a full 32-byte BLAKE3 digest in bytes. */
-constexpr std::size_t kDigestSizeBytes = 32U;
+constexpr std::size_t GDigestSizeBytes = 32U;
 /** Size of the 20-byte SavedHash/FIoHash digest prefix in bytes. */
-constexpr std::size_t kSavedHashSize = 20U;
+constexpr std::size_t GSavedHashSize = 20U;
 /** Size of the zero buffer used when hashing a zeroed range. */
-constexpr std::size_t kZeroBufferSize = 64U;
+constexpr std::size_t GZeroBufferSize = 64U;
 
 class Hasher {
   public:
@@ -30,14 +30,14 @@ class Hasher {
         }
     }
 
-    std::array<std::uint8_t, kDigestSizeBytes> finalize_32() const {
-        std::array<std::uint8_t, kDigestSizeBytes> output{};
+    std::array<std::uint8_t, GDigestSizeBytes> finalize_32() const {
+        std::array<std::uint8_t, GDigestSizeBytes> output{};
         blake3_hasher_finalize(&hasher_, output.data(), output.size());
         return output;
     }
 
-    std::array<std::uint8_t, kSavedHashSize> finalize_20() const {
-        std::array<std::uint8_t, kSavedHashSize> output{};
+    std::array<std::uint8_t, GSavedHashSize> finalize_20() const {
+        std::array<std::uint8_t, GSavedHashSize> output{};
         blake3_hasher_finalize(&hasher_, output.data(), output.size());
         return output;
     }
@@ -48,33 +48,33 @@ class Hasher {
 
 } // namespace
 
-std::array<std::uint8_t, kDigestSizeBytes> blake3_32(std::span<const std::uint8_t> data) {
+std::array<std::uint8_t, GDigestSizeBytes> blake3_32(std::span<const std::uint8_t> data) {
     Hasher hasher;
     hasher.update(data);
     return hasher.finalize_32();
 }
 
-std::array<std::uint8_t, kSavedHashSize> blake3_20(std::span<const std::uint8_t> data) {
+std::array<std::uint8_t, GSavedHashSize> blake3_20(std::span<const std::uint8_t> data) {
     Hasher hasher;
     hasher.update(data);
     return hasher.finalize_20();
 }
 
-std::array<std::uint8_t, kDigestSizeBytes> blake3_32(const std::uint8_t* data, std::size_t size) {
+std::array<std::uint8_t, GDigestSizeBytes> blake3_32(const std::uint8_t* data, std::size_t size) {
     return blake3_32(std::span<const std::uint8_t>(data, size));
 }
 
-std::array<std::uint8_t, kSavedHashSize> blake3_20(const std::uint8_t* data, std::size_t size) {
+std::array<std::uint8_t, GSavedHashSize> blake3_20(const std::uint8_t* data, std::size_t size) {
     return blake3_20(std::span<const std::uint8_t>(data, size));
 }
 
-std::array<std::uint8_t, kSavedHashSize>
+std::array<std::uint8_t, GSavedHashSize>
 blake3_20_with_zeroed_range(std::span<const std::uint8_t> data, std::size_t zero_offset,
                             std::size_t zero_length) {
     Hasher hasher;
     const std::size_t clamped_offset = zero_offset <= data.size() ? zero_offset : data.size();
     hasher.update(data.first(clamped_offset));
-    std::array<std::uint8_t, kZeroBufferSize> zeros{};
+    std::array<std::uint8_t, GZeroBufferSize> zeros{};
     std::size_t remaining_zeros = zero_length;
     while (remaining_zeros > 0) {
         const std::size_t chunk = remaining_zeros < zeros.size() ? remaining_zeros : zeros.size();

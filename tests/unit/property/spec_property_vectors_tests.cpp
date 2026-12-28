@@ -66,15 +66,15 @@ void append_modern_tag(std::vector<std::uint8_t>& out, std::int32_t name_index,
 }
 libuasset::NameTable make_name_table(std::int32_t count) {
     libuasset::NameTable table;
-    table.entries().resize(static_cast<std::size_t>(count));
+    table.resize(static_cast<std::size_t>(count));
     for (std::size_t index = 0; index < table.size(); ++index) {
-        table.entries()[index].name =
+        table[index].name =
             libuasset::FString::from_ascii(index == 0U ? "None" : "Unused");
     }
     return table;
 }
 void set_name(libuasset::NameTable& table, std::int32_t index, const char* text) {
-    table.entries()[static_cast<std::size_t>(index)].name = libuasset::FString::from_ascii(text);
+    table[static_cast<std::size_t>(index)].name = libuasset::FString::from_ascii(text);
 }
 struct NameEntry {
     std::int32_t index;

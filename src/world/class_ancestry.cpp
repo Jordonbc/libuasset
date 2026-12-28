@@ -162,7 +162,7 @@ ObjectReferenceResolution resolve_import_reference(const ObjectPathDerivation& d
     std::uint32_t found_export = 0U;
     std::string found_path;
     for (std::uint32_t export_index = 0U;
-         export_index < registered->package->exports.entries().size(); ++export_index) {
+         export_index < registered->package->exports.size(); ++export_index) {
         std::int32_t raw = 0;
         if (!export_raw_reference(export_index, raw)) {
             result.status = ObjectReferenceStatus::malformed;
@@ -394,7 +394,7 @@ ClassAncestryResult resolve_export_chain(AncestryNode start, std::string_view ba
             result.error = reference_error("Class export object path is empty");
             return finish();
         }
-        const ExportEntry& entry = package.exports.entries()[current.export_index];
+        const ExportEntry& entry = package.exports[current.export_index];
         const ClassNodeClassification classification =
             classify_class_node(package, entry, current.package_path);
         if (!classification.valid) {
@@ -709,7 +709,7 @@ ClassAncestryResult resolve_export_class_ancestry(const Package& package, const 
                                                   std::uint32_t export_index,
                                                   std::string_view base_class_path,
                                                   const uasset_external_schema_context* context) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return error_result(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
@@ -719,7 +719,7 @@ ClassAncestryResult resolve_export_class_ancestry(const Package& package, const 
     local_node.package_id = 0U;
     local_node.package_path = local_package_path(package);
     local_node.export_index = export_index;
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const ClassNodeClassification classification =
         classify_class_node(package, entry, local_node.package_path);
     if (!classification.valid) {
@@ -741,7 +741,7 @@ ClassAncestryResult
 resolve_export_instance_class_ancestry(const Package& package, const void* local_handle,
                                        std::uint32_t export_index, std::string_view base_class_path,
                                        const uasset_external_schema_context* context) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return error_result(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
@@ -755,7 +755,7 @@ resolve_export_instance_class_ancestry(const Package& package, const void* local
     local_node.package_id = 0U;
     local_node.package_path = local_package_path(package);
     local_node.export_index = export_index;
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const ClassNodeClassification classification =
         classify_class_node(package, entry, local_node.package_path);
     if (!classification.valid) {

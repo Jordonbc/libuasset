@@ -21,11 +21,12 @@
 #include "package/package_validation.h"
 #include "package/package_writer_displacement.h"
 #include "property/tagged_reconstruction_proof.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/editor_metadata_consistency.h"
+#include "validation/semantic_validation_policy.h"
 
 namespace libuasset {
-constexpr std::size_t kMinimumPackageSize = 32;
-constexpr std::uint64_t kPackageEndTagSize = 4;
+constexpr std::size_t GMinimumPackageSize = 32;
+constexpr std::uint64_t GPackageEndTagSize = 4;
 namespace {
 /** Formats an engine version for compatibility-gate diagnostics. */
 std::string describe_engine_version(const EngineVersion& version) {
@@ -56,7 +57,7 @@ EngineVersion effective_compatible_engine_version(const PackageSummary& summary)
 } // namespace
 bool Package::get_export_payload(std::uint32_t export_index,
                                  std::span<const std::uint8_t>& out) const noexcept {
-    if (static_cast<std::size_t>(export_index) >= exports.entries().size()) {
+    if (static_cast<std::size_t>(export_index) >= exports.size()) {
         return false;
     }
     if (export_index < export_payload_overrides.size() &&
@@ -65,7 +66,7 @@ bool Package::get_export_payload(std::uint32_t export_index,
         out = std::span<const std::uint8_t>(bytes.data(), bytes.size());
         return true;
     }
-    const ExportEntry& entry = exports.entries()[export_index];
+    const ExportEntry& entry = exports[export_index];
     if (!loaded_from_source || entry.serial_offset < 0 || entry.serial_size < 0) {
         out = {};
         return false;
@@ -83,7 +84,7 @@ bool Package::get_export_payload(std::uint32_t export_index,
 
 Status Package::set_export_payload(std::uint32_t export_index, std::span<const std::uint8_t> bytes,
                                    std::int64_t script_start, std::int64_t script_end) {
-    if (export_index >= exports.entries().size()) {
+    if (export_index >= exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument,
                        "Export index " + std::to_string(export_index) + " is out of range"));
@@ -102,11 +103,11 @@ Status Package::set_export_payload(std::uint32_t export_index, std::span<const s
 
     // Complete validation and copy the new bytes before publishing metadata.
     std::vector<std::uint8_t> stored(bytes.begin(), bytes.end());
-    if (export_payload_overrides.size() < exports.entries().size()) {
-        export_payload_overrides.resize(exports.entries().size());
+    if (export_payload_overrides.size() < exports.size()) {
+        export_payload_overrides.resize(exports.size());
     }
     export_payload_overrides[export_index] = std::move(stored);
-    ExportEntry& entry = exports.entries()[export_index];
+    ExportEntry& entry = exports[export_index];
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     entry.serial_size = static_cast<std::int64_t>(bytes.size());
@@ -146,23 +147,23 @@ Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
                                           "Name is not valid UTF-8: " + parsed.error().message));
     }
     const std::string utf8_text = parsed->to_utf8();
-    for (std::size_t index = 0; index < names.entries().size(); ++index) {
-        const NameEntry& entry = names.entries()[index];
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        const NameEntry& entry = names[index];
         if (entry.name.to_utf8() == utf8_text && entry.name.is_wide() == parsed->is_wide()) {
             out_index = static_cast<std::uint32_t>(index);
             raise_loaded_name_boundary(*this, out_index);
             return {};
         }
     }
-    if (names.entries().size() >=
+    if (names.size() >=
         static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Name table is full"));
     }
     NameEntry entry;
     entry.name = std::move(*parsed);
-    const std::uint32_t index = static_cast<std::uint32_t>(names.entries().size());
-    names.entries().push_back(std::move(entry));
-    summary.name_count = static_cast<std::int32_t>(names.entries().size());
+    const std::uint32_t index = static_cast<std::uint32_t>(names.size());
+    names.push_back(std::move(entry));
+    summary.name_count = static_cast<std::int32_t>(names.size());
     raise_loaded_name_boundary(*this, index);
     if (loaded_from_source) {
         modified = true;
@@ -188,13 +189,13 @@ Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
     if (!names_status) {
         return names_status;
     }
-    if (imports.entries().size() >=
+    if (imports.size() >=
         static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Import table is full"));
     }
-    const std::uint32_t index = static_cast<std::uint32_t>(imports.entries().size());
-    imports.entries().push_back(entry);
-    summary.import_count = static_cast<std::int32_t>(imports.entries().size());
+    const std::uint32_t index = static_cast<std::uint32_t>(imports.size());
+    imports.push_back(entry);
+    summary.import_count = static_cast<std::int32_t>(imports.size());
     if (loading) {
         try {
             BitArray& bits = asset_registry.dependency.import_used_in_game;
@@ -208,8 +209,8 @@ Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
                 bits.num_bits = summary.import_count;
             }
         } catch (...) {
-            imports.entries().pop_back();
-            summary.import_count = static_cast<std::int32_t>(imports.entries().size());
+            imports.pop_back();
+            summary.import_count = static_cast<std::int32_t>(imports.size());
             throw;
         }
         modified = true;
@@ -263,11 +264,11 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, problem, "export-table"));
     }
-    if (exports.entries().size() >=
+    if (exports.size() >=
         static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Export table is full"));
     }
-    const std::uint32_t index = static_cast<std::uint32_t>(exports.entries().size());
+    const std::uint32_t index = static_cast<std::uint32_t>(exports.size());
     ExportEntry stored = entry;
     stored.has_script_offsets = stores_offsets;
     stored.serial_size = static_cast<std::int64_t>(payload.size());
@@ -282,19 +283,19 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
             return std::unexpected(std::move(error));
         }
     }
-    exports.entries().push_back(stored);
-    if (export_payload_overrides.size() < exports.entries().size()) {
-        export_payload_overrides.resize(exports.entries().size());
+    exports.push_back(stored);
+    if (export_payload_overrides.size() < exports.size()) {
+        export_payload_overrides.resize(exports.size());
     }
     export_payload_overrides[index] = std::vector<std::uint8_t>(payload.begin(), payload.end());
-    summary.export_count = static_cast<std::int32_t>(exports.entries().size());
-    if (depends_map.export_dependencies.size() < exports.entries().size()) {
-        depends_map.export_dependencies.resize(exports.entries().size());
+    summary.export_count = static_cast<std::int32_t>(exports.size());
+    if (depends_map.export_dependencies.size() < exports.size()) {
+        depends_map.export_dependencies.resize(exports.size());
     }
     depends_map.present = true;
     if (loading) {
-        if (loaded_export_append_proofs.size() < exports.entries().size()) {
-            loaded_export_append_proofs.resize(exports.entries().size(),
+        if (loaded_export_append_proofs.size() < exports.size()) {
+            loaded_export_append_proofs.resize(exports.size(),
                                                LoadedExportAppendProof::none);
         }
         loaded_export_append_proofs[index] = proof;
@@ -310,6 +311,93 @@ std::uint64_t payload_region_end(std::uint64_t file_size, std::uint64_t end_tag_
     }
     return file_size;
 }
+
+namespace {
+/**
+ * Applies the loaded package semantic validation policy.
+ *
+ * Suppresses published semantic warnings before property constraint checks when
+ * configured, then enforces strict semantic diagnostics or suppresses the
+ * published warnings after validation.
+ *
+ * @param package Package receiving semantic diagnostics.
+ * @param options Effective open options controlling validation mode and limits.
+ * @return Status of the semantic validation policy, or the first violation.
+ */
+Status apply_loaded_semantic_policy(Package& package, const OpenOptions& options) {
+    if (options.validation_mode == ValidationMode::suppress_warnings) {
+        suppress_published_semantic_warnings(package);
+    }
+    const Status status =
+        validate_semantic_property_constraints(package, options.limits, options.validation_mode);
+    if (!status) {
+        return status;
+    }
+    if (options.validation_mode == ValidationMode::strict) {
+        for (const Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (is_semantic_warning(diagnostic)) {
+                return std::unexpected(error_from_semantic_diagnostic(diagnostic));
+            }
+        }
+        Diagnostics consistency;
+        validate_editor_metadata_consistency(package, consistency);
+        for (const Diagnostic& diagnostic : consistency.items()) {
+            if (is_semantic_warning(diagnostic)) {
+                return std::unexpected(error_from_semantic_diagnostic(diagnostic));
+            }
+        }
+    } else if (options.validation_mode == ValidationMode::suppress_warnings) {
+        suppress_published_semantic_warnings(package);
+    }
+    return {};
+}
+
+/**
+ * Finalizes loaded package state after semantic validation.
+ *
+ * @param package Loaded package to finalize.
+ */
+void finalize_loaded_state(Package& package) {
+    package.loaded_name_count = package.names.size();
+    package.export_payload_overrides.resize(package.exports.size());
+}
+
+/**
+ * Verifies the loaded package SavedHash or reports an all-zero placeholder.
+ *
+ * @param package Loaded package whose SavedHash is checked or warned about.
+ * @param options Effective open options controlling SavedHash verification.
+ * @return Status of SavedHash verification.
+ */
+Status verify_loaded_saved_hash(Package& package, const OpenOptions& options) {
+    if (options.verify_saved_hash && package.summary.has_saved_hash) {
+        const SavedHashCheck hash_check = check_saved_hash(
+            package.summary, std::span<const std::uint8_t>(package.original_bytes.data(),
+                                                           package.original_bytes.size()));
+        if (hash_check.status == SavedHashCheckStatus::invalid_range) {
+            return std::unexpected(make_error(
+                ErrorCategory::hash_mismatch,
+                "SavedHash coverage range or hash field is outside package bounds", "saved-hash"));
+        }
+        if (hash_check.status == SavedHashCheckStatus::mismatch) {
+            return std::unexpected(make_error(
+                ErrorCategory::hash_mismatch,
+                "SavedHash mismatch: recomputed Blake3 digest does not match stored value",
+                "saved-hash", package.summary.saved_hash_offset));
+        }
+        package.saved_hash_verified = true;
+    } else if (package.summary.has_saved_hash &&
+               is_all_zero(std::span<const std::uint8_t>(package.summary.saved_hash.data(),
+                                                         package.summary.saved_hash.size()))) {
+        package.diagnostics.warning(
+            ErrorCategory::hash_mismatch,
+            "SavedHash is all zero (placeholder or uncomputed); use verify_saved_hash when a "
+            "computed hash is required",
+            "saved-hash", true, package.summary.saved_hash_offset);
+    }
+    return {};
+}
+} // namespace
 
 std::uint64_t package_payload_region_end(const Package& package,
                                          std::uint64_t minimum_offset) noexcept {
@@ -336,7 +424,7 @@ std::uint64_t package_payload_region_end(const Package& package,
 
 ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOptions& options) {
     OpenOptions effective = options;
-    if (storage.size() < kMinimumPackageSize) {
+    if (storage.size() < GMinimumPackageSize) {
         return std::unexpected(add_source_context(
             make_error(ErrorCategory::malformed_structure,
                        "Package is shorter than the advisory 32-byte minimum", "summary", 0),
@@ -404,14 +492,14 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     if (package.summary.payload_toc_offset > 0) {
         const std::uint64_t trailer_offset =
             static_cast<std::uint64_t>(package.summary.payload_toc_offset);
-        if (trailer_offset < kPackageEndTagSize || trailer_offset > file_size) {
+        if (trailer_offset < GPackageEndTagSize || trailer_offset > file_size) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure,
                            "PayloadTocOffset is outside file bounds", "trailer", trailer_offset),
                 effective.source_name));
         }
         BinaryReader end_tag_reader;
-        status = make_reader_at(reader, trailer_offset - kPackageEndTagSize, kPackageEndTagSize,
+        status = make_reader_at(reader, trailer_offset - GPackageEndTagSize, GPackageEndTagSize,
                                 "end-tag", end_tag_reader);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
@@ -425,10 +513,10 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure,
                            "Ordinary package end tag precedes trailer but has invalid value",
-                           "end-tag", trailer_offset - kPackageEndTagSize),
+                           "end-tag", trailer_offset - GPackageEndTagSize),
                 effective.source_name));
         }
-        package.end_tag_offset = trailer_offset - kPackageEndTagSize;
+        package.end_tag_offset = trailer_offset - GPackageEndTagSize;
         ValueResult<PackageTrailerInfo> trailer = PackageTrailerInfo{};
         PackageTrailerInfo info;
         status =
@@ -439,14 +527,14 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         package.trailer = std::move(info);
         package.has_trailer = true;
     } else {
-        if (file_size < kPackageEndTagSize) {
+        if (file_size < GPackageEndTagSize) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure, "Package has no end tag", "end-tag"),
                 effective.source_name));
         }
-        package.end_tag_offset = file_size - kPackageEndTagSize;
+        package.end_tag_offset = file_size - GPackageEndTagSize;
         BinaryReader end_tag_reader;
-        status = make_reader_at(reader, package.end_tag_offset, kPackageEndTagSize, "end-tag",
+        status = make_reader_at(reader, package.end_tag_offset, GPackageEndTagSize, "end-tag",
                                 end_tag_reader);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
@@ -554,9 +642,9 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
     package.export_range = SectionRange{static_cast<std::uint64_t>(package.summary.export_offset),
                                         export_end, package.summary.export_count != 0};
-    package.original_export_offsets.reserve(package.exports.entries().size());
-    package.original_export_sizes.reserve(package.exports.entries().size());
-    for (const ExportEntry& entry : package.exports.entries()) {
+    package.original_export_offsets.reserve(package.exports.size());
+    package.original_export_sizes.reserve(package.exports.size());
+    for (const ExportEntry& entry : package.exports) {
         package.original_export_offsets.push_back(entry.serial_offset);
         package.original_export_sizes.push_back(entry.serial_size);
     }
@@ -682,64 +770,16 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
-    if (effective.validation_mode == ValidationMode::suppress_warnings) {
-        suppress_published_semantic_warnings(package);
-    }
-    status = validate_semantic_property_constraints(package, effective.limits,
-                                                    effective.validation_mode);
+    status = apply_loaded_semantic_policy(package, effective);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
-    if (effective.validation_mode == ValidationMode::strict) {
-        for (const Diagnostic& diagnostic : package.diagnostics.items()) {
-            if (is_semantic_warning(diagnostic)) {
-                return std::unexpected(add_source_context(
-                    error_from_semantic_diagnostic(diagnostic), effective.source_name));
-            }
-        }
-        Diagnostics consistency;
-        validate_editor_metadata_consistency(package, consistency);
-        for (const Diagnostic& diagnostic : consistency.items()) {
-            if (is_semantic_warning(diagnostic)) {
-                return std::unexpected(add_source_context(
-                    error_from_semantic_diagnostic(diagnostic), effective.source_name));
-            }
-        }
-    } else if (effective.validation_mode == ValidationMode::suppress_warnings) {
-        suppress_published_semantic_warnings(package);
-    }
 
-    package.loaded_name_count = package.names.entries().size();
-    package.export_payload_overrides.resize(package.exports.entries().size());
+    finalize_loaded_state(package);
 
-    if (effective.verify_saved_hash && package.summary.has_saved_hash) {
-        const SavedHashCheck hash_check = check_saved_hash(
-            package.summary, std::span<const std::uint8_t>(package.original_bytes.data(),
-                                                           package.original_bytes.size()));
-        if (hash_check.status == SavedHashCheckStatus::invalid_range) {
-            return std::unexpected(add_source_context(
-                make_error(ErrorCategory::hash_mismatch,
-                           "SavedHash coverage range or hash field is outside package bounds",
-                           "saved-hash"),
-                effective.source_name));
-        }
-        if (hash_check.status == SavedHashCheckStatus::mismatch) {
-            return std::unexpected(add_source_context(
-                make_error(
-                    ErrorCategory::hash_mismatch,
-                    "SavedHash mismatch: recomputed Blake3 digest does not match stored value",
-                    "saved-hash", package.summary.saved_hash_offset),
-                effective.source_name));
-        }
-        package.saved_hash_verified = true;
-    } else if (package.summary.has_saved_hash &&
-               is_all_zero(std::span<const std::uint8_t>(package.summary.saved_hash.data(),
-                                                         package.summary.saved_hash.size()))) {
-        package.diagnostics.warning(
-            ErrorCategory::hash_mismatch,
-            "SavedHash is all zero (placeholder or uncomputed); use verify_saved_hash when a "
-            "computed hash is required",
-            "saved-hash", true, package.summary.saved_hash_offset);
+    status = verify_loaded_saved_hash(package, effective);
+    if (!status) {
+        return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
 
     return package;
@@ -776,7 +816,7 @@ ValueResult<Package> create_empty_package() {
     // Name table starts with the conventional index-0 "None" entry.
     NameEntry none_entry;
     none_entry.name = FString::from_ascii("None");
-    package.names.entries().push_back(std::move(none_entry));
+    package.names.push_back(std::move(none_entry));
     package.summary.name_count = 1;
     package.summary.names_referenced_from_export_data_count = 1;
 

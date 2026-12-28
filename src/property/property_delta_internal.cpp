@@ -242,7 +242,7 @@ decode_default_value(const Package& package, std::span<const std::uint8_t> defau
 ValueResult<PropertyDeltaResult> resolve_property_delta(
     const Package& source, std::uint32_t export_index, const schema_detail::SchemaNodeView& schema,
     const PropertyDeltaContext& context, const PropertyDeltaInternalOptions& options) {
-    if (export_index >= source.exports.entries().size()) {
+    if (export_index >= source.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
@@ -354,9 +354,9 @@ ValueResult<PropertyDeltaResult> resolve_property_delta(
 
     const bool empty_script_range =
         source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) &&
-        source.exports.entries()[export_index].has_script_offsets &&
-        source.exports.entries()[export_index].script_serialization_start_offset == 0 &&
-        source.exports.entries()[export_index].script_serialization_end_offset == 0;
+        source.exports[export_index].has_script_offsets &&
+        source.exports[export_index].script_serialization_start_offset == 0 &&
+        source.exports[export_index].script_serialization_end_offset == 0;
     ValueResult<ObjectPayloadSnapshot> frame = decode_object_payload(source, export_index);
     bool has_script = false;
     if (frame) {

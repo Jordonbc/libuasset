@@ -19,31 +19,13 @@ using namespace libuasset::c_api_detail;
 namespace {
 
 /** Serialized localization metadata array type discriminator. */
-constexpr std::int32_t kLocMetadataTypeArray = 3;
+constexpr std::int32_t GLocMetadataTypeArray = 3;
 /** Serialized localization metadata object type discriminator. */
-constexpr std::int32_t kLocMetadataTypeObject = 4;
+constexpr std::int32_t GLocMetadataTypeObject = 4;
 /** Serialized size of an offset-table FourCC field. */
-constexpr std::size_t kFourCCSize = 4U;
+constexpr std::size_t GFourCCSize = 4U;
 /** Error section for metadata accessor failures. */
 constexpr const char* GSection = "metadata-accessors";
-
-/**
- * Resolves a metadata NameRef to a UTF-8 string.
- *
- * @param package Package whose name table is used.
- * @param reference Name reference to resolve.
- * @param out Receives the resolved text.
- * @return Empty Status or malformed_structure Error.
- */
-libuasset::Status resolve_metadata_name(const libuasset::Package& package,
-                                        const libuasset::NameRef& reference, std::string& out) {
-    libuasset::ValueResult<std::string> resolved = libuasset::resolve_name_ref(package, reference);
-    if (!resolved) {
-        return std::unexpected(resolved.error());
-    }
-    out = std::move(*resolved);
-    return {};
-}
 
 /**
  * Resolves a gatherable text localization metadata root object.
@@ -285,22 +267,22 @@ uasset_status uasset_package_get_import_type_resource(
             std::string class_name;
             std::string class_package_name;
             libuasset::Status status =
-                resolve_metadata_name(package->package, resource.type_name, type_name);
+                resolve_name_ref_text(package->package, resource.type_name, type_name);
             if (!status) {
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
             }
-            status = resolve_metadata_name(package->package, resource.package_name, package_name);
+            status = resolve_name_ref_text(package->package, resource.package_name, package_name);
             if (!status) {
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
             }
-            status = resolve_metadata_name(package->package, resource.class_name, class_name);
+            status = resolve_name_ref_text(package->package, resource.class_name, class_name);
             if (!status) {
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
             }
-            status = resolve_metadata_name(package->package, resource.class_package_name,
+            status = resolve_name_ref_text(package->package, resource.class_package_name,
                                            class_package_name);
             if (!status) {
                 set_error(error, status.error());
@@ -338,7 +320,7 @@ uasset_status uasset_package_get_offset_table_row(uasset_package* package, uint3
             const libuasset::OffsetTableRow& row = rows[index];
             uasset_offset_table_row_info info{};
             info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-            for (std::size_t byte_index = 0U; byte_index < kFourCCSize; ++byte_index) {
+            for (std::size_t byte_index = 0U; byte_index < GFourCCSize; ++byte_index) {
                 info.fourcc[byte_index] = static_cast<std::uint8_t>(row.fourcc[byte_index]);
             }
             info.reserved_field = row.reserved;
@@ -531,11 +513,11 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                     const libuasset::LocMetadataObject::Entry& entry = object->entries[index];
                     if (last) {
                         const std::size_t entry_count =
-                            entry.type == kLocMetadataTypeObject && entry.object_value
+                            entry.type == GLocMetadataTypeObject && entry.object_value
                                 ? entry.object_value->entries.size()
                                 : 0U;
                         const std::size_t element_count =
-                            entry.type == kLocMetadataTypeArray ? entry.array_values.size() : 0U;
+                            entry.type == GLocMetadataTypeArray ? entry.array_values.size() : 0U;
                         uasset_loc_metadata_value_info info{};
                         fill_loc_metadata_info(&info, entry.type, entry.bool_value, entry_count,
                                                element_count);
@@ -552,7 +534,7 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                         *out_info = info;
                         return UASSET_OK;
                     }
-                    if (entry.type == kLocMetadataTypeObject) {
+                    if (entry.type == GLocMetadataTypeObject) {
                         if (!entry.object_value) {
                             return make_error_status(
                                 error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -561,7 +543,7 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                         }
                         object = entry.object_value.get();
                         in_object = true;
-                    } else if (entry.type == kLocMetadataTypeArray) {
+                    } else if (entry.type == GLocMetadataTypeArray) {
                         array = &entry.array_values;
                         in_object = false;
                     } else {
@@ -579,11 +561,11 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                 const libuasset::LocMetadataValue& value = (*array)[index];
                 if (last) {
                     const std::size_t entry_count =
-                        value.type == kLocMetadataTypeObject && value.object_value
+                        value.type == GLocMetadataTypeObject && value.object_value
                             ? value.object_value->entries.size()
                             : 0U;
                     const std::size_t element_count =
-                        value.type == kLocMetadataTypeArray ? value.array_values.size() : 0U;
+                        value.type == GLocMetadataTypeArray ? value.array_values.size() : 0U;
                     uasset_loc_metadata_value_info info{};
                     fill_loc_metadata_info(&info, value.type, value.bool_value, entry_count,
                                            element_count);
@@ -600,7 +582,7 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                     *out_info = info;
                     return UASSET_OK;
                 }
-                if (value.type == kLocMetadataTypeObject) {
+                if (value.type == GLocMetadataTypeObject) {
                     if (!value.object_value) {
                         return make_error_status(
                             error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
@@ -608,7 +590,7 @@ uasset_status uasset_package_get_gatherable_text_metadata(
                     }
                     object = value.object_value.get();
                     in_object = true;
-                } else if (value.type == kLocMetadataTypeArray) {
+                } else if (value.type == GLocMetadataTypeArray) {
                     array = &value.array_values;
                     in_object = false;
                 } else {

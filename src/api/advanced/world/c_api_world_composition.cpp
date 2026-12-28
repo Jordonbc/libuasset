@@ -314,7 +314,7 @@ uasset_package_decode_world_composition_tiles(const uasset_package* package,
               GSection);
         }
         std::optional<std::size_t> target_export;
-        const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+        const libuasset::ExportTable& exports = source.exports;
         for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
           const libuasset::ExportEntry& entry = exports[export_index];
           const libuasset::ValueResult<std::string> class_path =

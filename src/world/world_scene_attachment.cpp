@@ -52,7 +52,7 @@ bool all_channels_absolute(const SceneTransformNode& fields) noexcept {
 Status prove_scene_component_with_context(const SceneAttachmentNodeContext& node,
                                           const uasset_external_schema_context* context,
                                           SceneClassProofOutcome& out) {
-    if (node.package == nullptr || node.export_index >= node.package->exports.entries().size()) {
+    if (node.package == nullptr || node.export_index >= node.package->exports.size()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Scene component export is unavailable", GSection));
     }
@@ -371,7 +371,7 @@ Status query_scene_attachment_chain(const Package& package, const void* local_ha
                                     std::uint32_t export_index,
                                     const uasset_external_schema_context* context,
                                     SceneAttachmentResult& out) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }

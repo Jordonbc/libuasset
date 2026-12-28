@@ -32,8 +32,8 @@ ResolvedReference resolve_import_reference(const Package& package,
                                            std::int32_t object_reference,
                                            const SchemaResolutionEnvironment& environment) {
     ResolvedReference failure;
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.size());
     const PackageIndexClassification classified =
         classify_package_index_for(package, object_reference);
     if (!classified.valid) {
@@ -72,12 +72,12 @@ ResolvedReference resolve_import_reference(const Package& package,
         if (current < 0) {
             const std::size_t index =
                 static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
-            if (index >= package.imports.entries().size()) {
+            if (index >= package.imports.size()) {
                 failure.status = StructSchemaResolutionStatus::import_chain_malformed;
                 failure.error = unresolved_error("Import outer chain is out of range");
                 return failure;
             }
-            const ImportEntry& entry = package.imports.entries()[index];
+            const ImportEntry& entry = package.imports[index];
             const ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
             if (!name) {
                 failure.status = StructSchemaResolutionStatus::import_chain_malformed;
@@ -110,12 +110,12 @@ ResolvedReference resolve_import_reference(const Package& package,
             }
         } else {
             const std::size_t index = static_cast<std::size_t>(current - 1);
-            if (index >= package.exports.entries().size()) {
+            if (index >= package.exports.size()) {
                 failure.status = StructSchemaResolutionStatus::import_chain_malformed;
                 failure.error = unresolved_error("Import chain export outer is out of range");
                 return failure;
             }
-            const ExportEntry& entry = package.exports.entries()[index];
+            const ExportEntry& entry = package.exports[index];
             const ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
             if (!name) {
                 failure.status = StructSchemaResolutionStatus::import_chain_malformed;
@@ -166,7 +166,7 @@ ResolvedReference resolve_import_reference(const Package& package,
     std::size_t matches = 0U;
     std::uint32_t found_export = 0U;
     for (std::uint32_t export_index = 0U;
-         export_index < registered->package->exports.entries().size(); ++export_index) {
+         export_index < registered->package->exports.size(); ++export_index) {
         const ValueResult<std::string> export_path = resolve_object_path(
             *registered->package, static_cast<std::int32_t>(export_index + 1U), registered->path);
         if (!export_path) {
@@ -220,8 +220,8 @@ ResolvedReference resolve_reference(const Package& package, const SchemaPackageR
                                     std::int32_t object_reference,
                                     const SchemaResolutionEnvironment* environment) {
     ResolvedReference failure;
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
     const PackageIndexClassification classified =
         classify_package_index_for(package, object_reference);
     if (!classified.valid) {

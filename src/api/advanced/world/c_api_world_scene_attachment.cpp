@@ -90,7 +90,7 @@ uasset_status uasset_package_query_scene_component_attachment_chain(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (export_index >= package->package.exports.entries().size()) {
+            if (export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             SceneAttachmentResult result;

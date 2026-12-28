@@ -11,6 +11,7 @@
 #include <stdexcept>
 
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_options.h"
 #include "api/common/c_api_parse_limits_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "core/parse_limits.h"

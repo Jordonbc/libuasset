@@ -5,6 +5,7 @@
 #include <libuasset/advanced/package/summary_metadata.h>
 
 #include "api/common/c_api_internal.h"
+#include "package/package_writer.h"
 
 namespace {
 

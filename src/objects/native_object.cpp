@@ -480,7 +480,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object_classified(const Package&
                                                                   const SchemaRegistry* registry,
                                                                   bool duplicate_archive) {
     out_failure = NativeDecodeFailure::none;
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         out_failure = NativeDecodeFailure::invalid_argument;
         return std::unexpected(

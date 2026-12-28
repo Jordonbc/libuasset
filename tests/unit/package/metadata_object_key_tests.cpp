@@ -91,11 +91,11 @@ void append_fstring(std::vector<std::uint8_t>& out, const char* text, bool swapp
 
 libuasset::NameTable make_names() {
     libuasset::NameTable names;
-    names.entries().resize(GNameCount);
-    names.entries()[GNameNone].name = libuasset::FString::from_ascii("None");
-    names.entries()[GNamePackage].name = libuasset::FString::from_ascii("Package");
-    names.entries()[GNameAsset].name = libuasset::FString::from_ascii("Asset");
-    names.entries()[GNameLegacyPath].name = libuasset::FString::from_ascii("LegacyPath");
+    names.resize(GNameCount);
+    names[GNameNone].name = libuasset::FString::from_ascii("None");
+    names[GNamePackage].name = libuasset::FString::from_ascii("Package");
+    names[GNameAsset].name = libuasset::FString::from_ascii("Asset");
+    names[GNameLegacyPath].name = libuasset::FString::from_ascii("LegacyPath");
     return names;
 }
 

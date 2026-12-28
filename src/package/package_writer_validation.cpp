@@ -238,14 +238,14 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
         return used_status;
     }
     const std::uint64_t export_row_wire_size =
-        final_exports.entries().empty()
+        final_exports.empty()
             ? 0U
-            : blobs.exports_placeholder.size() / final_exports.entries().size();
+            : blobs.exports_placeholder.size() / final_exports.size();
     const auto export_field_offset = [&](std::size_t index, std::uint64_t field_offset) {
         return offsets.export_offset + index * export_row_wire_size + field_offset;
     };
-    for (std::size_t index = 0U; index < final_exports.entries().size(); ++index) {
-        const ExportEntry& entry = final_exports.entries()[index];
+    for (std::size_t index = 0U; index < final_exports.size(); ++index) {
+        const ExportEntry& entry = final_exports[index];
         if (!resolve_name_ref(package, entry.object_name).has_value()) {
             return std::unexpected(
                 write_validation_error("Final export references an out-of-range object name",
@@ -280,9 +280,9 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
                                    "summary.total_header_size",
                                    summary.has_saved_hash ? summary.saved_hash_offset + 20U : 0U));
     }
-    if (summary.name_count != static_cast<std::int32_t>(package.names.entries().size()) ||
-        summary.import_count != static_cast<std::int32_t>(package.imports.entries().size()) ||
-        summary.export_count != static_cast<std::int32_t>(final_exports.entries().size())) {
+    if (summary.name_count != static_cast<std::int32_t>(package.names.size()) ||
+        summary.import_count != static_cast<std::int32_t>(package.imports.size()) ||
+        summary.export_count != static_cast<std::int32_t>(final_exports.size())) {
         return std::unexpected(write_validation_error(
             "Final summary table counts disagree with emitted tables", "summary.counts",
             package.summary_range.end >= 4U * sizeof(std::uint32_t)
@@ -396,9 +396,9 @@ Status validate_final_write_invariants(const Package& package, const PackageSumm
     std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges;
     const bool stores_script =
         summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-    for (std::size_t export_index = 0U; export_index < final_exports.entries().size();
+    for (std::size_t export_index = 0U; export_index < final_exports.size();
          ++export_index) {
-        const ExportEntry& entry = final_exports.entries()[export_index];
+        const ExportEntry& entry = final_exports[export_index];
         const std::string export_path = "export-table.export[" + std::to_string(export_index) + "]";
         if (entry.serial_offset < 0 || entry.serial_size < 0) {
             return std::unexpected(

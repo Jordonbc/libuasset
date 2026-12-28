@@ -102,7 +102,7 @@ uasset_status uasset_package_decode_level_reflected_actors_with_context(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (level_export_index >= package->package.exports.entries().size()) {
+            if (level_export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             const ValueResult<LevelActorListDecode> decoded =
@@ -134,7 +134,7 @@ uasset_status uasset_package_query_level_actor_membership(const uasset_package* 
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (level_export_index >= package->package.exports.entries().size()) {
+            if (level_export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             if (!accept_input_size(out->struct_size, sizeof(*out))) {
@@ -224,7 +224,7 @@ uasset_status uasset_package_query_actor_containment_with_context(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (actor_export_index >= package->package.exports.entries().size()) {
+            if (actor_export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             if (!accept_input_size(out->struct_size, sizeof(*out))) {
@@ -269,7 +269,7 @@ uasset_status uasset_package_query_component_owner_with_context(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (component_export_index >= package->package.exports.entries().size()) {
+            if (component_export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             if (!accept_input_size(out->struct_size, sizeof(*out))) {
@@ -313,7 +313,7 @@ uasset_status uasset_package_resolve_actor_root_component_with_context(
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (actor_export_index >= package->package.exports.entries().size()) {
+            if (actor_export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             if (!accept_input_size(out->struct_size, sizeof(*out))) {
@@ -350,7 +350,7 @@ uasset_status uasset_package_decode_scene_component_fields(const uasset_package*
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Package and output are required");
             }
-            if (export_index >= package->package.exports.entries().size()) {
+            if (export_index >= package->package.exports.size()) {
                 return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
             }
             const ValueResult<SceneComponentFieldsDecode> decoded =

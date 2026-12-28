@@ -15,8 +15,6 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GSection = "property-tag";
-constexpr std::uint8_t kRootControlMaskOverridden = 0x02U;
-constexpr std::uint8_t kMaxOverriddenPropertyOperation = 6U;
 constexpr std::uint64_t GNameRefWidth = 8U;
 
 Error stream_encode_error(ErrorCategory category, const char* message) {
@@ -70,7 +68,7 @@ encode_tagged_stream(const TaggedStreamInput& input, const PropertyTagEncodingCo
                                 "Root control is unavailable for this stream/version"));
     }
     if (input.root_control.has_overridden_operation &&
-        input.root_control.overridden_property_operation > kMaxOverriddenPropertyOperation) {
+        input.root_control.overridden_property_operation > GMaxOverriddenPropertyOperation) {
         return std::unexpected(stream_encode_error(
             ErrorCategory::invalid_argument, "Root OverriddenPropertyOperation is outside 0..6"));
     }
@@ -103,7 +101,7 @@ encode_tagged_stream(const TaggedStreamInput& input, const PropertyTagEncodingCo
     BinaryWriter prefix(package.byte_swapped);
     if (root_gate) {
         if (input.root_control.has_overridden_operation) {
-            prefix.write_u8(kRootControlMaskOverridden);
+            prefix.write_u8(GRootControlMaskOverridden);
             prefix.write_u8(input.root_control.overridden_property_operation);
         } else {
             prefix.write_u8(0U);

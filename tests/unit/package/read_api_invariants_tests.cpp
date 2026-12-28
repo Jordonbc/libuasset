@@ -179,7 +179,7 @@ void init_structural_error_package(uasset_package& handle) {
     entry.serial_size = kOverlappingExportSize;
     entry.serial_offset = 0;
     entry.first_export_dependency = -1;
-    handle.package.exports.entries().push_back(entry);
+    handle.package.exports.push_back(entry);
 }
 
 /** Verifies validation-report output and error invariants. */

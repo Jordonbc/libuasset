@@ -46,7 +46,7 @@ void swapped_at_boundary() {
         return;
     // A detached synthetic table deliberately puts None at a nonzero
     // index. The programmatic package/read-reopen test uses normal index zero.
-    package->package.names.entries().clear();
+    package->package.names.clear();
     constexpr std::array names{"Value", "IntProperty", "None"};
     for (uint32_t i = 0; i < names.size(); ++i) {
         uint32_t index = UINT32_MAX;

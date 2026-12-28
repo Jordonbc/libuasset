@@ -160,7 +160,7 @@ uasset_status validate_row_request(const uasset_package* package,
                                    const uasset_data_table_rows* rows, uint32_t row_index,
                                    uasset_error* error) {
     if (rows->source_package != &package->package ||
-        rows->export_index >= package->package.exports.entries().size()) {
+        rows->export_index >= package->package.exports.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Row table does not belong to the supplied package", GSection);
     }

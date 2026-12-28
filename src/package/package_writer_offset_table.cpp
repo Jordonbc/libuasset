@@ -72,9 +72,9 @@ struct ExpectedSpan {
 /** Computes original contiguous export payload span. */
 ExpectedSpan original_export_span(const Package& package) {
     ExpectedSpan span;
-    if (package.exports.entries().empty() ||
-        package.original_export_offsets.size() != package.exports.entries().size() ||
-        package.original_export_sizes.size() != package.exports.entries().size() ||
+    if (package.exports.empty() ||
+        package.original_export_offsets.size() != package.exports.size() ||
+        package.original_export_sizes.size() != package.exports.size() ||
         package.summary.total_header_size < 0) {
         return span;
     }
@@ -249,7 +249,7 @@ std::uint64_t required_offset_table_rows(const Package& package, const HeaderBlo
     if (blobs.has_soft_refs_field && !blobs.soft_refs.empty()) {
         ++rows;
     }
-    if (!package.exports.entries().empty()) {
+    if (!package.exports.empty()) {
         ++rows;
     }
     if (has_original_bulk_bytes(package) ||

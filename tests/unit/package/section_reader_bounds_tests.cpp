@@ -100,7 +100,7 @@ libuasset::NameTable make_names() {
     libuasset::NameTable names;
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii("None");
-    names.entries().push_back(std::move(entry));
+    names.push_back(std::move(entry));
     return names;
 }
 

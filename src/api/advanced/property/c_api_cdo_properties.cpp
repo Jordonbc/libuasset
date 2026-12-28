@@ -27,11 +27,11 @@ uasset_status require_cdo_export(const uasset_package* package, std::uint32_t ex
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Package is required", GSection);
     }
     const Package& source = package->package;
-    if (export_index >= source.exports.entries().size()) {
+    if (export_index >= source.exports.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range",
                             GSection);
     }
-    if ((source.exports.entries()[export_index].object_flags & GClassDefaultObjectFlag) == 0U) {
+    if ((source.exports[export_index].object_flags & GClassDefaultObjectFlag) == 0U) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                             "Export is not flagged as a class default object", GSection);
     }

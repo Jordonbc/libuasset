@@ -22,6 +22,7 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_options.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -31,7 +32,7 @@ namespace {
 /** Error section for package lifecycle and summary queries. */
 constexpr const char* GSection = "package";
 /** Allocation-free fallback reported if version text initialization fails. */
-constexpr const char* kFallbackVersion = "unknown";
+constexpr const char* GFallbackVersion = "unknown";
 
 } // namespace
 
@@ -45,7 +46,7 @@ const char* uasset_version_string(void) try {
     static const std::string version_string(libuasset::version);
     return version_string.c_str();
 } catch (...) {
-    return kFallbackVersion;
+    return GFallbackVersion;
 }
 
 const char* uasset_status_name(uasset_status status) {

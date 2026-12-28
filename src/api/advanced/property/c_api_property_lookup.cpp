@@ -117,7 +117,7 @@ uasset_status uasset_package_lookup_export_properties(const uasset_package* pack
                                     "Lookup key must specify between one and four valid criteria",
                                     GSection);
             }
-            const std::vector<libuasset::ExportEntry>& exports = package->package.exports.entries();
+            const libuasset::ExportTable& exports = package->package.exports;
             if (export_index >= exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);

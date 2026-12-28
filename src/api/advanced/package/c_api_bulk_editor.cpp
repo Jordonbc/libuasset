@@ -248,7 +248,7 @@ uasset_status uasset_package_validate_bulk_record(const uasset_package* package,
                                     "Package, record and outputs are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
@@ -274,7 +274,7 @@ uasset_status uasset_package_validate_bulk_record(const uasset_package* package,
             }
             const std::uint64_t payload_size = static_cast<std::uint64_t>(record->size_on_disk);
             if (has_flag(record->flags, libuasset::bulk_flags::kForceInlinePayload)) {
-                const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+                const libuasset::ExportEntry& entry = source.exports[export_index];
                 std::span<const std::uint8_t> payload;
                 if (!source.get_export_payload(export_index, payload)) {
                     return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,

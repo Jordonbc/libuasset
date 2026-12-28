@@ -226,7 +226,7 @@ void test_bulk_region_relocation_on_export_growth() {
     if (!loaded) {
         return;
     }
-    CHECK(loaded->exports.entries().size() == 3);
+    CHECK(loaded->exports.size() == 3);
 
     std::vector<std::uint8_t> original_export0;
     std::vector<std::uint8_t> original_export1;
@@ -288,19 +288,19 @@ void test_bulk_region_relocation_on_export_growth() {
     CHECK(reopened->saved_hash_verified);
     CHECK(reopened->summary.bulk_data_start_offset == static_cast<std::int64_t>(new_bulk_start));
     CHECK(reopened->end_tag_offset == new_end_tag);
-    CHECK(reopened->exports.entries()[0].serial_offset ==
+    CHECK(reopened->exports[0].serial_offset ==
           static_cast<std::int64_t>(new_export0_offset));
-    CHECK(reopened->exports.entries()[0].serial_size ==
+    CHECK(reopened->exports[0].serial_size ==
           static_cast<std::int64_t>(new_export0.size()));
-    CHECK(reopened->exports.entries()[1].serial_offset ==
+    CHECK(reopened->exports[1].serial_offset ==
           static_cast<std::int64_t>(new_export1_offset));
-    CHECK(reopened->exports.entries()[1].serial_size ==
+    CHECK(reopened->exports[1].serial_size ==
           static_cast<std::int64_t>(original_export1.size()));
-    CHECK(reopened->exports.entries()[2].serial_offset ==
+    CHECK(reopened->exports[2].serial_offset ==
           static_cast<std::int64_t>(new_export2_offset));
-    CHECK(reopened->exports.entries()[2].serial_size ==
+    CHECK(reopened->exports[2].serial_size ==
           static_cast<std::int64_t>(original_export2.size()));
-    CHECK(reopened->exports.entries()[0].script_serialization_end_offset ==
+    CHECK(reopened->exports[0].script_serialization_end_offset ==
           static_cast<std::int64_t>(kF5Export0ScriptEndOffset));
 
     std::vector<std::uint8_t> reopened_export0;

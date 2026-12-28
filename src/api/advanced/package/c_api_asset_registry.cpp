@@ -16,7 +16,7 @@ using libuasset::ErrorCategory;
 using libuasset::Package;
 using namespace libuasset::c_api_detail;
 
-constexpr std::uint32_t kBitsPerWord = 32U;
+constexpr std::uint32_t GBitsPerWord = 32U;
 
 /** Reports an invalid asset-registry effective-flag request. */
 uasset_status invalid_request(uasset_error* error, const char* message) {
@@ -51,7 +51,7 @@ uasset_status uasset_package_get_asset_registry_effective_used_in_game(
             switch (kind_bits) {
             case static_cast<BitsetUnderlying>(UASSET_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME):
                 bits = &source.asset_registry.dependency.import_used_in_game;
-                item_count = source.imports.entries().size();
+                item_count = source.imports.size();
                 break;
             case static_cast<BitsetUnderlying>(
                 UASSET_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
@@ -74,7 +74,7 @@ uasset_status uasset_package_get_asset_registry_effective_used_in_game(
                 }
                 const std::int32_t expected_bits = static_cast<std::int32_t>(item_count);
                 const std::size_t expected_words =
-                    (static_cast<std::size_t>(expected_bits) + kBitsPerWord - 1U) / kBitsPerWord;
+                    (static_cast<std::size_t>(expected_bits) + GBitsPerWord - 1U) / GBitsPerWord;
                 if (bits->num_bits != expected_bits || bits->words.size() != expected_words) {
                     return malformed_bits(
                         error, "Asset registry used-in-game TBitArray does not match entry count");

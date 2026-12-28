@@ -12,7 +12,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_object_constants.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/editor_metadata_consistency.h"
 
 struct uasset_semantic_validation_report {
     libuasset::Diagnostics diagnostics;

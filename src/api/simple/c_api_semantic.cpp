@@ -45,9 +45,9 @@ uasset_status uasset_package_get_metadata(uasset_package* package,
             result.effective_package_flags = p.summary.effective_package_flags();
             result.file_version_ue4 = p.summary.versions.ue4;
             result.file_version_ue5 = p.summary.versions.ue5;
-            result.name_count = static_cast<std::uint32_t>(p.names.entries().size());
-            result.import_count = static_cast<std::uint32_t>(p.imports.entries().size());
-            result.export_count = static_cast<std::uint32_t>(p.exports.entries().size());
+            result.name_count = static_cast<std::uint32_t>(p.names.size());
+            result.import_count = static_cast<std::uint32_t>(p.imports.size());
+            result.export_count = static_cast<std::uint32_t>(p.exports.size());
             const std::string package_name = p.summary.package_name.to_utf8();
             const uasset_status status =
                 make_uasset_strings({{&package_name, &result.package_name}}, error);
@@ -79,10 +79,10 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
             std::string path;
             std::string class_path;
             if (is_import) {
-                if (index >= p.imports.entries().size()) {
+                if (index >= p.imports.size()) {
                     return invalid(error, "Import object index is out of range");
                 }
-                const libuasset::ImportEntry& entry = p.imports.entries()[index];
+                const libuasset::ImportEntry& entry = p.imports[index];
                 libuasset::ValueResult<std::string> resolved_name =
                     libuasset::resolve_name_ref(p, entry.object_name);
                 if (!resolved_name) {
@@ -120,10 +120,10 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
                     class_path += *class_name;
                 }
             } else {
-                if (index >= p.exports.entries().size()) {
+                if (index >= p.exports.size()) {
                     return invalid(error, "Export object index is out of range");
                 }
-                const libuasset::ExportEntry& entry = p.exports.entries()[index];
+                const libuasset::ExportEntry& entry = p.exports[index];
                 libuasset::ValueResult<std::string> resolved_name =
                     libuasset::resolve_name_ref(p, entry.object_name);
                 if (!resolved_name) {
@@ -149,7 +149,7 @@ uasset_status uasset_package_get_object_metadata(uasset_package* package, uasset
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.kind = kind_bits;
             result.index = index;
-            result.is_asset = is_export && p.exports.entries()[index].is_asset ? 1U : 0U;
+            result.is_asset = is_export && p.exports[index].is_asset ? 1U : 0U;
             const uasset_status status = make_uasset_strings(
                 {{&name, &result.name}, {&path, &result.path}, {&class_path, &result.class_path}},
                 error);

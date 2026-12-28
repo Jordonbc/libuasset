@@ -238,7 +238,7 @@ uasset_status decode_name_array_field(libuasset::LevelPropertyAccessor& accessor
 uasset_status open_accessor(const uasset_package* package, uint32_t export_index,
                             libuasset::LevelPropertyAccessor& accessor, uasset_error* error) {
     const libuasset::Package& source = package->package;
-    if (export_index >= source.exports.entries().size()) {
+    if (export_index >= source.exports.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range",
                             GWorldObjectsSection);
     }
@@ -263,11 +263,11 @@ uasset_status uasset_package_decode_world_members(const uasset_package* package,
                                     "Package and output are required", GWorldObjectsSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GWorldObjectsSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {

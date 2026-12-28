@@ -19,19 +19,7 @@ constexpr std::uint64_t GTypeNodeBaseWidth = 12U;
 constexpr std::uint64_t GGuidWidth = 16U;
 constexpr std::size_t GMaxTypeTreeDepth = 64U;
 constexpr std::uint64_t GMaxTypeTreeNodes = 1ULL << 16;
-constexpr std::uint8_t kLegacyBoolTrueValue = 1U;
-constexpr std::uint8_t kMaxOverriddenPropertyOperation = GMaxOverriddenPropertyOperation;
-constexpr std::uint8_t kExtensionMaskReserved = GExtensionMaskReserved;
-constexpr std::uint8_t kExtensionMaskOverridable = GExtensionMaskOverridable;
-constexpr std::uint8_t kExtensionMaskExternalObjects = GExtensionMaskExternalObjects;
-constexpr std::uint8_t kExtensionMaskKnown = GExtensionMaskKnown;
-constexpr std::uint8_t kTagFlagHasArrayIndex = GTagFlagHasArrayIndex;
-constexpr std::uint8_t kTagFlagHasPropertyGuid = GTagFlagHasPropertyGuid;
-constexpr std::uint8_t kTagFlagHasExtensions = GTagFlagHasExtensions;
-constexpr std::uint8_t kTagFlagHasBinaryOrNativeSerialize = GTagFlagHasBinaryOrNativeSerialize;
-constexpr std::uint8_t kTagFlagBoolTrue = GTagFlagBoolTrue;
-constexpr std::uint8_t kTagFlagSkippedSerialize = GTagFlagSkippedSerialize;
-constexpr std::uint8_t kTagFlagUnknownMask = GTagFlagUnknownMask;
+constexpr std::uint8_t GLegacyBoolTrueValue = 1U;
 
 Error tag_error(ErrorCategory category, const char* message) {
     return make_error(category, message, GSection);
@@ -166,16 +154,16 @@ Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
         return {};
     }
     const std::uint8_t mask = descriptor.extension_mask;
-    if ((mask & kExtensionMaskReserved) != 0U) {
+    if ((mask & GExtensionMaskReserved) != 0U) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Property extension mask bit 0 is reserved"));
     }
-    if ((mask & static_cast<std::uint8_t>(~kExtensionMaskKnown)) != 0U) {
+    if ((mask & static_cast<std::uint8_t>(~GExtensionMaskKnown)) != 0U) {
         return std::unexpected(
             tag_error(ErrorCategory::invalid_argument, "Property extension mask has unknown bits"));
     }
-    if ((mask & kExtensionMaskOverridable) != 0U) {
-        if (descriptor.overridden_property_operation > kMaxOverriddenPropertyOperation) {
+    if ((mask & GExtensionMaskOverridable) != 0U) {
+        if (descriptor.overridden_property_operation > GMaxOverriddenPropertyOperation) {
             return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                              "OverriddenPropertyOperation is outside 0..6"));
         }
@@ -184,7 +172,7 @@ Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Overridable payload without its extension mask bit"));
     }
-    if ((mask & kExtensionMaskExternalObjects) == 0U && descriptor.experimental_external_objects) {
+    if ((mask & GExtensionMaskExternalObjects) == 0U && descriptor.experimental_external_objects) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "External objects payload without its mask bit"));
     }
@@ -193,11 +181,11 @@ Status validate_extension_block(const PropertyTagDescriptor& descriptor) {
 
 void write_extension_block(BinaryWriter& writer, const PropertyTagDescriptor& descriptor) {
     writer.write_u8(descriptor.extension_mask);
-    if ((descriptor.extension_mask & kExtensionMaskOverridable) != 0U) {
+    if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
         writer.write_u8(descriptor.overridden_property_operation);
         writer.write_bool32(descriptor.experimental_overridable_logic);
     }
-    if ((descriptor.extension_mask & kExtensionMaskExternalObjects) != 0U) {
+    if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
         writer.write_bool32(descriptor.experimental_external_objects);
     }
 }
@@ -206,22 +194,22 @@ std::uint8_t derive_modern_flags(const PropertyTagDescriptor& descriptor,
                                  bool bool_property) noexcept {
     std::uint8_t flags = 0U;
     if (descriptor.has_array_index) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagHasArrayIndex);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagHasArrayIndex);
     }
     if (descriptor.has_property_guid) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagHasPropertyGuid);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagHasPropertyGuid);
     }
     if (descriptor.has_extensions) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagHasExtensions);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagHasExtensions);
     }
     if (descriptor.binary_or_native_serialize) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagHasBinaryOrNativeSerialize);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagHasBinaryOrNativeSerialize);
     }
     if (bool_property && descriptor.bool_true) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagBoolTrue);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagBoolTrue);
     }
     if (descriptor.skipped_serialize) {
-        flags = static_cast<std::uint8_t>(flags | kTagFlagSkippedSerialize);
+        flags = static_cast<std::uint8_t>(flags | GTagFlagSkippedSerialize);
     }
     return flags;
 }
@@ -273,7 +261,7 @@ Status validate_modern_descriptor(const PropertyTagDescriptor& descriptor, const
     if (!extension) {
         return extension;
     }
-    if ((descriptor.flags & kTagFlagUnknownMask) != 0U ||
+    if ((descriptor.flags & GTagFlagUnknownMask) != 0U ||
         (descriptor.flags & static_cast<std::uint8_t>(~0x3FU)) != 0U) {
         return std::unexpected(tag_error(ErrorCategory::invalid_argument,
                                          "Unknown modern property tag flag bits are refused"));
@@ -455,7 +443,7 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
         layout.modern = true;
         layout.has_value_bytes = root_text != "BoolProperty" && !descriptor.skipped_serialize;
         layout.bool_wire_offset = cursor + nodes * GTypeNodeBaseWidth + GInt32Width;
-        layout.bool_wire_mask = root_text == "BoolProperty" ? kTagFlagBoolTrue : 0U;
+        layout.bool_wire_mask = root_text == "BoolProperty" ? GTagFlagBoolTrue : 0U;
         cursor += nodes * GTypeNodeBaseWidth;
         layout.size_field_offset = cursor;
         cursor += GInt32Width;
@@ -468,10 +456,10 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
         }
         if (descriptor.has_extensions) {
             cursor += 1U;
-            if ((descriptor.extension_mask & kExtensionMaskOverridable) != 0U) {
+            if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
                 cursor += 1U + GInt32Width;
             }
-            if ((descriptor.extension_mask & kExtensionMaskExternalObjects) != 0U) {
+            if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
                 cursor += GInt32Width;
             }
         }
@@ -496,7 +484,7 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
         }
     } else if (root_text == "BoolProperty") {
         layout.bool_wire_offset = cursor;
-        layout.bool_wire_mask = kLegacyBoolTrueValue;
+        layout.bool_wire_mask = GLegacyBoolTrueValue;
         cursor += 1U;
     } else if (root_text == "ByteProperty" || root_text == "EnumProperty") {
         cursor += GNameRefWidth;
@@ -521,10 +509,10 @@ Status compute_layout(const PropertyTagDescriptor& descriptor,
     if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
         cursor += 1U;
         if (descriptor.has_extensions) {
-            if ((descriptor.extension_mask & kExtensionMaskOverridable) != 0U) {
+            if ((descriptor.extension_mask & GExtensionMaskOverridable) != 0U) {
                 cursor += 1U + GInt32Width;
             }
-            if ((descriptor.extension_mask & kExtensionMaskExternalObjects) != 0U) {
+            if ((descriptor.extension_mask & GExtensionMaskExternalObjects) != 0U) {
                 cursor += GInt32Width;
             }
         }
@@ -644,7 +632,7 @@ ValueResult<PropertyTagLayout> encode_property_tag(const PropertyTagDescriptor& 
                 writer.write_guid(descriptor.legacy_struct_guid);
             }
         } else if (root_text == "BoolProperty") {
-            writer.write_u8(descriptor.bool_true ? kLegacyBoolTrueValue : 0U);
+            writer.write_u8(descriptor.bool_true ? GLegacyBoolTrueValue : 0U);
         } else if (root_text == "ByteProperty" || root_text == "EnumProperty") {
             writer.write_name_ref(descriptor.legacy_enum_name);
         } else if (root_text == "ArrayProperty" &&

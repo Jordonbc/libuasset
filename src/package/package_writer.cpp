@@ -30,11 +30,11 @@ namespace libuasset {
 namespace {
 
 /** Serialized package file tag size in bytes. */
-constexpr std::uint64_t kPackageFileTagSize = sizeof(std::uint32_t);
+constexpr std::uint64_t GPackageFileTagSize = sizeof(std::uint32_t);
 /** Extra capacity reserved beyond the end tag when assembling output. */
-constexpr std::size_t kOutputReserveSlack = 1024U;
+constexpr std::size_t GOutputReserveSlack = 1024U;
 /** Sentinel marking an absent optional offset. */
-constexpr std::int64_t kAbsentOffset = -1;
+constexpr std::int64_t GAbsentOffset = -1;
 /** Ensures every write failure carries a structured offset and atomic flag. */
 ValueResult<WriteResult> finalize_write_error(ValueResult<WriteResult> result) {
     if (result)
@@ -111,7 +111,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             "Authored package trailer requires the PayloadTocOffset summary field", "trailer"));
     }
     if (!source) {
-        summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
+        summary.data_resource_offset = static_cast<std::int32_t>(GAbsentOffset);
     }
     summary.compression_flags = 0;
     summary.compressed_chunks.clear();
@@ -172,7 +172,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
 
     // Prepare export table entries and tail layout.
     ExportTable final_exports = package.exports;
-    std::vector<std::span<const std::uint8_t>> payloads(final_exports.entries().size());
+    std::vector<std::span<const std::uint8_t>> payloads(final_exports.size());
     for (std::size_t index = 0; index < payloads.size(); ++index) {
         status = get_payload_span(package, index, payloads[index]);
         if (!status) {
@@ -251,27 +251,27 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     std::int64_t new_payload_toc_offset = summary.payload_toc_offset;
 
     if (preserve_tail_positions) {
-        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
-            final_exports.entries()[index].serial_offset = package.original_export_offsets[index];
-            final_exports.entries()[index].serial_size =
+        for (std::size_t index = 0; index < final_exports.size(); ++index) {
+            final_exports[index].serial_offset = package.original_export_offsets[index];
+            final_exports[index].serial_size =
                 pinned_shrink == index ? static_cast<std::int64_t>(payloads[index].size())
                                        : package.original_export_sizes[index];
             if (payloads[index].size() !=
-                static_cast<std::size_t>(final_exports.entries()[index].serial_size)) {
+                static_cast<std::size_t>(final_exports[index].serial_size)) {
                 return std::unexpected(
                     make_error(ErrorCategory::internal_error, "Export payload size mismatch"));
             }
         }
         final_exports_end = new_header_size;
-        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
-            if (final_exports.entries()[index].serial_offset < 0 ||
-                final_exports.entries()[index].serial_size < 0) {
+        for (std::size_t index = 0; index < final_exports.size(); ++index) {
+            if (final_exports[index].serial_offset < 0 ||
+                final_exports[index].serial_size < 0) {
                 return std::unexpected(
                     make_error(ErrorCategory::preservation, "Preserved export range is invalid"));
             }
             const std::uint64_t end =
-                static_cast<std::uint64_t>(final_exports.entries()[index].serial_offset) +
-                static_cast<std::uint64_t>(final_exports.entries()[index].serial_size);
+                static_cast<std::uint64_t>(final_exports[index].serial_offset) +
+                static_cast<std::uint64_t>(final_exports[index].serial_size);
             if (end > final_exports_end) {
                 final_exports_end = end;
             }
@@ -282,19 +282,19 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         new_end_tag_offset = package.end_tag_offset;
         if (package.trailer_override) {
             new_payload_toc_offset =
-                output_trailer ? static_cast<std::int64_t>(new_end_tag_offset + kPackageFileTagSize)
-                               : kAbsentOffset;
+                output_trailer ? static_cast<std::int64_t>(new_end_tag_offset + GPackageFileTagSize)
+                               : GAbsentOffset;
         } else if (package.has_trailer) {
             new_payload_toc_offset = package.summary.payload_toc_offset;
         } else {
             new_payload_toc_offset = package.summary.payload_toc_offset <= 0
                                          ? package.summary.payload_toc_offset
-                                         : kAbsentOffset;
+                                         : GAbsentOffset;
         }
     } else {
         std::uint64_t cursor = new_header_size;
         bool any_export_moved_or_resized = false;
-        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
+        for (std::size_t index = 0; index < final_exports.size(); ++index) {
             const std::uint64_t size = payloads[index].size();
             if (cursor > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) ||
                 size >
@@ -309,8 +309,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                  static_cast<std::uint64_t>(package.original_export_sizes[index]) != size)) {
                 any_export_moved_or_resized = true;
             }
-            final_exports.entries()[index].serial_offset = static_cast<std::int64_t>(cursor);
-            final_exports.entries()[index].serial_size = static_cast<std::int64_t>(size);
+            final_exports[index].serial_offset = static_cast<std::int64_t>(cursor);
+            final_exports[index].serial_size = static_cast<std::int64_t>(size);
             cursor += size;
         }
         const std::uint64_t exports_end = cursor;
@@ -414,10 +414,10 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         new_end_tag_offset = new_bulk_start + bulk_region.size();
         if (output_trailer) {
             new_payload_toc_offset =
-                static_cast<std::int64_t>(new_end_tag_offset + kPackageFileTagSize);
+                static_cast<std::int64_t>(new_end_tag_offset + GPackageFileTagSize);
         } else {
             new_payload_toc_offset = package.trailer_override || summary.payload_toc_offset > 0
-                                         ? kAbsentOffset
+                                         ? GAbsentOffset
                                          : summary.payload_toc_offset;
         }
     }
@@ -594,8 +594,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
 
     // Build output body.
     std::vector<std::uint8_t> output;
-    output.reserve(static_cast<std::size_t>(new_end_tag_offset) + kPackageFileTagSize +
-                   kOutputReserveSlack);
+    output.reserve(static_cast<std::size_t>(new_end_tag_offset) + GPackageFileTagSize +
+                   GOutputReserveSlack);
     output.insert(output.end(), header.begin(), header.end());
 
     BinaryWriter tag_writer(swapped);
@@ -614,9 +614,9 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         output.insert(output.end(),
                       package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_header_size),
                       package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_end_tag));
-        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
-            const std::int64_t offset = final_exports.entries()[index].serial_offset;
-            const std::int64_t size = final_exports.entries()[index].serial_size;
+        for (std::size_t index = 0; index < final_exports.size(); ++index) {
+            const std::int64_t offset = final_exports[index].serial_offset;
+            const std::int64_t size = final_exports[index].serial_size;
             if (offset < 0 || size < 0 || static_cast<std::uint64_t>(offset) < new_header_size ||
                 static_cast<std::uint64_t>(offset) + static_cast<std::uint64_t>(size) >
                     output.size()) {
@@ -677,9 +677,9 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                           package.original_bytes.end());
         }
     } else {
-        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
+        for (std::size_t index = 0; index < final_exports.size(); ++index) {
             const std::uint64_t expected =
-                static_cast<std::uint64_t>(final_exports.entries()[index].serial_offset);
+                static_cast<std::uint64_t>(final_exports[index].serial_offset);
             if (output.size() != expected) {
                 return std::unexpected(
                     make_error(ErrorCategory::internal_error, "Export offset assembly mismatch"));

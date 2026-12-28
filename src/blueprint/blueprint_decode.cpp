@@ -16,64 +16,64 @@ namespace {
 using namespace blueprint_wire;
 
 /** Pre-EDGRAPHPINTYPE_SERIALIZATION layouts are not specified. */
-constexpr std::int32_t kMinSupportedUe4Version = 324;
+constexpr std::int32_t GMinSupportedUe4Version = 324;
 /** bIsMap and bIsSet legacy container flags required this Blueprints version. */
-constexpr std::int32_t kLegacyAdvancedContainerBlueprintsVersion = 6;
+constexpr std::int32_t GLegacyAdvancedContainerBlueprintsVersion = 6;
 /** FFrameworkObjectVersion where ContainerType became a one-byte enum. */
-constexpr std::int32_t kPinContainerTypeFrameworkVersion = 26;
+constexpr std::int32_t GPinContainerTypeFrameworkVersion = 26;
 /** FFrameworkObjectVersion where pin category names became FName. */
-constexpr std::int32_t kPinsStoreFNameFrameworkVersion = 31;
+constexpr std::int32_t GPinsStoreFNameFrameworkVersion = 31;
 /** VER_UE4_MEMBERREFERENCE_IN_PINTYPE. */
-constexpr std::int32_t kMemberReferenceUe4Version = 355;
+constexpr std::int32_t GMemberReferenceUe4Version = 355;
 /** VER_UE4_SERIALIZE_PINTYPE_CONST. */
-constexpr std::int32_t kSerializePinTypeConstUe4Version = 456;
+constexpr std::int32_t GSerializePinTypeConstUe4Version = 456;
 /** FReleaseObjectVersion::PinTypeIncludesUObjectWrapperFlag. */
-constexpr std::int32_t kPinTypeUObjectWrapperReleaseVersion = 32;
+constexpr std::int32_t GPinTypeUObjectWrapperReleaseVersion = 32;
 /** FUE5ReleaseStreamObjectVersion single-precision flag gate. */
-constexpr std::int32_t kSinglePrecisionUe5ReleaseVersion = 36;
+constexpr std::int32_t GSinglePrecisionUe5ReleaseVersion = 36;
 /** FUE5ReleaseStreamObjectVersion::BlueprintPinsUseRealNumbers. */
-constexpr std::int32_t kBlueprintPinsUseRealNumbersUe5ReleaseVersion = 29;
+constexpr std::int32_t GBlueprintPinsUseRealNumbersUe5ReleaseVersion = 29;
 /** FileVersionUE4::ADDED_SOFT_OBJECT_PATH. */
-constexpr std::int32_t kAddedSoftObjectPathUe4Version = 514;
+constexpr std::int32_t GAddedSoftObjectPathUe4Version = 514;
 
 /** Legacy pin category names mapped by load-time version fixups. */
-constexpr const char* kCategoryDouble = "double";
-constexpr const char* kCategoryFloat = "float";
-constexpr const char* kCategoryReal = "real";
-constexpr const char* kCategoryAsset = "asset";
-constexpr const char* kCategoryAssetClass = "assetclass";
-constexpr const char* kCategorySoftObject = "softobject";
-constexpr const char* kCategorySoftClass = "softclass";
+constexpr const char* GCategoryDouble = "double";
+constexpr const char* GCategoryFloat = "float";
+constexpr const char* GCategoryReal = "real";
+constexpr const char* GCategoryAsset = "asset";
+constexpr const char* GCategoryAssetClass = "assetclass";
+constexpr const char* GCategorySoftObject = "softobject";
+constexpr const char* GCategorySoftClass = "softclass";
 
 /** EPinContainerType wire values. */
-constexpr std::uint8_t kContainerNone = 0;
-constexpr std::uint8_t kContainerArray = 1;
-constexpr std::uint8_t kContainerSet = 2;
-constexpr std::uint8_t kContainerMap = 3;
+constexpr std::uint8_t GContainerNone = 0;
+constexpr std::uint8_t GContainerArray = 1;
+constexpr std::uint8_t GContainerSet = 2;
+constexpr std::uint8_t GContainerMap = 3;
 
 /** Maximum entries accepted in one pin reference array. */
-constexpr std::uint64_t kMaxPinRefEntries = 65536U;
+constexpr std::uint64_t GMaxPinRefEntries = 65536U;
 /** Minimum bytes per pin reference array entry (the null marker). */
-constexpr std::uint64_t kMinPinRefEntryBytes = 4U;
+constexpr std::uint64_t GMinPinRefEntryBytes = 4U;
 
 /**
  * Applies documented load-time category name fixups for older packages.
  */
 std::string normalize_pin_category(const std::string& stored, const BlueprintFormat& format) {
-    if (format.ue5_release_stream_version < kBlueprintPinsUseRealNumbersUe5ReleaseVersion) {
-        if (stored == kCategoryDouble) {
-            return kCategoryReal;
+    if (format.ue5_release_stream_version < GBlueprintPinsUseRealNumbersUe5ReleaseVersion) {
+        if (stored == GCategoryDouble) {
+            return GCategoryReal;
         }
-        if (stored == kCategoryFloat) {
-            return kCategoryDouble;
+        if (stored == GCategoryFloat) {
+            return GCategoryDouble;
         }
     }
-    if (format.file_version_ue4 < kAddedSoftObjectPathUe4Version) {
-        if (stored == kCategoryAsset) {
-            return kCategorySoftObject;
+    if (format.file_version_ue4 < GAddedSoftObjectPathUe4Version) {
+        if (stored == GCategoryAsset) {
+            return GCategorySoftObject;
         }
-        if (stored == kCategoryAssetClass) {
-            return kCategorySoftClass;
+        if (stored == GCategoryAssetClass) {
+            return GCategorySoftClass;
         }
     }
     return stored;
@@ -147,7 +147,7 @@ decode_terminal_type(BinaryReader& reader, const Package& package, const Bluepri
     }
     result.is_weak_pointer = flag;
 
-    if (format.release_object_version >= kPinTypeUObjectWrapperReleaseVersion) {
+    if (format.release_object_version >= GPinTypeUObjectWrapperReleaseVersion) {
         const Status wrapper_status = read_bool_field(reader, "bTerminalIsUObjectWrapper", flag);
         if (!wrapper_status) {
             return std::unexpected(wrapper_status.error());
@@ -165,7 +165,7 @@ Status decode_legacy_container(BinaryReader& reader, const Package& package,
     bool is_map = false;
     bool is_set = false;
     bool is_array = false;
-    if (format.blueprints_object_version >= kLegacyAdvancedContainerBlueprintsVersion) {
+    if (format.blueprints_object_version >= GLegacyAdvancedContainerBlueprintsVersion) {
         const Status map_status = read_bool_field(reader, "bIsMap", is_map);
         if (!map_status) {
             return map_status;
@@ -189,13 +189,13 @@ Status decode_legacy_container(BinaryReader& reader, const Package& package,
         return array_status;
     }
     if (is_map) {
-        result.container_type = kContainerMap;
+        result.container_type = GContainerMap;
     } else if (is_set) {
-        result.container_type = kContainerSet;
+        result.container_type = GContainerSet;
     } else if (is_array) {
-        result.container_type = kContainerArray;
+        result.container_type = GContainerArray;
     } else {
-        result.container_type = kContainerNone;
+        result.container_type = GContainerNone;
     }
     return {};
 }
@@ -243,7 +243,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
                                                                std::span<const std::uint8_t> data,
                                                                const BlueprintFormat& format,
                                                                std::size_t& out_consumed) {
-    if (format.file_version_ue4 < kMinSupportedUe4Version) {
+    if (format.file_version_ue4 < GMinSupportedUe4Version) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "FEdGraphPinType serialization before UE4 324 is unsupported", GBlueprintSection));
@@ -251,7 +251,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
 
     BinaryReader reader(data, format.swapped);
     DecodedBlueprintPinType result;
-    const bool use_fname = format.framework_object_version >= kPinsStoreFNameFrameworkVersion;
+    const bool use_fname = format.framework_object_version >= GPinsStoreFNameFrameworkVersion;
     result.pin_category_is_fname = use_fname;
 
     ValueResult<std::string> category =
@@ -286,20 +286,20 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
     result.pin_sub_category_object = object_ref;
     result.has_pin_sub_category_object = object_ref != 0;
 
-    if (format.framework_object_version >= kPinContainerTypeFrameworkVersion) {
+    if (format.framework_object_version >= GPinContainerTypeFrameworkVersion) {
         std::uint8_t container_type = 0;
         const Status container_status = read_u8_field(reader, "ContainerType", container_type);
         if (!container_status) {
             return std::unexpected(container_status.error());
         }
-        if (container_type > kContainerMap) {
+        if (container_type > GContainerMap) {
             return std::unexpected(
                 make_error(ErrorCategory::malformed_property,
                            "ContainerType " + std::to_string(container_type) + " is not 0..3",
                            GBlueprintSection, reader.position() - 1U));
         }
         result.container_type = container_type;
-        if (container_type == kContainerMap) {
+        if (container_type == GContainerMap) {
             ValueResult<DecodedBlueprintTerminalType> terminal =
                 decode_terminal_type(reader, package, format);
             if (!terminal) {
@@ -328,7 +328,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
     }
     result.is_weak_pointer = flag;
 
-    if (format.file_version_ue4 >= kMemberReferenceUe4Version) {
+    if (format.file_version_ue4 >= GMemberReferenceUe4Version) {
         std::int32_t parent_ref = 0;
         const std::uint64_t parent_offset = reader.position();
         const Status parent_status = read_i32_field(reader, "MemberParent", parent_ref);
@@ -355,7 +355,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
         result.member_guid = member_guid;
     }
 
-    if (format.file_version_ue4 >= kSerializePinTypeConstUe4Version) {
+    if (format.file_version_ue4 >= GSerializePinTypeConstUe4Version) {
         const Status const_status = read_bool_field(reader, "bIsConst", flag);
         if (!const_status) {
             return std::unexpected(const_status.error());
@@ -363,7 +363,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
         result.is_const = flag;
     }
 
-    if (format.release_object_version >= kPinTypeUObjectWrapperReleaseVersion) {
+    if (format.release_object_version >= GPinTypeUObjectWrapperReleaseVersion) {
         const Status wrapper_status = read_bool_field(reader, "bIsUObjectWrapper", flag);
         if (!wrapper_status) {
             return std::unexpected(wrapper_status.error());
@@ -371,7 +371,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
         result.is_uobject_wrapper = flag;
     }
 
-    if (format.ue5_release_stream_version >= kSinglePrecisionUe5ReleaseVersion) {
+    if (format.ue5_release_stream_version >= GSinglePrecisionUe5ReleaseVersion) {
         const Status precision_status =
             read_bool_field(reader, "bSerializeAsSinglePrecisionFloat", flag);
         if (!precision_status) {
@@ -415,7 +415,7 @@ decode_blueprint_pin_ref_array(const Package& package, std::span<const std::uint
     const std::uint64_t count64 = static_cast<std::uint64_t>(count);
     const std::size_t max_entries =
         libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
-                                 static_cast<std::size_t>(kMaxPinRefEntries));
+                                 static_cast<std::size_t>(GMaxPinRefEntries));
     if (count64 > max_entries) {
         return std::unexpected(libuasset::bounded_limit_error(
             ErrorCategory::unsupported_operation,
@@ -423,7 +423,7 @@ decode_blueprint_pin_ref_array(const Package& package, std::span<const std::uint
                 " exceeds the configured entry cap",
             GBlueprintSection, reader.position(), "pin_ref_array", max_entries));
     }
-    if (count64 > reader.remaining() / kMinPinRefEntryBytes) {
+    if (count64 > reader.remaining() / GMinPinRefEntryBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Pin reference array count " + std::to_string(count) +
                                               " exceeds remaining input for minimum entries",

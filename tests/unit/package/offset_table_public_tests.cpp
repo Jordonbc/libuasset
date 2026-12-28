@@ -242,10 +242,10 @@ void test_spot_refuses_changed_header() {
         libuasset::ValueResult<libuasset::Package> package =
             libuasset::load_package_from_memory(bytes, open_options);
         CHECK(package.has_value());
-        if (!package || package->names.entries().empty()) {
+        if (!package || package->names.empty()) {
             return;
         }
-        package->names.entries().front().name = libuasset::FString::from_ascii(name);
+        package->names[0].name = libuasset::FString::from_ascii(name);
         CHECK(package->set_export_payload(kFirstExport, replacement, 0, 0).has_value());
         libuasset::WriteOptions options;
         options.verify_after_write = false;

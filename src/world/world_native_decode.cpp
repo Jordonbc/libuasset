@@ -9,6 +9,7 @@
 #include "format/binary_io.h"
 #include "package/package_lookup.h"
 #include "package/package_tables.h"
+#include "world/world_package_reference.h"
 
 namespace libuasset {
 
@@ -27,19 +28,10 @@ constexpr std::size_t GTransformRotationCount = 4U;
 constexpr std::size_t GTransformTranslationCount = 3U;
 constexpr std::size_t GTransformScaleCount = 3U;
 
-Status validate_reference(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classified = classify_package_index_for(package, index);
-    if (!classified.valid) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "World/level package index is out of range", GSection));
-    }
-    return {};
-}
-
 } // namespace
 
 Status require_world_export(const Package& package, std::uint32_t export_index) {
-    const auto& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
@@ -57,11 +49,11 @@ Status require_world_export(const Package& package, std::uint32_t export_index) 
 }
 
 Status validate_world_prefix_offsets(const Package& package, std::uint32_t export_index) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
         !entry.has_script_offsets) {
         return std::unexpected(
@@ -83,7 +75,7 @@ ValueResult<WorldPrefixDecode> decode_world_prefix(const Package& package,
     if (!world) {
         return std::unexpected(world.error());
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
         !entry.has_script_offsets) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -133,7 +125,7 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
     if (!world) {
         return std::unexpected(world.error());
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     std::span<const std::uint8_t> payload;
     if (!package.get_export_payload(export_index, payload)) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -164,7 +156,8 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "UWorld PersistentLevel is truncated", GSection));
     }
-    const Status persistent_status = validate_reference(package, persistent_level);
+    const Status persistent_status =
+        validate_world_package_reference(package, persistent_level, "World/level", GSection);
     if (!persistent_status) {
         return std::unexpected(persistent_status.error());
     }
@@ -193,7 +186,8 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                                   "UWorld Levels array is truncated", GSection));
             }
-            const Status level_status = validate_reference(package, level_ref);
+            const Status level_status =
+                validate_world_package_reference(package, level_ref, "World/level", GSection);
             if (!level_status) {
                 return std::unexpected(level_status.error());
             }
@@ -205,7 +199,8 @@ ValueResult<WorldNativePrefixDecoded> decode_world_native_prefix(const Package& 
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "UWorld CurrentLevel is truncated", GSection));
         }
-        const Status current_status = validate_reference(package, current_level);
+        const Status current_status =
+            validate_world_package_reference(package, current_level, "World/level", GSection);
         if (!current_status) {
             return std::unexpected(current_status.error());
         }

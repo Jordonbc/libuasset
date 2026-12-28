@@ -64,22 +64,22 @@ void add_object_class_import(libuasset::Package& package, std::int32_t& out_clas
     for (std::size_t position = 0U; position < 4U; ++position) {
         libuasset::NameEntry name_entry;
         name_entry.name = libuasset::FString::from_ascii(added_names[position]);
-        name_indices[position] = static_cast<std::uint32_t>(package.names.entries().size());
-        package.names.entries().push_back(std::move(name_entry));
+        name_indices[position] = static_cast<std::uint32_t>(package.names.size());
+        package.names.push_back(std::move(name_entry));
     }
     libuasset::ImportEntry package_import;
     package_import.class_package =
         libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
     package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(name_indices[1]), 0};
     package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
-    package.imports.entries().push_back(package_import);
+    package.imports.push_back(package_import);
     libuasset::ImportEntry object_import;
     object_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
     object_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(name_indices[2]), 0};
     object_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(name_indices[3]), 0};
     object_import.outer_index = -1;
-    package.imports.entries().push_back(object_import);
-    out_class_index = -static_cast<std::int32_t>(package.imports.entries().size());
+    package.imports.push_back(object_import);
+    out_class_index = -static_cast<std::int32_t>(package.imports.size());
 }
 
 libuasset::Package make_package(std::vector<std::uint8_t> payload, std::uint32_t name_count = 9U,
@@ -95,7 +95,7 @@ libuasset::Package make_package(std::vector<std::uint8_t> payload, std::uint32_t
         libuasset::NameEntry entry;
         entry.name = libuasset::FString::from_ascii(
             index < 9U ? fixed_names[index] : ("N" + std::to_string(index)).c_str());
-        package.names.entries().push_back(std::move(entry));
+        package.names.push_back(std::move(entry));
     }
     libuasset::ExportEntry export_entry;
     std::int32_t class_index = 0;
@@ -107,7 +107,7 @@ libuasset::Package make_package(std::vector<std::uint8_t> payload, std::uint32_t
     export_entry.script_serialization_start_offset = 0;
     export_entry.script_serialization_end_offset =
         set_script ? static_cast<std::int64_t>(payload.size()) : 0;
-    package.exports.entries().push_back(export_entry);
+    package.exports.push_back(export_entry);
     package.export_payload_overrides.resize(1U);
     package.export_payload_overrides[0] = std::move(payload);
     return package;
@@ -233,7 +233,7 @@ void test_duplicate_lazy_guid_annotations() {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         libuasset::NameEntry entry;
         entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
-        package.names.entries().push_back(std::move(entry));
+        package.names.push_back(std::move(entry));
     }
     std::int32_t class_index = 0;
     add_object_class_import(package, class_index);
@@ -251,7 +251,7 @@ void test_duplicate_lazy_guid_annotations() {
         entry.has_script_offsets = true;
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-        package.exports.entries().push_back(entry);
+        package.exports.push_back(entry);
         package.export_payload_overrides.emplace_back(payload);
     }
     CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
@@ -274,7 +274,7 @@ void test_cdo_lazy_marker_is_not_scanned() {
     for (std::uint32_t index = 0U; index < 3U; ++index) {
         libuasset::NameEntry entry;
         entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
-        package.names.entries().push_back(std::move(entry));
+        package.names.push_back(std::move(entry));
     }
     std::int32_t class_index = 0;
     add_object_class_import(package, class_index);
@@ -292,7 +292,7 @@ void test_cdo_lazy_marker_is_not_scanned() {
     entry.has_script_offsets = true;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-    package.exports.entries().push_back(entry);
+    package.exports.push_back(entry);
     package.export_payload_overrides.emplace_back(payload);
     CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
     for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {

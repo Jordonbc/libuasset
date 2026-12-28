@@ -11,7 +11,7 @@ namespace libuasset {
 
 namespace {
 
-constexpr const char* kNumericSection = "numeric-property";
+constexpr const char* GNumericSection = "numeric-property";
 
 void transfer_scalar(const void* src, void* dst, std::size_t width, bool swapped) {
     std::array<std::uint8_t, sizeof(std::uint64_t)> bytes{};
@@ -63,7 +63,7 @@ ValueResult<NumericValue> decode_numeric_scalar(const NumericType& type, bool sw
                                                 std::span<const std::uint8_t> wire) {
     if (wire.size() != type.width) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Wrong scalar wire width", kNumericSection));
+                                          "Wrong scalar wire width", GNumericSection));
     }
     NumericValue result{};
     select_member(result, type.kind);
@@ -76,11 +76,11 @@ Status encode_numeric_scalar(const NumericType& type, bool swapped, const Numeri
     if (value.kind != type.kind) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Replacement numeric kind does not match the tag",
-                                          kNumericSection));
+                                          GNumericSection));
     }
     if (wire.size() != type.width) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Wrong scalar output width", kNumericSection));
+                                          "Wrong scalar output width", GNumericSection));
     }
     transfer_scalar(&value.value, wire.data(), type.width, swapped);
     return {};

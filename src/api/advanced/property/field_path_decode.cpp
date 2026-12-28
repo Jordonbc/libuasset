@@ -46,7 +46,7 @@ uasset_reference_kind reference_kind(PackageIndexKind kind) noexcept {
 
 std::unique_ptr<uasset_field_path_value>
 make_field_path(const field_path_detail::DecodedFieldPath& decoded) {
-    auto value = std::make_unique<uasset_field_path_value>();
+    std::unique_ptr<uasset_field_path_value> value = std::make_unique<uasset_field_path_value>();
     if (decoded.owner_serialized)
         value->flags |= UASSET_FIELD_PATH_FLAG_OWNER_SERIALIZED;
     if (decoded.normalized_empty)

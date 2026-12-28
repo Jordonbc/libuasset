@@ -292,8 +292,8 @@ void test_metadata_section_getters(uasset_package* package) {
         },
         [](const SearchableEntryOutputs&, const SweepResult&) {}, [](SearchableEntryOutputs&) {});
     const libuasset::FString original_searchable_name =
-        package->package.names.entries()[kSearchableNameIndex].name;
-    package->package.names.entries()[kSearchableNameIndex].name =
+        package->package.names[kSearchableNameIndex].name;
+    package->package.names[kSearchableNameIndex].name =
         libuasset::FString::from_ascii(kLongMetadataText);
     sweep_package_case<OneString>(
         "uasset_package_get_searchable_name", package,
@@ -301,7 +301,7 @@ void test_metadata_section_getters(uasset_package* package) {
             return uasset_package_get_searchable_name(p, 0U, 0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
-    package->package.names.entries()[kSearchableNameIndex].name = original_searchable_name;
+    package->package.names[kSearchableNameIndex].name = original_searchable_name;
 
     struct ThumbnailOutputs {
         uasset_thumbnail_info info{};
@@ -399,11 +399,11 @@ libuasset::FString make_wide_fstring(std::u16string_view text) {
 }
 
 void convert_fixture_names_to_wide(uasset_package* package) {
-    std::vector<libuasset::NameEntry>& entries = package->package.names.entries();
-    entries[kFixtureNameNoneIndex].name = make_wide_fstring(u"None");
-    entries[kFixtureNameGameTestIndex].name = make_wide_fstring(u"GameTest");
-    entries[kFixtureNameTestAssetIndex].name = make_wide_fstring(u"TestAsset");
-    entries[kFixtureNameDepPkgIndex].name = make_wide_fstring(u"DepPkg");
+    libuasset::NameTable& names = package->package.names;
+    names[kFixtureNameNoneIndex].name = make_wide_fstring(u"None");
+    names[kFixtureNameGameTestIndex].name = make_wide_fstring(u"GameTest");
+    names[kFixtureNameTestAssetIndex].name = make_wide_fstring(u"TestAsset");
+    names[kFixtureNameDepPkgIndex].name = make_wide_fstring(u"DepPkg");
 }
 
 void test_name_table_is_none_allocation_free() {
@@ -411,7 +411,7 @@ void test_name_table_is_none_allocation_free() {
     const auto add_entry = [&table](libuasset::FString name) {
         libuasset::NameEntry entry;
         entry.name = std::move(name);
-        table.entries().push_back(std::move(entry));
+        table.push_back(std::move(entry));
     };
     const auto add_ascii = [&add_entry](const char* text) {
         add_entry(libuasset::FString::from_ascii(text));

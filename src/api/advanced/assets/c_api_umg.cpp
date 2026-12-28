@@ -64,9 +64,9 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 uasset_status classify_export_class(const libuasset::Package& package, std::uint32_t export_index,
                                     std::uint32_t& holder_kind, std::string& class_path,
                                     uasset_error* error) {
-    if (export_index >= package.exports.entries().size())
+    if (export_index >= package.exports.size())
         return fail(error, UASSET_ERROR_INVALID_ARGUMENT, "Export index is out of range");
-    const libuasset::ExportEntry& entry = package.exports.entries()[export_index];
+    const libuasset::ExportEntry& entry = package.exports[export_index];
     const ValueResult<std::string> resolved =
         libuasset::resolve_object_path(package, entry.class_index, {});
     if (!resolved)

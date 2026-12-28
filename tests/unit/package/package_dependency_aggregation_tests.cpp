@@ -24,7 +24,7 @@ void check(bool condition, const char* expression, int line) {
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    package.names.entries().push_back(std::move(entry));
+    package.names.push_back(std::move(entry));
 }
 
 libuasset::NameRef ref(std::int32_t index) {
@@ -67,14 +67,14 @@ libuasset::Package build_package() {
     import0.class_name = ref(2);
     import0.outer_index = 0;
     import0.object_name = ref(3);
-    package.imports.entries().push_back(import0);
+    package.imports.push_back(import0);
 
     libuasset::ImportEntry import1;
     import1.class_package = ref(1);
     import1.class_name = ref(4);
     import1.outer_index = -1; // Import 0.
     import1.object_name = ref(4);
-    package.imports.entries().push_back(import1);
+    package.imports.push_back(import1);
 
     libuasset::ImportEntry import2;
     import2.class_package = ref(1);
@@ -83,7 +83,7 @@ libuasset::Package build_package() {
     import2.object_name = ref(4);
     import2.has_package_name = true;
     import2.package_name = ref(7);
-    package.imports.entries().push_back(import2);
+    package.imports.push_back(import2);
 
     libuasset::ImportEntry import3;
     import3.class_package = ref(1);
@@ -92,7 +92,7 @@ libuasset::Package build_package() {
     import3.object_name = ref(4);
     import3.has_package_name = true;
     import3.package_name = ref(11); // Self reference, must be excluded.
-    package.imports.entries().push_back(import3);
+    package.imports.push_back(import3);
 
     libuasset::ExportEntry export0;
     export0.class_index = -1;
@@ -102,8 +102,8 @@ libuasset::Package build_package() {
     libuasset::ExportEntry export1;
     export1.class_index = -1;
     export1.first_export_dependency = -1;
-    package.exports.entries().push_back(export0);
-    package.exports.entries().push_back(export1);
+    package.exports.push_back(export0);
+    package.exports.push_back(export1);
     package.depends_map.present = true;
     package.depends_map.export_dependencies = {
         {1, -2}, // Local export 0 plus import 1.
@@ -229,7 +229,7 @@ void test_preload_category_blocks() {
     import.class_name = ref(2);
     import.outer_index = 0;
     import.object_name = ref(3);
-    package.imports.entries().push_back(import);
+    package.imports.push_back(import);
 
     libuasset::ExportEntry source;
     source.class_index = -1;
@@ -238,13 +238,13 @@ void test_preload_category_blocks() {
     source.create_before_serialization_dependencies = kCategoryCounts[1];
     source.serialization_before_create_dependencies = kCategoryCounts[2];
     source.create_before_create_dependencies = kCategoryCounts[3];
-    package.exports.entries().push_back(source);
+    package.exports.push_back(source);
     libuasset::ExportEntry export1;
     export1.class_index = -1;
-    package.exports.entries().push_back(export1);
+    package.exports.push_back(export1);
     libuasset::ExportEntry export2;
     export2.class_index = -1;
-    package.exports.entries().push_back(export2);
+    package.exports.push_back(export2);
 
     package.preload_dependencies = {0,
                                     kImportTarget,

@@ -14,26 +14,26 @@ namespace libuasset {
 namespace {
 
 /** Pre-EDGRAPHPINTYPE_SERIALIZATION layouts are not specified. */
-constexpr std::int32_t kMinSupportedUe4Version = 324;
+constexpr std::int32_t GMinSupportedUe4Version = 324;
 /** FBlueprintsObjectVersion where the optimized owning-node Pins array gate applies. */
-constexpr std::int32_t kEdGraphPinOptimizedBlueprintsVersion = 4;
+constexpr std::int32_t GEdGraphPinOptimizedBlueprintsVersion = 4;
 /** FFrameworkObjectVersion where pin names became FName. */
-constexpr std::int32_t kPinsStoreFNameFrameworkVersion = 31;
+constexpr std::int32_t GPinsStoreFNameFrameworkVersion = 31;
 /** FUE5MainStreamObjectVersion where EdGraphPinSourceIndex is serialized. */
-constexpr std::int32_t kPinSourceIndexUe5MainVersion = 50;
+constexpr std::int32_t GPinSourceIndexUe5MainVersion = 50;
 /** Maximum number of entries accepted in one optimized Pins array. */
-constexpr std::uint64_t kMaxPinEntries = 65536U;
+constexpr std::uint64_t GMaxPinEntries = 65536U;
 /** Minimum bytes per optimized pin array entry (the null marker). */
-constexpr std::uint64_t kMinPinEntryBytes = 4U;
+constexpr std::uint64_t GMinPinEntryBytes = 4U;
 /** Persistent editor-only UEdGraphPin Flags bit masks. */
-constexpr std::uint32_t kPinFlagHidden = 1U << 0U;
-constexpr std::uint32_t kPinFlagNotConnectable = 1U << 1U;
-constexpr std::uint32_t kPinFlagDefaultValueIsReadOnly = 1U << 2U;
-constexpr std::uint32_t kPinFlagDefaultValueIgnored = 1U << 3U;
-constexpr std::uint32_t kPinFlagAdvancedView = 1U << 4U;
-constexpr std::uint32_t kPinFlagOrphanedPin = 1U << 5U;
-constexpr std::uint32_t kPinFlagHasSnappedChild = 1U << 6U;
-constexpr std::uint32_t kPinFlagHasSnappedParent = 1U << 7U;
+constexpr std::uint32_t GPinFlagHidden = 1U << 0U;
+constexpr std::uint32_t GPinFlagNotConnectable = 1U << 1U;
+constexpr std::uint32_t GPinFlagDefaultValueIsReadOnly = 1U << 2U;
+constexpr std::uint32_t GPinFlagDefaultValueIgnored = 1U << 3U;
+constexpr std::uint32_t GPinFlagAdvancedView = 1U << 4U;
+constexpr std::uint32_t GPinFlagOrphanedPin = 1U << 5U;
+constexpr std::uint32_t GPinFlagHasSnappedChild = 1U << 6U;
+constexpr std::uint32_t GPinFlagHasSnappedParent = 1U << 7U;
 
 /** Converts a nested FText error into a Blueprint property error. */
 Error text_error(const Error& source, const char* field) {
@@ -121,7 +121,7 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
                                                       const BlueprintFormat& format,
                                                       std::size_t& out_consumed) {
     using namespace blueprint_wire;
-    if (format.file_version_ue4 < kMinSupportedUe4Version) {
+    if (format.file_version_ue4 < GMinSupportedUe4Version) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "UEdGraphPin serialization before UE4 324 is unsupported",
                                           GBlueprintSection));
@@ -143,7 +143,7 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
         return std::unexpected(pin_id_status.error());
     }
 
-    const bool use_fname = format.framework_object_version >= kPinsStoreFNameFrameworkVersion;
+    const bool use_fname = format.framework_object_version >= GPinsStoreFNameFrameworkVersion;
     pin.pin_name_is_fname = use_fname;
     ValueResult<std::string> pin_name =
         decode_pin_name(reader, package, use_fname, pin.pin_name_ref);
@@ -160,7 +160,7 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
         }
         pin.friendly_name = *friendly;
     }
-    if (format.ue5_main_stream_version >= kPinSourceIndexUe5MainVersion) {
+    if (format.ue5_main_stream_version >= GPinSourceIndexUe5MainVersion) {
         const Status source_status = read_i32_field(reader, "SourceIndex", pin.source_index);
         if (!source_status) {
             return std::unexpected(source_status.error());
@@ -284,14 +284,14 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
             return std::unexpected(flags_status.error());
         }
         pin.has_flags = true;
-        pin.is_hidden = (pin.flags & kPinFlagHidden) != 0U;
-        pin.is_not_connectable = (pin.flags & kPinFlagNotConnectable) != 0U;
-        pin.is_default_value_read_only = (pin.flags & kPinFlagDefaultValueIsReadOnly) != 0U;
-        pin.is_default_value_ignored = (pin.flags & kPinFlagDefaultValueIgnored) != 0U;
-        pin.is_advanced_view = (pin.flags & kPinFlagAdvancedView) != 0U;
-        pin.is_orphaned_pin = (pin.flags & kPinFlagOrphanedPin) != 0U;
-        pin.has_snapped_child = (pin.flags & kPinFlagHasSnappedChild) != 0U;
-        pin.has_snapped_parent = (pin.flags & kPinFlagHasSnappedParent) != 0U;
+        pin.is_hidden = (pin.flags & GPinFlagHidden) != 0U;
+        pin.is_not_connectable = (pin.flags & GPinFlagNotConnectable) != 0U;
+        pin.is_default_value_read_only = (pin.flags & GPinFlagDefaultValueIsReadOnly) != 0U;
+        pin.is_default_value_ignored = (pin.flags & GPinFlagDefaultValueIgnored) != 0U;
+        pin.is_advanced_view = (pin.flags & GPinFlagAdvancedView) != 0U;
+        pin.is_orphaned_pin = (pin.flags & GPinFlagOrphanedPin) != 0U;
+        pin.has_snapped_child = (pin.flags & GPinFlagHasSnappedChild) != 0U;
+        pin.has_snapped_parent = (pin.flags & GPinFlagHasSnappedParent) != 0U;
     }
 
     out_consumed = static_cast<std::size_t>(reader.position());
@@ -303,7 +303,7 @@ ValueResult<DecodedBlueprintPinList> decode_blueprint_pin_array(const Package& p
                                                                 const BlueprintFormat& format,
                                                                 std::size_t& out_consumed) {
     using namespace blueprint_wire;
-    if (format.blueprints_object_version < kEdGraphPinOptimizedBlueprintsVersion) {
+    if (format.blueprints_object_version < GEdGraphPinOptimizedBlueprintsVersion) {
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
                        "UEdGraphNode Pins array before EdGraphPinOptimized is unsupported",
@@ -321,14 +321,14 @@ ValueResult<DecodedBlueprintPinList> decode_blueprint_pin_array(const Package& p
     }
     const std::uint64_t count64 = static_cast<std::uint64_t>(count);
     const std::size_t max_entries = libuasset::bounded_limit(
-        libuasset::effective_max_entries(package.limits), static_cast<std::size_t>(kMaxPinEntries));
+        libuasset::effective_max_entries(package.limits), static_cast<std::size_t>(GMaxPinEntries));
     if (count64 > max_entries) {
         return std::unexpected(libuasset::bounded_limit_error(
             ErrorCategory::unsupported_operation,
             "Pin array count " + std::to_string(count) + " exceeds the configured entry cap",
             GBlueprintSection, reader.position(), "pin_array", max_entries));
     }
-    if (count64 > reader.remaining() / kMinPinEntryBytes) {
+    if (count64 > reader.remaining() / GMinPinEntryBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Pin array count " + std::to_string(count) +
                                               " exceeds remaining input for minimum entries",

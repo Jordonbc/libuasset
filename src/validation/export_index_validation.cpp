@@ -20,18 +20,18 @@ namespace libuasset {
 namespace {
 
 /** Canonical CoreUObject meta-class path for the class object class itself. */
-constexpr std::string_view kUClassObjectPath = "/Script/CoreUObject.Class";
+constexpr std::string_view GUClassObjectPath = "/Script/CoreUObject.Class";
 /** Unqualified meta-class leaf name used by packages without a package segment. */
-constexpr std::string_view kUClassObjectName = "Class";
+constexpr std::string_view GUClassObjectName = "Class";
 
 /** Outer-chain graph color for unvisited nodes. */
-constexpr std::uint8_t kColorUnvisited = 0U;
+constexpr std::uint8_t GColorUnvisited = 0U;
 
 /** Outer-chain graph color for nodes on the current chain. */
-constexpr std::uint8_t kColorVisiting = 1U;
+constexpr std::uint8_t GColorVisiting = 1U;
 
 /** Outer-chain graph color for fully validated nodes. */
-constexpr std::uint8_t kColorVisited = 2U;
+constexpr std::uint8_t GColorVisited = 2U;
 
 /** Returns the OuterIndex diagnostic path for one export or import node. */
 std::string outer_index_path(std::size_t node, std::size_t export_count) {
@@ -75,22 +75,22 @@ ValueResult<std::string> resolve_class_object_name(const Package& package,
     }
     if (class_index > 0) {
         const std::int64_t index = static_cast<std::int64_t>(class_index) - 1;
-        if (index < 0 || static_cast<std::size_t>(index) >= package.exports.entries().size()) {
+        if (index < 0 || static_cast<std::size_t>(index) >= package.exports.size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "ClassIndex is outside export table bounds",
                                               "export-table"));
         }
         return resolve_name_ref(
-            package, package.exports.entries()[static_cast<std::size_t>(index)].object_name);
+            package, package.exports[static_cast<std::size_t>(index)].object_name);
     }
     const std::int64_t index = -static_cast<std::int64_t>(class_index) - 1;
-    if (index < 0 || static_cast<std::size_t>(index) >= package.imports.entries().size()) {
+    if (index < 0 || static_cast<std::size_t>(index) >= package.imports.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ClassIndex is outside import table bounds",
                                           "export-table"));
     }
     return resolve_name_ref(package,
-                            package.imports.entries()[static_cast<std::size_t>(index)].object_name);
+                            package.imports[static_cast<std::size_t>(index)].object_name);
 }
 
 /**
@@ -107,33 +107,33 @@ bool export_is_uclass_object(const Package& package, std::size_t export_index) {
     if (!path) {
         return false;
     }
-    return package_ascii_name_equal(*path, kUClassObjectPath) ||
-           package_ascii_name_equal(*path, kUClassObjectName);
+    return package_ascii_name_equal(*path, GUClassObjectPath) ||
+           package_ascii_name_equal(*path, GUClassObjectName);
 }
 
 /** Validates that every export/import outer chain is in range and acyclic. */
 Status validate_outer_chains(const Package& package) {
-    const std::size_t export_count = package.exports.entries().size();
-    const std::size_t import_count = package.imports.entries().size();
+    const std::size_t export_count = package.exports.size();
+    const std::size_t import_count = package.imports.size();
     const std::size_t node_count = export_count + import_count;
-    std::vector<std::uint8_t> colors(node_count, kColorUnvisited);
+    std::vector<std::uint8_t> colors(node_count, GColorUnvisited);
 
     for (std::size_t start = 0; start < node_count; ++start) {
-        if (colors[start] == kColorVisited) {
+        if (colors[start] == GColorVisited) {
             continue;
         }
         std::vector<std::size_t> path;
         std::size_t current = start;
         while (true) {
-            if (colors[current] == kColorVisiting) {
+            if (colors[current] == GColorVisiting) {
                 return std::unexpected(object_graph_error("Circular outer chain detected",
                                                           outer_index_path(current, export_count),
                                                           "acyclic-required"));
             }
-            if (colors[current] == kColorVisited) {
+            if (colors[current] == GColorVisited) {
                 break;
             }
-            colors[current] = kColorVisiting;
+            colors[current] = GColorVisiting;
             path.push_back(current);
             const std::int32_t raw_index =
                 current < export_count
@@ -171,7 +171,7 @@ Status validate_outer_chains(const Package& package) {
             }
         }
         for (std::size_t node : path) {
-            colors[node] = kColorVisited;
+            colors[node] = GColorVisited;
         }
     }
     return {};
@@ -184,8 +184,8 @@ Status validate_duplicate_export_full_names(Package& package) {
         std::int32_t outer_index;
     };
     std::map<std::string, std::vector<ExportLeafRecord>> by_leaf;
-    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    for (std::size_t index = 0; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
         if (!name) {
             return std::unexpected(name.error());
@@ -242,12 +242,12 @@ Status validate_duplicate_export_full_names(Package& package) {
 } // namespace
 
 Status validate_object_graph(Package& package) {
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.size());
 
     std::map<std::pair<std::int32_t, std::string>, std::size_t> seen_names;
-    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    for (std::size_t index = 0; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         const std::string export_prefix = "export[" + std::to_string(index) + "].";
         Status status = validate_graph_index(entry.class_index, export_count, import_count,
                                              "export ClassIndex", export_prefix + "ClassIndex");
@@ -327,8 +327,8 @@ Status validate_object_graph(Package& package) {
         }
     }
     std::map<std::pair<std::int32_t, std::string>, std::size_t> seen_import_names;
-    for (std::size_t index = 0; index < package.imports.entries().size(); ++index) {
-        const ImportEntry& entry = package.imports.entries()[index];
+    for (std::size_t index = 0; index < package.imports.size(); ++index) {
+        const ImportEntry& entry = package.imports[index];
         const std::string import_prefix = "import[" + std::to_string(index) + "].";
         Status status = validate_graph_index(entry.outer_index, export_count, import_count,
                                              "import OuterIndex", import_prefix + "OuterIndex");

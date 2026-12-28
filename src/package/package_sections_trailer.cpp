@@ -19,23 +19,23 @@ namespace libuasset {
 namespace {
 
 /** Minimum total trailer size: fixed header plus footer. */
-constexpr std::uint64_t kTrailerMinSize = kTrailerHeaderSize + kTrailerFooterSize;
+constexpr std::uint64_t GTrailerMinSize = kTrailerHeaderSize + kTrailerFooterSize;
 /** Footer field offsets relative to the start of the trailer footer. */
-constexpr std::uint64_t kTrailerFooterPackageTagOffset = 16U;
-constexpr std::uint64_t kTrailerFooterTrailerLengthOffset = 8U;
+constexpr std::uint64_t GTrailerFooterPackageTagOffset = 16U;
+constexpr std::uint64_t GTrailerFooterTrailerLengthOffset = 8U;
 /** Trailer header field offsets relative to the start of the trailer. */
-constexpr std::uint64_t kTrailerHeaderLengthOffset = 12U;
-constexpr std::uint64_t kTrailerNumPayloadsOffset = 24U;
+constexpr std::uint64_t GTrailerHeaderLengthOffset = 12U;
+constexpr std::uint64_t GTrailerNumPayloadsOffset = 24U;
 /** Highest valid trailer payload access mode value. */
-constexpr std::uint8_t kTrailerAccessModeMax = kTrailerAccessModeVirtualized;
+constexpr std::uint8_t GTrailerAccessModeMax = kTrailerAccessModeVirtualized;
 /** Sentinel offset used for virtualized trailer entries. */
-constexpr std::int64_t kTrailerVirtualizedOffsetSentinel = -1;
+constexpr std::int64_t GTrailerVirtualizedOffsetSentinel = -1;
 /** Offset of TotalCompressedSize in an FCompressedBuffer header. */
-constexpr std::size_t kCompressedBufferTotalCompressedOffset = 24U;
+constexpr std::size_t GCompressedBufferTotalCompressedOffset = 24U;
 /** Shift defining the maximum plausible FCompressedBuffer payload size (2^48). */
-constexpr unsigned kCompressedBufferMaxSizeShift = 48U;
+constexpr unsigned GCompressedBufferMaxSizeShift = 48U;
 /** Maximum plausible TotalCompressedSize value. */
-constexpr std::uint64_t kCompressedBufferMaxSize = 1ULL << kCompressedBufferMaxSizeShift;
+constexpr std::uint64_t GCompressedBufferMaxSize = 1ULL << GCompressedBufferMaxSizeShift;
 
 /** A local payload must fit in the declared payload-data region. */
 bool local_payload_fits(const TrailerLookupEntry& entry, std::uint64_t region_size) noexcept {
@@ -70,7 +70,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     PackageTrailerInfo parsed;
     parsed.present = true;
     parsed.offset = trailer_offset;
-    if (trailer_offset >= file_size || file_size - trailer_offset < kTrailerMinSize) {
+    if (trailer_offset >= file_size || file_size - trailer_offset < GTrailerMinSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer is too short or outside file bounds",
                                           "trailer", trailer_offset));
@@ -105,7 +105,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     if (footer_package_tag != kPackageFileTag) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Package trailer footer package tag mismatch",
-            "trailer-footer", footer_start + kTrailerFooterPackageTagOffset));
+            "trailer-footer", footer_start + GTrailerFooterPackageTagOffset));
     }
     if (footer_trailer_length != file_size - trailer_offset) {
         return std::unexpected(make_error(
@@ -113,7 +113,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             "Package trailer footer TrailerLength " + std::to_string(footer_trailer_length) +
                 " does not match file size minus PayloadTocOffset " +
                 std::to_string(file_size - trailer_offset),
-            "trailer-footer", footer_start + kTrailerFooterTrailerLengthOffset));
+            "trailer-footer", footer_start + GTrailerFooterTrailerLengthOffset));
     }
     parsed.trailer_length = footer_trailer_length;
 
@@ -169,12 +169,12 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     if (parsed.num_payloads < 0) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Package trailer NumPayloads is negative",
-            "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
+            "trailer-header", trailer_offset + GTrailerNumPayloadsOffset));
     }
     if (static_cast<std::uint64_t>(parsed.num_payloads) > limits.max_section_entries) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Package trailer NumPayloads exceeds limit",
-            "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
+            "trailer-header", trailer_offset + GTrailerNumPayloadsOffset));
     }
     const std::uint64_t entry_width =
         parsed.version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
@@ -188,7 +188,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer HeaderLength cannot contain entries",
                                           "trailer-header",
-                                          trailer_offset + kTrailerHeaderLengthOffset));
+                                          trailer_offset + GTrailerHeaderLengthOffset));
     }
     if (parsed.trailer_length < kTrailerFooterSize ||
         static_cast<std::uint64_t>(parsed.header_length) >
@@ -199,7 +199,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             make_error(ErrorCategory::malformed_structure,
                        "Package trailer HeaderLength + PayloadsDataLength + footer does not equal "
                        "TrailerLength",
-                       "trailer-header", trailer_offset + kTrailerHeaderLengthOffset));
+                       "trailer-header", trailer_offset + GTrailerHeaderLengthOffset));
     }
     parsed.entries.resize(static_cast<std::size_t>(parsed.num_payloads));
     Diagnostics parsed_diagnostics;
@@ -242,7 +242,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         if (!status) {
             return status;
         }
-        if (entry.access_mode > kTrailerAccessModeMax) {
+        if (entry.access_mode > GTrailerAccessModeMax) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Package trailer entry has invalid AccessMode " +
                                                   std::to_string(entry.access_mode),
@@ -302,10 +302,10 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                "trailer-payload", payload_file_offset));
             }
             const std::uint64_t total_compressed =
-                read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
+                read_big_u64(*header_bytes, GCompressedBufferTotalCompressedOffset);
             if (total_compressed != entry.compressed_size ||
                 total_compressed < kCompressedBufferHeaderBytes ||
-                total_compressed > kCompressedBufferMaxSize) {
+                total_compressed > GCompressedBufferMaxSize) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
                     "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
@@ -323,7 +323,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                    "Virtualized trailer payload has no local bytes; unresolvable "
                                    "without external storage (not a structural error)",
                                    "trailer-entry", false, 0U, entry_path);
-            if (entry.offset_in_file != kTrailerVirtualizedOffsetSentinel ||
+            if (entry.offset_in_file != GTrailerVirtualizedOffsetSentinel ||
                 entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
                 parsed_diagnostics.warning(
                     ErrorCategory::none,

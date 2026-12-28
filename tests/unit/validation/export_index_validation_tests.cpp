@@ -35,7 +35,7 @@ constexpr std::int32_t kSelfExportOuterIndex = 1;
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    package.names.entries().push_back(std::move(entry));
+    package.names.push_back(std::move(entry));
 }
 
 libuasset::ImportEntry make_import(std::int32_t class_package, std::int32_t class_name,
@@ -95,13 +95,13 @@ void test_export_and_import_object_graph_diagnostics() {
                              "Child", "Asset"}) {
         add_name(package, name);
     }
-    package.imports.entries().push_back(make_import(1, 2, 3));
-    package.imports.entries().push_back(make_import(1, 2, 3));
-    package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // Parent.
-    package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // Duplicate parent.
-    package.exports.entries().push_back(make_export(-1, 0, 1, 6)); // Parent:Child.
-    package.exports.entries().push_back(make_export(-1, 0, 2, 6)); // Duplicate full name.
-    package.exports.entries().push_back(make_export(-1, 0, 0, 7)); // Class import 0.
+    package.imports.push_back(make_import(1, 2, 3));
+    package.imports.push_back(make_import(1, 2, 3));
+    package.exports.push_back(make_export(-1, 0, 0, 5)); // Parent.
+    package.exports.push_back(make_export(-1, 0, 0, 5)); // Duplicate parent.
+    package.exports.push_back(make_export(-1, 0, 1, 6)); // Parent:Child.
+    package.exports.push_back(make_export(-1, 0, 2, 6)); // Duplicate full name.
+    package.exports.push_back(make_export(-1, 0, 0, 7)); // Class import 0.
 
     const libuasset::Status status = libuasset::validate_object_graph(package);
     CHECK(status.has_value());
@@ -143,7 +143,7 @@ void test_class_index_zero_validation() {
              {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Asset"}) {
             add_name(package, name);
         }
-        package.exports.entries().push_back(make_export(0, 0, 0, 5)); // Asset with ClassIndex 0.
+        package.exports.push_back(make_export(0, 0, 0, 5)); // Asset with ClassIndex 0.
         check_class_zero_error(libuasset::validate_object_graph(package));
     }
     {
@@ -151,7 +151,7 @@ void test_class_index_zero_validation() {
         for (const char* name : {"None", "/Script/CoreUObject", "Class"}) {
             add_name(package, name);
         }
-        package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" meta-class.
+        package.exports.push_back(make_export(0, 0, 0, 2)); // "Class" meta-class.
         const libuasset::Status status = libuasset::validate_object_graph(package);
         CHECK(status.has_value());
         bool saw_valid = false;
@@ -170,9 +170,9 @@ void test_class_index_zero_validation() {
         for (const char* name : {"None", "/Script/CoreUObject", "Class", "Package"}) {
             add_name(package, name);
         }
-        package.imports.entries().push_back(make_import(1, 3, 1));
+        package.imports.push_back(make_import(1, 3, 1));
         libuasset::ExportEntry entry = make_export(0, 0, -1, 2);
-        package.exports.entries().push_back(entry);
+        package.exports.push_back(entry);
         const libuasset::Status status = libuasset::validate_object_graph(package);
         CHECK(status.has_value());
     }
@@ -182,7 +182,7 @@ void test_class_index_zero_validation() {
             add_name(package, name);
         }
         package.summary.package_name = libuasset::FString::from_ascii("/Game/Asset");
-        package.exports.entries().push_back(make_export(0, 0, 0, 2));
+        package.exports.push_back(make_export(0, 0, 0, 2));
         const libuasset::Status status = libuasset::validate_object_graph(package);
         check_class_zero_error(status);
     }

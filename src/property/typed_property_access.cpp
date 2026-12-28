@@ -26,7 +26,8 @@ ValueResult<BoolPropertyField> locate_bool_from_parsed(std::span<const std::uint
                                                        const TaggedPropertyStream& stream,
                                                        std::uint64_t stream_offset,
                                                        uint32_t ordinal) {
-    const auto tag_result = find_tag(stream, ordinal, "Bool index is outside the tagged stream");
+    const ValueResult<const TaggedPropertyTag*> tag_result =
+        find_tag(stream, ordinal, "Bool index is outside the tagged stream");
     if (!tag_result) {
         return std::unexpected(tag_result.error());
     }
@@ -67,7 +68,7 @@ ValueResult<NumericPropertyField> locate_numeric_from_parsed(std::span<const std
                                                              const TaggedPropertyStream& stream,
                                                              std::uint64_t stream_offset,
                                                              uint32_t ordinal) {
-    const auto tag_result =
+    const ValueResult<const TaggedPropertyTag*> tag_result =
         find_tag(stream, ordinal, "Numeric property index is outside the stream");
     if (!tag_result) {
         return std::unexpected(tag_result.error());
@@ -120,7 +121,7 @@ ValueResult<ParsedPropertyStreamView> parse_property_stream_range(const Package&
     const std::span<const std::uint8_t> bytes = payload.subspan(
         static_cast<std::size_t>(range.offset), static_cast<std::size_t>(range.length));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    const auto parsed =
+    const ValueResult<TaggedPropertyStream> parsed =
         parse_exact_tagged_stream(bytes, range.class_stream != 0, versions, package.names,
                                   package.limits, package.byte_swapped);
     if (!parsed) {
@@ -213,7 +214,8 @@ void collect_tagged_stream_diagnostics(const TaggedPropertyStream& stream, std::
 
 ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package,
                                                           uint32_t export_index, uint32_t ordinal) {
-    const auto frame = read_export_property_frame(package, export_index);
+    const ValueResult<ObjectPropertyFrameRead> frame =
+        read_export_property_frame(package, export_index);
     if (!frame) {
         return std::unexpected(frame.error());
     }
@@ -227,7 +229,8 @@ ValueResult<BoolPropertyField> locate_bool_property_field(const Package& package
 
 ValueResult<BoolPropertyField>
 locate_bool_property_field(const Package& package, PropertyStreamRange range, uint32_t ordinal) {
-    const auto parsed = parse_property_stream_range(package, range);
+    const ValueResult<ParsedPropertyStreamView> parsed =
+        parse_property_stream_range(package, range);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
@@ -236,7 +239,8 @@ locate_bool_property_field(const Package& package, PropertyStreamRange range, ui
 
 ValueResult<NumericPropertyField>
 locate_numeric_property_field(const Package& package, uint32_t export_index, uint32_t ordinal) {
-    const auto frame = read_export_property_frame(package, export_index);
+    const ValueResult<ObjectPropertyFrameRead> frame =
+        read_export_property_frame(package, export_index);
     if (!frame) {
         return std::unexpected(frame.error());
     }
@@ -250,7 +254,8 @@ locate_numeric_property_field(const Package& package, uint32_t export_index, uin
 
 ValueResult<NumericPropertyField>
 locate_numeric_property_field(const Package& package, PropertyStreamRange range, uint32_t ordinal) {
-    const auto parsed = parse_property_stream_range(package, range);
+    const ValueResult<ParsedPropertyStreamView> parsed =
+        parse_property_stream_range(package, range);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
@@ -263,7 +268,7 @@ std::vector<std::uint8_t> copy_export_payload(std::span<const std::uint8_t> payl
 
 Status commit_export_payload(Package& package, uint32_t export_index,
                              std::vector<std::uint8_t> replacement) {
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     return package.set_export_payload(export_index, replacement,
                                       entry.script_serialization_start_offset,
                                       entry.script_serialization_end_offset);

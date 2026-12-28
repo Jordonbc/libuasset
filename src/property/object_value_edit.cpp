@@ -534,7 +534,7 @@ Status check_stationary(Package& package) {
  */
 Status commit_spot(Package& package, const ObjectPropertyFrameRead& frame,
                    std::vector<std::uint8_t> replacement) {
-    const ExportEntry& entry = package.exports.entries()[frame.export_index];
+    const ExportEntry& entry = package.exports[frame.export_index];
     return commit_export_resize(
         package, frame.export_index, replacement, entry.script_serialization_start_offset,
         entry.script_serialization_end_offset, ExportPreflightLayout::stationary);

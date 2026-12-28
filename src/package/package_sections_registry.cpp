@@ -21,20 +21,20 @@ namespace libuasset {
 namespace {
 
 /** Uncooked packages have neither a summary preload list nor per-export preload blocks. */
-constexpr std::int32_t kNoPreloadDependency = -1;
+constexpr std::int32_t GNoPreloadDependency = -1;
 
 /** Minimum size of a section beginning with a single int32 count. */
-constexpr std::uint64_t kSectionCountFieldSize = 4U;
+constexpr std::uint64_t GSectionCountFieldSize = 4U;
 /** Fixed header size of a thumbnail payload: width, height and data size. */
-constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+constexpr std::uint64_t GThumbnailPayloadHeaderSize = 12U;
 /** Minimum serialized size of one thumbnail table entry: two FStrings and a file offset. */
-constexpr std::uint64_t kMinimumThumbnailEntrySize = 12U;
+constexpr std::uint64_t GMinimumThumbnailEntrySize = 12U;
 /** Bit index shift used to address a 32-bit word. */
-constexpr unsigned kBitWordShift = 5U;
+constexpr unsigned GBitWordShift = 5U;
 /** Bit index mask selecting the bit within a 32-bit word. */
-constexpr unsigned kBitWordMask = 31U;
+constexpr unsigned GBitWordMask = 31U;
 /** Sentinel for an absent registry dependency record offset. */
-constexpr std::int64_t kAbsentDependencyOffset = -1;
+constexpr std::int64_t GAbsentDependencyOffset = -1;
 
 Status validate_writer_name_ref(const NameTable& names, const NameRef& reference,
                                 const std::string& field) {
@@ -74,7 +74,7 @@ Status validate_programmatic_package(const Package& package) {
     }
     // Validate the original inputs, not the summary normalized for output. On pre-507
     // versions these fields cannot be serialized; do not silently discard supplied data.
-    if (package.summary.preload_dependency_count != kNoPreloadDependency ||
+    if (package.summary.preload_dependency_count != GNoPreloadDependency ||
         !package.preload_dependencies.empty()) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure,
@@ -82,8 +82,8 @@ Status validate_programmatic_package(const Package& package) {
             "no output was produced",
             "preload-dependencies"));
     }
-    const std::uint64_t export_count_u64 = package.exports.entries().size();
-    const std::uint64_t import_count_u64 = package.imports.entries().size();
+    const std::uint64_t export_count_u64 = package.exports.size();
+    const std::uint64_t import_count_u64 = package.imports.size();
     if (export_count_u64 > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
         import_count_u64 > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -95,8 +95,8 @@ Status validate_programmatic_package(const Package& package) {
     const VersionView view(package.summary.versions, package.summary.custom_versions);
     const NameTable& names = package.names;
 
-    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
+    for (std::size_t index = 0; index < package.exports.size(); ++index) {
+        const ExportEntry& entry = package.exports[index];
         if (entry.template_index != 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Export " + std::to_string(index) +
@@ -104,7 +104,7 @@ Status validate_programmatic_package(const Package& package) {
                                                   "uncooked export; no output was produced",
                                               "export-table"));
         }
-        if (entry.first_export_dependency != kNoPreloadDependency ||
+        if (entry.first_export_dependency != GNoPreloadDependency ||
             entry.serialization_before_serialization_dependencies != 0 ||
             entry.create_before_serialization_dependencies != 0 ||
             entry.serialization_before_create_dependencies != 0 ||
@@ -120,7 +120,7 @@ Status validate_programmatic_package(const Package& package) {
         if (!status) {
             return status;
         }
-        const auto payload_size =
+        const std::uint64_t payload_size =
             entry.serial_size < 0 ? 0U : static_cast<std::uint64_t>(entry.serial_size);
         if (const char* problem =
                 export_script_span_error(view.ue5_at_least(ue5_version::kScriptSerializationOffset),
@@ -131,7 +131,7 @@ Status validate_programmatic_package(const Package& package) {
                                               "write-validation"));
         }
     }
-    for (const ImportEntry& entry : package.imports.entries()) {
+    for (const ImportEntry& entry : package.imports) {
         status = validate_writer_name_ref(names, entry.class_package, "import class package");
         if (!status) {
             return status;
@@ -158,7 +158,7 @@ Status validate_programmatic_package(const Package& package) {
         }
     }
     if (package.depends_map.present) {
-        if (package.depends_map.export_dependencies.size() != package.exports.entries().size()) {
+        if (package.depends_map.export_dependencies.size() != package.exports.size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "DependsMap entry count does not match ExportCount",
                                               "write-validation"));
@@ -262,12 +262,12 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
     }
     BinaryReader table_reader;
     const Status reader_status = make_header_reader(
-        reader, parsed.offset, header_limit, "thumbnails", kSectionCountFieldSize, table_reader);
+        reader, parsed.offset, header_limit, "thumbnails", GSectionCountFieldSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::int32_t count = 0;
-    Status status = read_bounded_collection_count(table_reader, count, kMinimumThumbnailEntrySize,
+    Status status = read_bounded_collection_count(table_reader, count, GMinimumThumbnailEntrySize,
                                                   limits.max_section_entries, "thumbnails");
     if (!status) {
         return status;
@@ -298,7 +298,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         }
         const std::string payload_field = "Thumbnails[" + std::to_string(index) + "].FileOffset";
         const Status payload_span = validate_section_range_bounds(
-            static_cast<std::uint64_t>(entry.original_file_offset), kThumbnailPayloadHeaderSize,
+            static_cast<std::uint64_t>(entry.original_file_offset), GThumbnailPayloadHeaderSize,
             header_limit, "thumbnails", payload_field);
         if (!payload_span) {
             return payload_span;
@@ -306,7 +306,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         BinaryReader payload_reader;
         const Status payload_status = make_header_reader(
             reader, static_cast<std::uint64_t>(entry.original_file_offset), header_limit,
-            "thumbnail-payload", kThumbnailPayloadHeaderSize, payload_reader);
+            "thumbnail-payload", GThumbnailPayloadHeaderSize, payload_reader);
         if (!payload_status) {
             return payload_status;
         }
@@ -340,7 +340,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         if (data_size < 0 || static_cast<std::uint64_t>(data_size) > payload_reader.remaining()) {
             return std::unexpected(make_error(
                 ErrorCategory::malformed_structure, "Thumbnail data size is invalid/truncated",
-                "thumbnail-payload", payload_reader.position() - kSectionCountFieldSize));
+                "thumbnail-payload", payload_reader.position() - GSectionCountFieldSize));
         }
         const ValueResult<std::span<const std::uint8_t>> data =
             payload_reader.read_span(static_cast<std::uint64_t>(data_size));
@@ -350,7 +350,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         entry.thumbnail.compressed_data.assign(data->begin(), data->end());
         entry.original_payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
         entry.original_payload_size =
-            kThumbnailPayloadHeaderSize + static_cast<std::uint64_t>(data_size);
+            GThumbnailPayloadHeaderSize + static_cast<std::uint64_t>(data_size);
         parsed.entries.push_back(std::move(entry));
     }
     parsed.end_offset = parsed.offset + table_reader.position();
@@ -416,18 +416,18 @@ bool BitArray::get(std::int32_t index) const noexcept {
     if (index < 0 || index >= num_bits) {
         return false;
     }
-    const std::size_t word_index = static_cast<std::size_t>(index) >> kBitWordShift;
+    const std::size_t word_index = static_cast<std::size_t>(index) >> GBitWordShift;
     if (word_index >= words.size()) {
         return false;
     }
-    return (words[word_index] & (1U << (static_cast<unsigned>(index) & kBitWordMask))) != 0U;
+    return (words[word_index] & (1U << (static_cast<unsigned>(index) & GBitWordMask))) != 0U;
 }
 
 Status AssetRegistrySection::write(BinaryWriter& writer, const PackageFileVersion& versions,
                                    std::uint64_t section_file_offset) const {
     BinaryWriter main_writer(writer.byte_swapped());
     if (has_dependency_offset_field) {
-        main_writer.write_i64(dependency.present ? 0 : kAbsentDependencyOffset);
+        main_writer.write_i64(dependency.present ? 0 : GAbsentDependencyOffset);
     }
     if (objects.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(

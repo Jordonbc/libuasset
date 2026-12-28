@@ -9,7 +9,7 @@
 namespace libuasset {
 
 ExportResizeTransaction::ExportResizeTransaction(Package& source, std::size_t index) noexcept
-    : package_(source), index_(index), original_entry_(source.exports.entries()[index]),
+    : package_(source), index_(index), original_entry_(source.exports[index]),
       original_override_count_(source.export_payload_overrides.size()),
       original_modified_(source.modified),
       original_name_boundary_(source.summary.names_referenced_from_export_data_count) {
@@ -25,7 +25,7 @@ ExportResizeTransaction::~ExportResizeTransaction() {
     if (committed_) {
         return;
     }
-    package_.exports.entries()[index_] = original_entry_;
+    package_.exports[index_] = original_entry_;
     package_.modified = original_modified_;
     package_.summary.names_referenced_from_export_data_count = original_name_boundary_;
     if (index_ < original_override_count_) {

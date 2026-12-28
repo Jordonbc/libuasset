@@ -309,7 +309,7 @@ BaseResolution resolve_base_export_kind(const SchemaResolutionEnvironment* envir
     if (cached != base_cache.end()) {
         return cached->second;
     }
-    if (package.package == nullptr || export_index >= package.package->exports.entries().size()) {
+    if (package.package == nullptr || export_index >= package.package->exports.size()) {
         return make_base_failure(
             export_index, StructSchemaResolutionStatus::out_of_range,
             unresolved_error(export_label(package, export_index) + " is out of range"));
@@ -318,7 +318,7 @@ BaseResolution resolve_base_export_kind(const SchemaResolutionEnvironment* envir
     active.push_back(key);
     const ActiveKeyGuard guard{active};
 
-    const ExportEntry& entry = source.exports.entries()[export_index];
+    const ExportEntry& entry = source.exports[export_index];
     if (kind == SchemaExportKind::script_struct) {
         if (!is_exact_core_uobject_class(source, entry.class_index, GScriptStructClassName)) {
             Error error = make_error(ErrorCategory::schema_unresolved,

@@ -10,6 +10,8 @@
 #include "api/advanced/blueprint/c_api_blueprint_convert.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_objects_decode.h"
+#include "blueprint/blueprint_reflected.h"
+#include "blueprint/blueprint_value_node.h"
 #include "blueprint/blueprint_variable.h"
 #include "core/error.h"
 #include "package/package.h"
@@ -51,6 +53,102 @@ find_public_tag(const blueprint_reflected::ReflectedObject& object, std::uint32_
 inline const blueprint_reflected::ReflectedTag*
 find_field_tag(const libuasset::blueprint_objects::DecodedObject& object, std::uint32_t field_id) {
     return find_public_tag(object.reflected, field_id);
+}
+
+/** Returns the decoded value document of a matched tag, or nullptr when unavailable. */
+inline const DecodedPropertyValue*
+decoded_document(const blueprint_reflected::ReflectedTag* record) {
+    if (record == nullptr || record->state != blueprint_reflected::ReflectedTagState::decoded ||
+        record->document.nodes.empty()) {
+        return nullptr;
+    }
+    return &record->document;
+}
+
+/** Extracts a decoded optional scalar reference value from a matched tag. */
+inline std::int32_t optional_ref(const blueprint_reflected::ReflectedTag* record, bool& present) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    present = false;
+    if (document == nullptr) {
+        return 0;
+    }
+    const ValueResult<std::int32_t> value =
+        blueprint_value::node_to_package_index(*document, 0U);
+    if (!value) {
+        return 0;
+    }
+    present = true;
+    return *value;
+}
+
+/** Extracts a decoded optional signed integer value from a matched tag. */
+inline std::int64_t optional_i64(const blueprint_reflected::ReflectedTag* record, bool& present) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    present = false;
+    if (document == nullptr) {
+        return 0;
+    }
+    const ValueResult<std::int64_t> value = blueprint_value::node_to_i64(*document, 0U);
+    if (!value) {
+        return 0;
+    }
+    present = true;
+    return *value;
+}
+
+/** Extracts a decoded optional unsigned integer value from a matched tag. */
+inline std::uint64_t optional_u64(const blueprint_reflected::ReflectedTag* record, bool& present) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    present = false;
+    if (document == nullptr) {
+        return 0U;
+    }
+    const ValueResult<std::uint64_t> value = blueprint_value::node_to_u64(*document, 0U);
+    if (!value) {
+        return 0U;
+    }
+    present = true;
+    return *value;
+}
+
+/** Extracts a decoded optional boolean value from a matched tag. */
+inline bool optional_bool(const blueprint_reflected::ReflectedTag* record, bool& present) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    present = false;
+    if (document == nullptr) {
+        return false;
+    }
+    const ValueResult<bool> value = blueprint_value::node_to_bool(*document, 0U);
+    if (!value) {
+        return false;
+    }
+    present = true;
+    return *value;
+}
+
+/** Extracts a decoded optional GUID value from a matched tag. */
+inline Guid optional_guid(const blueprint_reflected::ReflectedTag* record, bool& present) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    present = false;
+    if (document == nullptr) {
+        return {};
+    }
+    const ValueResult<Guid> value = blueprint_value::node_to_guid(*document, 0U);
+    if (!value) {
+        return {};
+    }
+    present = true;
+    return *value;
+}
+
+/** Counts decoded array elements for a matched tag. */
+inline std::uint32_t decoded_array_count(const blueprint_reflected::ReflectedTag* record) {
+    const DecodedPropertyValue* document = decoded_document(record);
+    if (document == nullptr || document->nodes.empty() ||
+        document->nodes[0].kind != UASSET_VALUE_ARRAY) {
+        return 0U;
+    }
+    return static_cast<std::uint32_t>(blueprint_value::child_nodes(*document, 0U).size());
 }
 
 /** Converts the private property frame read into the private reflected frame. */

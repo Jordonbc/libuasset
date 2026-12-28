@@ -11,7 +11,7 @@
 
 #include "api/common/c_api_internal.h"
 #include "support/package/metadata_fixture.h"
-#include "validation/semantic_consistency_validation.h"
+#include "validation/editor_metadata_consistency.h"
 
 namespace {
 

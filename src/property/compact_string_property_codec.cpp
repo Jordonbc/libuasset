@@ -113,7 +113,7 @@ const std::vector<std::uint8_t>& value = writer.bytes();
 std::vector<std::uint8_t> replacement(field->export_payload.begin(), field->export_payload.end());
 std::copy(value.begin(), value.end(),
 replacement.begin() + static_cast<std::ptrdiff_t>(field->value_offset));
-const ExportEntry& entry = package.exports.entries()[range.export_index];
+const ExportEntry& entry = package.exports[range.export_index];
 return package.set_export_payload(range.export_index, replacement,
 entry.script_serialization_start_offset, entry.script_serialization_end_offset);
 }

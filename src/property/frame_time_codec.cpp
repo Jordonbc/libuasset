@@ -693,7 +693,7 @@ Status apply_replacement(Package& package, std::uint32_t export_index,
     if (std::equal(replacement.begin(), replacement.end(), stream.payload.begin())) {
         return {};
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     return package.set_export_payload(export_index, replacement,
                                       entry.script_serialization_start_offset,
                                       entry.script_serialization_end_offset);

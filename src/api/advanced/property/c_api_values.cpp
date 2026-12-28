@@ -188,35 +188,16 @@ uasset_status decode_property_value(const uasset_package* package,
 namespace libuasset::c_api_detail {
 namespace {
 
-constexpr const char* GDescriptorSection = "property-type-descriptor";
-constexpr std::size_t GMaxDescriptorDepth = 32U;
-constexpr std::size_t GMaxDescriptorNodes = 4096U;
-constexpr std::size_t GMaxTypeNameBytes = 256U;
-constexpr std::uint32_t GMaxDescriptorChildren = 8U;
+using value_detail::GMaxDescriptorChildren;
+using value_detail::GMaxDescriptorDepth;
+using value_detail::GMaxDescriptorNodes;
 
 Error invalid_descriptor(const char* message) {
-    return make_error(ErrorCategory::invalid_argument, message, GDescriptorSection);
+    return value_detail::descriptor_error(message);
 }
 
 Error invalid_enum_schema(const char* message, const char* section) {
     return make_error(ErrorCategory::invalid_argument, message, section == nullptr ? "" : section);
-}
-
-bool adapt_type_name(const char* text, std::string_view& out) {
-    if (text == nullptr) {
-        return false;
-    }
-    for (std::size_t index = 0U; index <= GMaxTypeNameBytes; ++index) {
-        const char value = text[index];
-        if (value == '\0') {
-            if (index == 0U) {
-                return false;
-            }
-            out = std::string_view(text, index);
-            return true;
-        }
-    }
-    return false;
 }
 
 /** Reads one compatible versioned type descriptor from a contiguous array. */
@@ -266,7 +247,7 @@ Status adapt_descriptor_node(const uasset_value_type_desc& descriptor, std::size
             invalid_descriptor("Destination type descriptor has too many nodes"));
     }
     ++node_count;
-    if (!adapt_type_name(descriptor.type_name, out.type_name)) {
+    if (!value_detail::bounded_descriptor_type_name(descriptor.type_name, out.type_name)) {
         return std::unexpected(invalid_descriptor("Destination type name is invalid"));
     }
     out.legacy = descriptor.legacy != 0U;
@@ -372,7 +353,8 @@ namespace {
 libuasset::ValueResult<std::optional<libuasset::EnumSchemaDefinition>>
 public_enum_schema_lookup(void* user_data, std::string_view enum_path, std::uint64_t offset,
                           const char* section, const libuasset::ParseLimits& limits) {
-    auto* state = static_cast<libuasset::c_api_detail::PublicEnumSchemaResolver*>(user_data);
+    libuasset::c_api_detail::PublicEnumSchemaResolver* state =
+        static_cast<libuasset::c_api_detail::PublicEnumSchemaResolver*>(user_data);
     const std::string path_text(enum_path);
     const uasset_enum_schema* schema = nullptr;
     uasset_error public_error{};

@@ -148,7 +148,7 @@ Status commit_container_leaf(Package& package, const PropertyStreamRange& range,
     std::vector<std::uint8_t> updated(field.payload.begin(), field.payload.end());
     const std::size_t offset = field.offset + static_cast<std::size_t>(node.value_offset);
     std::copy(encoded.begin(), encoded.end(), updated.data() + offset);
-    const ExportEntry& entry = package.exports.entries()[range.export_index];
+    const ExportEntry& entry = package.exports[range.export_index];
     return package.set_export_payload(range.export_index, updated,
                                       entry.script_serialization_start_offset,
                                       entry.script_serialization_end_offset);

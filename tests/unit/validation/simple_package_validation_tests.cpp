@@ -92,7 +92,7 @@ void test_no_hash_detects_corrupted_loaded_state() {
     CHECK(uasset_package_validate(package, 0U, &error) == UASSET_OK);
     CHECK(uasset_package_validate(package, 1U, &error) == UASSET_OK);
 
-    package->package.exports.entries()[0].class_index = 99;
+    package->package.exports[0].class_index = 99;
     CHECK(uasset_package_validate(package, 0U, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(uasset_package_validate(package, 1U, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
@@ -158,7 +158,7 @@ void test_modified_loaded_explicit_unsupported_without_serialization() {
     std::span<const std::uint8_t> effective_payload;
     CHECK(package->package.get_export_payload(0U, effective_payload));
     CHECK(effective_payload.size() == expanded.size());
-    CHECK(package->package.exports.entries()[0].serial_size ==
+    CHECK(package->package.exports[0].serial_size ==
           static_cast<std::int64_t>(expanded.size()));
 
     uasset_validation_report_options options;
@@ -187,13 +187,13 @@ void test_no_hash_detects_invalid_modified_loaded_state() {
     const std::vector<std::uint8_t> expanded(64U, 0x33U);
     CHECK(uasset_package_set_export_payload(package, 0U, expanded.data(), expanded.size(), 0, 0,
                                             &error) == UASSET_OK);
-    package->package.exports.entries()[0].script_serialization_end_offset = 1000;
+    package->package.exports[0].script_serialization_end_offset = 1000;
     CHECK(uasset_package_validate(package, 0U, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(uasset_package_validate(package, 1U, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
 
-    package->package.exports.entries()[0].script_serialization_end_offset = 0;
-    package->package.exports.entries()[0].class_index = 99;
+    package->package.exports[0].script_serialization_end_offset = 0;
+    package->package.exports[0].class_index = 99;
     CHECK(uasset_package_validate(package, 0U, &error) == UASSET_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code != UASSET_ERROR_UNSUPPORTED_OPERATION);
     CHECK(error.code != UASSET_ERROR_HASH_MISMATCH);

@@ -12,10 +12,10 @@ using namespace libuasset::property_detail;
 
 namespace {
 
-constexpr const char* kSection = "name-property";
+constexpr const char* GSection = "name-property";
 
 uasset_status report(uasset_error* error, uasset_status status, const char* message) noexcept {
-    return tagged_error(error, status, message, kSection);
+    return tagged_error(error, status, message, GSection);
 }
 
 struct Field {
@@ -28,16 +28,16 @@ struct Field {
 
 ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_range& range,
                           uint32_t ordinal) {
-    const auto parsed = parse_tagged_export(package, range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
-    const auto& tags = parsed->stream.properties;
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "NameProperty index is outside the tagged stream",
-                                          kSection));
+                                          GSection));
     }
-    const auto& tag = tags[ordinal];
+    const TaggedPropertyTag& tag = tags[ordinal];
     if (tag.root_type_name != "NameProperty" || !tag.has_value_bytes || tag.has_unknown_flags ||
         tag.has_binary_or_native_serialize ||
         (tag.has_overridable_information && tag.experimental_overridable_logic) ||
@@ -46,12 +46,12 @@ ValueResult<Field> locate(const Package& package, const uasset_tagged_stream_ran
          (!tag.type_tree.front().children.empty() || tag.type_tree.front().name.number != 0)) ||
         (!tag.modern && tag.legacy_type.number != 0)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Tag is not a supported plain NameProperty", kSection));
+                                          "Tag is not a supported plain NameProperty", GSection));
     }
     if (tag.value_size != GNamePropertyWireBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "A tagged NameProperty value must be exactly eight bytes",
-                                          kSection, tag.value_offset));
+                                          GSection, tag.value_offset));
     }
     return Field{parsed->payload, static_cast<size_t>(range.offset + tag.value_offset)};
 }
@@ -67,13 +67,13 @@ uasset_status uasset_package_decode_name_value(uasset_package* package, const ui
             if (!package || !data || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package, input or output");
-            const auto value = read_bare_name_property(package->package, {data, size});
+            const ValueResult<NameRef> value = read_bare_name_property(package->package, {data, size});
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_name_ref value,
@@ -91,7 +91,7 @@ uasset_status uasset_package_encode_name_value(uasset_package* package, uasset_n
                                                {out, size});
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_get_name_property(uasset_package* package,
@@ -104,16 +104,16 @@ uasset_status uasset_package_get_name_property(uasset_package* package,
             if (!package || !range || !out)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
                               "Missing package, range or output");
-            const auto field = locate(package->package, *range, ordinal);
+            const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = read_bare_name_property(package->package, field->wire());
+            const ValueResult<NameRef> value = read_bare_name_property(package->package, field->wire());
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
             return UASSET_OK;
         },
-        kSection);
+        GSection);
 }
 
 uasset_status uasset_package_set_name_property(uasset_package* package,
@@ -125,10 +125,10 @@ uasset_status uasset_package_set_name_property(uasset_package* package,
         [&]() -> uasset_status {
             if (!package || !range)
                 return report(error, UASSET_ERROR_INVALID_ARGUMENT, "Missing package or range");
-            const auto field = locate(package->package, *range, ordinal);
+            const ValueResult<Field> field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto current = read_bare_name_property(package->package, field->wire());
+            const ValueResult<NameRef> current = read_bare_name_property(package->package, field->wire());
             if (!current)
                 return set_error(error, current.error());
             if (!name_property_index_exists(package->package, value.index))
@@ -140,11 +140,11 @@ uasset_status uasset_package_set_name_property(uasset_package* package,
             write_validated_bare_name_property(
                 package->package, {value.index, value.number},
                 std::span<uint8_t>{replacement}.subspan(field->offset, GNamePropertyWireBytes));
-            const ExportEntry& entry = package->package.exports.entries()[range->export_index];
-            const auto result = package->package.set_export_payload(
+            const ExportEntry& entry = package->package.exports[range->export_index];
+            const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
             return result ? UASSET_OK : set_error(error, result.error());
         },
-        kSection);
+        GSection);
 }

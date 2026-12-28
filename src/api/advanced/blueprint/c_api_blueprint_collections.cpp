@@ -26,22 +26,13 @@ using libuasset::blueprint_value::node_to_i64;
 using libuasset::blueprint_value::node_to_name;
 using libuasset::blueprint_value::node_to_string;
 using libuasset::c_api_blueprint_detail::copy_string;
+using libuasset::c_api_blueprint_detail::decoded_document;
 using libuasset::c_api_blueprint_detail::fail;
 using libuasset::c_api_blueprint_detail::find_field_tag;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "blueprint";
-
-/** Returns the decoded value document of a matched tag, or nullptr. */
-const DecodedPropertyValue* decoded_document(const ReflectedTag* record) {
-    if (record == nullptr ||
-        record->state != libuasset::blueprint_reflected::ReflectedTagState::decoded ||
-        record->document.nodes.empty()) {
-        return nullptr;
-    }
-    return &record->document;
-}
 
 /** Returns true for decoded nodes convertible to owned UTF-8 text. */
 bool is_text_kind(std::uint32_t kind) noexcept {

@@ -328,7 +328,7 @@ Status resolve_scene_component_world_transform_with_context(
     const Package& package, const void* local_handle, std::uint32_t start_export,
     const uasset_external_schema_context* context,
     const std::vector<SceneTransformBoundaryFrame>& boundary_frames, SceneTransformExOutcome& out) {
-    if (start_export >= package.exports.entries().size()) {
+    if (start_export >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }

@@ -44,7 +44,7 @@ struct SplitSegmentSuffix {
 };
 
 /** All recognized cooked split-segment suffixes. */
-constexpr SplitSegmentSuffix kSplitSegmentSuffixes[] = {
+constexpr SplitSegmentSuffix GSplitSegmentSuffixes[] = {
     {".m.ubulk", "cooked split memory-mapped bulk segment"},
     {".uexp", "cooked split export data segment"},
     {".ubulk", "cooked split bulk data segment"},
@@ -195,7 +195,7 @@ class MappedFileRegion {
 Status classify_package_path(const std::filesystem::path& path) {
     const std::string filename = path.filename().string();
     const std::string source_path = path.string();
-    for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
+    for (const SplitSegmentSuffix& segment : GSplitSegmentSuffixes) {
         if (ends_with_ci(filename, segment.suffix)) {
             Error error = make_error(ErrorCategory::unsupported_segment,
                                      "Input extension " + std::string(segment.suffix) +
@@ -256,7 +256,7 @@ Status check_split_segments(const std::filesystem::path& path) {
     // file-level classification and never opens the sibling segment.
     std::filesystem::path stem = path;
     stem.replace_extension();
-    for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
+    for (const SplitSegmentSuffix& segment : GSplitSegmentSuffixes) {
         std::filesystem::path sibling = stem;
         sibling += segment.suffix;
         std::error_code error;
@@ -402,8 +402,8 @@ std::vector<UnknownByteRange> collect_unknown_ranges(const Package& package) {
                                file_size);
         }
     }
-    if (package.original_export_offsets.size() == package.exports.entries().size() &&
-        package.original_export_sizes.size() == package.exports.entries().size()) {
+    if (package.original_export_offsets.size() == package.exports.size() &&
+        package.original_export_sizes.size() == package.exports.size()) {
         for (std::size_t index = 0; index < package.original_export_offsets.size(); ++index) {
             const std::int64_t offset = package.original_export_offsets[index];
             const std::int64_t size = package.original_export_sizes[index];
@@ -415,7 +415,7 @@ std::vector<UnknownByteRange> collect_unknown_ranges(const Package& package) {
             }
         }
     } else {
-        for (const ExportEntry& entry : package.exports.entries()) {
+        for (const ExportEntry& entry : package.exports) {
             if (entry.serial_offset >= 0 && entry.serial_size > 0) {
                 add_known_interval(known, static_cast<std::uint64_t>(entry.serial_offset),
                                    static_cast<std::uint64_t>(entry.serial_offset) +
@@ -432,7 +432,7 @@ std::vector<UnknownByteRange> collect_unknown_ranges(const Package& package) {
 
     std::sort(known.begin(), known.end());
     std::vector<std::pair<std::uint64_t, std::uint64_t>> merged;
-    for (const auto& interval : known) {
+    for (const std::pair<std::uint64_t, std::uint64_t>& interval : known) {
         if (!merged.empty() && interval.first <= merged.back().second) {
             merged.back().second = std::max(merged.back().second, interval.second);
         } else {
@@ -475,7 +475,7 @@ std::vector<UnknownByteRange> collect_unknown_ranges(const Package& package) {
             result.push_back(UnknownByteRange{piece, end - piece, classify(piece)});
         }
     };
-    for (const auto& interval : merged) {
+    for (const std::pair<std::uint64_t, std::uint64_t>& interval : merged) {
         if (interval.first > cursor) {
             append_gap(cursor, interval.first);
         }

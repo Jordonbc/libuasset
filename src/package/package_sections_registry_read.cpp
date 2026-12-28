@@ -17,25 +17,25 @@ namespace libuasset {
 namespace {
 
 /** Serialized size of the shared registry object count field. */
-constexpr std::uint64_t kObjectCountFieldSize = 4U;
+constexpr std::uint64_t GObjectCountFieldSize = 4U;
 /** Serialized size of the dependency offset field in the main record. */
-constexpr std::uint64_t kDependencyOffsetFieldSize = 8U;
+constexpr std::uint64_t GDependencyOffsetFieldSize = 8U;
 /** Serialized size of one TBitArray NumBits field. */
-constexpr std::uint64_t kBitArrayCountFieldSize = 4U;
+constexpr std::uint64_t GBitArrayCountFieldSize = 4U;
 /** Serialized size of one extra dependency entry: name reference and flags. */
-constexpr std::uint64_t kExtraDependencyEntrySize = 12U;
+constexpr std::uint64_t GExtraDependencyEntrySize = 12U;
 /** Minimum bytes checked per registry object before record-level validation. */
-constexpr std::uint64_t kMinimumRegistryObjectSize = 1U;
+constexpr std::uint64_t GMinimumRegistryObjectSize = 1U;
 /** Minimum serialized size of one registry tag pair. */
-constexpr std::uint64_t kMinimumRegistryTagSize = 8U;
+constexpr std::uint64_t GMinimumRegistryTagSize = 8U;
 /** Sentinel stored for an absent dependency data offset. */
-constexpr std::int64_t kAbsentDependencyOffset = -1;
+constexpr std::int64_t GAbsentDependencyOffset = -1;
 /** Diagnostic section for the embedded asset registry main record. */
-constexpr const char* kRegistrySection = "asset-registry";
+constexpr const char* GRegistrySection = "asset-registry";
 /** Diagnostic section for the embedded registry dependency record. */
-constexpr const char* kDependencySection = "asset-registry-dependencies";
+constexpr const char* GDependencySection = "asset-registry-dependencies";
 /** Structured field path for the main record dependency offset. */
-constexpr const char* kDependencyOffsetPath = "asset-registry.DependencyDataOffset";
+constexpr const char* GDependencyOffsetPath = "asset-registry.DependencyDataOffset";
 
 /** Builds a malformed registry error with structured diagnostic fields. */
 Error registry_error(std::string message, std::string_view section, std::string path,
@@ -198,7 +198,7 @@ Status read_registry_bit_array(BinaryReader& reader, BitArray& array, std::int32
 
 /** Returns the object record path for one registry entry. */
 std::string object_path(std::int32_t index) {
-    return std::string(kRegistrySection) + ".objects[" + std::to_string(index) + "]";
+    return std::string(GRegistrySection) + ".objects[" + std::to_string(index) + "]";
 }
 
 /** Returns the tag pair path for one registry object tag. */
@@ -208,7 +208,7 @@ std::string tag_path(const std::string& object, std::int32_t index) {
 
 /** Returns the extra dependency entry path for one dependency. */
 std::string extra_dependency_path(std::int32_t index) {
-    return std::string(kDependencySection) + ".ExtraPackageDependencies[" + std::to_string(index) +
+    return std::string(GDependencySection) + ".ExtraPackageDependencies[" + std::to_string(index) +
            "]";
 }
 
@@ -225,49 +225,49 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     }
     if (section_offset < 0) {
         return std::unexpected(registry_error("AssetRegistryDataOffset is negative",
-                                              kRegistrySection, kRegistrySection,
+                                              GRegistrySection, GRegistrySection,
                                               "minimum=1|absent-sentinel=0", 0U));
     }
     const std::uint64_t section_start = static_cast<std::uint64_t>(section_offset);
     BinaryReader section_reader;
-    Status status = open_registry_reader(reader, section_start, header_limit, kObjectCountFieldSize,
-                                         kRegistrySection, kRegistrySection, section_reader);
+    Status status = open_registry_reader(reader, section_start, header_limit, GObjectCountFieldSize,
+                                         GRegistrySection, GRegistrySection, section_reader);
     if (!status) {
         return status;
     }
 
     const bool has_dependency_field =
         !filter_editor_only && versions.ue4_at_least(ue4_version::kAssetRegistryDependencyFlags);
-    std::int64_t read_dependency_offset = kAbsentDependencyOffset;
+    std::int64_t read_dependency_offset = GAbsentDependencyOffset;
     if (has_dependency_field) {
         const std::uint64_t field_relative = section_reader.position();
         const std::uint64_t remaining_before = section_reader.remaining();
         status = section_reader.read_i64(read_dependency_offset);
         if (!status) {
             return std::unexpected(
-                contextual_reader_error(status.error(), kRegistrySection, kDependencyOffsetPath,
-                                        "minimum=" + std::to_string(kDependencyOffsetFieldSize) +
+                contextual_reader_error(status.error(), GRegistrySection, GDependencyOffsetPath,
+                                        "minimum=" + std::to_string(GDependencyOffsetFieldSize) +
                                             "|remaining=" + std::to_string(remaining_before),
                                         section_start, field_relative));
         }
-        if (read_dependency_offset < kAbsentDependencyOffset) {
+        if (read_dependency_offset < GAbsentDependencyOffset) {
             return std::unexpected(registry_error(
                 "Asset registry DependencyDataOffset " + std::to_string(read_dependency_offset) +
                     " is below the -1 absent sentinel",
-                kRegistrySection, kDependencyOffsetPath, "minimum=-1|absent-sentinel=-1",
+                GRegistrySection, GDependencyOffsetPath, "minimum=-1|absent-sentinel=-1",
                 section_start + field_relative));
         }
         if (read_dependency_offset == 0) {
             return std::unexpected(
                 registry_error("Asset registry DependencyDataOffset 0 is outside the header/input",
-                               kRegistrySection, kDependencyOffsetPath,
+                               GRegistrySection, GDependencyOffsetPath,
                                "minimum=1|absent-sentinel=-1", section_start + field_relative));
         }
     }
 
     std::int32_t object_count = 0;
-    status = read_registry_count(section_reader, object_count, kMinimumRegistryObjectSize,
-                                 limits.max_section_entries, kRegistrySection,
+    status = read_registry_count(section_reader, object_count, GMinimumRegistryObjectSize,
+                                 limits.max_section_entries, GRegistrySection,
                                  "asset-registry.ObjectCount", section_start);
     if (!status) {
         return status;
@@ -277,21 +277,21 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     for (std::int32_t index = 0; index < object_count; ++index) {
         RegistryObjectEntry entry;
         const std::string object = object_path(index);
-        ValueResult<FString> path = read_registry_fstring(section_reader, limits, kRegistrySection,
+        ValueResult<FString> path = read_registry_fstring(section_reader, limits, GRegistrySection,
                                                           object + ".ObjectPath", section_start);
         if (!path) {
             return std::unexpected(path.error());
         }
         entry.object_path = std::move(*path);
         ValueResult<FString> class_name = read_registry_fstring(
-            section_reader, limits, kRegistrySection, object + ".ObjectClassName", section_start);
+            section_reader, limits, GRegistrySection, object + ".ObjectClassName", section_start);
         if (!class_name) {
             return std::unexpected(class_name.error());
         }
         entry.object_class_name = std::move(*class_name);
         std::int32_t tag_count = 0;
-        status = read_registry_count(section_reader, tag_count, kMinimumRegistryTagSize,
-                                     limits.max_section_entries, kRegistrySection,
+        status = read_registry_count(section_reader, tag_count, GMinimumRegistryTagSize,
+                                     limits.max_section_entries, GRegistrySection,
                                      object + ".TagCount", section_start);
         if (!status) {
             return status;
@@ -301,13 +301,13 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
             RegistryTag tag;
             const std::string tag_prefix = tag_path(object, tag_index);
             ValueResult<FString> key = read_registry_fstring(
-                section_reader, limits, kRegistrySection, tag_prefix + ".Key", section_start);
+                section_reader, limits, GRegistrySection, tag_prefix + ".Key", section_start);
             if (!key) {
                 return std::unexpected(key.error());
             }
             tag.key = std::move(*key);
             ValueResult<FString> value = read_registry_fstring(
-                section_reader, limits, kRegistrySection, tag_prefix + ".Value", section_start);
+                section_reader, limits, GRegistrySection, tag_prefix + ".Value", section_start);
             if (!value) {
                 return std::unexpected(value.error());
             }
@@ -323,8 +323,8 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         const std::uint64_t dependency_start = static_cast<std::uint64_t>(read_dependency_offset);
         BinaryReader dependency_reader;
         status =
-            open_registry_reader(reader, dependency_start, header_limit, kBitArrayCountFieldSize,
-                                 kDependencySection, kDependencyOffsetPath, dependency_reader);
+            open_registry_reader(reader, dependency_start, header_limit, GBitArrayCountFieldSize,
+                                 GDependencySection, GDependencyOffsetPath, dependency_reader);
         if (!status) {
             return status;
         }
@@ -332,14 +332,14 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         parsed_dependency.offset = dependency_start;
         status = read_registry_bit_array(
             dependency_reader, parsed_dependency.import_used_in_game, import_count,
-            "registry-import-used-in-game", kDependencySection,
+            "registry-import-used-in-game", GDependencySection,
             "asset-registry-dependencies.ImportUsedInGame", dependency_start, limits, diagnostics);
         if (!status) {
             return status;
         }
         status = read_registry_bit_array(
             dependency_reader, parsed_dependency.soft_package_used_in_game, soft_package_count,
-            "registry-soft-package-used-in-game", kDependencySection,
+            "registry-soft-package-used-in-game", GDependencySection,
             "asset-registry-dependencies.SoftPackageUsedInGame", dependency_start, limits,
             diagnostics);
         if (!status) {
@@ -348,8 +348,8 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         if (versions.ue5_at_least(ue5_version::kAssetRegistryPackageBuildDependencies)) {
             std::int32_t extra_count = 0;
             status = read_registry_count(
-                dependency_reader, extra_count, kExtraDependencyEntrySize,
-                limits.max_section_entries, kDependencySection,
+                dependency_reader, extra_count, GExtraDependencyEntrySize,
+                limits.max_section_entries, GDependencySection,
                 "asset-registry-dependencies.ExtraPackageDependencies.Count", dependency_start);
             if (!status) {
                 return status;
@@ -364,7 +364,7 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 status = dependency_reader.read_name_ref(extra.name);
                 if (!status) {
                     return std::unexpected(
-                        contextual_reader_error(status.error(), kDependencySection, path + ".Name",
+                        contextual_reader_error(status.error(), GDependencySection, path + ".Name",
                                                 "remaining=" + std::to_string(name_remaining),
                                                 dependency_start, entry_relative));
                 }
@@ -373,14 +373,14 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 status = dependency_reader.read_u32(extra.flags);
                 if (!status) {
                     return std::unexpected(
-                        contextual_reader_error(status.error(), kDependencySection, path + ".Flags",
+                        contextual_reader_error(status.error(), GDependencySection, path + ".Flags",
                                                 "remaining=" + std::to_string(flags_remaining),
                                                 dependency_start, flags_relative));
                 }
                 status = names.validate_reference(extra.name, limits);
                 if (!status) {
                     return std::unexpected(
-                        contextual_reader_error(status.error(), kDependencySection, path + ".Name",
+                        contextual_reader_error(status.error(), GDependencySection, path + ".Name",
                                                 "name_count=" + std::to_string(names.size()),
                                                 dependency_start, entry_relative));
                 }

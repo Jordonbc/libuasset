@@ -39,7 +39,7 @@ libuasset::Package make_package(std::size_t file_size, bool with_trailer_gap) {
     libuasset::ExportEntry entry;
     entry.serial_offset = 32;
     entry.serial_size = 8;
-    package.exports.entries().push_back(entry);
+    package.exports.push_back(entry);
     package.original_export_offsets = {32};
     package.original_export_sizes = {8};
     if (with_trailer_gap) {

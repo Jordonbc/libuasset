@@ -16,15 +16,15 @@ using namespace libuasset::c_api_detail;
 using libuasset::GValueKindBool;
 
 namespace {
-constexpr const char* kSection = "bool-property";
-constexpr uint8_t kTrue = 1;
+constexpr const char* GSection = "bool-property";
+constexpr uint8_t GTrue = 1;
 
 uasset_status report(uasset_error* error, uasset_status status, const char* description) noexcept {
-return tagged_error(error, status, description, kSection);
+return tagged_error(error, status, description, GSection);
 }
 
 uint8_t field_bool(const BoolPropertyField& field) noexcept {
-return (field.export_bytes[field.offset] & field.mask) ? kTrue : 0;
+return (field.export_bytes[field.offset] & field.mask) ? GTrue : 0;
 }
 } // namespace
 
@@ -41,7 +41,7 @@ return set_error(error, decoded.error());
 *out = *decoded;
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size,
@@ -59,7 +59,7 @@ return set_error(error, decoded.error());
 *out = *decoded;
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_bool_property_value_get(const uasset_property_value* value,
@@ -80,10 +80,10 @@ return status;
 if (info.kind != GValueKindBool)
 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
 "Property value node is not a decoded Boolean value");
-*out = info.boolean != 0U ? kTrue : 0U;
+*out = info.boolean != 0U ? GTrue : 0U;
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_bool_value_encode(uint8_t value, uint8_t* out, size_t size,
@@ -99,7 +99,7 @@ if (!encoded)
 return set_error(error, encoded.error());
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t* out, size_t size,
@@ -116,7 +116,7 @@ if (!encoded)
 return set_error(error, encoded.error());
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_package_get_bool_property(uasset_package* package,
@@ -136,7 +136,7 @@ return set_error(error, field.error());
 *out = field_bool(*field);
 return UASSET_OK;
 },
-kSection);
+GSection);
 }
 
 uasset_status uasset_package_set_bool_property(uasset_package* package,
@@ -146,7 +146,7 @@ uasset_error* error) {
 return guard_tagged_operation(
 error,
 [&]() -> uasset_status {
-if (!package || !range || value > kTrue)
+if (!package || !range || value > GTrue)
 return report(error, UASSET_ERROR_INVALID_ARGUMENT,
 "Missing package or invalid bool input");
 const ValueResult<BoolPropertyField> field = locate_bool_property_field(
@@ -162,5 +162,5 @@ const Status result = commit_export_payload(package->package, range->export_inde
 std::move(replacement));
 return result ? UASSET_OK : set_error(error, result.error());
 },
-kSection);
+GSection);
 }

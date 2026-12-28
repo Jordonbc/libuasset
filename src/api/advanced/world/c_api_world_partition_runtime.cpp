@@ -339,7 +339,7 @@ uasset_status uasset_package_decode_world_partition_runtime_cell(
                                     "Package and output are required", GWpRuntimeSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GWpRuntimeSection);
             }

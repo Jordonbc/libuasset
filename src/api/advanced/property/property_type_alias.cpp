@@ -8,16 +8,18 @@
 
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
+#include "property/property_values_detail.h"
 
 namespace {
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
-constexpr const char* GSection = "property-type-descriptor";
-constexpr std::size_t GMaxTypeNameBytes = 256U;
-constexpr std::uint32_t GMaxDescriptorDepth = 32U;
-constexpr std::uint32_t GMaxDescriptorNodes = 4096U;
-constexpr std::uint32_t GMaxDescriptorChildren = 8U;
+using value_detail::GDescriptorSection;
+using value_detail::GMaxDescriptorChildren;
+using value_detail::GMaxDescriptorDepth;
+using value_detail::GMaxDescriptorNodes;
+
+constexpr const char* GSection = GDescriptorSection;
 constexpr std::string_view GNoneName = "None";
 
 constexpr std::uint8_t GTypeIsTag = 1U << 0;
@@ -126,22 +128,6 @@ const TypeEntry* find_type(std::string_view name) noexcept {
     return nullptr;
 }
 
-bool bounded_name(const char* text, std::string_view& out) noexcept {
-    if (text == nullptr) {
-        return false;
-    }
-    for (std::size_t index = 0U; index <= GMaxTypeNameBytes; ++index) {
-        if (text[index] == '\0') {
-            if (index == 0U) {
-                return false;
-            }
-            out = std::string_view(text, index);
-            return true;
-        }
-    }
-    return false;
-}
-
 struct ValidationState {
     std::uint32_t node_count = 0U;
     std::uint32_t max_depth = 0U;
@@ -151,7 +137,7 @@ struct ValidationState {
 };
 
 Status invalid_descriptor(const char* message) {
-    return std::unexpected(make_error(ErrorCategory::invalid_argument, message, GSection));
+    return std::unexpected(value_detail::descriptor_error(message));
 }
 
 Status validate_base(const uasset_value_type_desc* descriptor, std::uint32_t depth,
@@ -168,7 +154,7 @@ Status validate_base(const uasset_value_type_desc* descriptor, std::uint32_t dep
     if (state.node_count >= GMaxDescriptorNodes) {
         return invalid_descriptor("Property type descriptor has too many nodes");
     }
-    if (!bounded_name(descriptor->type_name, name_out)) {
+    if (!value_detail::bounded_descriptor_type_name(descriptor->type_name, name_out)) {
         return invalid_descriptor("Property type name is invalid or too long");
     }
     if (descriptor->child_count > GMaxDescriptorChildren) {
@@ -422,7 +408,7 @@ uasset_status uasset_property_type_classify_name(const char* type_name,
                                     GSection);
             }
             std::string_view name;
-            if (!bounded_name(type_name, name)) {
+            if (!value_detail::bounded_descriptor_type_name(type_name, name)) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
                                     "Property type name is invalid or too long", GSection);
             }

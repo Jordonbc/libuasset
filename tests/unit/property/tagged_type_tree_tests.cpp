@@ -268,9 +268,9 @@ bool parse_fails_with_category(const std::vector<std::uint8_t>& stream, bool swa
     libuasset::CustomVersionContainer custom;
     const libuasset::VersionView view(versions, custom);
     libuasset::NameTable names;
-    names.entries().resize(N_NAME_COUNT);
+    names.resize(N_NAME_COUNT);
     for (std::uint32_t name = 0U; name < N_NAME_COUNT; ++name) {
-        names.entries()[name].name = libuasset::FString::from_ascii(GNames[name]);
+        names[name].name = libuasset::FString::from_ascii(GNames[name]);
     }
     libuasset::Diagnostics diagnostics;
     const libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =

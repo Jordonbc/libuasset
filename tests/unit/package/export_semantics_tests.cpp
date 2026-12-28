@@ -24,7 +24,7 @@ void check(bool condition, const char* expression, int line) {
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    package.names.entries().push_back(std::move(entry));
+    package.names.push_back(std::move(entry));
 }
 
 libuasset::ImportEntry make_import(std::int32_t class_package, std::int32_t class_name,
@@ -68,14 +68,14 @@ void test_class_super_and_duplicate_semantics() {
                              "Dup", "dup", "MyClass"}) {
         add_name(package, name);
     }
-    package.imports.entries().push_back(make_import(1, 2, 3));     // Class Object
-    package.imports.entries().push_back(make_import(1, 2, 8));     // Class MyClass (unknown)
-    package.exports.entries().push_back(make_export(0, 0, 0, 2));  // "Class" (valid UClass)
-    package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // "Asset" class Object
-    package.exports.entries().push_back(make_export(-1, 1, 0, 5)); // Object super nonzero
-    package.exports.entries().push_back(make_export(-2, 4, 0, 5)); // self super (index 3 -> raw 4)
-    package.exports.entries().push_back(make_export(-1, 0, 0, 6)); // Dup
-    package.exports.entries().push_back(make_export(-1, 0, 0, 7)); // dup case-insensitive
+    package.imports.push_back(make_import(1, 2, 3));     // Class Object
+    package.imports.push_back(make_import(1, 2, 8));     // Class MyClass (unknown)
+    package.exports.push_back(make_export(0, 0, 0, 2));  // "Class" (valid UClass)
+    package.exports.push_back(make_export(-1, 0, 0, 5)); // "Asset" class Object
+    package.exports.push_back(make_export(-1, 1, 0, 5)); // Object super nonzero
+    package.exports.push_back(make_export(-2, 4, 0, 5)); // self super (index 3 -> raw 4)
+    package.exports.push_back(make_export(-1, 0, 0, 6)); // Dup
+    package.exports.push_back(make_export(-1, 0, 0, 7)); // dup case-insensitive
 
     CHECK(libuasset::validate_object_graph(package).has_value());
     CHECK(has_message(package, libuasset::Severity::info,
@@ -103,8 +103,8 @@ void test_class_index_zero_requires_uclass() {
          {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Asset"}) {
         add_name(package, name);
     }
-    package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" (valid UClass)
-    package.exports.entries().push_back(make_export(0, 0, 0, 5)); // "Asset" invalid class 0
+    package.exports.push_back(make_export(0, 0, 0, 2)); // "Class" (valid UClass)
+    package.exports.push_back(make_export(0, 0, 0, 5)); // "Asset" invalid class 0
 
     const libuasset::Status status = libuasset::validate_object_graph(package);
     CHECK(!status.has_value());
@@ -123,9 +123,9 @@ void test_outer_cycle_still_rejected() {
         add_name(package, name);
     }
     libuasset::ImportEntry import = make_import(0, 0, 0);
-    package.imports.entries().push_back(import);
-    package.exports.entries().push_back(make_export(-1, 0, 2, 1)); // A outer B (+2)
-    package.exports.entries().push_back(make_export(-1, 0, 1, 2)); // B outer A (+1)
+    package.imports.push_back(import);
+    package.exports.push_back(make_export(-1, 0, 2, 1)); // A outer B (+2)
+    package.exports.push_back(make_export(-1, 0, 1, 2)); // B outer A (+1)
     const libuasset::Status status = libuasset::validate_object_graph(package);
     CHECK(!status.has_value());
     if (!status) {

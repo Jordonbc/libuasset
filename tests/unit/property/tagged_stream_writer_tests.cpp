@@ -64,10 +64,10 @@ libuasset::Package make_package(bool swapped, std::int32_t ue4, std::int32_t ue5
     package.summary.versions.ue4 = ue4;
     package.summary.versions.ue5 = ue5;
     package.summary.versions.licensee = 0;
-    package.names.entries().resize(names.size() + 1U);
-    package.names.entries()[0].name = libuasset::FString::from_ascii("None");
+    package.names.resize(names.size() + 1U);
+    package.names[0].name = libuasset::FString::from_ascii("None");
     for (std::size_t index = 0; index < names.size(); ++index) {
-        package.names.entries()[index + 1U].name = libuasset::FString::from_ascii(names[index]);
+        package.names[index + 1U].name = libuasset::FString::from_ascii(names[index]);
     }
     return package;
 }

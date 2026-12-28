@@ -364,7 +364,7 @@ const ClassLayoutSpec* ClassSchemaRegistry::find_layout(const std::string& name)
 ValueResult<ClassDecodeSnapshot> decode_class_layout(const Package& package,
                                                      const ClassSchemaRegistry& registry,
                                                      std::uint32_t export_index) {
-    const std::vector<ExportEntry>& exports = package.exports.entries();
+    const ExportTable& exports = package.exports;
     if (export_index >= exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));

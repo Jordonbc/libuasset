@@ -49,7 +49,7 @@ libuasset::NameRef ref(std::int32_t index) {
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
     entry.name = libuasset::FString::from_ascii(text);
-    package.names.entries().push_back(std::move(entry));
+    package.names.push_back(std::move(entry));
 }
 
 libuasset::Package build_package() {
@@ -73,7 +73,7 @@ libuasset::Package build_package() {
     hard_shared.object_name = ref(kNameAsset);
     hard_shared.has_package_name = true;
     hard_shared.package_name = ref(kNameShared);
-    package.imports.entries().push_back(hard_shared);
+    package.imports.push_back(hard_shared);
 
     libuasset::ImportEntry hard_other;
     hard_other.class_package = ref(kNameCore);
@@ -82,7 +82,7 @@ libuasset::Package build_package() {
     hard_other.object_name = ref(kNameAsset);
     hard_other.has_package_name = true;
     hard_other.package_name = ref(kNameHardOther);
-    package.imports.entries().push_back(hard_other);
+    package.imports.push_back(hard_other);
 
     package.soft_package_references.present = true;
     package.soft_package_references.references = {
@@ -282,13 +282,13 @@ static void test_strict_validation_does_not_fail_on_external_soft_targets() {
     package_import.class_package = ref(1);
     package_import.class_name = ref(2);
     package_import.object_name = ref(0);
-    package.imports.entries().push_back(package_import);
+    package.imports.push_back(package_import);
     libuasset::ImportEntry object_import;
     object_import.class_package = ref(1);
     object_import.class_name = ref(3);
     object_import.object_name = ref(4);
     object_import.outer_index = -1;
-    package.imports.entries().push_back(object_import);
+    package.imports.push_back(object_import);
     package.soft_package_references.present = true;
     package.soft_package_references.references = {ref(5)};
     package.summary.soft_package_references_count = 1;

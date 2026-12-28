@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "blueprint/blueprint_wire.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
 #include "property/fstring_value_internal.h"
@@ -15,8 +16,8 @@ namespace libuasset::blueprint_value {
 namespace {
 
 constexpr const char* GValueSection = "blueprint-value";
-constexpr std::int8_t kHistoryNone = -1;
-constexpr std::int8_t kHistoryBase = 0;
+constexpr std::int8_t GHistoryNone = -1;
+constexpr std::int8_t GHistoryBase = 0;
 
 /** Builds a malformed property error for a node extraction failure. */
 Error malformed(const char* message) {
@@ -290,13 +291,12 @@ ValueResult<Guid> node_to_guid(const DecodedPropertyValue& document, std::uint32
     }
     const std::uint8_t* data =
         document.value_bytes.data() + static_cast<std::size_t>(node->value_offset);
-    BinaryReader reader(std::span<const std::uint8_t>(data, 16U), document.byte_swapped);
-    Guid guid;
-    const Status read = reader.read_guid(guid);
-    if (!read) {
+    const std::optional<Guid> guid = blueprint_wire::decode_guid_bytes(
+        std::span<const std::uint8_t>(data, 16U), document.byte_swapped);
+    if (!guid) {
         return std::unexpected(malformed("GUID struct value is truncated"));
     }
-    return guid;
+    return *guid;
 }
 
 ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& document,
@@ -306,7 +306,7 @@ ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& docum
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Value node is not an FText", GValueSection));
     }
-    if (root->text_history == kHistoryNone) {
+    if (root->text_history == GHistoryNone) {
         const std::optional<std::uint32_t> marker =
             find_child_named(document, text_node_index, "HasCultureInvariantString");
         if (marker.has_value()) {
@@ -322,7 +322,7 @@ ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& docum
         }
         return std::string();
     }
-    if (root->text_history == kHistoryBase) {
+    if (root->text_history == GHistoryBase) {
         const std::optional<std::uint32_t> source =
             find_child_named(document, text_node_index, "SourceString");
         if (!source.has_value()) {

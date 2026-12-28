@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "blueprint/blueprint_value_node.h"
+#include "blueprint/blueprint_wire.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 #include "package/package_lookup.h"
@@ -20,9 +21,9 @@ namespace libuasset::blueprint_objects {
 namespace {
 
 constexpr const char* GSection = "blueprint";
-constexpr std::int32_t kMaxVariableEntries = 65536;
-constexpr std::size_t kMinVariableStreamBytes = 8U;
-constexpr std::size_t kMinPropertyIdStreamBytes = 8U;
+constexpr std::int32_t GMaxVariableEntries = 65536;
+constexpr std::size_t GMinVariableStreamBytes = 8U;
+constexpr std::size_t GMinPropertyIdStreamBytes = 8U;
 constexpr std::string_view GInterfacePath = "/Script/CoreUObject.Interface";
 constexpr std::string_view GFunctionLibraryPath = "/Script/Engine.BlueprintFunctionLibrary";
 
@@ -43,7 +44,7 @@ decode_variable_array(const Package& package, std::span<const std::uint8_t> byte
     }
     const std::size_t max_entries =
         libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
-                                 static_cast<std::size_t>(kMaxVariableEntries));
+                                 static_cast<std::size_t>(GMaxVariableEntries));
     if (static_cast<std::uint32_t>(count) > max_entries) {
         return std::unexpected(libuasset::bounded_limit_error(
             ErrorCategory::malformed_property,
@@ -51,7 +52,7 @@ decode_variable_array(const Package& package, std::span<const std::uint8_t> byte
             max_entries));
     }
     const std::uint64_t unsigned_count = static_cast<std::uint64_t>(count);
-    if (unsigned_count > reader.remaining() / kMinVariableStreamBytes) {
+    if (unsigned_count > reader.remaining() / GMinVariableStreamBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Variable array count exceeds remaining bytes",
                                           GSection));
@@ -259,14 +260,12 @@ ValueResult<Guid> parse_struct_guid_field(const Package& package, const Blueprin
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "PropertyIDs GUID field is not sixteen bytes", GSection));
     }
-    BinaryReader reader(value, format.swapped);
-    Guid guid;
-    const Status read = reader.read_guid(guid);
-    if (!read || !reader.at_end()) {
+    const std::optional<Guid> guid = blueprint_wire::decode_guid_bytes(value, format.swapped);
+    if (!guid) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "PropertyIDs GUID field is truncated", GSection));
     }
-    return guid;
+    return *guid;
 }
 
 /** Decodes UUserDefinedStruct PropertyIDs array elements. */
@@ -286,14 +285,14 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
     }
     const std::size_t max_entries =
         libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
-                                 static_cast<std::size_t>(kMaxVariableEntries));
+                                 static_cast<std::size_t>(GMaxVariableEntries));
     if (static_cast<std::uint32_t>(count) > max_entries) {
         return std::unexpected(
             libuasset::bounded_limit_error(ErrorCategory::malformed_property,
                                            "PropertyIDs count exceeds the configured entry limit",
                                            GSection, 0U, "property_ids", max_entries));
     }
-    if (static_cast<std::uint64_t>(count) > reader.remaining() / kMinPropertyIdStreamBytes) {
+    if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinPropertyIdStreamBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "PropertyIDs count exceeds remaining bytes", GSection));
     }
@@ -614,11 +613,11 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
                                                    const blueprint_reflected::ReflectedFrame& frame,
                                                    const BlueprintFormat& format,
                                                    const ObjectGateContext& context) {
-    if (export_index >= package.exports.entries().size()) {
+    if (export_index >= package.exports.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
-    const ExportEntry& entry = package.exports.entries()[export_index];
+    const ExportEntry& entry = package.exports[export_index];
     const std::uint32_t base_kind =
         blueprint_reflected::classify_object_path(package, entry.class_index);
     if (base_kind == blueprint_reflected::object_kind::unknown) {

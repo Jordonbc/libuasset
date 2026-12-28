@@ -101,31 +101,13 @@ uasset_class_schema_object_kind public_object_kind(std::uint32_t kind) noexcept 
     return UASSET_CLASS_SCHEMA_OBJECT_UNKNOWN;
 }
 
-/** Resolves one NameRef's base text without the numeric suffix. */
-std::string name_base_text(const libuasset::Package& package, const libuasset::NameRef& reference,
-                           bool& ok) {
-    const libuasset::NameEntry* entry = package.names.get(reference.index);
-    if (entry == nullptr) {
-        ok = false;
-        return {};
-    }
-    ok = true;
-    return entry->name.to_utf8();
-}
-
 /** Resolves one NameRef to UTF-8 including a numeric suffix when nonzero. */
 std::string name_full_text(const libuasset::Package& package, const libuasset::NameRef& reference,
                            bool& ok) {
-    ok = false;
-    std::string base = name_base_text(package, reference, ok);
-    if (!ok) {
-        return {};
-    }
-    if (reference.number != 0U) {
-        base.push_back('_');
-        base += std::to_string(reference.number);
-    }
-    return base;
+    const libuasset::ValueResult<std::string> text =
+        libuasset::resolve_name_ref(package, reference);
+    ok = text.has_value();
+    return ok ? *text : std::string();
 }
 
 /** Fills a public field descriptor from one merged schema node. */

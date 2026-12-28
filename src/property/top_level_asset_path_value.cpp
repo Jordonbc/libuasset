@@ -67,7 +67,8 @@ Status read_members(const Package& package, const TaggedPropertyStream& nested,
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Asset path member has no value", GSection));
         const std::size_t start = offset + static_cast<std::size_t>(tag.value_offset);
-        const auto value = read_bare_name_property(package, payload.subspan(start, tag.value_size));
+        const ValueResult<NameRef> value =
+            read_bare_name_property(package, payload.subspan(start, tag.value_size));
         if (!value)
             return std::unexpected(framing_error(value.error()));
         if (value->number < 0)
@@ -86,10 +87,11 @@ Status read_members(const Package& package, const TaggedPropertyStream& nested,
 ValueResult<DecodedTopLevelAssetPath> read_top_level_asset_path_property(const Package& package,
                                                                          PropertyStreamRange range,
                                                                          std::uint32_t ordinal) {
-    const auto outer = parse_property_stream_range(package, range);
+    const ValueResult<ParsedPropertyStreamView> outer =
+        parse_property_stream_range(package, range);
     if (!outer)
         return std::unexpected(framing_error(outer.error()));
-    const auto& tags = outer->stream.properties;
+    const std::vector<TaggedPropertyTag>& tags = outer->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Asset path ordinal is out of range", GSection));
@@ -106,7 +108,8 @@ ValueResult<DecodedTopLevelAssetPath> read_top_level_asset_path_property(const P
 
     PropertyStreamRange nested_range{range.offset + tag.value_offset, tag.value_size,
                                      range.export_index, 0U};
-    const auto nested = parse_property_stream_range(package, nested_range);
+    const ValueResult<ParsedPropertyStreamView> nested =
+        parse_property_stream_range(package, nested_range);
     if (!nested)
         return std::unexpected(framing_error(nested.error()));
     if (!understood_struct_framing(nested->stream))

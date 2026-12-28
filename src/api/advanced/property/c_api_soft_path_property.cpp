@@ -155,7 +155,7 @@ uasset_status replace_soft_path(Package& package, const uasset_tagged_stream_ran
     std::vector<uint8_t> replacement(field.export_payload.begin(), field.export_payload.end());
     std::copy(proposed.begin(), proposed.end(),
               replacement.begin() + static_cast<ptrdiff_t>(field.value_offset));
-    const ExportEntry& e = package.exports.entries()[range.export_index];
+    const ExportEntry& e = package.exports[range.export_index];
     const Status status = package.set_export_payload(range.export_index, replacement,
                                                      e.script_serialization_start_offset,
                                                      e.script_serialization_end_offset);

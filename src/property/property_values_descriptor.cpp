@@ -6,16 +6,31 @@
 #include <string>
 
 namespace libuasset::value_detail {
+
+Error descriptor_error(const char* message) {
+    return make_error(ErrorCategory::invalid_argument, message, GDescriptorSection);
+}
+
+bool bounded_descriptor_type_name(const char* text, std::string_view& out) noexcept {
+    if (text == nullptr) {
+        return false;
+    }
+    for (std::size_t index = 0U; index <= GMaxTypeNameBytes; ++index) {
+        if (text[index] == '\0') {
+            if (index == 0U) {
+                return false;
+            }
+            out = std::string_view(text, index);
+            return true;
+        }
+    }
+    return false;
+}
+
 namespace {
 
-constexpr const char* GDescriptorSection = "property-type-descriptor";
-constexpr std::size_t GMaxDescriptorDepth = 32U;
-constexpr std::size_t GMaxDescriptorNodes = 4096U;
-constexpr std::size_t GMaxTypeNameBytes = 256U;
-constexpr std::uint32_t GMaxDescriptorChildren = 8U;
-
 Error invalid_descriptor(const char* message) {
-    return make_error(ErrorCategory::invalid_argument, message, GDescriptorSection);
+    return descriptor_error(message);
 }
 
 Status parse_node(const ValueTypeDescriptor& descriptor, std::size_t depth, std::size_t& node_count,

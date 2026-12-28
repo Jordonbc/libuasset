@@ -221,7 +221,7 @@ Status verify_registry_bitarray_refresh(const Package& package,
     }
     constexpr std::size_t kBitsSizeBytes = sizeof(std::uint32_t);
     constexpr std::uint32_t kBitsPerWord = 32U;
-    const std::size_t expected_bits[2] = {package.imports.entries().size(),
+    const std::size_t expected_bits[2] = {package.imports.size(),
                                           package.soft_package_references.references.size()};
     std::size_t old_pos = static_cast<std::size_t>(dep_start);
     std::size_t new_pos = static_cast<std::size_t>(dep_start);
@@ -419,7 +419,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     const std::size_t count = payloads.size();
     const std::size_t original_count = package.original_export_offsets.size();
     if (count > GMaximumProofExports || package.original_export_sizes.size() != original_count ||
-        original_count > count || package.exports.entries().size() != count ||
+        original_count > count || package.exports.size() != count ||
         package.export_payload_overrides.size() > count ||
         (package.loaded_export_append_proofs.size() > 0U &&
          package.loaded_export_append_proofs.size() < count)) {
@@ -472,7 +472,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     if (!baseline) {
         return std::unexpected(baseline.error());
     }
-    if (baseline->entries().size() != original_count) {
+    if ((*baseline).size() != original_count) {
         return std::unexpected(refused("The original and proposed export inventories differ"));
     }
     HeaderBlobs baseline_blobs = blobs;
@@ -482,11 +482,11 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
         BinaryWriter original_exports_writer(package.byte_swapped);
         const Status original_exports_written =
             baseline->write(original_exports_writer, original_summary->versions);
-        if (!original_exports_written || baseline->entries().empty() ||
-            original_exports_writer.size() % baseline->entries().size() != 0U) {
+        if (!original_exports_written || (*baseline).empty() ||
+            original_exports_writer.size() % (*baseline).size() != 0U) {
             return std::unexpected(refused("The original export row size is not uniform"));
         }
-        const std::uint64_t row_size = original_exports_writer.size() / baseline->entries().size();
+        const std::uint64_t row_size = original_exports_writer.size() / (*baseline).size();
         const std::uint64_t export_bytes = row_size * original_count;
         if (package.export_range.offset > original.size() ||
             export_bytes > original.size() - package.export_range.offset) {
@@ -525,7 +525,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
     std::uint64_t new_cursor = offsets.total_header_size;
     for (std::size_t index = 0; index < count; ++index) {
         const bool is_original = index < original_count;
-        const ExportEntry& current = package.exports.entries()[index];
+        const ExportEntry& current = package.exports[index];
         const bool replaced = is_original && index < package.export_payload_overrides.size() &&
                               package.export_payload_overrides[index].has_value();
         const std::uint64_t new_size = payloads[index].size();
@@ -534,7 +534,7 @@ prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
             return std::unexpected(refused("An appended or moved export exceeds proof limits"));
         }
         if (is_original) {
-            const ExportEntry& before = baseline->entries()[index];
+            const ExportEntry& before = (*baseline)[index];
             const std::int64_t old_size_signed = package.original_export_sizes[index];
             const std::int64_t old_offset_signed = package.original_export_offsets[index];
             if (old_size_signed <= 0 || old_offset_signed < 0 ||
@@ -605,7 +605,7 @@ Status verify_object_displacement_header(const Package& package,
                                          std::uint64_t bulk_start, std::uint64_t end_tag,
                                          std::span<const std::uint8_t> header) {
     const std::uint64_t expected_end = proof.body_end + proof.bulk_region_size;
-    if (actual_exports.entries() != proof.exports || bulk_start != proof.body_end ||
+    if (!std::ranges::equal(actual_exports, proof.exports) || bulk_start != proof.body_end ||
         end_tag != expected_end || header.size() != proof.layout.total_header_size) {
         return std::unexpected(
             refused("The assembled export offsets and end do not match the proof"));

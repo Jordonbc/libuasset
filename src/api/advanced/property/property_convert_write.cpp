@@ -83,7 +83,7 @@ return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
 "Package, tagged range and destination type are required");
 }
 const Package& source = package->package;
-if (range->export_index >= source.exports.entries().size()) {
+if (range->export_index >= source.exports.size()) {
 return fail(error, UASSET_ERROR_INVALID_ARGUMENT,
 "Tagged range export index is outside the export table");
 }

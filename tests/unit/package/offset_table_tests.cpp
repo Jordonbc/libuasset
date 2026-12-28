@@ -310,12 +310,12 @@ void test_package_offset_table_load_and_preservation() {
               static_cast<std::size_t>(test_fixtures::kF1ImportOffset + kOffsetTableShift));
         CHECK(loaded->offset_table.rows[1].size == 80U);
     }
-    CHECK(loaded->names.entries().size() == 6U);
-    CHECK(loaded->exports.entries().size() == 1U);
-    if (loaded->exports.entries().size() == 1U) {
-        CHECK(loaded->exports.entries()[0].serial_offset ==
+    CHECK(loaded->names.size() == 6U);
+    CHECK(loaded->exports.size() == 1U);
+    if (loaded->exports.size() == 1U) {
+        CHECK(loaded->exports[0].serial_offset ==
               static_cast<std::int64_t>(test_fixtures::kF1PayloadOffset + kOffsetTableShift));
-        CHECK(loaded->exports.entries()[0].serial_size ==
+        CHECK(loaded->exports[0].serial_size ==
               static_cast<std::int64_t>(test_fixtures::kF1PayloadSize));
     }
     CHECK(loaded->asset_registry.dependency.present);

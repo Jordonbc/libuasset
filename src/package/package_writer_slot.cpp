@@ -13,7 +13,7 @@ namespace libuasset {
 namespace {
 
 /** Size of the ordinary package end tag. */
-constexpr std::uint64_t kEndTagSize = sizeof(std::uint32_t);
+constexpr std::uint64_t GEndTagSize = sizeof(std::uint32_t);
 
 /** Rejects a package before returning any partially rewritten output. */
 Status refuse_slot_shrink(const char* reason) {
@@ -31,7 +31,7 @@ find_pinned_export_shrink(const Package& package,
         summary.payload_toc_offset > 0 || summary.total_header_size <= 0 ||
         (summary.bulk_data_start_offset > 0 &&
          static_cast<std::uint64_t>(summary.bulk_data_start_offset) != end) ||
-        end > package.original_bytes.size() || package.original_bytes.size() - end != kEndTagSize ||
+        end > package.original_bytes.size() || package.original_bytes.size() - end != GEndTagSize ||
         payloads.size() != package.original_export_offsets.size() ||
         payloads.size() != package.original_export_sizes.size()) {
         return std::nullopt;
@@ -110,12 +110,12 @@ Status verify_pinned_shrink_header(const Package& package, const ExportTable& fi
         !std::ranges::equal(original_exports.view(), original.subspan(start, end - start))) {
         return refuse_slot_shrink("In-place export shrink would normalize original table bytes");
     }
-    const ExportEntry& edited = final_exports.entries()[index];
-    ExportEntry& original_entry = expected.entries()[index];
+    const ExportEntry& edited = final_exports[index];
+    ExportEntry& original_entry = expected[index];
     original_entry.serial_size = edited.serial_size;
     original_entry.script_serialization_start_offset = edited.script_serialization_start_offset;
     original_entry.script_serialization_end_offset = edited.script_serialization_end_offset;
-    if (expected.entries() != final_exports.entries()) {
+    if (expected != final_exports) {
         return refuse_slot_shrink("In-place export shrink would change other export fields");
     }
     return {};

@@ -27,9 +27,9 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 /** Error section for the dedicated DataAsset reader. */
-constexpr const char* kSection = "data-asset";
+constexpr const char* GSection = "data-asset";
 /** Documented NameRef tag name for PrimaryDataAsset bundle metadata. */
-constexpr const char* kAssetBundleDataName = "AssetBundleData";
+constexpr const char* GAssetBundleDataName = "AssetBundleData";
 
 /** One copied tag record with resolved property name. */
 struct DataAssetTagRecord {
@@ -67,7 +67,7 @@ namespace {
 uasset_status require_asset(const uasset_data_asset* asset, uasset_error* error) {
     if (asset == nullptr) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "DataAsset snapshot is required",
-                            kSection);
+                            GSection);
     }
     return UASSET_OK;
 }
@@ -81,7 +81,7 @@ uasset_status require_ordinal(const uasset_data_asset* asset, uint32_t ordinal, 
     }
     if (output == nullptr || static_cast<std::size_t>(ordinal) >= asset->tags.size()) {
         return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                            "Property tag ordinal or output is invalid", kSection);
+                            "Property tag ordinal or output is invalid", GSection);
     }
     return UASSET_OK;
 }
@@ -89,7 +89,7 @@ uasset_status require_ordinal(const uasset_data_asset* asset, uint32_t ordinal, 
 /** Copies one owned snapshot string. */
 uasset_status copy_asset_string(const std::string& text, uasset_string* out, uasset_error* error) {
     return guard_tagged_operation(
-        error, [&]() -> uasset_status { return make_uasset_string(text, out, error); }, kSection,
+        error, [&]() -> uasset_status { return make_uasset_string(text, out, error); }, GSection,
         "Unexpected DataAsset string copy failure");
 }
 
@@ -106,7 +106,7 @@ uasset_status read_tag_value_bytes(const uasset_data_asset& asset,
     if (info.value_offset > asset.payload_bytes.size() ||
         info.value_size > asset.payload_bytes.size() - info.value_offset) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                            "Stored tag value span exceeds the export payload", kSection);
+                            "Stored tag value span exceeds the export payload", GSection);
     }
     *out_data = asset.payload_bytes.data() + static_cast<std::size_t>(info.value_offset);
     *out_size = static_cast<std::size_t>(info.value_size);
@@ -122,14 +122,14 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
         [&]() -> uasset_status {
             if (package == nullptr || out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", kSection);
+                                    "Package and output are required", GSection);
             }
             const libuasset::Package& source = package->package;
-            if (export_index >= source.exports.entries().size()) {
+            if (export_index >= source.exports.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Export index is out of range", kSection);
+                                    "Export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const libuasset::ExportEntry& entry = source.exports[export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, entry.class_index, {});
             if (!class_path) {
@@ -147,7 +147,7 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
                 return tagged_error(error, UASSET_ERROR_UNSUPPORTED_OPERATION,
                                     "Export class is not a documented DataAsset or "
                                     "PrimaryDataAsset",
-                                    kSection);
+                                    GSection);
             }
             uasset_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
@@ -164,12 +164,12 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "Export payload is unavailable", kSection);
+                                    "Export payload is unavailable", GSection);
             }
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                     "DataAsset native tail offset exceeds export payload",
-                                    kSection);
+                                    GSection);
             }
             ValueResult<std::string> object_name =
                 libuasset::resolve_name_ref(source, entry.object_name);
@@ -179,7 +179,7 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
             if (export_index >=
                 static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
                 return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
-                                    "DataAsset export index exceeds package-index range", kSection);
+                                    "DataAsset export index exceeds package-index range", GSection);
             }
             ValueResult<std::string> object_path = libuasset::resolve_object_path(
                 source, static_cast<std::int32_t>(export_index) + 1, {});
@@ -213,7 +213,7 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
                 DataAssetTagRecord record;
                 record.info = info;
                 record.property_name = std::move(*name);
-                if (!has_asset_bundle_data && record.property_name == kAssetBundleDataName) {
+                if (!has_asset_bundle_data && record.property_name == GAssetBundleDataName) {
                     has_asset_bundle_data = true;
                     asset_bundle_ordinal = ordinal;
                 }
@@ -246,7 +246,7 @@ uasset_status uasset_package_decode_data_asset(const uasset_package* package, ui
             *out = result.release();
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset decode failure");
+        GSection, "Unexpected DataAsset decode failure");
 }
 
 void uasset_data_asset_release(uasset_data_asset* asset) {
@@ -264,13 +264,13 @@ uasset_status uasset_data_asset_get_info(const uasset_data_asset* asset,
             }
             if (out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT, "Output info is required",
-                                    kSection);
+                                    GSection);
             }
             *out = asset->info;
             out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset info read failure");
+        GSection, "Unexpected DataAsset info read failure");
 }
 
 uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset, uasset_string* out,
@@ -284,11 +284,11 @@ uasset_status uasset_data_asset_get_class_path(const uasset_data_asset* asset, u
             }
             if (out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Class path output is required", kSection);
+                                    "Class path output is required", GSection);
             }
             return copy_asset_string(asset->class_path, out, error);
         },
-        kSection, "Unexpected DataAsset class path read failure");
+        GSection, "Unexpected DataAsset class path read failure");
 }
 
 uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset, uasset_string* out,
@@ -302,11 +302,11 @@ uasset_status uasset_data_asset_get_object_name(const uasset_data_asset* asset, 
             }
             if (out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Object name output is required", kSection);
+                                    "Object name output is required", GSection);
             }
             return copy_asset_string(asset->object_name, out, error);
         },
-        kSection, "Unexpected DataAsset object name read failure");
+        GSection, "Unexpected DataAsset object name read failure");
 }
 
 uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset, uasset_string* out,
@@ -320,11 +320,11 @@ uasset_status uasset_data_asset_get_object_path(const uasset_data_asset* asset, 
             }
             if (out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Object path output is required", kSection);
+                                    "Object path output is required", GSection);
             }
             return copy_asset_string(asset->object_path, out, error);
         },
-        kSection, "Unexpected DataAsset object path read failure");
+        GSection, "Unexpected DataAsset object path read failure");
 }
 
 uasset_status uasset_data_asset_get_property_frame(const uasset_data_asset* asset,
@@ -339,13 +339,13 @@ uasset_status uasset_data_asset_get_property_frame(const uasset_data_asset* asse
             }
             if (out == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Property frame output is required", kSection);
+                                    "Property frame output is required", GSection);
             }
             *out = asset->frame;
             out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset frame read failure");
+        GSection, "Unexpected DataAsset frame read failure");
 }
 
 uint32_t uasset_data_asset_property_count(const uasset_data_asset* asset) {
@@ -369,7 +369,7 @@ uasset_status uasset_data_asset_get_property_info(const uasset_data_asset* asset
             out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset property info read failure");
+        GSection, "Unexpected DataAsset property info read failure");
 }
 
 uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset, uint32_t ordinal,
@@ -383,7 +383,7 @@ uasset_status uasset_data_asset_get_property_name(const uasset_data_asset* asset
             }
             return copy_asset_string(asset->tags[ordinal].property_name, out, error);
         },
-        kSection, "Unexpected DataAsset property name read failure");
+        GSection, "Unexpected DataAsset property name read failure");
 }
 
 uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, const char* name_utf8,
@@ -400,7 +400,7 @@ uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, co
             if (name_utf8 == nullptr || name_utf8[0] == '\0' || out_present == nullptr ||
                 out_ordinal == nullptr || out_info == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Asset, property name and outputs are required", kSection);
+                                    "Asset, property name and outputs are required", GSection);
             }
             const std::string wanted(name_utf8);
             for (std::size_t index = 0U; index < asset->tags.size(); ++index) {
@@ -415,7 +415,7 @@ uasset_status uasset_data_asset_find_property(const uasset_data_asset* asset, co
             *out_present = 0U;
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset property lookup failure");
+        GSection, "Unexpected DataAsset property lookup failure");
 }
 
 uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset* asset,
@@ -432,11 +432,11 @@ uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset
             }
             if (out_data == nullptr || out_size == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Value-span outputs are required", kSection);
+                                    "Value-span outputs are required", GSection);
             }
             if (static_cast<std::size_t>(ordinal) >= asset->tags.size()) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "Property tag ordinal is out of range", kSection);
+                                    "Property tag ordinal is out of range", GSection);
             }
             const std::uint8_t* data = nullptr;
             std::size_t size = 0U;
@@ -449,7 +449,7 @@ uasset_status uasset_data_asset_get_property_value_bytes(const uasset_data_asset
             *out_size = size;
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset value-span read failure");
+        GSection, "Unexpected DataAsset value-span read failure");
 }
 
 uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* asset,
@@ -466,7 +466,7 @@ uasset_status uasset_data_asset_decode_property_value(const uasset_data_asset* a
             return uasset_package_decode_property_value(asset->source_package, &asset->frame.stream,
                                                         ordinal, out_value, error);
         },
-        kSection, "Unexpected DataAsset property value decode failure");
+        GSection, "Unexpected DataAsset property value decode failure");
 }
 
 uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* asset,
@@ -484,7 +484,7 @@ uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* a
             if (out_present == nullptr || out_ordinal == nullptr || out_info == nullptr ||
                 out_data == nullptr || out_size == nullptr) {
                 return tagged_error(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                    "AssetBundleData outputs are required", kSection);
+                                    "AssetBundleData outputs are required", GSection);
             }
             if (!asset->info.has_asset_bundle_data) {
                 *out_present = 0U;
@@ -493,7 +493,7 @@ uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* a
             const std::uint32_t ordinal = asset->info.asset_bundle_data_ordinal;
             if (static_cast<std::size_t>(ordinal) >= asset->tags.size()) {
                 return tagged_error(error, UASSET_ERROR_INTERNAL,
-                                    "Stored AssetBundleData ordinal is invalid", kSection);
+                                    "Stored AssetBundleData ordinal is invalid", GSection);
             }
             const std::uint8_t* data = nullptr;
             std::size_t size = 0U;
@@ -510,5 +510,5 @@ uasset_status uasset_data_asset_get_asset_bundle_data(const uasset_data_asset* a
             *out_size = size;
             return UASSET_OK;
         },
-        kSection, "Unexpected DataAsset AssetBundleData read failure");
+        GSection, "Unexpected DataAsset AssetBundleData read failure");
 }
