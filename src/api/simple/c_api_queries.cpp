@@ -7,6 +7,7 @@
 #include <string>
 
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_util.h"
 
 #include "api/common/c_api_error_guard.h"
@@ -35,10 +36,7 @@ uasset_status uasset_package_classify_reference(uasset_package* package, int32_t
                                          "Package and output pointers must be non-NULL");
             }
             const libuasset::PackageIndexClassification classification =
-                libuasset::classify_package_index(
-                    package_index,
-                    static_cast<std::int32_t>(package->package.exports.entries().size()),
-                    static_cast<std::int32_t>(package->package.imports.entries().size()));
+                libuasset::classify_package_index_for(package->package, package_index);
             *out_resolved_index = classification.resolved_index;
             switch (classification.kind) {
             case libuasset::PackageIndexKind::null_reference:

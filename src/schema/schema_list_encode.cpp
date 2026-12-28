@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "schema/schema_registry.h"
 
@@ -163,7 +164,7 @@ class SchemaEncoder {
     /** Appends a validated FName reference. */
     Status write_name(const NameRef& reference, const char* field) {
         const NameRef& internal = reference;
-        if (package_.names.get(internal.index) == nullptr) {
+        if (!package_.names.is_valid_index(internal.index)) {
             return std::unexpected(error(std::string(field) + " FName index is out of range"));
         }
         writer_.write_name_ref(internal);
@@ -204,7 +205,7 @@ class SchemaEncoder {
 
     /** Verifies the type FName matches the decoded property kind. */
     Status validate_type_name(const SchemaNodeDescriptor& info, std::string_view expected) const {
-        if (package_.names.get(info.type_name.index) == nullptr) {
+        if (!package_.names.is_valid_index(info.type_name.index)) {
             return std::unexpected(error("Schema field type FName index is out of range"));
         }
         const ValueResult<std::string> text =
@@ -241,7 +242,7 @@ class SchemaEncoder {
             if (info.property_kind != GSchemaPropertyUnknown) {
                 return std::unexpected(error("External field carries a built-in property kind"));
             }
-            if (package_.names.get(info.type_name.index) == nullptr ||
+            if (!package_.names.is_valid_index(info.type_name.index) ||
                 package_.names.is_none({info.type_name.index, info.type_name.number}) ||
                 info.type_name.number != 0) {
                 return std::unexpected(error("External field type FName is invalid"));
@@ -467,9 +468,8 @@ class SchemaEncoder {
                 if (extra.has_package_ref == 0U) {
                     return std::unexpected(error("External package reference extra is missing"));
                 }
-                const PackageIndexClassification classification = classify_package_index(
-                    extra.package_ref, static_cast<std::int32_t>(package_.export_count()),
-                    static_cast<std::int32_t>(package_.import_count()));
+                const PackageIndexClassification classification =
+                    classify_package_index_for(package_, extra.package_ref);
                 if (!classification.valid) {
                     return std::unexpected(error("External package index is out of range"));
                 }
@@ -681,34 +681,28 @@ class SchemaEncoder {
         }
     }
 
-    /** Writes a primary package index extra. */
-    Status encode_primary_ref(const SchemaNodeDescriptor& info, const char* field) {
-        if (info.has_object_ref == 0U) {
+    /** Writes a validated package index extra. */
+    Status write_package_ref(std::uint32_t has_value, std::int32_t value, const char* field) {
+        if (has_value == 0U) {
             return std::unexpected(error(std::string(field) + " is missing its package index"));
         }
-        const PackageIndexClassification classification = classify_package_index(
-            info.object_ref, static_cast<std::int32_t>(package_.export_count()),
-            static_cast<std::int32_t>(package_.import_count()));
+        const PackageIndexClassification classification =
+            classify_package_index_for(package_, value);
         if (!classification.valid) {
             return std::unexpected(error(std::string(field) + " package index is out of range"));
         }
-        writer_.write_i32(info.object_ref);
+        writer_.write_i32(value);
         return {};
+    }
+
+    /** Writes a primary package index extra. */
+    Status encode_primary_ref(const SchemaNodeDescriptor& info, const char* field) {
+        return write_package_ref(info.has_object_ref, info.object_ref, field);
     }
 
     /** Writes a secondary package index extra. */
     Status encode_secondary_ref(const SchemaNodeDescriptor& info, const char* field) {
-        if (info.has_secondary_object_ref == 0U) {
-            return std::unexpected(error(std::string(field) + " is missing its package index"));
-        }
-        const PackageIndexClassification classification = classify_package_index(
-            info.secondary_object_ref, static_cast<std::int32_t>(package_.export_count()),
-            static_cast<std::int32_t>(package_.import_count()));
-        if (!classification.valid) {
-            return std::unexpected(error(std::string(field) + " package index is out of range"));
-        }
-        writer_.write_i32(info.secondary_object_ref);
-        return {};
+        return write_package_ref(info.has_secondary_object_ref, info.secondary_object_ref, field);
     }
 
     BinaryWriter writer_;

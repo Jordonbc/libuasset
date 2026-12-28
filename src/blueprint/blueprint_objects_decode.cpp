@@ -9,6 +9,7 @@
 #include "blueprint/blueprint_value_node.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "property/properties.h"
@@ -399,9 +400,7 @@ Status read_tail_ref(const Package& package, BinaryReader& reader, std::uint64_t
                                           std::string(field) + " is truncated", GSection,
                                           payload_offset));
     }
-    const PackageIndexClassification classified =
-        classify_package_index(value, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classified = classify_package_index_for(package, value);
     if (!classified.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " package index is out of range",

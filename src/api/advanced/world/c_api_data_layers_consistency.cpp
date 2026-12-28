@@ -16,7 +16,9 @@
 #include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
+#include "package/package_soft_path.h"
 #include "package/package_tables.h"
 #include "world/world_partition_validation.h"
 #include "world/world_partition_validation_scan.h"
@@ -30,7 +32,6 @@ namespace {
 using libuasset::ActorDescriptorRecord;
 using libuasset::ActorDescriptorScan;
 using libuasset::Package;
-using libuasset::package_component_from_path;
 using libuasset::scan_package_actor_descriptors;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::class_ref_is_or_derives;
@@ -156,9 +157,8 @@ uasset_status collect_world_data_layers(const uasset_package* package, std::uint
         if (status != UASSET_OK) {
             return status;
         }
-        const libuasset::PackageIndexClassification classified = libuasset::classify_package_index(
-            reference, static_cast<std::int32_t>(source.exports.entries().size()),
-            static_cast<std::int32_t>(source.imports.entries().size()));
+        const libuasset::PackageIndexClassification classified =
+            libuasset::classify_package_index_for(source, reference);
         if (!classified.valid) {
             return fail(error, UASSET_ERROR_MALFORMED_PROPERTY,
                         "DataLayerInstances reference is outside package tables");
@@ -252,7 +252,7 @@ uasset_status collect_actor_data_layers(const uasset_package* package, std::uint
         if (text.empty()) {
             entry.unresolved_flags |= UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_NO_LOCAL_NAME;
         } else {
-            const std::string package_path = package_component_from_path(text);
+            const std::string package_path = libuasset::package_component_from_path(text);
             if (!libuasset::package_ascii_name_equal(package_path, current_package)) {
                 entry.unresolved_flags |=
                     UASSET_DATA_LAYER_MEMBERSHIP_UNRESOLVED_EXTERNAL_REFERENCE;

@@ -15,6 +15,8 @@
 #include "format/binary_io.h"
 #include "objects/native_object.h"
 #include "objects/object_payload.h"
+#include "package/package_index_walk.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "property/properties.h"
 #include "property/property_values.h"
@@ -67,26 +69,7 @@ bool is_plain_reference_tag(const TaggedPropertyTag& tag) {
 
 /** Returns true when a package index is meaningful and within table bounds. */
 bool valid_package_index(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classification =
-        classify_package_index(index, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
-    return classification.valid;
-}
-
-/** Reads the stored outer index of any package index, rejecting invalid refs. */
-bool outer_of(const Package& package, std::int32_t package_index, std::int32_t& out_outer) {
-    const PackageIndexClassification classification =
-        classify_package_index(package_index, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
-    if (!classification.valid || classification.kind == PackageIndexKind::null_reference) {
-        return false;
-    }
-    if (classification.kind == PackageIndexKind::local_export) {
-        out_outer = package.exports.entries()[classification.resolved_index].outer_index;
-        return true;
-    }
-    out_outer = package.imports.entries()[classification.resolved_index].outer_index;
-    return true;
+    return classify_package_index_for(package, index).valid;
 }
 
 /** Returns true when the outer chain starting at index cycles or hits a bad ref. */
@@ -129,8 +112,7 @@ resolve_reference_resolution(const Package& package,
                              const std::vector<ObjectGraphResolution>& import_resolutions,
                              std::int32_t raw_index) {
     const PackageIndexClassification classification =
-        classify_package_index(raw_index, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+        classify_package_index_for(package, raw_index);
     if (!classification.valid) {
         return ObjectGraphResolution::invalid;
     }
@@ -153,35 +135,7 @@ resolve_reference_resolution(const Package& package,
 
 /** Returns true when the outer chain starting at index cycles or hits a bad ref. */
 bool outer_chain_has_problem(const Package& package, std::int32_t index) {
-    if (index == 0) {
-        return false;
-    }
-    std::vector<std::uint32_t> visited;
-    std::int32_t current = index;
-    while (current != 0) {
-        if (!valid_package_index(package, current)) {
-            return true;
-        }
-        const PackageIndexClassification classification =
-            classify_package_index(current, static_cast<std::int32_t>(package.export_count()),
-                                   static_cast<std::int32_t>(package.import_count()));
-        if (classification.kind == PackageIndexKind::null_reference) {
-            return false;
-        }
-        const std::uint32_t node_id =
-            classification.kind == PackageIndexKind::local_export
-                ? static_cast<std::uint32_t>(classification.resolved_index)
-                : static_cast<std::uint32_t>(package.export_count() +
-                                             classification.resolved_index);
-        if (std::find(visited.begin(), visited.end(), node_id) != visited.end()) {
-            return true;
-        }
-        visited.push_back(node_id);
-        if (!outer_of(package, current, current)) {
-            return true;
-        }
-    }
-    return false;
+    return package_outer_chain_has_problem(package, index);
 }
 
 /** Maps a decoded value kind to the private graph edge kind. */

@@ -16,19 +16,6 @@ constexpr std::size_t GMaxClassChainDepth = 128U;
 
 } // namespace
 
-std::string package_component_from_path(std::string_view path) {
-    std::size_t cut = std::string::npos;
-    const std::size_t dot = path.find('.');
-    const std::size_t colon = path.find(':');
-    if (dot != std::string::npos) {
-        cut = dot;
-    }
-    if (colon != std::string::npos && (cut == std::string::npos || colon < cut)) {
-        cut = colon;
-    }
-    return std::string(cut == std::string::npos ? path : path.substr(0U, cut));
-}
-
 bool has_descriptor_gate_streams(const WorldPartitionVersions& versions) noexcept {
     return versions.has_fortnite_main != 0U && versions.has_fortnite_season != 0U &&
            versions.has_ue5_release != 0U && versions.has_ue5_main != 0U;

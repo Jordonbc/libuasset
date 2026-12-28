@@ -10,6 +10,7 @@
 
 #include "core/numeric_types.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "property/numeric_scalar_codec.h"
 
 namespace libuasset::value_detail {
@@ -102,12 +103,8 @@ Status assign_name_text(DecodeState& state, ValueTextSpan& slot, const NameRef& 
 /** Reads a validated package index and stores its canonical path text. */
 Status decode_package_reference(DecodeState& state, std::int32_t index, std::uint64_t offset,
                                 DecodedValueNode& node, std::string& path_out) {
-    const std::int32_t export_count =
-        static_cast<std::int32_t>(state.package.exports.entries().size());
-    const std::int32_t import_count =
-        static_cast<std::int32_t>(state.package.imports.entries().size());
     const PackageIndexClassification classified =
-        classify_package_index(index, export_count, import_count);
+        classify_package_index_for(state.package, index);
     if (!classified.valid) {
         return std::unexpected(
             state.malformed("Property package index is outside the package tables", offset));

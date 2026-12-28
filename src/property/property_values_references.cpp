@@ -2,6 +2,7 @@
 
 #include "property/property_values_detail.h"
 
+#include "package/package_lookup.h"
 #include "property/delegate_codec.h"
 #include "property/soft_path_decoded_internal.h"
 
@@ -286,12 +287,8 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
     DecodedValueNode& root = state.doc.nodes[*created];
     root.element_count = segments.size();
     if (owner_gate) {
-        const std::int32_t export_count =
-            static_cast<std::int32_t>(state.package.exports.entries().size());
-        const std::int32_t import_count =
-            static_cast<std::int32_t>(state.package.imports.entries().size());
         const PackageIndexClassification classified =
-            classify_package_index(owner, export_count, import_count);
+            classify_package_index_for(state.package, owner);
         if (!classified.valid) {
             return std::unexpected(state.malformed("FieldPath owner index is out of range", start));
         }

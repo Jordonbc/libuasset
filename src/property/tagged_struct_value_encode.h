@@ -34,9 +34,6 @@ bool matches(const Package& package, NameRef name, std::string_view text);
 /** Returns true for an unnumbered FName holding a nonzero 32-hex-digit GUID. */
 bool type_guid_name(const Package& package, NameRef name);
 
-/** Folds ASCII upper-case letters in UTF-8 field spelling for duplicate checks. */
-void ascii_lower(std::string& text) noexcept;
-
 /** Kinds of one deliberately emitted modern tagged struct field. */
 enum class FieldKind : std::uint8_t {
     numeric,

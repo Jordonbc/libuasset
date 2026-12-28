@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "package/package_soft_path.h"
 #include "package/package_tables.h"
 #include "package/package_util.h"
 
@@ -26,15 +27,6 @@ constexpr const char* kUnresolvedTargetDetail =
     "External soft dependency target is unresolved from this package alone; missing targets "
     "are semantic findings, not structural failures";
 
-bool contains_name(const std::vector<std::string>& names, const std::string& candidate) {
-    for (const std::string& existing : names) {
-        if (object_paths_equal(existing, candidate)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool is_null_soft_path(const Package& package, const SoftObjectPath& path) {
     if (path.variant == SoftObjectPath::Variant::modern_direct) {
         return package.names.is_none(path.package_name) && package.names.is_none(path.asset_name) &&
@@ -45,55 +37,6 @@ bool is_null_soft_path(const Package& package, const SoftObjectPath& path) {
                path.legacy_sub_path.is_semantically_empty();
     }
     return path.legacy_full_path.is_semantically_empty();
-}
-
-/** Extracts a package part from one soft object path entry. */
-Status resolve_soft_path_package(const Package& package, const SoftObjectPath& path,
-                                 std::string& out_package) {
-    out_package.clear();
-    if (path.variant == SoftObjectPath::Variant::modern_direct) {
-        if (package.names.is_none(path.package_name)) {
-            return {};
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, path.package_name);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        if (*name != "None") {
-            out_package = std::move(*name);
-        }
-        return {};
-    }
-    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
-        if (package.names.is_none(path.legacy_asset_path)) {
-            return {};
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, path.legacy_asset_path);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        if (*name != "None") {
-            out_package = std::move(*name);
-        }
-        return {};
-    }
-    std::string full = path.legacy_full_path.to_utf8();
-    const std::size_t dot = full.find('.');
-    const std::size_t colon = full.find(':');
-    std::size_t cut = std::string::npos;
-    if (dot != std::string::npos) {
-        cut = dot;
-    }
-    if (colon != std::string::npos && (cut == std::string::npos || colon < cut)) {
-        cut = colon;
-    }
-    if (cut != std::string::npos) {
-        full.resize(cut);
-    }
-    if (full != "None") {
-        out_package = std::move(full);
-    }
-    return {};
 }
 
 void add_finding(std::vector<SoftDependencyFinding>& findings, SoftDependencyFindingKind kind,
@@ -139,7 +82,7 @@ collect_soft_dependency_findings(const Package& package) {
                         std::string(), kEmptyDeclarationDetail);
             continue;
         }
-        if (contains_name(seen_declarations, *name)) {
+        if (package_contains_name_case_insensitive(seen_declarations, *name)) {
             add_finding(findings, SoftDependencyFindingKind::duplicate_declaration,
                         soft_dependency_source::kDeclaration, static_cast<std::uint32_t>(index),
                         *name, kDuplicateDeclarationDetail);
@@ -157,7 +100,8 @@ collect_soft_dependency_findings(const Package& package) {
     for (std::size_t index = 0U; index < package.soft_object_paths.entries.size(); ++index) {
         const SoftObjectPath& path = package.soft_object_paths.entries[index];
         std::string package_part;
-        const Status status = resolve_soft_path_package(package, path, package_part);
+        const Status status =
+            package_extract_soft_path_package(package, path, true, package_part);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -175,8 +119,9 @@ collect_soft_dependency_findings(const Package& package) {
                         package_part, kSelfReferenceDetail);
             continue;
         }
-        if (!contains_name(normalized->soft_package_declarations, package_part) &&
-            !contains_name(reported_undeclared, package_part)) {
+        if (!package_contains_name_case_insensitive(normalized->soft_package_declarations,
+                                                    package_part) &&
+            !package_contains_name_case_insensitive(reported_undeclared, package_part)) {
             reported_undeclared.push_back(package_part);
             add_finding(findings, SoftDependencyFindingKind::undeclared_path_package,
                         soft_dependency_source::kSoftPath, static_cast<std::uint32_t>(index),
@@ -186,25 +131,27 @@ collect_soft_dependency_findings(const Package& package) {
 
     std::vector<std::string> targets;
     for (const std::string& declared : normalized->soft_package_declarations) {
-        if (!contains_name(targets, declared)) {
+        if (!package_contains_name_case_insensitive(targets, declared)) {
             targets.push_back(declared);
         }
     }
     for (const std::string& from_path : normalized->soft_object_path_packages) {
-        if (!contains_name(targets, from_path)) {
+        if (!package_contains_name_case_insensitive(targets, from_path)) {
             targets.push_back(from_path);
         }
     }
     for (std::size_t index = 0U; index < targets.size(); ++index) {
         const std::string& target = targets[index];
         std::uint32_t flags = 0U;
-        if (contains_name(normalized->soft_package_declarations, target)) {
+        if (package_contains_name_case_insensitive(normalized->soft_package_declarations,
+                                                   target)) {
             flags |= soft_dependency_source::kDeclaration;
         }
-        if (contains_name(normalized->soft_object_path_packages, target)) {
+        if (package_contains_name_case_insensitive(normalized->soft_object_path_packages,
+                                                   target)) {
             flags |= soft_dependency_source::kSoftPath;
         }
-        if (contains_name(normalized->hard_packages, target)) {
+        if (package_contains_name_case_insensitive(normalized->hard_packages, target)) {
             flags |= soft_dependency_source::kHardImport;
         }
         add_finding(findings, SoftDependencyFindingKind::unresolved_target, flags,

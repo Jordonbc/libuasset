@@ -9,6 +9,7 @@
 
 #include "format/binary_io.h"
 #include "package/package_export_metadata.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
@@ -73,10 +74,7 @@ Status read_package_ref(const Package& package, BinaryReader& reader, const char
         error.path = field;
         return std::unexpected(error);
     }
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    const PackageIndexClassification classified =
-        classify_package_index(out, export_count, import_count);
+    const PackageIndexClassification classified = classify_package_index_for(package, out);
     if (!classified.valid) {
         Error error =
             make_error(ErrorCategory::malformed_property,

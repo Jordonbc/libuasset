@@ -3,6 +3,7 @@
 #include <libuasset/advanced/world/world_class_ancestry.h>
 #include <libuasset/advanced/world/world_external_actor.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -295,20 +296,28 @@ bool authoritative_class_conflict(const libuasset::Package& package, const void*
     return result.state == libuasset::ClassAncestryState::confirmed_incompatible;
 }
 
-/** Allocates one optional string output slot when requested. */
-uasset_status stage_string(const std::string& source, uasset_string* output,
-                           OwnedUassetString& slot, uasset_error* error) {
-    if (output == nullptr) {
-        return UASSET_OK;
+/** Allocates all requested optional string outputs, committing only on success. */
+template <std::size_t N>
+uasset_status
+stage_optional_strings(const std::array<std::pair<const std::string*, uasset_string*>, N>& outputs,
+                       uasset_error* error) {
+    std::array<OwnedUassetString, N> slots;
+    for (std::size_t index = 0U; index < N; ++index) {
+        if (outputs[index].second == nullptr) {
+            continue;
+        }
+        const uasset_status status =
+            make_uasset_string(*outputs[index].first, slots[index].out(), error);
+        if (status != UASSET_OK) {
+            return status;
+        }
     }
-    return make_uasset_string(source, slot.out(), error);
-}
-
-/** Commits a staged slot only when the caller requested that output. */
-void commit_string(uasset_string* output, OwnedUassetString& slot) noexcept {
-    if (output != nullptr) {
-        *output = slot.release();
+    for (std::size_t index = 0U; index < N; ++index) {
+        if (outputs[index].second != nullptr) {
+            *outputs[index].second = slots[index].release();
+        }
     }
+    return UASSET_OK;
 }
 
 /** Translates and validates explicit caller descriptor gate versions. */
@@ -691,27 +700,12 @@ uasset_status uasset_external_actor_inspection_get_actor_identity(
                                     "Actor identity output destinations must be distinct",
                                     GSection);
             }
-            OwnedUassetString path_slot;
-            OwnedUassetString name_slot;
-            OwnedUassetString class_slot;
-            uasset_status status =
-                stage_string(inspection->actor_object_path, out_object_path, path_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            status = stage_string(inspection->actor_object_name, out_object_name, name_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            status =
-                stage_string(inspection->ancestry_class_path, out_class_path, class_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            commit_string(out_object_path, path_slot);
-            commit_string(out_object_name, name_slot);
-            commit_string(out_class_path, class_slot);
-            return UASSET_OK;
+            return stage_optional_strings(
+                std::array<std::pair<const std::string*, uasset_string*>, 3>{
+                    {{&inspection->actor_object_path, out_object_path},
+                     {&inspection->actor_object_name, out_object_name},
+                     {&inspection->ancestry_class_path, out_class_path}}},
+                error);
         },
         GSection, "Unexpected external actor identity read failure");
 }
@@ -738,28 +732,12 @@ uasset_status uasset_external_actor_inspection_get_class_evidence(
                                     "Class evidence output destinations must be distinct",
                                     GSection);
             }
-            OwnedUassetString metadata_slot;
-            OwnedUassetString base_slot;
-            OwnedUassetString native_slot;
-            uasset_status status = stage_string(inspection->metadata_class_text,
-                                                out_metadata_class_text, metadata_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            status = stage_string(inspection->descriptor_base_class, out_descriptor_base_class,
-                                  base_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            status = stage_string(inspection->descriptor_native_class, out_descriptor_native_class,
-                                  native_slot, error);
-            if (status != UASSET_OK) {
-                return status;
-            }
-            commit_string(out_metadata_class_text, metadata_slot);
-            commit_string(out_descriptor_base_class, base_slot);
-            commit_string(out_descriptor_native_class, native_slot);
-            return UASSET_OK;
+            return stage_optional_strings(
+                std::array<std::pair<const std::string*, uasset_string*>, 3>{
+                    {{&inspection->metadata_class_text, out_metadata_class_text},
+                     {&inspection->descriptor_base_class, out_descriptor_base_class},
+                     {&inspection->descriptor_native_class, out_descriptor_native_class}}},
+                error);
         },
         GSection, "Unexpected external actor class evidence read failure");
 }

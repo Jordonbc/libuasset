@@ -22,7 +22,7 @@ namespace {
 using libuasset::Package;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::make_uasset_string;
+using libuasset::c_api_detail::make_uasset_strings_stack;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -514,16 +514,11 @@ uasset_status uasset_package_get_material_interface_subobject(
             result.object_name.number = child.object_name.number;
             result.is_editor_only_data =
                 libuasset::package_ascii_name_equal(*child_name, expected_name) ? 1U : 0U;
-            const uasset_status name_status =
-                make_uasset_string(*child_name, &result.name_text, error);
-            if (name_status != UASSET_OK) {
-                return name_status;
-            }
-            const uasset_status class_status =
-                make_uasset_string(*child_class_path, &result.class_path, error);
-            if (class_status != UASSET_OK) {
-                uasset_string_release(&result.name_text);
-                return class_status;
+            const uasset_status strings_status = make_uasset_strings_stack(
+                {{&*child_name, &result.name_text}, {&*child_class_path, &result.class_path}},
+                error);
+            if (strings_status != UASSET_OK) {
+                return strings_status;
             }
             *out = result;
             return UASSET_OK;

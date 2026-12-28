@@ -3,7 +3,6 @@
 #include "package/package.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -27,6 +26,7 @@
 #include <unistd.h>
 #endif
 
+#include "core/ascii_case.h"
 #include "package/package_util.h"
 
 namespace libuasset {
@@ -52,21 +52,6 @@ constexpr SplitSegmentSuffix kSplitSegmentSuffixes[] = {
 };
 
 /**
- * Lowercases ASCII bytes of a string.
- *
- * @param text Input text.
- * @return Lowercased copy.
- */
-std::string lowercase_ascii(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char value : text) {
-        result.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(value))));
-    }
-    return result;
-}
-
-/**
  * Checks whether text ends with suffix ignoring ASCII case.
  *
  * @param text Text to inspect.
@@ -77,7 +62,7 @@ bool ends_with_ci(std::string_view text, std::string_view suffix) {
     if (suffix.size() > text.size()) {
         return false;
     }
-    return lowercase_ascii(text.substr(text.size() - suffix.size())) == lowercase_ascii(suffix);
+    return ascii_equals_fold(text.substr(text.size() - suffix.size()), suffix);
 }
 
 /** RAII owner for one read-only memory-mapped file region. */
@@ -208,7 +193,7 @@ class MappedFileRegion {
 } // namespace
 
 Status classify_package_path(const std::filesystem::path& path) {
-    const std::string filename = lowercase_ascii(path.filename().string());
+    const std::string filename = path.filename().string();
     const std::string source_path = path.string();
     for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
         if (ends_with_ci(filename, segment.suffix)) {
@@ -221,7 +206,7 @@ Status classify_package_path(const std::filesystem::path& path) {
             return std::unexpected(std::move(error));
         }
     }
-    const std::string extension = lowercase_ascii(path.extension().string());
+    const std::string extension = ascii_lower_copy(path.extension().string());
     if (extension == ".utxt" || extension == ".utxtmap") {
         Error error = make_error(
             ErrorCategory::unsupported_text_format,

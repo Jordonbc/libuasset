@@ -44,5 +44,14 @@ bool is_all_zero(std::span<const std::uint8_t> bytes) noexcept;
  * @return True when the paths are equal ignoring ASCII case.
  */
 bool object_paths_equal(std::string_view left, std::string_view right) noexcept;
+/**
+ * Reports whether a name list already contains candidate ignoring ASCII case.
+ *
+ * @param names Existing package names.
+ * @param candidate Name to search for.
+ * @return True when any entry equals candidate under ASCII case folding.
+ */
+bool package_contains_name_case_insensitive(std::span<const std::string> names,
+                                            std::string_view candidate) noexcept;
 
 } // namespace libuasset

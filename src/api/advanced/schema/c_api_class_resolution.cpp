@@ -87,7 +87,7 @@ std::uint32_t field_provenance(const SchemaPackageRef& source) noexcept {
 /** Returns true when one NameRef index resolves in the package name table. */
 bool valid_name_ref(const libuasset::Package& package,
                     const libuasset::NameRef& reference) noexcept {
-    return package.names.get(reference.index) != nullptr;
+    return package.names.is_valid_index(reference.index);
 }
 
 /** Maps internal native object kind to the public class-schema kind. */

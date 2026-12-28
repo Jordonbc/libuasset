@@ -11,9 +11,11 @@
 #include "core/versioning.h"
 #include "format/binary_io.h"
 #include "format/binary_types.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "property/name_property_codec.h"
 #include "property/numeric_scalar_codec.h"
+#include "property/soft_path_decoded_internal.h"
 
 namespace libuasset::container_detail {
 namespace {
@@ -309,19 +311,13 @@ class Encoder {
                     container_error(ErrorCategory::invalid_argument,
                                     "Object references require a package context"));
             }
-            const std::int64_t export_count =
-                static_cast<std::int64_t>(context_.package->exports.entries().size());
-            const std::int64_t import_count =
-                static_cast<std::int64_t>(context_.package->imports.entries().size());
-            if (export_count > std::numeric_limits<std::int32_t>::max() ||
-                import_count > std::numeric_limits<std::int32_t>::max()) {
+            if (!package_index_tables_fit_int32(*context_.package)) {
                 return std::unexpected(
                     container_error(ErrorCategory::unsupported_operation,
                                     "Package tables exceed supported index range"));
             }
             const PackageIndexClassification classified =
-                classify_package_index(value.package_index, static_cast<std::int32_t>(export_count),
-                                       static_cast<std::int32_t>(import_count));
+                classify_package_index_for(*context_.package, value.package_index);
             if (!classified.valid) {
                 return std::unexpected(container_error(ErrorCategory::invalid_argument,
                                                        "Object package index is out of range"));
@@ -362,9 +358,7 @@ class Encoder {
         }
         const VersionView versions(context_.package->summary.versions,
                                    context_.package->summary.custom_versions);
-        if (!versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) ||
-            !versions.custom_at_least(kFortniteMainBranchObjectVersionKey,
-                                      custom_version::kFortniteMainSoftObjectPathUtf8SubPaths)) {
+        if (!soft_path_detail::inline_soft_path_utf8_versions(versions)) {
             return std::unexpected(container_error(
                 ErrorCategory::unsupported_version,
                 "Inline soft paths require modern two-FName UTF-8 subpath versions"));

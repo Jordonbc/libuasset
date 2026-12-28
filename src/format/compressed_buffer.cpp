@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/blake3.h"
+#include "format/section_parse_util.h"
 
 namespace libuasset {
 namespace {
@@ -37,24 +38,6 @@ Error compressed_error(ErrorCategory category, std::string message, std::string 
     error.offset = static_cast<std::uint64_t>(offset);
     error.has_offset = has_offset;
     return error;
-}
-
-/** Reads a big-endian 32-bit integer at a fixed offset. */
-std::uint32_t read_be32(std::span<const std::uint8_t> bytes, std::size_t offset) noexcept {
-    std::uint32_t value = 0U;
-    for (std::size_t index = 0; index < 4U; ++index) {
-        value = (value << 8U) | bytes[offset + index];
-    }
-    return value;
-}
-
-/** Reads a big-endian 64-bit integer at a fixed offset. */
-std::uint64_t read_be64(std::span<const std::uint8_t> bytes, std::size_t offset) noexcept {
-    std::uint64_t value = 0U;
-    for (std::size_t index = 0; index < 8U; ++index) {
-        value = (value << 8U) | bytes[offset + index];
-    }
-    return value;
 }
 
 /** True when method is one recognized by the specification. */
@@ -88,7 +71,7 @@ Status validate_block_table(std::span<const std::uint8_t> bytes, std::uint8_t me
     for (std::uint64_t index = 0; index < block_count; ++index) {
         const std::size_t offset =
             static_cast<std::size_t>(kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
-        const std::uint32_t block_size = read_be32(bytes, offset);
+        const std::uint32_t block_size = read_big_u32(bytes, offset);
         if (block_size > payload_bytes - table_bytes - block_sum) {
             return std::unexpected(compressed_error(
                 ErrorCategory::malformed_structure, "Compressed block sizes exceed payload region",
@@ -183,21 +166,21 @@ ValueResult<CompressedBufferHeader> decode_compressed_buffer(std::span<const std
                              "CompressedBuffer.Header", "minimum=64", true, 0U));
     }
     CompressedBufferHeader header;
-    header.magic = read_be32(bytes, GMagicOffset);
+    header.magic = read_big_u32(bytes, GMagicOffset);
     if (header.magic != kCompressedBufferMagic) {
         return std::unexpected(
             compressed_error(ErrorCategory::malformed_structure,
                              "Compressed buffer magic is invalid; expected 0xB7756362",
                              "CompressedBuffer.Magic", "0xB7756362", true, GMagicOffset));
     }
-    header.crc32 = read_be32(bytes, GCrcOffset);
+    header.crc32 = read_big_u32(bytes, GCrcOffset);
     header.method = bytes[GMethodOffset];
     header.compressor = bytes[GCompressorOffset];
     header.compression_level = bytes[GLevelOffset];
     header.block_size_exponent = bytes[GBlockExponentOffset];
-    header.block_count = read_be32(bytes, GBlockCountOffset);
-    header.total_raw_size = read_be64(bytes, GRawSizeOffset);
-    header.total_compressed_size = read_be64(bytes, GCompressedSizeOffset);
+    header.block_count = read_big_u32(bytes, GBlockCountOffset);
+    header.total_raw_size = read_big_u64(bytes, GRawSizeOffset);
+    header.total_compressed_size = read_big_u64(bytes, GCompressedSizeOffset);
     for (std::size_t index = 0; index < header.raw_hash.size(); ++index) {
         header.raw_hash[index] = bytes[GRawHashOffset + index];
     }
@@ -284,12 +267,12 @@ decode_compressed_buffer_block(std::span<const std::uint8_t> bytes, std::uint32_
     for (std::uint32_t current = 0U; current < index; ++current) {
         const std::size_t entry_offset = static_cast<std::size_t>(kCompressedBufferHeaderBytes +
                                                                   current * GBlockTableEntryBytes);
-        offset += read_be32(bytes, entry_offset);
+        offset += read_big_u32(bytes, entry_offset);
     }
     const std::size_t entry_offset =
         static_cast<std::size_t>(kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
     block.offset = offset;
-    block.size = read_be32(bytes, entry_offset);
+    block.size = read_big_u32(bytes, entry_offset);
     out_consumed = consumed;
     return block;
 }

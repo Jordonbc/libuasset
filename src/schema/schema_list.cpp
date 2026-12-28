@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "schema/schema_registry.h"
 
@@ -214,7 +215,7 @@ class SchemaParser {
 
     /** Validates that an FName reference indexes an existing name table entry. */
     Status validate_name(const NameRef& reference, const char* field, std::uint64_t offset) const {
-        if (package_.names.get(reference.index) == nullptr) {
+        if (!package_.names.is_valid_index(reference.index)) {
             return std::unexpected(
                 malformed_error(std::string(field) + " FName index " +
                                     std::to_string(reference.index) + " is out of range for " +
@@ -526,8 +527,7 @@ class SchemaParser {
             return status;
         }
         const PackageIndexClassification classification =
-            classify_package_index(out, static_cast<std::int32_t>(package_.export_count()),
-                                   static_cast<std::int32_t>(package_.import_count()));
+            classify_package_index_for(package_, out);
         if (!classification.valid) {
             return std::unexpected(malformed_error(
                 std::string(field) + " package index " + std::to_string(out) +

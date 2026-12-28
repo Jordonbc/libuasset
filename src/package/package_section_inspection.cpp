@@ -2,11 +2,11 @@
 
 #include "package/package_section_inspection.h"
 
-#include <cctype>
 #include <cstdint>
 #include <span>
 #include <utility>
 
+#include "core/ascii_case.h"
 #include "format/binary_io.h"
 #include "format/section_util.h"
 #include "package/package.h"
@@ -534,9 +534,7 @@ bool snapshot_is_none(const SectionInspectionSnapshot& snapshot, const NameRef& 
         return false;
     }
     for (std::size_t index = 0U; index < 4U; ++index) {
-        const unsigned char left = static_cast<unsigned char>(text[index]);
-        const unsigned char right = static_cast<unsigned char>(kNoneName[index]);
-        if (std::tolower(left) != std::tolower(right)) {
+        if (ascii_lower(text[index]) != ascii_lower(kNoneName[index])) {
             return false;
         }
     }

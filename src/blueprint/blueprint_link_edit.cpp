@@ -9,6 +9,7 @@
 #include "blueprint/blueprint_encode.h"
 #include "blueprint/blueprint_wire.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 
 namespace libuasset::blueprint_link_edit {
@@ -61,8 +62,7 @@ bool contains_identity(const std::vector<PinIdentity>& items, const PinIdentity&
 }
 
 bool validate_ref(const Package& package, std::int32_t index, const char* field, Error& out_error) {
-    const PackageIndexClassification classified =
-        classify_package_index(index, package.export_count(), package.import_count());
+    const PackageIndexClassification classified = classify_package_index_for(package, index);
     if (!classified.valid) {
         out_error = make_error(ErrorCategory::invalid_argument,
                                std::string(field) + " package index is out of range", GSection);

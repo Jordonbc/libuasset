@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/error.h"
+#include "package/package_soft_path.h"
 #include "schema/schema_match_struct_map.h"
 #include "world/world_partition_naming.h"
 #include "world/world_partition_validation.h"
@@ -30,11 +31,6 @@ constexpr std::size_t GReducedFilenameLength = 22U;
 /** True when a path is empty or the literal None FName text. */
 bool is_empty_or_none(const std::string& path) noexcept {
 return path.empty() || path == GNoneName;
-}
-
-/** Extracts the package component before an object separator '.' or ':'. */
-std::string package_component(std::string_view path) {
-return package_component_from_path(path);
 }
 
 /** Finds a path segment bounded by slashes. */
@@ -172,7 +168,7 @@ const ValueResult<std::string> resolved = resolve_name_ref(package_, name);
 if (!resolved) {
 return std::unexpected(resolved.error());
 }
-return record_reference(package_component(*resolved), source_kind, source_index);
+return record_reference(package_component_from_path(*resolved), source_kind, source_index);
 }
 
 Status OfpaExternalReferenceCollector::soft_object_path_package(std::uint32_t index,
@@ -191,7 +187,7 @@ const ValueResult<std::string> resolved = resolve_name_ref(package_, path.packag
 if (!resolved) {
 return std::unexpected(resolved.error());
 }
-out_package = package_component(*resolved);
+out_package = package_component_from_path(*resolved);
 return {};
 }
 if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
@@ -203,10 +199,10 @@ resolve_name_ref(package_, path.legacy_asset_path);
 if (!resolved) {
 return std::unexpected(resolved.error());
 }
-out_package = package_component(*resolved);
+out_package = package_component_from_path(*resolved);
 return {};
 }
-out_package = package_component(path.legacy_full_path.to_utf8());
+out_package = package_component_from_path(path.legacy_full_path.to_utf8());
 return {};
 }
 

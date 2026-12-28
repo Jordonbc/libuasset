@@ -10,6 +10,7 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_dependencies.h"
 #include "package/package.h"
 #include "package/package_dependencies.h"
 
@@ -58,20 +59,17 @@ uasset_status uasset_package_read_dependencies(const uasset_package* package,
             if (package == nullptr || out_snapshot == nullptr || *out_snapshot != nullptr) {
                 return invalid_argument(error, "Package and output snapshot must be non-NULL");
             }
-            const libuasset::ValueResult<libuasset::PackageDependencySet> set =
-                libuasset::collect_package_dependencies(package->package);
-            if (!set) {
-                set_error(error, set.error());
-                return status_from_category(set.error().category);
-            }
-            libuasset::PackageDependencyNames names =
-                libuasset::project_package_dependency_names(*set);
-            std::unique_ptr<uasset_dependency_snapshot> built =
-                std::make_unique<uasset_dependency_snapshot>();
-            built->hard = std::move(names.hard);
-            built->soft = std::move(names.soft);
-            *out_snapshot = built.release();
-            return UASSET_OK;
+            return collect_dependency_set_status(
+                package, error, [&](const libuasset::PackageDependencySet& set) -> uasset_status {
+                    libuasset::PackageDependencyNames names =
+                        libuasset::project_package_dependency_names(set);
+                    std::unique_ptr<uasset_dependency_snapshot> built =
+                        std::make_unique<uasset_dependency_snapshot>();
+                    built->hard = std::move(names.hard);
+                    built->soft = std::move(names.soft);
+                    *out_snapshot = built.release();
+                    return UASSET_OK;
+                });
         });
 }
 
@@ -101,10 +99,7 @@ uasset_status uasset_dependency_snapshot_get(const uasset_dependency_snapshot* s
             if (names == nullptr) {
                 return invalid_argument(error, "Dependency category is invalid");
             }
-            if (index >= names->size()) {
-                return invalid_argument(error, "Dependency index is out of range");
-            }
-            return make_uasset_string((*names)[index], out_package_name, error);
+            return copy_dependency_name_at(*names, index, out_package_name, GSection, error);
         });
 }
 

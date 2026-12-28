@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 
 namespace libuasset {
@@ -115,7 +116,7 @@ Status parse_external_field_extras(
             NameRef reference;
             status = reader.read_name_ref(reference);
             if (status) {
-                if (package.names.get(reference.index) == nullptr) {
+                if (!package.names.is_valid_index(reference.index)) {
                     return std::unexpected(
                         malformed(reader, "External extra FName index is out of range", Status{}));
                 }
@@ -128,9 +129,8 @@ Status parse_external_field_extras(
             std::int32_t reference = 0;
             status = reader.read_i32(reference);
             if (status) {
-                const PackageIndexClassification classification = classify_package_index(
-                    reference, static_cast<std::int32_t>(package.export_count()),
-                    static_cast<std::int32_t>(package.import_count()));
+                const PackageIndexClassification classification =
+                    classify_package_index_for(package, reference);
                 if (!classification.valid) {
                     return std::unexpected(malformed(
                         reader, "External extra package index is out of range", Status{}));

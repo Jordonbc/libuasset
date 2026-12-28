@@ -10,6 +10,7 @@
 
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
+#include "core/ascii_case.h"
 #include "core/versioning.h"
 #include "package/package.h"
 #include "package/package_tables.h"
@@ -26,7 +27,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::status_from_category;
 
 constexpr const char* GSection = "name-table";
-constexpr std::size_t GNoneLength = 4U;
 constexpr std::uint32_t GNoDuplicate = UINT32_MAX;
 
 /** One comparison group in the stored name table. */
@@ -55,24 +55,7 @@ struct NameTableAnalysis {
 
 /** Returns true when text is the conventional None name ignoring ASCII case. */
 bool is_none_text(const std::string& text) noexcept {
-    static constexpr char kNone[GNoneLength] = {'N', 'o', 'n', 'e'};
-    if (text.size() != GNoneLength) {
-        return false;
-    }
-    for (std::size_t index = 0U; index < GNoneLength; ++index) {
-        char left = text[index];
-        if (left >= 'A' && left <= 'Z') {
-            left = static_cast<char>(left + ('a' - 'A'));
-        }
-        char right = kNone[index];
-        if (right >= 'A' && right <= 'Z') {
-            right = static_cast<char>(right + ('a' - 'A'));
-        }
-        if (left != right) {
-            return false;
-        }
-    }
-    return true;
+    return libuasset::ascii_equals_fold(text, "None");
 }
 
 /** Computes duplicate groups and stored hash metadata for one name table. */

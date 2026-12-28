@@ -4,6 +4,7 @@
 
 #include <string_view>
 
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 
 namespace libuasset::blueprint_wire {
@@ -62,9 +63,7 @@ Status read_u8_field(BinaryReader& reader, const char* field, std::uint8_t& out)
 
 Status validate_package_ref(const Package& package, std::int32_t raw_index, const char* field,
                             std::uint64_t offset) {
-    const PackageIndexClassification classification =
-        classify_package_index(raw_index, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classification = classify_package_index_for(package, raw_index);
     if (classification.valid) {
         return {};
     }

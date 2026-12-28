@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <new>
 #include <span>
 #include <string>
 #include <string_view>
@@ -133,117 +132,94 @@ void uasset_write_options_init(uasset_write_options* options) {
 }
 
 uasset_package* uasset_package_open_file(const char* path_utf8, const uasset_open_options* options,
-                                         uasset_error* error) try {
-    if (error != nullptr) {
-        uasset_error_clear(error);
-    }
-    libuasset::ValueResult<std::filesystem::path> path = path_from_utf8(path_utf8);
-    if (!path) {
-        set_error(error, path.error());
-        return nullptr;
-    }
-    libuasset::OpenOptions open_options;
-    const char* option_error = nullptr;
-    if (!parse_open_options(options, open_options, &option_error)) {
-        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error
-                                                  : "uasset_open_options is invalid");
-        return nullptr;
-    }
-    if (path_utf8 != nullptr) {
-        open_options.source_name = path_utf8;
-    }
-    libuasset::ValueResult<libuasset::Package> loaded =
-        libuasset::load_package_from_file(*path, open_options);
-    if (!loaded) {
-        set_error(error, loaded.error());
-        return nullptr;
-    }
-    std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
-    handle->package = std::move(*loaded);
-    return handle.release();
-} catch (const std::bad_alloc&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
-    return nullptr;
-} catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
-                      GSection);
-    return nullptr;
-} catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package open failure", GSection);
-    return nullptr;
+                                         uasset_error* error) {
+    uasset_package* result = nullptr;
+    const uasset_status status = guard_c_api_operation(
+        error, GSection, "Unexpected package open failure", [&]() -> uasset_status {
+            libuasset::ValueResult<std::filesystem::path> path = path_from_utf8(path_utf8);
+            if (!path) {
+                set_error(error, path.error());
+                return status_from_category(path.error().category);
+            }
+            libuasset::OpenOptions open_options;
+            const char* option_error = nullptr;
+            if (!parse_open_options(options, open_options, &option_error)) {
+                return make_error_status(
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    option_error != nullptr ? option_error : "uasset_open_options is invalid");
+            }
+            if (path_utf8 != nullptr) {
+                open_options.source_name = path_utf8;
+            }
+            libuasset::ValueResult<libuasset::Package> loaded =
+                libuasset::load_package_from_file(*path, open_options);
+            if (!loaded) {
+                set_error(error, loaded.error());
+                return status_from_category(loaded.error().category);
+            }
+            std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
+            handle->package = std::move(*loaded);
+            result = handle.release();
+            return UASSET_OK;
+        });
+    return status == UASSET_OK ? result : nullptr;
 }
 
 uasset_package* uasset_package_open_memory(const uint8_t* data, size_t size,
                                            const uasset_open_options* options,
-                                           uasset_error* error) try {
-    if (error != nullptr) {
-        uasset_error_clear(error);
-    }
-    if (data == nullptr && size != 0) {
-        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "Memory buffer is NULL with nonzero size");
-        return nullptr;
-    }
-    libuasset::OpenOptions open_options;
-    const char* option_error = nullptr;
-    if (!parse_open_options(options, open_options, &option_error)) {
-        make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          option_error != nullptr ? option_error
-                                                  : "uasset_open_options is invalid");
-        return nullptr;
-    }
-    if (open_options.source_name.empty()) {
-        open_options.source_name = "<memory>";
-    }
-    std::span<const std::uint8_t> bytes;
-    if (size != 0) {
-        bytes = std::span<const std::uint8_t>(data, size);
-    }
-    libuasset::ValueResult<libuasset::Package> loaded =
-        libuasset::load_package_from_memory(bytes, open_options);
-    if (!loaded) {
-        set_error(error, loaded.error());
-        return nullptr;
-    }
-    std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
-    handle->package = std::move(*loaded);
-    return handle.release();
-} catch (const std::bad_alloc&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
-    return nullptr;
-} catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
-                      GSection);
-    return nullptr;
-} catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package open failure", GSection);
-    return nullptr;
+                                           uasset_error* error) {
+    uasset_package* result = nullptr;
+    const uasset_status status = guard_c_api_operation(
+        error, GSection, "Unexpected package open failure", [&]() -> uasset_status {
+            if (data == nullptr && size != 0) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Memory buffer is NULL with nonzero size");
+            }
+            libuasset::OpenOptions open_options;
+            const char* option_error = nullptr;
+            if (!parse_open_options(options, open_options, &option_error)) {
+                return make_error_status(
+                    error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    option_error != nullptr ? option_error : "uasset_open_options is invalid");
+            }
+            if (open_options.source_name.empty()) {
+                open_options.source_name = "<memory>";
+            }
+            std::span<const std::uint8_t> bytes;
+            if (size != 0) {
+                bytes = std::span<const std::uint8_t>(data, size);
+            }
+            libuasset::ValueResult<libuasset::Package> loaded =
+                libuasset::load_package_from_memory(bytes, open_options);
+            if (!loaded) {
+                set_error(error, loaded.error());
+                return status_from_category(loaded.error().category);
+            }
+            std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
+            handle->package = std::move(*loaded);
+            result = handle.release();
+            return UASSET_OK;
+        });
+    return status == UASSET_OK ? result : nullptr;
 }
 
-uasset_package* uasset_package_create(uasset_error* error) try {
-    if (error != nullptr) {
-        uasset_error_clear(error);
-    }
-    libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
-    if (!created) {
-        set_error(error, created.error());
-        return nullptr;
-    }
-    std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
-    handle->package = std::move(*created);
-    return handle.release();
-} catch (const std::bad_alloc&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed", GSection);
-    return nullptr;
-} catch (const std::length_error&) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Operation exceeded supported bounds",
-                      GSection);
-    return nullptr;
-} catch (...) {
-    set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected package creation failure",
-                      GSection);
-    return nullptr;
+uasset_package* uasset_package_create(uasset_error* error) {
+    uasset_package* result = nullptr;
+    const uasset_status status = guard_c_api_operation(
+        error, GSection, "Unexpected package creation failure", [&]() -> uasset_status {
+            libuasset::ValueResult<libuasset::Package> created =
+                libuasset::create_empty_package();
+            if (!created) {
+                set_error(error, created.error());
+                return status_from_category(created.error().category);
+            }
+            std::unique_ptr<uasset_package> handle = std::make_unique<uasset_package>();
+            handle->package = std::move(*created);
+            result = handle.release();
+            return UASSET_OK;
+        });
+    return status == UASSET_OK ? result : nullptr;
 }
 
 void uasset_package_release(uasset_package* package) {

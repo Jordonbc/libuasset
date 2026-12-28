@@ -12,6 +12,7 @@
 
 #include "blueprint/blueprint_reflected.h"
 #include "blueprint/blueprint_value_node.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "property/object_property_frame.h"
@@ -73,9 +74,7 @@ bool nodes_type_is_object_array(const Package& package,
 
 /** Resolves a raw package reference to a local export index when possible. */
 std::optional<std::uint32_t> local_export_index(const Package& package, std::int32_t raw) {
-    const PackageIndexClassification classified =
-        classify_package_index(raw, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classified = classify_package_index_for(package, raw);
     if (!classified.valid || classified.kind != PackageIndexKind::local_export ||
         classified.resolved_index < 0) {
         return std::nullopt;

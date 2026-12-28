@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "property/tagged_stream_parse.h"
 
@@ -30,9 +31,7 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     }
     const auto& imports = package.imports.entries();
     const auto& exports = package.exports.entries();
-    const auto reference =
-        classify_package_index(class_index, static_cast<std::int32_t>(exports.size()),
-                               static_cast<std::int32_t>(imports.size()));
+    const auto reference = classify_package_index_for(package, class_index);
     if (!reference.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Export ClassIndex is out of range", kSection));

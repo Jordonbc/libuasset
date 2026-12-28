@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/ascii_case.h"
 #include "core/versioning.h"
 
 namespace libuasset {
@@ -28,11 +29,6 @@ constexpr NamedPackageFlag kUnsupportedPackageFlags[] = {
     {package_flags::kFilterEditorOnly, "PKG_FilterEditorOnly"},
 };
 
-/** Folds an ASCII letter to lowercase without locale dependence. */
-char fold_ascii(char value) noexcept {
-    return (value >= 'A' && value <= 'Z') ? static_cast<char>(value + ('a' - 'A')) : value;
-}
-
 } // namespace
 
 std::string describe_unsupported_package_flags(std::uint32_t flags) {
@@ -50,15 +46,17 @@ std::string describe_unsupported_package_flags(std::uint32_t flags) {
 }
 
 bool object_paths_equal(std::string_view left, std::string_view right) noexcept {
-    if (left.size() != right.size()) {
-        return false;
-    }
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        if (fold_ascii(left[index]) != fold_ascii(right[index])) {
-            return false;
+    return ascii_equals_fold(left, right);
+}
+
+bool package_contains_name_case_insensitive(std::span<const std::string> names,
+                                            std::string_view candidate) noexcept {
+    for (const std::string& existing : names) {
+        if (ascii_equals_fold(existing, candidate)) {
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 Error add_source_context(Error error, const std::string& source_name) {

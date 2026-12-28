@@ -15,6 +15,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "world/level_property_access.h"
 #include "world/world_partition_native_decode.h"
@@ -242,9 +243,8 @@ uasset_status decode_runtime_hash(const uasset_package* package,
                             "RuntimeHash is not an object reference value", GWpReflectedSection);
     }
     const Package& source = package->package;
-    const libuasset::PackageIndexClassification classified = libuasset::classify_package_index(
-        ref, static_cast<std::int32_t>(source.exports.entries().size()),
-        static_cast<std::int32_t>(source.imports.entries().size()));
+    const libuasset::PackageIndexClassification classified =
+        libuasset::classify_package_index_for(source, ref);
     if (!classified.valid) {
         return tagged_error(error, UASSET_ERROR_MALFORMED_PROPERTY,
                             "RuntimeHash reference package index is outside package tables",

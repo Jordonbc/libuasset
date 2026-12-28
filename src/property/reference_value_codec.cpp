@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "property/bool_scalar_codec.h"
 
@@ -35,11 +36,6 @@ std::uint32_t reference_kind_for_name(std::string_view name) noexcept {
   return static_cast<std::uint32_t>(ReferenceFieldKind::lazy);
  }
  return 0U;
-}
-
-PackageIndexClassification classify(const Package& package, std::int32_t index) {
- return classify_package_index(index, static_cast<std::int32_t>(package.exports.entries().size()),
-  static_cast<std::int32_t>(package.imports.entries().size()));
 }
 
 struct LocatedReference {
@@ -141,7 +137,7 @@ read_reference_property_value(const Package& package, PropertyStreamRange range,
  if (!index) {
   return std::unexpected(index.error());
  }
- const PackageIndexClassification classified = classify(package, *index);
+ const PackageIndexClassification classified = classify_package_index_for(package, *index);
  if (!classified.valid) {
   return std::unexpected(make_error(ErrorCategory::malformed_property,
    "Reference package index is outside the package tables", GSection));
@@ -233,7 +229,7 @@ package.byte_swapped);
 if (!index) {
 return std::unexpected(index.error());
 }
-const PackageIndexClassification classified = classify(package, *index);
+const PackageIndexClassification classified = classify_package_index_for(package, *index);
 if (!classified.valid) {
 return std::unexpected(make_error(ErrorCategory::malformed_property,
 "Stored reference index is outside the package tables", GSection));
@@ -270,7 +266,7 @@ Status encode_reference_value(const Package& package, std::int32_t package_index
   return std::unexpected(make_error(ErrorCategory::invalid_argument,
    "Package, output and four output bytes are required", GSection));
  }
- if (!classify(package, package_index).valid) {
+ if (!classify_package_index_for(package, package_index).valid) {
   return std::unexpected(make_error(ErrorCategory::invalid_argument,
    "Reference package index is outside the package tables", GSection));
  }
@@ -352,7 +348,7 @@ Status write_reference_property_value(Package& package, PropertyStreamRange rang
  if (!original) {
   return std::unexpected(original.error());
  }
- if (!classify(package, *original).valid) {
+ if (!classify_package_index_for(package, *original).valid) {
   return std::unexpected(make_error(ErrorCategory::malformed_property,
    "Stored reference index is outside the package tables", GSection));
  }
@@ -364,7 +360,7 @@ Status write_reference_property_value(Package& package, PropertyStreamRange rang
   return std::unexpected(make_error(ErrorCategory::unsupported_operation,
    "Lazy reference retarget requires a caller-validated GUID annotation", GSection));
  }
- if (!classify(package, package_index).valid) {
+ if (!classify_package_index_for(package, package_index).valid) {
   return std::unexpected(make_error(ErrorCategory::invalid_argument,
    "Replacement index is outside the same package tables", GSection));
  }

@@ -10,6 +10,7 @@
 #include "core/versioning.h"
 #include "package/package.h"
 #include "package/package_export_metadata.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "property/properties.h"
@@ -190,9 +191,7 @@ uasset_status uasset_package_detect_export_property_prefix(const uasset_package*
             }
             const ExportEntry& entry = exports[export_index];
             const libuasset::PackageIndexClassification class_ref =
-                libuasset::classify_package_index(
-                    entry.class_index, static_cast<std::int32_t>(exports.size()),
-                    static_cast<std::int32_t>(source.imports.entries().size()));
+                libuasset::classify_package_index_for(source, entry.class_index);
             if (!class_ref.valid) {
                 return libuasset::c_api_detail::tagged_error(
                     error, UASSET_ERROR_MALFORMED_STRUCTURE,

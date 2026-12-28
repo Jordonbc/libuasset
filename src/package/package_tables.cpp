@@ -8,6 +8,8 @@
 #include <limits>
 #include <map>
 
+#include "core/ascii_case.h"
+
 namespace libuasset {
 
 namespace {
@@ -45,33 +47,17 @@ constexpr std::uint64_t kNameHashesFieldSize = 4U;
 /** Package index bias converting zero-based array indices to package indices. */
 constexpr std::int64_t kPackageIndexBias = 1;
 
-/** ASCII uppercase range and lowercase offset for legacy name comparison. */
-constexpr char kAsciiUpperA = 'A';
-constexpr char kAsciiUpperZ = 'Z';
-constexpr char kAsciiCaseDelta = static_cast<char>('a' - 'A');
-
 /** Legacy UTF-16 code unit that terminates decoded strings for compatibility. */
 constexpr char16_t kLegacyUtf16Terminator = 0xFFFFU;
 
 /** Largest code unit that decodes to one ASCII byte. */
 constexpr char16_t kMaxAsciiUnit = 0x7FU;
 
-/** Folds one ASCII byte to lowercase without locale dependence or allocation. */
-char fold_ascii_lower(char value) noexcept {
-    if (value >= kAsciiUpperA && value <= kAsciiUpperZ) {
-        return static_cast<char>(value + kAsciiCaseDelta);
-    }
-    return value;
-}
-
 /** Builds the duplicate-detection key for the package's name comparison rules. */
 std::string name_duplicate_key(const std::string& text, bool case_preserving) {
     std::string key = text;
-    if (case_preserving) {
-        return key;
-    }
-    for (char& character : key) {
-        character = fold_ascii_lower(character);
+    if (!case_preserving) {
+        ascii_lower_in_place(key);
     }
     return key;
 }
@@ -95,7 +81,7 @@ bool is_none_string(const FString& value) noexcept {
             if (unit > kMaxAsciiUnit || matched >= kNoneStringLength) {
                 return false;
             }
-            if (fold_ascii_lower(static_cast<char>(unit)) != fold_ascii_lower(kNone[matched])) {
+            if (ascii_lower(static_cast<char>(unit)) != ascii_lower(kNone[matched])) {
                 return false;
             }
             ++matched;
@@ -106,7 +92,7 @@ bool is_none_string(const FString& value) noexcept {
         return false;
     }
     for (std::size_t index = 0U; index < kNoneStringLength; ++index) {
-        if (fold_ascii_lower(value.ansi[index]) != fold_ascii_lower(kNone[index])) {
+        if (ascii_lower(value.ansi[index]) != ascii_lower(kNone[index])) {
             return false;
         }
     }
@@ -120,15 +106,19 @@ std::string name_table_duplicate_key(const std::string& text, bool case_preservi
 }
 
 const NameEntry* NameTable::get(std::int32_t index) const noexcept {
-    if (index < 0 || static_cast<std::size_t>(index) >= entries_.size()) {
+    if (!is_valid_index(index)) {
         return nullptr;
     }
     return &entries_[static_cast<std::size_t>(index)];
 }
 
+bool NameTable::is_valid_index(std::int32_t index) const noexcept {
+    return index >= 0 && static_cast<std::size_t>(index) < entries_.size();
+}
+
 Status NameTable::validate_reference(const NameRef& reference, const ParseLimits& limits) const {
     (void)limits;
-    if (reference.index < 0 || static_cast<std::size_t>(reference.index) >= entries_.size()) {
+    if (!is_valid_index(reference.index)) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "FName index " + std::to_string(reference.index) +
                                               " is outside name table of " +

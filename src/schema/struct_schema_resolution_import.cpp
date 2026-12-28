@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "package/package_util.h"
 
@@ -34,7 +35,7 @@ ResolvedReference resolve_import_reference(const Package& package,
     const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
     const PackageIndexClassification classified =
-        classify_package_index(object_reference, export_count, import_count);
+        classify_package_index_for(package, object_reference);
     if (!classified.valid) {
         failure.status = StructSchemaResolutionStatus::out_of_range;
         failure.error =
@@ -222,7 +223,7 @@ ResolvedReference resolve_reference(const Package& package, const SchemaPackageR
     const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
     const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     const PackageIndexClassification classified =
-        classify_package_index(object_reference, export_count, import_count);
+        classify_package_index_for(package, object_reference);
     if (!classified.valid) {
         failure.status = StructSchemaResolutionStatus::out_of_range;
         failure.error =

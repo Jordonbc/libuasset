@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/ascii_case.h"
 #include "core/parse_limits.h"
 #include "schema/schema_list.h"
 
@@ -31,11 +32,6 @@ bool guid_is_nonzero(const std::uint8_t* guid) noexcept {
         }
     }
     return false;
-}
-
-/** Folds one ASCII letter for case-insensitive mapping keys. */
-char fold_ascii_byte(char byte) noexcept {
-    return byte >= 'A' && byte <= 'Z' ? static_cast<char>(byte + ('a' - 'A')) : byte;
 }
 
 /** Renders one modern type tree path node as Name(Outer1,Outer2,...). */
@@ -95,12 +91,7 @@ bool insert_target(std::unordered_map<std::string, std::string>& targets, std::s
 } // namespace
 
 std::string fold_ascii(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (const char byte : text) {
-        result.push_back(fold_ascii_byte(byte));
-    }
-    return result;
+    return ascii_lower_copy(text);
 }
 
 std::string resolve_name_text(const Package& package, const NameRef& reference) {

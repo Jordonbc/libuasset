@@ -118,6 +118,14 @@ ValueResult<std::int32_t> validate_soft_path_table(const Package& package,
                                                    const SoftPathErrorContext& error);
 
 /**
+ * Returns true when stored versions permit inline two-FName UTF-8 soft paths.
+ *
+ * @param versions Stored package versions.
+ * @return True for UE5 1007+ and FortniteMain 192+.
+ */
+bool inline_soft_path_utf8_versions(const VersionView& versions) noexcept;
+
+/**
  * Requires modern direct soft-path versions (UE5 1007+, FortniteMain 193+).
  *
  * @param versions Stored package versions.

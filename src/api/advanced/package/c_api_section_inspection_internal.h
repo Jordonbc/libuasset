@@ -98,6 +98,45 @@ inline uasset_status invalid_get_argument(uasset_error* error, const char* messa
 }
 
 /**
+ * Runs one inspection operation with exception containment.
+ *
+ * The operation is expected to have cleared error through section_ready or an
+ * explicit entry clear. Allocation and unexpected exceptions are converted to
+ * structured internal errors without throwing across the C ABI.
+ *
+ * @param error Optional structured error output.
+ * @param operation Operation returning a public status.
+ * @param unexpected Diagnostic message for unexpected exceptions.
+ * @param allocation_message Diagnostic message for allocation failure.
+ * @param map_length_error True to map length_error separately, false to route it
+ *        through the unexpected failure message.
+ * @return UASSET_OK or a structured failure status.
+ */
+template <typename Operation>
+uasset_status guarded_inspection_operation(uasset_error* error, Operation operation,
+                                           const char* unexpected,
+                                           const char* allocation_message = "Allocation failed",
+                                           bool map_length_error = true) noexcept {
+    try {
+        return operation();
+    } catch (const std::bad_alloc&) {
+        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, allocation_message,
+                                               kInspectionSection);
+    } catch (const std::length_error&) {
+        if (!map_length_error) {
+            return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, unexpected,
+                                                   kInspectionSection);
+        }
+        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL,
+                                               "Operation exceeded supported bounds",
+                                               kInspectionSection);
+    } catch (...) {
+        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, unexpected,
+                                               kInspectionSection);
+    }
+}
+
+/**
  * Allocates output strings with bad_alloc containment.
  *
  * @param outputs String values paired with caller output handles.
@@ -108,46 +147,10 @@ inline uasset_status invalid_get_argument(uasset_error* error, const char* messa
 inline uasset_status
 inspection_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
                    uasset_error* error, const char* allocation_message) {
-    try {
-        return c_api_detail::make_uasset_strings(outputs, error);
-    } catch (const std::bad_alloc&) {
-        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, allocation_message,
-                                               kInspectionSection);
-    } catch (...) {
-        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL,
-                                               "Unexpected inspection string copy failure",
-                                               kInspectionSection);
-    }
-}
-
-/**
- * Runs one inspection operation with exception containment.
- *
- * The operation is expected to have cleared error through section_ready or an
- * explicit entry clear. Allocation and unexpected exceptions are converted to
- * structured internal errors without throwing across the C ABI.
- *
- * @param error Optional structured error output.
- * @param operation Operation returning a public status.
- * @param unexpected Diagnostic message for unexpected exceptions.
- * @return UASSET_OK or a structured failure status.
- */
-template <typename Operation>
-uasset_status guarded_inspection_operation(uasset_error* error, Operation operation,
-                                           const char* unexpected) noexcept {
-    try {
-        return operation();
-    } catch (const std::bad_alloc&) {
-        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, "Allocation failed",
-                                               kInspectionSection);
-    } catch (const std::length_error&) {
-        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL,
-                                               "Operation exceeded supported bounds",
-                                               kInspectionSection);
-    } catch (...) {
-        return c_api_detail::set_bounded_error(error, UASSET_ERROR_INTERNAL, unexpected,
-                                               kInspectionSection);
-    }
+    return guarded_inspection_operation(
+        error,
+        [&]() -> uasset_status { return c_api_detail::make_uasset_strings(outputs, error); },
+        "Unexpected inspection string copy failure", allocation_message, false);
 }
 
 } // namespace libuasset::inspection_api

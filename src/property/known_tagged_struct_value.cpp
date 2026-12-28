@@ -2,9 +2,9 @@
 
 #include "property/known_tagged_struct_value.h"
 
-#include <algorithm>
 #include <utility>
 
+#include "core/ascii_case.h"
 #include "core/numeric_types.h"
 #include "property/property_values_detail.h"
 
@@ -47,11 +47,6 @@ bool guid_type_name(const TypeNameNode& node) noexcept {
 bool ordinary_modern(const TaggedPropertyTag& tag) noexcept {
     return !tag.terminator && tag.modern && tag.type_tree.size() == 1U && !tag.has_unknown_flags &&
            !tag.has_extensions && !tag.has_binary_or_native_serialize && !tag.skipped_serialize;
-}
-
-/** Preserve exact stored spelling and the authoring codec's ASCII equivalence. */
-char ascii_lower(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
 }
 
 void append_type(const TypeNameNode& type, std::vector<TaggedStructTypeAtom>& output) {
@@ -127,7 +122,7 @@ Status StrictTaggedStructProof::observe(const Package& package,
             name->find('\0') != std::string::npos)
             return std::unexpected(proof_error(ErrorCategory::malformed_property,
                                                "Invalid tagged struct field identity"));
-        std::ranges::transform(*name, name->begin(), ascii_lower);
+        ascii_lower_in_place(*name);
         if (!occurrences.emplace(std::move(*name), tag.name.number, tag.array_index).second)
             return std::unexpected(proof_error(ErrorCategory::malformed_property,
                                                "Duplicate tagged struct field occurrence"));

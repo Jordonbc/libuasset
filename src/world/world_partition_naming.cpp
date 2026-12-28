@@ -6,6 +6,7 @@
 #include <bit>
 #include <limits>
 
+#include "core/ascii_case.h"
 #include "core/cityhash64.h"
 #include "core/md5.h"
 #include "format/binary_types.h"
@@ -23,6 +24,8 @@ constexpr std::size_t GOriginalFilenameLength = 21U;
 constexpr std::size_t GReducedFilenameLength = 22U;
 constexpr char GBase36Alphabet[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 constexpr char GHexDigits[] = "0123456789ABCDEF";
+/** Largest UTF-16 code unit that also fits one ASCII byte. */
+constexpr char16_t GMaxAsciiCodeUnit = 0x7FU;
 
 /** Appends a little-endian 32-bit integer. */
 void append_le32(std::string& out, std::uint32_t value) {
@@ -54,8 +57,8 @@ ValueResult<std::u16string> lower_wide_units(std::string_view text) {
         return std::unexpected(converted.error());
     }
     for (char16_t& unit : *converted) {
-        if (unit >= u'A' && unit <= u'Z') {
-            unit = static_cast<char16_t>(unit + (u'a' - u'A'));
+        if (unit <= GMaxAsciiCodeUnit) {
+            unit = static_cast<char16_t>(ascii_lower(static_cast<char>(unit)));
         }
     }
     return converted;

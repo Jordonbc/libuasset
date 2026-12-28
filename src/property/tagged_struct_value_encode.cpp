@@ -16,10 +16,13 @@
 #include <utility>
 #include <vector>
 
+#include "core/ascii_case.h"
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "property/modern_container_field_wire.h"
+#include "property/name_property_codec.h"
 #include "property/numeric_scalar_codec.h"
 #include "property/tagged_stream_writer.h"
 
@@ -176,7 +179,7 @@ class Encoder {
         if (!text || text->empty())
             return std::unexpected(
                 tagged_error(ErrorCategory::invalid_argument, "Field name must not be empty"));
-        ascii_lower(*text);
+        ascii_lower_in_place(*text);
         if (!seen.emplace(std::move(*text), field.name.number, field.array_index).second)
             return std::unexpected(tagged_error(ErrorCategory::invalid_argument,
                                                 "Duplicate field and array occurrence"));
@@ -384,9 +387,7 @@ class Encoder {
                                 package.byte_swapped);
             int32_t reference = 0;
             if (!reader.read_i32(reference) ||
-                !classify_package_index(reference, static_cast<int32_t>(package.export_count()),
-                                        static_cast<int32_t>(package.import_count()))
-                     .valid)
+                !classify_package_index_for(package, reference).valid)
                 return std::unexpected(
                     tagged_error(ErrorCategory::invalid_argument,
                                  "Object reference package index is out of range"));
@@ -540,7 +541,7 @@ class Encoder {
 } // namespace
 
 bool name_exists(const Package& package, NameRef name) noexcept {
-    return package.names.get(name.index) != nullptr;
+    return property_detail::name_property_index_exists(package, name.index);
 }
 
 bool metadata_name(const Package& package, NameRef name) {
@@ -570,12 +571,6 @@ bool type_guid_name(const Package& package, NameRef name) {
         nonzero |= c != '0';
     }
     return nonzero;
-}
-
-void ascii_lower(std::string& text) noexcept {
-    std::ranges::transform(text, text.begin(), [](char c) noexcept {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
-    });
 }
 
 ValueResult<std::vector<std::uint8_t>>

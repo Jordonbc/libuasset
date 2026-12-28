@@ -78,6 +78,11 @@ ValueResult<std::int32_t> validate_soft_path_table(const Package& package,
     return declared;
 }
 
+bool inline_soft_path_utf8_versions(const VersionView& versions) noexcept {
+    return versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) &&
+           versions.soft_object_path_utf8_subpaths();
+}
+
 Status require_modern_soft_path_versions(const VersionView& versions,
                                          const SoftPathErrorContext& error) {
     if (!versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) ||

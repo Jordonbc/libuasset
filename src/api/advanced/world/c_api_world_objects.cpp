@@ -17,6 +17,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "world/level_property_access.h"
 
@@ -421,9 +422,7 @@ uasset_status uasset_package_discover_world_partition(
             if (found) {
                 const libuasset::Package& source = package->package;
                 const libuasset::PackageIndexClassification classified =
-                    libuasset::classify_package_index(
-                        settings_ref, static_cast<std::int32_t>(source.exports.entries().size()),
-                        static_cast<std::int32_t>(source.imports.entries().size()));
+                    libuasset::classify_package_index_for(source, settings_ref);
                 if (!classified.valid) {
                     return tagged_error(error, UASSET_ERROR_MALFORMED_STRUCTURE,
                                         "WorldSettings package index is out of range",

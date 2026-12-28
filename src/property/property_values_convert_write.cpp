@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "core/numeric_types.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "property/ftext_encode_internal.h"
 #include "property/numeric_scalar_codec.h"
 
@@ -36,16 +38,14 @@ return true;
 
 /** Finds an existing package FName by text without mutating the name table. */
 ValueResult<NameRef> find_existing_package_name(const Package& package, std::string_view text) {
-const std::vector<NameEntry>& entries = package.names.entries();
-for (std::size_t index = 0U; index < entries.size(); ++index) {
-if (entries[index].name.to_utf8() == text) {
-return NameRef{static_cast<std::int32_t>(index), 0};
-}
-}
-return std::unexpected(make_error(
-ErrorCategory::schema_unresolved,
-"Destination property requires an existing FName not present in the package name table",
-GWriteSection));
+    const std::optional<std::size_t> index = find_name_index(package, text);
+    if (index.has_value()) {
+        return NameRef{static_cast<std::int32_t>(*index), 0};
+    }
+    return std::unexpected(make_error(
+        ErrorCategory::schema_unresolved,
+        "Destination property requires an existing FName not present in the package name table",
+        GWriteSection));
 }
 
 /** Appends modern destination type-tree nodes recursively. */

@@ -10,7 +10,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/ascii_case.h"
 #include "objects/native_object.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
@@ -57,16 +59,7 @@ bool resolve_name_base_text(const Package& package, const NameRef& reference, st
 
 /** Folds ASCII letters to lowercase for package-independent name identity. */
 std::string fold_ascii_name(std::string_view text) {
-    std::string folded;
-    folded.reserve(text.size());
-    for (const char byte : text) {
-        if (byte >= 'A' && byte <= 'Z') {
-            folded.push_back(static_cast<char>(byte + ('a' - 'A')));
-        } else {
-            folded.push_back(byte);
-        }
-    }
-    return folded;
+    return ascii_lower_copy(text);
 }
 
 } // namespace
@@ -412,12 +405,8 @@ BaseResolution resolve_base_export_kind(const SchemaResolutionEnvironment* envir
     if (decoded->info.super_struct != 0) {
         const std::int32_t super_reference = static_cast<std::int32_t>(decoded->info.super_struct);
         ResolvedReference parent_ref;
-        const std::int32_t export_count =
-            static_cast<std::int32_t>(source.exports.entries().size());
-        const std::int32_t import_count =
-            static_cast<std::int32_t>(source.imports.entries().size());
         const PackageIndexClassification super_class =
-            classify_package_index(super_reference, export_count, import_count);
+            classify_package_index_for(source, super_reference);
         if (!super_class.valid || super_class.kind == PackageIndexKind::null_reference) {
             return make_base_failure(
                 export_index, StructSchemaResolutionStatus::inherited_schema,

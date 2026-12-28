@@ -694,9 +694,8 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
             return std::unexpected(edit_error(ErrorCategory::malformed_property,
                                               "Stored reference value is not four bytes"));
         }
-        const PackageIndexClassification stored_class = classify_package_index(
-            current_index, static_cast<std::int32_t>(package.exports.entries().size()),
-            static_cast<std::int32_t>(package.imports.entries().size()));
+        const PackageIndexClassification stored_class =
+            classify_package_index_for(package, current_index);
         if (!stored_class.valid) {
             return std::unexpected(edit_error(ErrorCategory::malformed_property,
                                               "Stored reference index is outside package tables"));
@@ -709,9 +708,8 @@ Status apply_object_value_edit(Package& package, const ObjectPropertySnapshot& s
                 edit_error(ErrorCategory::unsupported_operation,
                            "Lazy reference retarget requires caller-validated GUID proof"));
         }
-        const PackageIndexClassification replacement_class = classify_package_index(
-            *replacement_index, static_cast<std::int32_t>(package.exports.entries().size()),
-            static_cast<std::int32_t>(package.imports.entries().size()));
+        const PackageIndexClassification replacement_class =
+            classify_package_index_for(package, *replacement_index);
         if (!replacement_class.valid) {
             return std::unexpected(edit_error(ErrorCategory::invalid_argument,
                                               "Replacement index is outside package tables"));

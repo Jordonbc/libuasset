@@ -15,6 +15,7 @@
 
 #include "core/versioning.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "property/object_property_frame.h"
@@ -465,8 +466,7 @@ export_class_proof_with_context(const Package& package, std::uint32_t export_ind
 }
 
 PackageIndexClassification classify_reference(const Package& package, std::int32_t raw) {
-    return classify_package_index(raw, static_cast<std::int32_t>(package.exports.entries().size()),
-                                  static_cast<std::int32_t>(package.imports.entries().size()));
+    return classify_package_index_for(package, raw);
 }
 
 bool is_external_actor_package_path(std::string_view package_path) {

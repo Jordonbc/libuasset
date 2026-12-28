@@ -12,7 +12,9 @@
 
 #include "blueprint/blueprint_object_constants.h"
 #include "blueprint/blueprint_reflected.h"
+#include "core/ascii_case.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
@@ -28,21 +30,9 @@ constexpr const char* kRegistrySection = "asset-registry";
 constexpr const char* kCountSection = "semantic-consistency";
 constexpr std::uint32_t kKnownExtraDependencyFlags = 0x3U;
 
-/** Folds ASCII uppercase letters to lowercase without locale dependence. */
-std::string lower_ascii(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char character : text) {
-        result.push_back(character >= 'A' && character <= 'Z'
-                             ? static_cast<char>(character + ('a' - 'A'))
-                             : character);
-    }
-    return result;
-}
-
 /** Normalizes dotted/slashed object paths for case-insensitive comparison. */
 std::string normalize_object_path(std::string_view path) {
-    std::string result = lower_ascii(path);
+    std::string result = ascii_lower_copy(path);
     for (char& character : result) {
         if (character == '.') {
             character = '/';
@@ -234,8 +224,6 @@ void validate_searchable_names(const Package& package, Diagnostics& diagnostics)
              "Searchable names section is present but contains no map entries "
              "(stale or emptied editor metadata)");
     }
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     std::set<std::int32_t> seen_indices;
     for (std::size_t index = 0U; index < section.entries.size(); ++index) {
         const SearchableNameEntry& entry = section.entries[index];
@@ -245,7 +233,7 @@ void validate_searchable_names(const Package& package, Diagnostics& diagnostics)
                      std::to_string(entry.package_index));
         }
         const PackageIndexClassification classification =
-            classify_package_index(entry.package_index, export_count, import_count);
+            classify_package_index_for(package, entry.package_index);
         if (!classification.valid) {
             warn(diagnostics, kSearchableSection,
                  "Searchable names entry " + std::to_string(index) +
@@ -551,14 +539,7 @@ void suppress_published_semantic_warnings(Package& package) {
 }
 
 std::string fold_property_field_name(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char character : text) {
-        result.push_back(character >= 'A' && character <= 'Z'
-                             ? static_cast<char>(character + ('a' - 'A'))
-                             : character);
-    }
-    return result;
+    return ascii_lower_copy(text);
 }
 
 std::array<std::uint8_t, 16U> serialized_guid_bytes(const Guid& guid) noexcept {

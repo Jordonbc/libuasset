@@ -5,21 +5,12 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <string>
 #include <string_view>
 
 #include "package/package.h"
 #include "world/world_partition_versions.h"
 
 namespace libuasset {
-
-/**
- * Extracts the package component before an object separator '.' or ':'.
- *
- * @param path Object, soft-object or package path text.
- * @return The leading package component, or the full path when no separator exists.
- */
-std::string package_component_from_path(std::string_view path);
 
 /**
  * Returns whether all descriptor-required gate streams are present.

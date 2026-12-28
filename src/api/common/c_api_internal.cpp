@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,40 +32,69 @@ namespace libuasset::c_api_detail {
 
 namespace {
 
+/** Number of fixed-size staging slots kept on the stack before heap fallback. */
+constexpr std::size_t GStagedStringStackCapacity = 16U;
+
 /**
  * Owns staged string allocations until make_uasset_strings commits them.
  *
- * The destructor releases every still-owned buffer, so allocation failures or
- * exceptions during staging cannot leak previously allocated strings.
+ * Heap mode allocates the staging vector before any string buffer, preserving
+ * the established allocation-failure surface for general callers. Stack mode
+ * keeps fixed-arity slots on the stack so no heap container allocation occurs
+ * before individual C-string buffers, preserving the C ABI per-string OOM
+ * behavior for adapter callers. The destructor releases every still-owned
+ * buffer.
  */
 class StagedUassetStrings {
   public:
-    /** Allocates staging slots before any string buffer is allocated. */
-    explicit StagedUassetStrings(std::size_t count) : values_(count) {}
+    /** Selects heap or stack staging storage before any string buffer is allocated. */
+    explicit StagedUassetStrings(std::size_t count, bool stack_fast_path)
+        : count_(count), heap_staging_(uses_heap_staging(stack_fast_path)) {
+        if (heap_staging_) {
+            overflow_.emplace(count);
+        }
+    }
     StagedUassetStrings(const StagedUassetStrings&) = delete;
     StagedUassetStrings& operator=(const StagedUassetStrings&) = delete;
 
     /** Releases all uncommitted string buffers. */
     ~StagedUassetStrings() {
-        for (uasset_string& value : values_) {
-            uasset_string_release(&value);
+        for (std::size_t index = 0U; index < count_; ++index) {
+            uasset_string_release(slot(index));
         }
     }
 
     /** Returns the staging slot for one output. */
     uasset_string* slot(std::size_t index) noexcept {
-        return &values_[index];
+        if (uses_heap_staging()) {
+            return &(*overflow_)[index];
+        }
+        return &stack_[index];
     }
 
     /** Transfers ownership of one staged buffer to the caller. */
     uasset_string take(std::size_t index) noexcept {
-        uasset_string value = values_[index];
-        values_[index] = uasset_string{};
-        return value;
+        uasset_string* value = slot(index);
+        uasset_string released = *value;
+        *value = uasset_string{};
+        return released;
     }
 
   private:
-    std::vector<uasset_string> values_;
+    /** Reports whether the staged output count exceeds stack capacity. */
+    bool uses_heap_staging() const noexcept {
+        return heap_staging_;
+    }
+
+    /** Chooses heap staging for general callers or overflow beyond stack capacity. */
+    bool uses_heap_staging(bool stack_fast_path) const noexcept {
+        return !stack_fast_path || count_ > GStagedStringStackCapacity;
+    }
+
+    std::size_t count_;
+    bool heap_staging_;
+    std::array<uasset_string, GStagedStringStackCapacity> stack_{};
+    std::optional<std::vector<uasset_string>> overflow_;
 };
 
 } // namespace
@@ -449,9 +479,11 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
     return UASSET_OK;
 }
 
+namespace {
+
 uasset_status
-make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
-                    uasset_error* error) {
+make_uasset_strings_impl(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                         uasset_error* error, bool stack_fast_path) {
     for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         if (entry.second == nullptr) {
             return set_bounded_error(error, UASSET_ERROR_INVALID_ARGUMENT,
@@ -473,7 +505,7 @@ make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_s
         }
         ++current_index;
     }
-    StagedUassetStrings staged(outputs.size());
+    StagedUassetStrings staged(outputs.size(), stack_fast_path);
     std::size_t index = 0U;
     for (const std::pair<const std::string*, uasset_string*>& entry : outputs) {
         const uasset_status status = make_uasset_string(*entry.first, staged.slot(index), error);
@@ -488,6 +520,20 @@ make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_s
         ++index;
     }
     return UASSET_OK;
+}
+
+} // namespace
+
+uasset_status
+make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                    uasset_error* error) {
+    return make_uasset_strings_impl(outputs, error, false);
+}
+
+uasset_status
+make_uasset_strings_stack(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                          uasset_error* error) {
+    return make_uasset_strings_impl(outputs, error, true);
 }
 
 } // namespace libuasset::c_api_detail

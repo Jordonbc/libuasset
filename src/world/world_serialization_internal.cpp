@@ -7,6 +7,7 @@
 
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 
 namespace libuasset {
@@ -31,9 +32,7 @@ Error world_error(ErrorCategory category, const std::string& message, const char
 
 /** Validates one package index against package tables. */
 Status validate_ref(const Package& package, std::int32_t reference, const char* field) {
-    const PackageIndexClassification classified =
-        classify_package_index(reference, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classified = classify_package_index_for(package, reference);
     if (!classified.valid) {
         return std::unexpected(world_error(ErrorCategory::malformed_structure,
                                            std::string(field) + " package index is out of range",
@@ -245,8 +244,8 @@ encode_wp_cell_streaming_data(const Package& package, const FString& package_nam
     if (!valid) {
         return std::unexpected(valid.error());
     }
-    if (package.names.get(world_asset.package_name.index) == nullptr ||
-        package.names.get(world_asset.asset_name.index) == nullptr) {
+    if (!package.names.is_valid_index(world_asset.package_name.index) ||
+        !package.names.is_valid_index(world_asset.asset_name.index)) {
         return std::unexpected(
             world_error(ErrorCategory::invalid_argument,
                         "Cell streaming data soft-path FName lies outside the package name table",
@@ -304,7 +303,7 @@ encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping) {
                                            mapping.container_package,    mapping.world_package,
                                            mapping.loaded_path};
     for (const NameRef& name : all_names) {
-        if (mapping.package->names.get(name.index) == nullptr) {
+        if (!mapping.package->names.is_valid_index(name.index)) {
             return std::unexpected(world_error(
                 ErrorCategory::malformed_property, "Cell object mapping FName is out of range",
                 "WorldPartition.CellObjectMapping", "valid-name-index"));

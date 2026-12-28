@@ -4,6 +4,7 @@
 
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
@@ -18,9 +19,7 @@ constexpr std::uint32_t GModeNormal = 0U;
 constexpr std::uint32_t GModePieDuplicate = 1U;
 
 Status validate_ref(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classified =
-        classify_package_index(index, static_cast<std::int32_t>(package.exports.entries().size()),
-                               static_cast<std::int32_t>(package.imports.entries().size()));
+    const PackageIndexClassification classified = classify_package_index_for(package, index);
     if (!classified.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "UWorldPartition reference package index is out of range",

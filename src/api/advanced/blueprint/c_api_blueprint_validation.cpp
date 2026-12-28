@@ -20,6 +20,7 @@
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_reflected.h"
 #include "core/error.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include <libuasset/advanced/blueprint/blueprint_graph.h>
 
@@ -408,8 +409,7 @@ void validate_variables(const uasset_blueprint_object* object,
 /** Resolves a package reference to an export index when it is a local export. */
 std::optional<uint32_t> local_export_ref(const libuasset::Package& package, std::int32_t raw) {
     const libuasset::PackageIndexClassification classified =
-        libuasset::classify_package_index(raw, static_cast<std::int32_t>(package.export_count()),
-                                          static_cast<std::int32_t>(package.import_count()));
+        libuasset::classify_package_index_for(package, raw);
     if (!classified.valid || classified.kind != libuasset::PackageIndexKind::local_export ||
         classified.resolved_index < 0) {
         return std::nullopt;

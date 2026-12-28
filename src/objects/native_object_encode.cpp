@@ -12,6 +12,7 @@
 
 #include "core/versioning.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 #include "property/properties.h"
 #include "schema/schema_list.h"
@@ -34,8 +35,7 @@ Error encode_error(ErrorCategory category, const std::string& message, const cha
 /** Validates one serialized package index. */
 Status validate_ref(const Package& package, std::int32_t reference, const char* field) {
     const PackageIndexClassification classification =
-        classify_package_index(reference, static_cast<std::int32_t>(package.export_count()),
-                               static_cast<std::int32_t>(package.import_count()));
+        classify_package_index_for(package, reference);
     if (!classification.valid) {
         return std::unexpected(encode_error(ErrorCategory::malformed_property,
                                             std::string(field) + " package index is out of range",
@@ -58,7 +58,7 @@ Status write_ref(BinaryWriter& writer, const Package& package, std::int32_t refe
 /** Validates and writes one FName reference field. */
 Status write_name(BinaryWriter& writer, const Package& package, NameRef reference,
                   const char* field) {
-    if (package.names.get(reference.index) == nullptr) {
+    if (!package.names.is_valid_index(reference.index)) {
         return std::unexpected(encode_error(ErrorCategory::malformed_property,
                                             std::string(field) + " FName index is out of range",
                                             field, "valid-name-index"));

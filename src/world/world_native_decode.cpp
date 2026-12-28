@@ -7,6 +7,7 @@
 #include "core/parse_limits.h"
 #include "core/versioning.h"
 #include "format/binary_io.h"
+#include "package/package_lookup.h"
 #include "package/package_tables.h"
 
 namespace libuasset {
@@ -27,9 +28,7 @@ constexpr std::size_t GTransformTranslationCount = 3U;
 constexpr std::size_t GTransformScaleCount = 3U;
 
 Status validate_reference(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classified =
-        classify_package_index(index, static_cast<std::int32_t>(package.exports.entries().size()),
-                               static_cast<std::int32_t>(package.imports.entries().size()));
+    const PackageIndexClassification classified = classify_package_index_for(package, index);
     if (!classified.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "World/level package index is out of range", GSection));
@@ -114,9 +113,8 @@ ValueResult<WorldPrefixDecode> decode_world_prefix(const Package& package,
                                           "UWorld PersistentLevel reference is truncated",
                                           GSection));
     }
-    const PackageIndexClassification classified = classify_package_index(
-        persistent_level, static_cast<std::int32_t>(package.exports.entries().size()),
-        static_cast<std::int32_t>(package.imports.entries().size()));
+    const PackageIndexClassification classified =
+        classify_package_index_for(package, persistent_level);
     if (!classified.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "UWorld PersistentLevel package index is out of range",

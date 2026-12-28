@@ -6,6 +6,7 @@
 
 #include "format/binary_io.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 
 namespace libuasset::field_path_detail {
 namespace {
@@ -113,9 +114,7 @@ ValueResult<DecodedFieldPath> decode_field_path_value(const Package& package,
         if (!reader.read_i32(owner))
             return std::unexpected(path_error(ErrorCategory::malformed_property,
                                               "Truncated FieldPath owner package index"));
-        owner_class = classify_package_index(
-            owner, static_cast<std::int32_t>(package.exports.entries().size()),
-            static_cast<std::int32_t>(package.imports.entries().size()));
+        owner_class = classify_package_index_for(package, owner);
         if (!owner_class.valid) {
             return std::unexpected(
                 path_error(ErrorCategory::malformed_property,
@@ -189,9 +188,8 @@ ValueResult<std::vector<std::uint8_t>> encode_field_path_value(const Package& pa
     }
     std::vector<NameRef> segments;
     if (has_owner) {
-        const PackageIndexClassification owner = classify_package_index(
-            spec.owner_package_index, static_cast<std::int32_t>(package.exports.entries().size()),
-            static_cast<std::int32_t>(package.imports.entries().size()));
+        const PackageIndexClassification owner =
+            classify_package_index_for(package, spec.owner_package_index);
         if (!owner.valid) {
             return std::unexpected(path_error(ErrorCategory::invalid_argument,
                                               "FieldPath owner is outside the package tables"));

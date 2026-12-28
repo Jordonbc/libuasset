@@ -9,7 +9,6 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
-#include <new>
 #include <span>
 #include <string>
 #include <utility>
@@ -29,8 +28,8 @@ using libuasset::SectionInspectionSnapshot;
 using libuasset::c_api_detail::fill_export_info;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_public_parse_limits;
-using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::status_from_category;
 using namespace libuasset::inspection_api;
 
 /** Source label used for opened in-memory inputs. */
@@ -59,41 +58,42 @@ uasset_package_inspection* uasset_package_inspection_open_memory(const uint8_t* 
     if (error != nullptr) {
         uasset_error_clear(error);
     }
-    try {
-        if (data == nullptr && size != 0U) {
-            make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                              "Memory buffer is NULL with nonzero size", kInspectionSection);
-            return nullptr;
-        }
-        ParseLimits parsed_limits;
-        if (!parse_public_parse_limits(limits, parsed_limits)) {
-            make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                              "uasset_parse_limits is malformed or out of range",
-                              kInspectionSection);
-            return nullptr;
-        }
-        const std::span<const std::uint8_t> bytes = data == nullptr
-                                                        ? std::span<const std::uint8_t>()
-                                                        : std::span<const std::uint8_t>(data, size);
-        libuasset::ValueResult<SectionInspectionSnapshot> snapshot =
-            libuasset::inspect_package_sections(bytes, section_flags, parsed_limits);
-        if (!snapshot) {
-            set_error(error, libuasset::add_source_context(snapshot.error(), kMemorySource));
-            return nullptr;
-        }
-        std::unique_ptr<uasset_package_inspection> handle =
-            std::make_unique<uasset_package_inspection>();
-        handle->snapshot = std::move(*snapshot);
-        return handle.release();
-    } catch (const std::bad_alloc&) {
-        set_bounded_error(error, UASSET_ERROR_INTERNAL, "Failed to allocate selective inspection",
-                          kInspectionSection);
-        return nullptr;
-    } catch (...) {
-        set_bounded_error(error, UASSET_ERROR_INTERNAL, "Unexpected selective inspection failure",
-                          kInspectionSection);
-        return nullptr;
-    }
+    uasset_package_inspection* result = nullptr;
+    const uasset_status status = guarded_inspection_operation(
+        error,
+        [&]() -> uasset_status {
+            if (data == nullptr && size != 0U) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Memory buffer is NULL with nonzero size",
+                                         kInspectionSection);
+            }
+            ParseLimits parsed_limits;
+            if (!parse_public_parse_limits(limits, parsed_limits)) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "uasset_parse_limits is malformed or out of range",
+                                         kInspectionSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            libuasset::ValueResult<SectionInspectionSnapshot> snapshot =
+                libuasset::inspect_package_sections(bytes, section_flags, parsed_limits);
+            if (!snapshot) {
+                set_error(error, libuasset::add_source_context(snapshot.error(), kMemorySource));
+                return status_from_category(snapshot.error().category);
+            }
+            std::unique_ptr<uasset_package_inspection> handle =
+                std::make_unique<uasset_package_inspection>();
+            handle->snapshot = std::move(*snapshot);
+            result = handle.release();
+            return UASSET_OK;
+        },
+        "Unexpected selective inspection failure", "Failed to allocate selective inspection",
+        // Preserve the original routing of length_error through the unexpected failure message.
+        false);
+    return status == UASSET_OK ? result : nullptr;
 }
 
 void uasset_package_inspection_release(uasset_package_inspection* inspection) {

@@ -12,7 +12,7 @@
 namespace libuasset::property_detail {
 
 bool name_property_index_exists(const Package& package, std::int32_t index) noexcept {
-    return package.names.get(index) != nullptr;
+    return package.names.is_valid_index(index);
 }
 
 ValueResult<NameRef> read_bare_name_property(const Package& package,

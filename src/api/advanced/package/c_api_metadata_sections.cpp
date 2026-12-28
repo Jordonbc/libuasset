@@ -19,11 +19,11 @@
 #include "api/common/c_api_diagnostic_detail.h"
 #include "api/common/c_api_error_guard.h"
 #include "api/common/c_api_internal.h"
-#include "api/common/c_api_owned_string.h"
 #include "api/common/c_api_tagged_internal.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
+using libuasset::c_api_detail::make_uasset_strings_stack;
 
 namespace {
 
@@ -118,19 +118,11 @@ uasset_status uasset_package_get_asset_registry_object(uasset_package* package, 
             const libuasset::RegistryObjectEntry& entry = objects[index];
             const std::string path = entry.object_path.to_utf8();
             const std::string class_name = entry.object_class_name.to_utf8();
-            OwnedUassetString path_result;
-            OwnedUassetString class_result;
-            const uasset_status path_status = make_uasset_string(path, path_result.out(), error);
-            if (path_status != UASSET_OK) {
-                return path_status;
+            const uasset_status status = make_uasset_strings_stack(
+                {{&path, out_object_path}, {&class_name, out_class_name}}, error);
+            if (status != UASSET_OK) {
+                return status;
             }
-            const uasset_status class_status =
-                make_uasset_string(class_name, class_result.out(), error);
-            if (class_status != UASSET_OK) {
-                return class_status;
-            }
-            *out_object_path = path_result.release();
-            *out_class_name = class_result.release();
             *out_tag_count = static_cast<uint32_t>(entry.tags.size());
             return UASSET_OK;
         });

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,14 +26,40 @@ void record_object_match(PackageLookupMatch& match, bool is_export, std::uint32_
 
 } // namespace
 
-PackageLookupMatch find_name_matches(const Package& package, std::string_view name) {
-    PackageLookupMatch match;
+bool package_index_tables_fit_int32(const Package& package) noexcept {
+    return package.export_count() <=
+               static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) &&
+           package.import_count() <=
+               static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
+}
+
+PackageIndexClassification classify_package_index_for(const Package& package,
+                                                      std::int32_t raw_index) noexcept {
+    return classify_package_index(raw_index, static_cast<std::int32_t>(package.export_count()),
+                                  static_cast<std::int32_t>(package.import_count()));
+}
+
+std::optional<std::size_t> find_name_index(const Package& package, std::string_view name) {
     const std::vector<NameEntry>& entries = package.names.entries();
     for (std::size_t index = 0U; index < entries.size(); ++index) {
         if (entries[index].name.to_utf8() == name) {
-            if (match.match_count == 0U) {
-                match.index = static_cast<std::uint32_t>(index);
-            }
+            return index;
+        }
+    }
+    return std::nullopt;
+}
+
+PackageLookupMatch find_name_matches(const Package& package, std::string_view name) {
+    PackageLookupMatch match;
+    const std::optional<std::size_t> first = find_name_index(package, name);
+    if (!first.has_value()) {
+        return match;
+    }
+    match.index = static_cast<std::uint32_t>(*first);
+    match.match_count = 1U;
+    const std::vector<NameEntry>& entries = package.names.entries();
+    for (std::size_t index = *first + 1U; index < entries.size(); ++index) {
+        if (entries[index].name.to_utf8() == name) {
             ++match.match_count;
         }
     }

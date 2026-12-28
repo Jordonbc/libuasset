@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "api/common/c_api_internal.h"
+#include "api/common/c_api_package_dependencies.h"
 #include "package/package.h"
 
 using libuasset::ErrorCategory;
@@ -86,24 +87,17 @@ uasset_status uasset_package_get_dependency(const uasset_package* package,
                                  ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
-    const libuasset::ValueResult<libuasset::PackageDependencySet> set =
-        libuasset::collect_package_dependencies(package->package);
-    if (!set) {
-        set_error(error, set.error());
-        return status_from_category(set.error().category);
-    }
-    const std::underlying_type_t<uasset_dependency_class> kind_bits = enum_storage_bits(kind);
-    const std::vector<std::string>* names = select_dependency_names(*set, kind_bits);
-    if (names == nullptr) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument, "Dependency class is invalid");
-    }
-    if (index >= names->size()) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Dependency index is out of range");
-    }
-    return make_uasset_string((*names)[index], out_package_name, error);
+    return collect_dependency_set_status(
+        package, error, [&](const libuasset::PackageDependencySet& set) -> uasset_status {
+            const std::underlying_type_t<uasset_dependency_class> kind_bits = enum_storage_bits(kind);
+            const std::vector<std::string>* names = select_dependency_names(set, kind_bits);
+            if (names == nullptr) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Dependency class is invalid");
+            }
+            return copy_dependency_name_at(*names, index, out_package_name, "", error);
+        });
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {
@@ -134,30 +128,27 @@ uasset_status uasset_package_get_dependency_edge(const uasset_package* package, 
                                  ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
-    const libuasset::ValueResult<libuasset::PackageDependencySet> set =
-        libuasset::collect_package_dependencies(package->package);
-    if (!set) {
-        set_error(error, set.error());
-        return status_from_category(set.error().category);
-    }
-    if (index >= set->preload_edges.size()) {
-        return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Dependency edge index is out of range");
-    }
-    const libuasset::PackagePreloadDependencyEdge& edge = set->preload_edges[index];
-    uasset_dependency_edge_info info{};
-    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-    info.source_export_index = edge.source_export_index;
-    info.category = edge.category;
-    info.target_package_index = edge.target_package_index;
-    const uasset_status status =
-        make_uasset_string(edge.target_package_name, out_target_package_name, error);
-    if (status != UASSET_OK) {
-        return status;
-    }
-    *out_info = info;
-    return UASSET_OK;
+    return collect_dependency_set_status(
+        package, error, [&](const libuasset::PackageDependencySet& set) -> uasset_status {
+            if (index >= set.preload_edges.size()) {
+                return make_error_status(error, UASSET_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Dependency edge index is out of range");
+            }
+            const libuasset::PackagePreloadDependencyEdge& edge = set.preload_edges[index];
+            uasset_dependency_edge_info info{};
+            info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            info.source_export_index = edge.source_export_index;
+            info.category = edge.category;
+            info.target_package_index = edge.target_package_index;
+            const uasset_status status =
+                make_uasset_string(edge.target_package_name, out_target_package_name, error);
+            if (status != UASSET_OK) {
+                return status;
+            }
+            *out_info = info;
+            return UASSET_OK;
+        });
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {

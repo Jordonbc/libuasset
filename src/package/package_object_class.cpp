@@ -2,19 +2,15 @@
 
 #include "package/package_object_class.h"
 
-#include <algorithm>
 #include <string>
+
+#include "core/ascii_case.h"
 
 namespace libuasset {
 
 namespace {
 
 constexpr std::string_view GCoreUObject = "/Script/CoreUObject";
-
-/** Class paths are compared case-insensitively without locale transformations. */
-constexpr char lower_ascii(char byte) noexcept {
-    return byte >= 'A' && byte <= 'Z' ? static_cast<char>(byte + ('a' - 'A')) : byte;
-}
 
 /** Only None or the expected native package may appear in an explicit qualifier. */
 bool package_name_agrees(const Package& package, const ImportEntry& entry,
@@ -27,7 +23,7 @@ bool package_name_agrees(const Package& package, const ImportEntry& entry,
 } // namespace
 
 bool package_ascii_name_equal(std::string_view found, std::string_view expected) noexcept {
-    return std::ranges::equal(found, expected, {}, lower_ascii, lower_ascii);
+    return ascii_equals_fold(found, expected);
 }
 
 bool package_name_is_ascii(const Package& package, const NameRef& name, std::string_view expected) {

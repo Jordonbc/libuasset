@@ -8,21 +8,12 @@ namespace libuasset {
 
 namespace {
 
-/** Reports whether a category already contains name ignoring ASCII case. */
-bool contains_name(const std::vector<std::string>& list, const std::string& name) {
-    for (const std::string& existing : list) {
-        if (object_paths_equal(existing, name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /** Adds source names to target, skipping duplicates across both category lists. */
 void append_category(std::vector<std::string>& target, const std::vector<std::string>& source,
                      const PackageDependencyNames& names) {
     for (const std::string& name : source) {
-        if (name.empty() || contains_name(names.hard, name) || contains_name(names.soft, name)) {
+        if (name.empty() || package_contains_name_case_insensitive(names.hard, name) ||
+            package_contains_name_case_insensitive(names.soft, name)) {
             continue;
         }
         target.push_back(name);

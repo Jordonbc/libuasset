@@ -11,6 +11,7 @@
 #include "core/parse_limits.h"
 #include "format/binary_io.h"
 #include "objects/object_payload.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 
@@ -259,7 +260,7 @@ class LayoutDecoder {
             NameRef reference;
             status = reader_.read_name_ref(reference);
             if (status) {
-                if (package_.names.get(reference.index) == nullptr) {
+                if (!package_.names.is_valid_index(reference.index)) {
                     return std::unexpected(
                         malformed("FName field index is out of range", reader_.position() - 8U));
                 }
@@ -286,9 +287,8 @@ class LayoutDecoder {
             std::int32_t reference = 0;
             status = reader_.read_i32(reference);
             if (status) {
-                const PackageIndexClassification classified = classify_package_index(
-                    reference, static_cast<std::int32_t>(package_.export_count()),
-                    static_cast<std::int32_t>(package_.import_count()));
+                const PackageIndexClassification classified =
+                    classify_package_index_for(package_, reference);
                 if (!classified.valid) {
                     return std::unexpected(
                         malformed("Package reference is out of range", reader_.position() - 4U));

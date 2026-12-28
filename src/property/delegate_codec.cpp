@@ -6,6 +6,7 @@
 
 #include "format/binary_io.h"
 #include "package/package.h"
+#include "package/package_lookup.h"
 
 namespace libuasset::delegate_detail {
 namespace {
@@ -87,9 +88,8 @@ Status decode_record_into(const Package& package, BinaryReader& reader, const Ve
     if (!reader.read_i32(object_index))
         return std::unexpected(
             malformed(context, "Truncated FScriptDelegate object package index"));
-    const PackageIndexClassification classified = classify_package_index(
-        object_index, static_cast<std::int32_t>(package.exports.entries().size()),
-        static_cast<std::int32_t>(package.imports.entries().size()));
+    const PackageIndexClassification classified =
+        classify_package_index_for(package, object_index);
     if (!classified.valid) {
         return std::unexpected(
             malformed(context, "Delegate object package index is outside the package tables"));
@@ -233,9 +233,8 @@ Status validate_delegate_spec(const Package& package, const DelegateEncodeSpec& 
         return std::unexpected(context_error(error, ErrorCategory::invalid_argument,
                                              "Invalid delegate function or payload description"));
     }
-    const PackageIndexClassification classified = classify_package_index(
-        value.package_index, static_cast<std::int32_t>(package.exports.entries().size()),
-        static_cast<std::int32_t>(package.imports.entries().size()));
+    const PackageIndexClassification classified =
+        classify_package_index_for(package, value.package_index);
     if (!classified.valid) {
         return std::unexpected(
             context_error(error, ErrorCategory::invalid_argument,

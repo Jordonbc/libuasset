@@ -270,6 +270,22 @@ uasset_status copy_public_fstring(const uasset_fstring_value* value, FString& ou
 uasset_status
 make_uasset_strings(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
                     uasset_error* error);
+/**
+ * Allocates multiple uasset_string outputs using stack staging for fixed arity.
+ *
+ * Applies the same validation, rollback, and commit behavior as
+ * make_uasset_strings. Fixed-size output lists use a 16-slot stack buffer so
+ * no heap container allocation precedes individual C-string buffers, preserving
+ * the per-string allocation failure surface for adapter callers. Larger lists
+ * fall back to heap staging.
+ *
+ * @param outputs Ordered list of source strings and destination outputs.
+ * @param error Optional error output.
+ * @return UASSET_OK, UASSET_ERROR_INVALID_ARGUMENT, or UASSET_ERROR_INTERNAL.
+ */
+uasset_status
+make_uasset_strings_stack(std::initializer_list<std::pair<const std::string*, uasset_string*>> outputs,
+                          uasset_error* error);
 
 /**
  * Fills a public export info aggregate from a parsed export entry.

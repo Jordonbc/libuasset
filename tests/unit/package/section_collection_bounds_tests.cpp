@@ -93,6 +93,47 @@ void test_read_bounded_collection_count() {
     }
 }
 
+void test_read_bounded_collection_count_array_wording() {
+    {
+        std::vector<std::uint8_t> bytes;
+        append_i32(bytes, -1);
+        libuasset::BinaryReader reader(bytes);
+        std::int32_t count = 0;
+        const libuasset::Status status = libuasset::read_bounded_collection_count(
+            reader, count, 4U, 10U, "test", libuasset::CollectionCountWording::array);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().message == "Negative array count in test");
+        }
+    }
+    {
+        std::vector<std::uint8_t> bytes;
+        append_i32(bytes, 2);
+        bytes.insert(bytes.end(), 8U, 0U);
+        libuasset::BinaryReader reader(bytes);
+        std::int32_t count = 0;
+        const libuasset::Status status = libuasset::read_bounded_collection_count(
+            reader, count, 4U, 1U, "test", libuasset::CollectionCountWording::array);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().message == "Array count exceeds configured limit in test");
+        }
+    }
+    {
+        std::vector<std::uint8_t> bytes;
+        append_i32(bytes, 2);
+        bytes.insert(bytes.end(), 4U, 0U);
+        libuasset::BinaryReader reader(bytes);
+        std::int32_t count = 0;
+        const libuasset::Status status = libuasset::read_bounded_collection_count(
+            reader, count, 4U, 10U, "test", libuasset::CollectionCountWording::array);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().message == "Array elements exceed remaining input in test");
+        }
+    }
+}
+
 void test_read_bounded_collection_count_preserves_output() {
     {
         std::vector<std::uint8_t> bytes;
@@ -218,6 +259,7 @@ void test_read_bit_array_bounds_and_transaction() {
 
 int main() {
     test_read_bounded_collection_count();
+    test_read_bounded_collection_count_array_wording();
     test_read_bounded_collection_count_preserves_output();
     test_read_bit_array_bounds_and_transaction();
     if (GFailures == 0) {

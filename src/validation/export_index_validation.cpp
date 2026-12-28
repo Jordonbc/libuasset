@@ -9,7 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/ascii_case.h"
 #include "package/package.h"
+#include "package/package_index_walk.h"
 #include "package/package_object_class.h"
 #include "package/package_tables.h"
 #include "package/package_util.h"
@@ -30,17 +32,6 @@ constexpr std::uint8_t kColorVisiting = 1U;
 
 /** Outer-chain graph color for fully validated nodes. */
 constexpr std::uint8_t kColorVisited = 2U;
-
-/** Folds ASCII letters for case-insensitive object-name duplicate keys. */
-std::string fold_object_name(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char value : text) {
-        result.push_back((value >= 'A' && value <= 'Z') ? static_cast<char>(value + ('a' - 'A'))
-                                                        : value);
-    }
-    return result;
-}
 
 /** Returns the OuterIndex diagnostic path for one export or import node. */
 std::string outer_index_path(std::size_t node, std::size_t export_count) {
@@ -134,11 +125,6 @@ Status validate_outer_chains(const Package& package) {
         std::vector<std::size_t> path;
         std::size_t current = start;
         while (true) {
-            if (current >= node_count) {
-                return std::unexpected(
-                    object_graph_error("Outer chain references an out-of-range package index",
-                                       "outer-chain", "node-index<" + std::to_string(node_count)));
-            }
             if (colors[current] == kColorVisiting) {
                 return std::unexpected(object_graph_error("Circular outer chain detected",
                                                           outer_index_path(current, export_count),
@@ -149,29 +135,35 @@ Status validate_outer_chains(const Package& package) {
             }
             colors[current] = kColorVisiting;
             path.push_back(current);
-            std::int32_t outer = 0;
-            if (current < export_count) {
-                outer = package.exports.entries()[current].outer_index;
-            } else {
-                outer = package.imports.entries()[current - export_count].outer_index;
+            const std::int32_t raw_index =
+                current < export_count
+                    ? static_cast<std::int32_t>(current) + 1
+                    : -static_cast<std::int32_t>(current - export_count) - 1;
+            const PackageIndexWalkStep step = package_index_walk_step(package, raw_index);
+            if (!step.classification.valid) {
+                return std::unexpected(object_graph_error(
+                    "Outer chain references an out-of-range package index", "outer-chain",
+                    "node-index<" + std::to_string(node_count)));
             }
-            if (outer == 0) {
+            if (step.outer == 0) {
                 break;
             }
-            if (outer > 0) {
-                const std::int64_t index = static_cast<std::int64_t>(outer) - 1;
+            if (step.outer > 0) {
+                const std::int64_t index = static_cast<std::int64_t>(step.outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= export_count) {
                     return std::unexpected(object_graph_error(
-                        "Outer index " + std::to_string(outer) + " is outside export table bounds",
+                        "Outer index " + std::to_string(step.outer) +
+                            " is outside export table bounds",
                         outer_index_path(current, export_count),
                         "exports=" + std::to_string(export_count)));
                 }
                 current = static_cast<std::size_t>(index);
             } else {
-                const std::int64_t index = -static_cast<std::int64_t>(outer) - 1;
+                const std::int64_t index = -static_cast<std::int64_t>(step.outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= import_count) {
                     return std::unexpected(object_graph_error(
-                        "Outer index " + std::to_string(outer) + " is outside import table bounds",
+                        "Outer index " + std::to_string(step.outer) +
+                            " is outside import table bounds",
                         outer_index_path(current, export_count),
                         "imports=" + std::to_string(import_count)));
                 }
@@ -198,7 +190,7 @@ Status validate_duplicate_export_full_names(Package& package) {
         if (!name) {
             return std::unexpected(name.error());
         }
-        by_leaf[fold_object_name(*name)].push_back(ExportLeafRecord{index, entry.outer_index});
+        by_leaf[ascii_lower_copy(*name)].push_back(ExportLeafRecord{index, entry.outer_index});
     }
     struct FullNameRecord {
         std::size_t index;
@@ -225,7 +217,7 @@ Status validate_duplicate_export_full_names(Package& package) {
             if (!full_name) {
                 return std::unexpected(full_name.error());
             }
-            const std::string folded_full_name = fold_object_name(*full_name);
+            const std::string folded_full_name = ascii_lower_copy(*full_name);
             const std::map<std::string, FullNameRecord>::const_iterator existing =
                 seen_full_names.find(folded_full_name);
             if (existing == seen_full_names.end()) {
@@ -322,7 +314,7 @@ Status validate_object_graph(Package& package) {
                                         "zero-for-non-struct-class");
             }
         }
-        const std::pair<std::int32_t, std::string> key(entry.outer_index, fold_object_name(name));
+        const std::pair<std::int32_t, std::string> key(entry.outer_index, ascii_lower_copy(name));
         if (seen_names.find(key) != seen_names.end()) {
             package.diagnostics.add(
                 Severity::warning, ErrorCategory::malformed_structure,
@@ -348,7 +340,7 @@ Status validate_object_graph(Package& package) {
         if (resolved) {
             name = *resolved;
         }
-        const std::pair<std::int32_t, std::string> key(entry.outer_index, fold_object_name(name));
+        const std::pair<std::int32_t, std::string> key(entry.outer_index, ascii_lower_copy(name));
         if (seen_import_names.find(key) != seen_import_names.end()) {
             package.diagnostics.add(
                 Severity::warning, ErrorCategory::malformed_structure,

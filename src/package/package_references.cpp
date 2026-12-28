@@ -11,6 +11,7 @@
 
 #include "package/package.h"
 #include "package/package_section_validation.h"
+#include "package/package_soft_path.h"
 #include "package/package_util.h"
 
 namespace libuasset {
@@ -449,49 +450,6 @@ Status resolve_import_containing_package(const Package& package, int import_inde
     return {};
 }
 
-/** Extracts the package part of one soft object path table entry. */
-Status resolve_soft_path_package(const Package& package, const SoftObjectPath& path,
-                                 std::string& out_package) {
-    out_package.clear();
-    if (path.variant == SoftObjectPath::Variant::modern_direct) {
-        if (package.names.is_none(path.package_name)) {
-            return {};
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, path.package_name);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        out_package = std::move(*name);
-        return {};
-    }
-    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
-        if (package.names.is_none(path.legacy_asset_path)) {
-            return {};
-        }
-        ValueResult<std::string> name = resolve_name_ref(package, path.legacy_asset_path);
-        if (!name) {
-            return std::unexpected(name.error());
-        }
-        out_package = std::move(*name);
-        return {};
-    }
-    std::string full = path.legacy_full_path.to_utf8();
-    const std::size_t dot = full.find('.');
-    const std::size_t colon = full.find(':');
-    std::size_t cut = std::string::npos;
-    if (dot != std::string::npos) {
-        cut = dot;
-    }
-    if (colon != std::string::npos && (cut == std::string::npos || colon < cut)) {
-        cut = colon;
-    }
-    if (cut != std::string::npos) {
-        full.resize(cut);
-    }
-    out_package = std::move(full);
-    return {};
-}
-
 } // namespace
 
 ValueResult<PackageDependencySet> collect_package_dependencies(const Package& package) {
@@ -554,7 +512,8 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
     // Soft object path table package parts.
     for (const SoftObjectPath& path : package.soft_object_paths.entries) {
         std::string package_part;
-        const Status status = resolve_soft_path_package(package, path, package_part);
+        const Status status =
+            package_extract_soft_path_package(package, path, false, package_part);
         if (!status) {
             return std::unexpected(status.error());
         }

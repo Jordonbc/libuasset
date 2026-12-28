@@ -70,6 +70,13 @@ class NameTable {
      */
     const NameEntry* get(std::int32_t index) const noexcept;
     /**
+     * Returns true when index refers to an existing name entry.
+     *
+     * @param index Zero-based name index.
+     * @return True when index is non-negative and below the entry count.
+     */
+    bool is_valid_index(std::int32_t index) const noexcept;
+    /**
      * Validates that a NameRef index refers to an existing entry.
      *
      * @param reference Name reference to validate.

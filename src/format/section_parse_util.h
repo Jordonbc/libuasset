@@ -14,17 +14,15 @@
 namespace libuasset {
 
 /**
- * Reads a signed 32-bit section entry count and validates it as non-negative
- * and at most limits.max_section_entries.
- *
- * @param reader Reader positioned at the count.
- * @param count Receives the decoded count on success.
- * @param section Section name used in diagnostics.
- * @param limits Parsing limits.
- * @return Empty Status on success, or malformed_structure Error.
+ * Selects the collection or array terminology used in count diagnostics.
  */
-Status read_limited_count(BinaryReader& reader, std::int32_t& count, std::string_view section,
-                          const ParseLimits& limits);
+enum class CollectionCountWording {
+    /** Generic collection wording used by default. */
+    collection,
+    /** Legacy array count wording for serialized array payloads. */
+    array,
+};
+
 /**
  * Reads a signed 32-bit collection count with reusable bounded validation.
  *
@@ -37,11 +35,13 @@ Status read_limited_count(BinaryReader& reader, std::int32_t& count, std::string
  * @param min_element_bytes Minimum serialized bytes per element (zero allowed).
  * @param max_entries Maximum allowed entry count.
  * @param section Section name used in diagnostics.
+ * @param wording Diagnostic terminology for collection/array callers.
  * @return Empty Status on success, or malformed_structure Error.
  */
-Status read_bounded_collection_count(BinaryReader& reader, std::int32_t& count,
-                                     std::uint64_t min_element_bytes, std::size_t max_entries,
-                                     std::string_view section);
+Status read_bounded_collection_count(
+    BinaryReader& reader, std::int32_t& count, std::uint64_t min_element_bytes,
+    std::size_t max_entries, std::string_view section,
+    CollectionCountWording wording = CollectionCountWording::collection);
 
 /**
  * Combines a high byte and low uint32 into a 40-bit unsigned value.

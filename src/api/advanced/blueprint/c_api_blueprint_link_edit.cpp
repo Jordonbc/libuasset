@@ -14,6 +14,7 @@
 #include "api/common/c_api_internal.h"
 #include "api/common/c_api_tagged_internal.h"
 #include "blueprint/blueprint_link_edit.h"
+#include "package/package_lookup.h"
 
 namespace {
 
@@ -36,8 +37,8 @@ uasset_status fail(uasset_error* error, uasset_status code, const char* message)
 ValueResult<PinIdentity> read_identity(const libuasset::Package& package,
                                        const std::uint8_t pin_id[16], std::int32_t owning_node,
                                        const char* field) {
-    const libuasset::PackageIndexClassification classified = libuasset::classify_package_index(
-        owning_node, package.export_count(), package.import_count());
+    const libuasset::PackageIndexClassification classified =
+        libuasset::classify_package_index_for(package, owning_node);
     if (!classified.valid) {
         return std::unexpected(
             libuasset::make_error(libuasset::ErrorCategory::invalid_argument,

@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "core/blake3.h"
+#include "format/section_parse_util.h"
 #include "package/package_util.h"
 
 namespace libuasset {
@@ -84,47 +85,6 @@ Error make_summary_error(ErrorCategory category, std::string message, std::uint6
     error.path = std::move(path);
     error.limit = std::move(limit);
     return error;
-}
-
-/**
- * Reads a bounded array count and verifies its minimum byte span fits.
- *
- * @param reader Reader positioned at the count field.
- * @param count Receives the parsed signed count.
- * @param element_size Minimum serialized bytes per element, or zero to skip span check.
- * @param limits Parsing limits bound the maximum entry count.
- * @param section Section name used in diagnostics.
- * @return Empty Status on success, or malformed_structure Error.
- */
-Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t element_size,
-                        const ParseLimits& limits, std::string_view section) {
-    std::int32_t decoded = 0;
-    const Status status = reader.read_i32(decoded);
-    if (!status) {
-        return std::unexpected(status.error());
-    }
-    if (decoded < 0) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure, "Negative array count in " + std::string(section),
-            std::string(section), reader.position() - kInt32SizeBytes));
-    }
-    if (static_cast<std::uint64_t>(decoded) > limits.max_section_entries) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_structure,
-                       "Array count exceeds configured limit in " + std::string(section),
-                       std::string(section), reader.position() - kInt32SizeBytes));
-    }
-    if (element_size > 0) {
-        const std::uint64_t count_u = static_cast<std::uint64_t>(decoded);
-        if (count_u > reader.remaining() / element_size) {
-            return std::unexpected(
-                make_error(ErrorCategory::malformed_structure,
-                           "Array elements exceed remaining input in " + std::string(section),
-                           std::string(section), reader.position()));
-        }
-    }
-    count = decoded;
-    return {};
 }
 
 /**
@@ -634,8 +594,9 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
     const std::uint64_t compressed_chunks_offset = reader.position();
     std::int32_t compressed_chunk_count = 0;
-    status = read_array_count(reader, compressed_chunk_count, kCompressedChunkSizeBytes, limits,
-                              "compressed-chunks");
+    status = read_bounded_collection_count(reader, compressed_chunk_count,
+                                           kCompressedChunkSizeBytes, limits.max_section_entries,
+                                           "compressed-chunks", CollectionCountWording::array);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -676,8 +637,9 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
 
     std::int32_t cook_count = 0;
-    status = read_array_count(reader, cook_count, kFStringMinimumSizeBytes, limits,
-                              "additional-packages-to-cook");
+    status = read_bounded_collection_count(
+        reader, cook_count, kFStringMinimumSizeBytes, limits.max_section_entries,
+        "additional-packages-to-cook", CollectionCountWording::array);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -714,7 +676,9 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
     if (versions.ue4_at_least(ue4_version::kChunkIdsArray)) {
         std::int32_t chunk_count = 0;
-        status = read_array_count(reader, chunk_count, kInt32SizeBytes, limits, "chunk-ids");
+        status = read_bounded_collection_count(reader, chunk_count, kInt32SizeBytes,
+                                               limits.max_section_entries, "chunk-ids",
+                                               CollectionCountWording::array);
         if (!status) {
             return std::unexpected(status.error());
         }

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "objects/native_object.h"
+#include "package/package_lookup.h"
 #include "package/package_object_class.h"
 #include "package/package_paths_internal.h"
 #include "package/package_tables.h"
@@ -247,10 +248,8 @@ struct ClassNodeClassification {
 ClassNodeClassification classify_class_node(const Package& package, const ExportEntry& entry,
                                             const std::string& package_path) {
     ClassNodeClassification classification;
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     const PackageIndexClassification classified =
-        classify_package_index(entry.class_index, export_count, import_count);
+        classify_package_index_for(package, entry.class_index);
     if (!classified.valid) {
         classification.valid = false;
         classification.error = reference_error("Export class index is out of range");
@@ -430,14 +429,10 @@ ClassAncestryResult resolve_export_chain(AncestryNode start, std::string_view ba
             return finish();
         }
 
-        const std::int32_t export_count =
-            static_cast<std::int32_t>(package.exports.entries().size());
-        const std::int32_t import_count =
-            static_cast<std::int32_t>(package.imports.entries().size());
         const std::int32_t table_super = entry.super_index;
         if (table_super != 0) {
             const PackageIndexClassification super_classified =
-                classify_package_index(table_super, export_count, import_count);
+                classify_package_index_for(package, table_super);
             if (!super_classified.valid) {
                 result.error = reference_error("Export SuperIndex is out of range");
                 return finish();
@@ -543,7 +538,7 @@ ClassAncestryResult resolve_export_chain(AncestryNode start, std::string_view ba
             return finish();
         }
         const PackageIndexClassification next_classified =
-            classify_package_index(next_super, export_count, import_count);
+            classify_package_index_for(package, next_super);
         if (!next_classified.valid) {
             result.error = reference_error("Super reference is out of range");
             return finish();
@@ -602,10 +597,7 @@ ClassAncestryResult resolve_reference(AncestryNode local_node, std::int32_t refe
                                        "Base class path is not canonical", GSection));
     }
     const Package& package = *local_node.package;
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    const PackageIndexClassification classified =
-        classify_package_index(reference, export_count, import_count);
+    const PackageIndexClassification classified = classify_package_index_for(package, reference);
     if (!classified.valid || classified.kind == PackageIndexKind::null_reference) {
         return error_result(make_error(ErrorCategory::invalid_argument,
                                        "Starting class reference is invalid", GSection));
@@ -639,10 +631,7 @@ ObjectReferenceResolution resolve_object_reference(const Package& package, const
                                                    const uasset_external_schema_context* context,
                                                    std::string_view package_path_hint) {
     ObjectReferenceResolution result;
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    const PackageIndexClassification classified =
-        classify_package_index(reference, export_count, import_count);
+    const PackageIndexClassification classified = classify_package_index_for(package, reference);
     if (!classified.valid) {
         result.status = ObjectReferenceStatus::malformed;
         result.error = make_error(ErrorCategory::invalid_argument,

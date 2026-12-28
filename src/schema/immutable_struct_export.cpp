@@ -69,7 +69,7 @@ Status encode_leaf(BinaryWriter& writer, const Package& package,
         if (!read) {
             return std::unexpected(invalid("NameProperty field bytes are malformed"));
         }
-        if (package.names.get(reference.index) == nullptr) {
+        if (!package.names.is_valid_index(reference.index)) {
             return std::unexpected(invalid("NameProperty FName index is out of range"));
         }
         writer.write_bytes(bytes);
