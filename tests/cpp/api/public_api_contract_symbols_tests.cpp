@@ -63,10 +63,13 @@
 #include <libuasset/advanced/schema/schema_registry.h>
 #include <libuasset/advanced/world/level_fields.h>
 #include <libuasset/advanced/world/world.h>
+#include <libuasset/advanced/world/world_actor_members.h>
 #include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_partition.h>
 #include <libuasset/advanced/world/world_partition_descriptor.h>
 #include <libuasset/advanced/world/world_partition_runtime.h>
+#include <libuasset/advanced/world/world_scene_components.h>
+#include <libuasset/advanced/world/world_scene_transform.h>
 
 #include <cstddef>
 
@@ -220,6 +223,9 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_level_instance_id_equals),
     reinterpret_cast<PublicFunction>(&uasset_level_instance_id_hash),
     reinterpret_cast<PublicFunction>(&uasset_level_instance_id_hash_policy),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_get_actor_ref),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_release),
     reinterpret_cast<PublicFunction>(&uasset_level_native_actor_ref),
     reinterpret_cast<PublicFunction>(&uasset_level_native_actors_decode),
     reinterpret_cast<PublicFunction>(&uasset_level_reflected_extras_get_nav_data_chunks_raw),
@@ -281,12 +287,14 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_decode_immutable_struct_value_from_schema),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_lazy_guid_annotation),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected),
+    reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected_actors),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected_extras),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_level_streaming),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_multicast_delegate),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_name_value),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_property_value),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_property_value_with_options),
+    reinterpret_cast<PublicFunction>(&uasset_package_decode_scene_component_fields),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_schema_list),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_schema_list_with_registry),
     reinterpret_cast<PublicFunction>(&uasset_package_decode_script_delegate),
@@ -371,6 +379,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_open_memory_with_limits),
     reinterpret_cast<PublicFunction>(&uasset_package_open_stream),
     reinterpret_cast<PublicFunction>(&uasset_package_prepare_tagged_value_edit),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_actor_containment),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_component_owner),
     reinterpret_cast<PublicFunction>(&uasset_package_read_export_properties),
     reinterpret_cast<PublicFunction>(&uasset_package_read_export_scalar),
     reinterpret_cast<PublicFunction>(&uasset_package_read_fixed_container),
@@ -378,10 +388,12 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_package_read_tagged_properties),
     reinterpret_cast<PublicFunction>(&uasset_package_release),
     reinterpret_cast<PublicFunction>(&uasset_package_resize_fstring_property),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_actor_root_component),
     reinterpret_cast<PublicFunction>(&uasset_package_resolve_bulk_payload_offset),
     reinterpret_cast<PublicFunction>(&uasset_package_resolve_name),
     reinterpret_cast<PublicFunction>(&uasset_package_resolve_property_delta),
     reinterpret_cast<PublicFunction>(&uasset_package_resolve_reference),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_scene_component_world_transform),
     reinterpret_cast<PublicFunction>(&uasset_package_set_bool_property),
     reinterpret_cast<PublicFunction>(&uasset_package_set_export_payload),
     reinterpret_cast<PublicFunction>(&uasset_package_set_export_scalar),
@@ -442,6 +454,9 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_property_value_node_count),
     reinterpret_cast<PublicFunction>(&uasset_property_value_release),
     reinterpret_cast<PublicFunction>(&uasset_scalar_property_snapshot_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_get_attach_child),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_release),
     reinterpret_cast<PublicFunction>(&uasset_scalar_property_snapshot_release),
     reinterpret_cast<PublicFunction>(&uasset_schema_list_get_metadata_value),
     reinterpret_cast<PublicFunction>(&uasset_schema_list_get_node),

@@ -183,6 +183,7 @@ uasset_status uasset_blueprint_graph_network_get_pin(const uasset_blueprint_grap
             const NetworkPin& entry = node.pins[pin_index];
             uasset_blueprint_graph_pin_info info{};
             info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            info.is_null = entry.is_null ? 1U : 0U;
             if (!entry.is_null) {
                 const libuasset::DecodedBlueprintPin& p = entry.pin;
                 info.pin_name_is_fname = p.pin_name_is_fname ? 1U : 0U;

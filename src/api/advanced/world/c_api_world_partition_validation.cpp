@@ -318,7 +318,8 @@ uasset_status uasset_package_validate_ofpa_package_metadata(
                 result.package_path_has_scheme = 0U;
                 if (error != nullptr)
                     uasset_error_clear(error);
-            } else if (classified.error().category == libuasset::ErrorCategory::malformed_structure) {
+            } else if (classified.error().category ==
+                       libuasset::ErrorCategory::malformed_structure) {
                 package_path_malformed = true;
                 result.issue_flags |= UASSET_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH;
                 if (error != nullptr)

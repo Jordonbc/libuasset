@@ -54,9 +54,12 @@
 #include <libuasset/advanced/world/verse_cells.h>
 #include <libuasset/advanced/world/world_actor_members.h>
 #include <libuasset/advanced/world/world_composition.h>
+#include <libuasset/advanced/world/world_levels.h>
 #include <libuasset/advanced/world/world_ownership_validation.h>
 #include <libuasset/advanced/world/world_partition_registry.h>
 #include <libuasset/advanced/world/world_partition_validation.h>
+#include <libuasset/advanced/world/world_scene_components.h>
+#include <libuasset/advanced/world/world_scene_transform.h>
 #include <libuasset/advanced/world/world_semantics.h>
 #include <libuasset/advanced/world/world_validation.h>
 
@@ -563,6 +566,18 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&uasset_level_instance_validation_report_get_finding),
     reinterpret_cast<PublicFunction>(&uasset_level_instance_validation_report_release),
     reinterpret_cast<PublicFunction>(&uasset_package_validate_world_composition_consistency),
+    reinterpret_cast<PublicFunction>(&uasset_package_decode_scene_component_fields),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_get_attach_child),
+    reinterpret_cast<PublicFunction>(&uasset_scene_component_fields_release),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_scene_component_world_transform),
+    reinterpret_cast<PublicFunction>(&uasset_package_decode_level_reflected_actors),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_get_info),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_get_actor_ref),
+    reinterpret_cast<PublicFunction>(&uasset_level_actor_list_release),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_actor_containment),
+    reinterpret_cast<PublicFunction>(&uasset_package_query_component_owner),
+    reinterpret_cast<PublicFunction>(&uasset_package_resolve_actor_root_component),
 };
 
 constexpr std::size_t GPublicFunctionCount = sizeof(GPublicFunctions) / sizeof(GPublicFunctions[0]);

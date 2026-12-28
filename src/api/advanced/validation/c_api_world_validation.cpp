@@ -60,6 +60,12 @@ constexpr std::uint32_t GIssueTileMetadataMismatch =
     UASSET_WORLD_COMPOSITION_ISSUE_TILE_METADATA_MISMATCH;
 constexpr std::uint32_t GIssueMultipleExports =
     UASSET_WORLD_COMPOSITION_ISSUE_MULTIPLE_COMPOSITION_EXPORTS;
+constexpr std::uint32_t GLevelInstanceUnverifiedBoundary =
+    UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY;
+constexpr std::uint32_t GLevelInstanceMissingActorGuid =
+    UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID;
+constexpr std::uint32_t GLevelInstanceDuplicateActorGuid =
+    UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID;
 
 /** Returns the final slash-delimited package short name. */
 std::string package_short_name(const std::string& package_path) {
@@ -362,7 +368,7 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                         ++report->summary.unverified_level_instance_export_count;
                         add_level_finding(
                             *report,
-                            UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY,
+                            GLevelInstanceUnverifiedBoundary,
                             export_index, nullptr, nullptr);
                     }
                     continue;
@@ -376,7 +382,7 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                         ++report->summary.unverified_level_instance_export_count;
                         add_level_finding(
                             *report,
-                            UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY,
+                            GLevelInstanceUnverifiedBoundary,
                             export_index, nullptr, nullptr);
                     }
                     continue;
@@ -387,20 +393,20 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                         ++report->summary.unverified_level_instance_export_count;
                         add_level_finding(
                             *report,
-                            UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY,
+                            GLevelInstanceUnverifiedBoundary,
                             export_index, nullptr, nullptr);
                     } else if (export_payload.size() - boundary == 0U) {
                         // The native LevelInstanceActorGuid is required by 20.2 §1;
                         // an otherwise valid frame with no trailing bytes lacks it.
                         add_level_finding(
                             *report,
-                            UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID,
+                            GLevelInstanceMissingActorGuid,
                             export_index, nullptr, nullptr);
                     } else if (export_payload.size() - boundary != GGuidBytes) {
                         ++report->summary.unverified_level_instance_export_count;
                         add_level_finding(
                             *report,
-                            UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY,
+                            GLevelInstanceUnverifiedBoundary,
                             export_index, nullptr, nullptr);
                     } else {
                         std::uint32_t words[4] = {};
@@ -416,7 +422,7 @@ uasset_package_validate_level_instance_guids(const uasset_package* package,
                             if (!level_instance_guids.insert(guid_key(words)).second) {
                                 add_level_finding(
                                     *report,
-                                    UASSET_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID,
+                                    GLevelInstanceDuplicateActorGuid,
                                     export_index, words, nullptr);
                             }
                         }

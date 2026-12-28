@@ -175,6 +175,151 @@ UASSET_API uasset_status uasset_actor_component_member_arrays_get_asset_user_dat
 UASSET_API void
 uasset_actor_component_member_arrays_release(uasset_actor_component_member_arrays* arrays);
 
+/** Containment classification of one proved Actor export. */
+typedef enum uasset_actor_containment_state {
+    /** Outer containment could not be determined from local evidence. */
+    UASSET_ACTOR_CONTAINMENT_UNKNOWN = 0,
+    /** The actor's outer is a proved local Level export. */
+    UASSET_ACTOR_CONTAINMENT_LOCAL_LEVEL = 1,
+    /** A null outer in an external actor content bundle or EDL package. */
+    UASSET_ACTOR_CONTAINMENT_EXTERNAL_PACKAGE = 2,
+    /** Other local or imported outer containment, including main-package top-level actors. */
+    UASSET_ACTOR_CONTAINMENT_OTHER = 3
+} uasset_actor_containment_state;
+
+/** Fixed containment result for one proved Actor export. */
+typedef struct uasset_actor_containment_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Containment state (uasset_actor_containment_state). */
+    uint32_t state;
+    /** Local outer export index when the outer is a local export, otherwise zero. */
+    uint32_t outer_export_index;
+    /** Nonzero only when the outer is a proved local Level export. */
+    uint8_t has_local_level_outer;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Raw stored outer package index (zero for null, negative for import). */
+    int32_t outer_ref;
+} uasset_actor_containment_info;
+
+/**
+ * Queries the stored outer containment of a proved Actor export.
+ *
+ * The export must be proved to be /Script/Engine.Actor or a local subclass.
+ * A local outer proved to be /Script/Engine.Level or a local subclass yields
+ * LOCAL_LEVEL with has_local_level_outer set. A null outer yields
+ * EXTERNAL_PACKAGE only when this package path classifies as an OFPA external
+ * actor content bundle or EDL package; otherwise a null outer (such as a main
+ * package top-level actor) and any import outer yield OTHER or UNKNOWN with the
+ * raw outer_ref. No owning level is asserted except for a proved local Level
+ * outer. Invalid or cyclic outer references fail with
+ * UASSET_ERROR_MALFORMED_STRUCTURE. Outputs are unchanged on error.
+ */
+UASSET_API uasset_status uasset_package_query_actor_containment(const uasset_package* package,
+                                                                uint32_t actor_export_index,
+                                                                uasset_actor_containment_info* out,
+                                                                uasset_error* error);
+
+/** Ownership classification for one component export. */
+typedef enum uasset_component_owner_state {
+    /** The outer chain ended at null with no proved or candidate local Actor. */
+    UASSET_COMPONENT_OWNER_NOT_ACTOR = 0,
+    /** The outer chain reached the nearest proved local Actor export. */
+    UASSET_COMPONENT_OWNER_LOCAL_ACTOR = 1,
+    /** An import reference was encountered before any proved local Actor. */
+    UASSET_COMPONENT_OWNER_UNRESOLVED_IMPORT = 2,
+    /** The outer chain reached null with an unproved local candidate outer. */
+    UASSET_COMPONENT_OWNER_LOCAL_UNPROVED = 3
+} uasset_component_owner_state;
+
+/** Fixed ownership result for one proved UActorComponent export. */
+typedef struct uasset_component_owner_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Ownership state (uasset_component_owner_state). */
+    uint32_t state;
+    /** Local owner Actor export index when has_actor_export is nonzero. */
+    uint32_t actor_export_index;
+    /** Nonzero when a proved local Actor export was reached. */
+    uint8_t has_actor_export;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Raw package index at the stopping point (import ref, local Actor ref,
+     * or the nearest unproved candidate outer ref when LOCAL_UNPROVED). */
+    int32_t actor_ref;
+} uasset_component_owner_info;
+
+/**
+ * Queries the owning Actor of a proved UActorComponent export.
+ *
+ * The export must be proved to be /Script/Engine.ActorComponent or
+ * /Script/Engine.SceneComponent (an exact class or a local subclass proved by
+ * the stored class chain). Only the stored outer_index chain is walked;
+ * attachment, parent component, Children and object-reference arrays are never
+ * used. An outer
+ * whose class ancestry is unproved is a candidate, not a confirmed owner:
+ * traversal continues until a proved local Actor yields LOCAL_ACTOR (nearest
+ * proved Actor) or an import reference yields UNRESOLVED_IMPORT. Reaching null
+ * yields LOCAL_UNPROVED with the nearest unproved candidate reference when any
+ * candidate was seen, otherwise NOT_ACTOR. Invalid references, cycles, or
+ * excessive chain depth fail with UASSET_ERROR_MALFORMED_STRUCTURE. Outputs are
+ * unchanged on error.
+ */
+UASSET_API uasset_status uasset_package_query_component_owner(const uasset_package* package,
+                                                              uint32_t component_export_index,
+                                                              uasset_component_owner_info* out,
+                                                              uasset_error* error);
+
+/** Root-component resolution state for one proved Actor export. */
+typedef enum uasset_actor_root_state {
+    /** No top-level RootComponent tag was present. */
+    UASSET_ACTOR_ROOT_ABSENT = 1,
+    /** A top-level RootComponent tag carried SkipSerialize. */
+    UASSET_ACTOR_ROOT_SKIPPED = 2,
+    /** RootComponent stored a null object reference. */
+    UASSET_ACTOR_ROOT_NULL = 3,
+    /** RootComponent stored an imported object reference. */
+    UASSET_ACTOR_ROOT_IMPORT = 4,
+    /** RootComponent referenced a local export that is not a proved, owned SceneComponent. */
+    UASSET_ACTOR_ROOT_LOCAL_UNPROVED = 5,
+    /** RootComponent referenced a proved local SceneComponent owned by this Actor. */
+    UASSET_ACTOR_ROOT_CONFIRMED = 6
+} uasset_actor_root_state;
+
+/** Fixed root-component resolution result for one proved Actor export. */
+typedef struct uasset_actor_root_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Root resolution state (uasset_actor_root_state). */
+    uint32_t state;
+    /** Local root SceneComponent export index when has_root_export is nonzero. */
+    uint32_t root_export_index;
+    /** Nonzero when a local root export was confirmed. */
+    uint8_t has_root_export;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Raw stored RootComponent package index (zero when absent/skipped/null). */
+    int32_t root_ref;
+} uasset_actor_root_info;
+
+/**
+ * Resolves the strict reflected RootComponent of a proved Actor export.
+ *
+ * Reads only a top-level ObjectProperty tag named "RootComponent" from the
+ * authoritative tagged frame; duplicate, array-indexed, unknown-flag,
+ * binary/native, overridable or wrong-type tags fail. A local target is
+ * CONFIRMED only when its class is proved to be /Script/Engine.SceneComponent
+ * or a local subclass and its outer_index ownership chain reaches this Actor;
+ * known wrong class, wrong owner, or unresolved class ancestry yields
+ * LOCAL_UNPROVED rather than resolving. No other actor field is substituted
+ * for RootComponent. Outputs are unchanged on error.
+ */
+UASSET_API uasset_status uasset_package_resolve_actor_root_component(const uasset_package* package,
+                                                                     uint32_t actor_export_index,
+                                                                     uasset_actor_root_info* out,
+                                                                     uasset_error* error);
+
 #ifdef __cplusplus
 }
 #endif

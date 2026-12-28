@@ -14,6 +14,7 @@ typedef struct blueprint_graph_ref {
 } blueprint_graph_ref;
 
 typedef struct blueprint_graph_pin {
+    int is_null;
     int32_t owning_ref;
     uint32_t guid[4];
     const blueprint_graph_ref* links;
@@ -65,6 +66,10 @@ static inline void blueprint_graph_put_pin_array(blueprint_fixture_pkg* pkg,
     blueprint_fixture_put_i32(out, (int32_t)count);
     for (size_t index = 0U; index < count; ++index) {
         const blueprint_graph_pin* pin = &pins[index];
+        if (pin->is_null) {
+            blueprint_fixture_put_bool32(out, 1);
+            continue;
+        }
         blueprint_fixture_put_bool32(out, 0);
         blueprint_fixture_put_i32(out, pin->owning_ref);
         blueprint_fixture_put_guid(out, pin->guid[0], pin->guid[1], pin->guid[2], pin->guid[3]);

@@ -27,7 +27,9 @@ struct PackageDeleter {
 using PackagePtr = std::unique_ptr<uasset_package, PackageDeleter>;
 
 struct WorldNativeDeleter {
-    void operator()(uasset_world_native* native) const noexcept { uasset_world_native_release(native); }
+    void operator()(uasset_world_native* native) const noexcept {
+        uasset_world_native_release(native);
+    }
 };
 using WorldNativePtr = std::unique_ptr<uasset_world_native, WorldNativeDeleter>;
 
@@ -130,7 +132,8 @@ int process_world(uasset_package* package, std::uint32_t export_index, std::stri
 
     uasset_world_prefix_info prefix{};
     uasset_error_clear(&error);
-    uasset_status status = uasset_package_decode_world_prefix(package, export_index, &prefix, &error);
+    uasset_status status =
+        uasset_package_decode_world_prefix(package, export_index, &prefix, &error);
     if (handle_status("  world prefix", status, error) != 0) {
         return 1;
     }
@@ -180,7 +183,8 @@ int process_level(uasset_package* package, std::uint32_t export_index, std::stri
     uasset_level_reflected_info info{};
     info.struct_size = sizeof(info);
     uasset_error_clear(&error);
-    uasset_status status = uasset_package_decode_level_reflected(package, export_index, &info, &error);
+    uasset_status status =
+        uasset_package_decode_level_reflected(package, export_index, &info, &error);
     if (handle_status("  level reflected properties", status, error) != 0) {
         return 1;
     }

@@ -400,7 +400,8 @@ return std::unexpected(make_error(ErrorCategory::internal_error,
 }
 EnumSchemaDefinition schema;
 EnumSchemaIndex index;
-const Status resolved = resolve_enum_conversion_schema(package, resolver, destination, schema, index);
+const Status resolved =
+    resolve_enum_conversion_schema(package, resolver, destination, schema, index);
 if (!resolved)
 return resolved;
 std::string entry_name;

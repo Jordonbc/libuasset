@@ -507,6 +507,87 @@ UASSET_API uasset_status uasset_level_instance_id_equals(const uasset_level_inst
 UASSET_API uasset_status uasset_package_get_world_setting_custom_version(
     const uasset_package* package, uint8_t* out_found, int32_t* out_version, uasset_error* error);
 
+/** Availability of the reflected ULevel Actors object-reference array. */
+typedef enum uasset_level_actor_list_state {
+    /** A standard reflected Actors array was stored and decoded. */
+    UASSET_LEVEL_ACTOR_LIST_STORED = 1,
+    /** No top-level Actors tag was present in the authoritative tagged frame. */
+    UASSET_LEVEL_ACTOR_LIST_ABSENT = 2,
+    /** A top-level Actors tag was present with SkipSerialize and no value bytes. */
+    UASSET_LEVEL_ACTOR_LIST_SKIPPED = 3
+} uasset_level_actor_list_state;
+
+/** Fixed summary of a decoded reflected ULevel Actors list. */
+typedef struct uasset_level_actor_list_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Availability state (uasset_level_actor_list_state). */
+    uint32_t state;
+    /** Number of stored actor package indices; zero when absent or skipped. */
+    uint32_t actor_count;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+} uasset_level_actor_list_info;
+
+/** Opaque decoded ULevel reflected Actors package-index array. */
+typedef struct uasset_level_actor_list uasset_level_actor_list;
+
+/**
+ * Decodes the reflected ULevel Actors array from its authoritative tagged frame.
+ *
+ * The export must be proved to be /Script/Engine.Level or a local subclass.
+ * Only a top-level tag whose resolved name is exactly "Actors" is inspected;
+ * duplicate, array-indexed, unknown-flag, binary/native, overridable/delta,
+ * or nonstandard ArrayProperty/ObjectProperty type trees fail closed. Missing
+ * and SkipSerialize tags succeed with ABSENT or SKIPPED state and zero actors;
+ * an explicit empty array succeeds with STORED state and zero actors. The
+ * standard array is decoded from its exact value bytes into raw package
+ * indices, validating each against the package import/export tables while
+ * preserving order, multiplicity, null, import and local references.
+ *
+ * This reflected stored array is not the native ULevel Actors range and does
+ * not replace the existing uasset_level_native_actors_decode /
+ * uasset_level_native_actor_ref API; native range bytes are never scanned.
+ * Referenced actor classes are not classified. Outputs are unchanged on
+ * failure. Release success with uasset_level_actor_list_release.
+ */
+UASSET_API uasset_status uasset_package_decode_level_reflected_actors(const uasset_package* package,
+                                                                      uint32_t level_export_index,
+                                                                      uasset_level_actor_list** out,
+                                                                      uasset_error* error);
+
+/**
+ * Copies the fixed summary of a decoded reflected ULevel Actors list.
+ *
+ * @param list Decoded level actor list handle.
+ * @param out Destination summary; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a classified failure status.
+ */
+UASSET_API uasset_status uasset_level_actor_list_get_info(const uasset_level_actor_list* list,
+                                                          uasset_level_actor_list_info* out,
+                                                          uasset_error* error);
+
+/**
+ * Copies one stored actor package index in array order.
+ *
+ * @param list Decoded level actor list handle.
+ * @param index Zero-based actor element index.
+ * @param out_ref Receives the raw package index; unchanged on error.
+ * @param error Optional structured error output.
+ * @return UASSET_OK or a classified failure status.
+ */
+UASSET_API uasset_status uasset_level_actor_list_get_actor_ref(const uasset_level_actor_list* list,
+                                                               uint32_t index, int32_t* out_ref,
+                                                               uasset_error* error);
+
+/**
+ * Releases a decoded level actor list handle. NULL is accepted.
+ *
+ * @param list Handle to release, or NULL.
+ */
+UASSET_API void uasset_level_actor_list_release(uasset_level_actor_list* list);
+
 #ifdef __cplusplus
 }
 #endif

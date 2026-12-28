@@ -32,9 +32,37 @@ A walkthrough is in [`Examples/inspect_world.cpp`](../Examples/inspect_world.cpp
   `NavDataChunks` metadata), with variable payloads available separately from
   `uasset_package_decode_level_reflected_extras`. The ULevel `Actors` array is
   decoded in its TArray form; the legacy `TTransArray` form is rejected.
+- [`world_levels.h`](../include/libuasset/advanced/world/world_levels.h) also
+  exposes the reflected level actor membership API
+  (`uasset_package_decode_level_reflected_actors` and related accessors). It
+  reports strictly the stored reflected `Actors` array, distinguishing
+  STORED/ABSENT/SKIPPED states and preserving null, local and import references
+  together with order and multiplicity. It does not recover native-only
+  `ULevel.Actors` membership and does not replace the byte-range native API
+  (`uasset_level_native_actors_decode`); malformed or unsupported forms fail
+  closed.
 - [`world_actor_members.h`](../include/libuasset/advanced/world/world_actor_members.h)
   reads AActor fields and array members (`Children`, components, `Layers`,
-  `DataLayerAssets` soft paths) and UActorComponent `AssetUserData`.
+  `DataLayerAssets` soft paths), UActorComponent `AssetUserData`, and the
+  outer-based ownership/root API (`uasset_package_query_actor_containment`,
+  `uasset_package_query_component_owner`,
+  `uasset_package_resolve_actor_root_component`). Ownership/containment is
+  derived from the stored outer chain only, reporting tri-state/proved results
+  including unresolved imports and unproved classes, with no fallbacks.
+- [`world_scene_components.h`](../include/libuasset/advanced/world/world_scene_components.h)
+  and [`world_scene_transform.h`](../include/libuasset/advanced/world/world_scene_transform.h)
+  expose a documented reflected scene profile — explicitly a library profile,
+  not a verified stock-engine schema — covering `AttachParent`,
+  `AttachChildren`, `AttachSocketName`, `RelativeLocation`/`Rotation`/`Scale3D`
+  and `bAbsolute*` flags. Rotation representations are rotator or quaternion.
+  Absent and skipped fields are distinguished and defaults are never
+  fabricated. The world-transform resolver performs an offline TRS composition
+  under the stated profile with deterministic blockers (missing/skipped parent,
+  import, socket, absent absolute flags, unproved parent, cycle, unsupported
+  nonuniform/mirrored/singular basis, invalid numerics); it does not claim
+  engine runtime equivalence. A root component does not imply a null parent;
+  an explicit null parent yields local TRS, and an absolute flag set true
+  overrides its channel.
 - [`world_composition.h`](../include/libuasset/advanced/world/world_composition.h)
   decodes World Composition tiles from a verified byte range or a
   `/Script/Engine.WorldComposition` export using the documented UE4=522 tile

@@ -163,7 +163,8 @@ uasset_status uasset_package_encode_material_cached_stream(
             input.cached_struct_stream = cached_struct_stream;
             input.cached_struct_stream_size = cached_struct_stream_size;
             const ValueResult<std::vector<std::uint8_t>> bytes =
-                asset_write_detail::encode_material_cached_stream(package->package, input, GSection);
+                asset_write_detail::encode_material_cached_stream(package->package, input,
+                                                                  GSection);
             if (!bytes) {
                 return set_error(error, bytes.error());
             }

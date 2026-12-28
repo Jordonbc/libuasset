@@ -97,8 +97,9 @@ bool print_object(uasset_package* package, uasset_object_kind kind, std::uint32_
     const OwnedString class_path = take_owned(metadata.class_path);
 
     const bool is_export = kind == UASSET_OBJECT_EXPORT;
-    std::cout << "  " << (is_export ? "export" : "import") << "[" << index << "] name=\"" << name.view()
-              << "\" path=\"" << path.view() << "\" class_path=\"" << class_path.view() << "\"";
+    std::cout << "  " << (is_export ? "export" : "import") << "[" << index << "] name=\""
+              << name.view() << "\" path=\"" << path.view() << "\" class_path=\""
+              << class_path.view() << "\"";
     if (is_export) {
         std::cout << " is_asset=" << (metadata.is_asset != 0U ? 1 : 0);
     }

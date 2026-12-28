@@ -179,7 +179,8 @@ uasset_status uasset_package_decode_material_shader_maps(
                 const std::uint32_t written =
                     std::min(decoded->block_count, capacity);
                 for (std::uint32_t index = 0U; index < written; ++index) {
-                    out_blocks[index].offset = frame.native_tail_offset + decoded->blocks[index].offset;
+                    out_blocks[index].offset =
+                        frame.native_tail_offset + decoded->blocks[index].offset;
                     out_blocks[index].size = decoded->blocks[index].size;
                 }
             }

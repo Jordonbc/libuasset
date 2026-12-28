@@ -322,6 +322,52 @@ static void test_empty_absent_and_unsupported(void) {
     blueprint_fixture_release_package(&pkg);
 }
 
+static void test_null_pin_entry(void) {
+    blueprint_fixture_pkg pkg;
+    CHECK(blueprint_fixture_setup_package(&pkg));
+    blueprint_graph_pin pins[2];
+    memset(pins, 0, sizeof(pins));
+    pins[0].is_null = 1;
+    pins[1].owning_ref = 1;
+    pins[1].guid[0] = 0x71U;
+    pins[1].guid[1] = 0x72U;
+    pins[1].guid[2] = 0x73U;
+    pins[1].guid[3] = 0x74U;
+    CHECK(add_node_export(&pkg, pkg.class_ed_graph_node_ref, "NullPinNode", 0xA1U, pins, 2U) == 0);
+    const uint32_t refs[1] = {0U};
+    CHECK(add_graph_export(&pkg, "NullPinGraph", refs, 1U, 1) == 1);
+
+    uasset_blueprint_format format = make_format();
+    uasset_error error;
+    memset(&error, 0, sizeof(error));
+    uasset_blueprint_graph_network* network = NULL;
+    CHECK(uasset_blueprint_decode_graph_network(pkg.package, 1U, &format, &network, &error) ==
+          UASSET_OK);
+    CHECK(network != NULL);
+    uasset_blueprint_graph_network_info info;
+    memset(&info, 0, sizeof(info));
+    CHECK(uasset_blueprint_graph_network_get_info(network, &info, &error) == UASSET_OK);
+    CHECK(info.pin_count == 2U && info.decoded_node_count == 1U);
+
+    uasset_blueprint_graph_pin_info pin_info;
+    memset(&pin_info, 0xFF, sizeof(pin_info));
+    CHECK(uasset_blueprint_graph_network_get_pin(network, 0U, 0U, &pin_info, &error) == UASSET_OK);
+    uasset_blueprint_graph_pin_info expected;
+    memset(&expected, 0, sizeof(expected));
+    expected.struct_size = (uint32_t)sizeof(expected);
+    expected.is_null = 1U;
+    CHECK(memcmp(&pin_info, &expected, sizeof(expected)) == 0);
+
+    memset(&pin_info, 0, sizeof(pin_info));
+    CHECK(uasset_blueprint_graph_network_get_pin(network, 0U, 1U, &pin_info, &error) == UASSET_OK);
+    CHECK(pin_info.is_null == 0U && pin_info.owning_node == 1);
+    CHECK(pin_info.pin_name.data != NULL);
+    uasset_blueprint_graph_pin_info_release(&pin_info);
+
+    uasset_blueprint_graph_network_release(network);
+    blueprint_fixture_release_package(&pkg);
+}
+
 static void test_node_shaped_root_and_null_format(void) {
     blueprint_fixture_pkg pkg;
     CHECK(blueprint_fixture_setup_package(&pkg));
@@ -351,6 +397,7 @@ int main(void) {
     test_cross_node_links();
     test_owner_mismatch_and_duplicates();
     test_empty_absent_and_unsupported();
+    test_null_pin_entry();
     test_node_shaped_root_and_null_format();
     if (GFailures != 0) {
         fprintf(stderr, "%d failures\n", GFailures);

@@ -38,7 +38,8 @@ return UASSET_ERROR_UNSUPPORTED_OPERATION;
 }
 }
 
-uasset_reference_kind reference_kind(const property_detail::DecodedReferenceProperty& decoded) noexcept {
+uasset_reference_kind reference_kind(
+    const property_detail::DecodedReferenceProperty& decoded) noexcept {
 if (decoded.null_reference)
 return UASSET_REFERENCE_NULL;
 if (decoded.local_export)

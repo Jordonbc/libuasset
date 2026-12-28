@@ -158,7 +158,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (output_exists) {
-        std::cerr << "Output file \"" << output_path << "\" already exists; refusing to overwrite.\n";
+        std::cerr << "Output file \"" << output_path
+                  << "\" already exists; refusing to overwrite.\n";
         return 1;
     }
 

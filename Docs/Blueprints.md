@@ -55,7 +55,9 @@ while the primary string fields keep stored text.
   valid empty array; `has_nodes_property` distinguishes an absent tag from a
   present empty one. Null links are marked `is_null`; links that do not resolve
   uniquely remain unresolved with `resolved == 0` and sentinel indices rather
-  than being guessed.
+  than being guessed. Null pin entries returned by
+  `uasset_blueprint_graph_network_get_pin` likewise set `is_null` nonzero with
+  all other fields zero, matching null link reporting.
 - [`blueprint_variants.h`](../include/libuasset/advanced/blueprint/blueprint_variants.h)
   and [`animation_blueprint.h`](../include/libuasset/advanced/blueprint/animation_blueprint.h)
   expose variant-specific fields: animation groups, user-enum display names,

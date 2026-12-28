@@ -1,12 +1,12 @@
 # libuasset implementation status
 
 Audit: working tree based on `7a1147b` plus semantic decoding/consumer API changes · 27 Dec 2026 · C++23 / C ABI · ABI/package-info v1.
-Measured snapshot; capability counts from prior verified recount and unchanged by this work. Verification completed 27 Dec 2026, not a release sign-off.
+Measured snapshot; capability counts from prior verified recount, unchanged by this work. Verified 27 Dec 2026; not a release sign-off.
 
 ## Coverage
 
-Snapshot of 2,064 capabilities. Only Yes counts as complete. Exclude N/A and unsupported by design; count
-shared capabilities once. These figures measure requirements, not effort or code coverage.
+Snapshot of 2,064 capabilities. Only Yes counts as complete; exclude N/A and unsupported by
+design, counting shared capabilities once. Figures measure requirements, not effort or code coverage.
 
 | Dimension | Applicable | Yes | Partial | No | Unverified | Complete | N/A | Unsupported |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -99,29 +99,28 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   or fabricated payloads. Descriptor extraction requires explicit or complete gate versions
   where specifications omit named gate GUIDs.
 - **DataTable schema resolution:** `ASSETM-002.004` remains Partial: local `SuperStruct`
-  inheritance chains and nested `StructProperty` schema resolution/validation are
-  implemented, but cross-package `RowStruct`/`SuperStruct`/nested imports remain blocked by
-  the absence of external package schema context/loading in the single-package API.
-- **Remaining blockers:** clean-room specification gaps and documented non-spec limitations
-  remain: legacy pre-FProperties UProperty, Kismet opcode streams, FText
-  NamedFormat/delegate payloads, named-only custom-version ordinals/GUIDs, asset-native
-  blocks/codecs, WP descriptor/hash-set payloads, GameplayTag and asset-reference layouts,
-  older world-tile/world/level ordinals, split-segment markers, metadata extent, legacy
-  name hashes/RF_Load mask and pre-dependency registry details. Caller-schema,
-  architectural, cross-package, deliberate out-of-scope, writer-side and
-  platform/runtime-only verification items remain (Windows mapped-file, big-endian host,
-  editor lazy-loading). Undocumented fields/ordinals are not guessed and are implemented
-  when clean-room specifications supply exact facts.
-- **Verification status:** current evidence recorded below; full 100% remains
-  specification-blocked, and Windows/MSVC, big-endian, editor lazy-loading and
-  exhaustive allocation-failure injection remain unverified.
+  inheritance and nested `StructProperty` schema resolution/validation work, but
+  cross-package `RowStruct`/`SuperStruct`/nested imports lack external schema
+  context/loading in the single-package API.
+- **Remaining blockers:** clean-room specification gaps and documented non-spec limits:
+  legacy pre-FProperties UProperty, Kismet opcode streams, FText NamedFormat/delegate
+  payloads, named-only custom-version ordinals/GUIDs, asset-native blocks/codecs, WP
+  descriptor/hash-set payloads, GameplayTag and asset-reference layouts, older
+  world-tile/world/level ordinals, split-segment markers, metadata extent, legacy name
+  hashes/RF_Load mask and pre-dependency registry details. Caller-schema, architectural,
+  cross-package, deliberate out-of-scope, writer-side and platform/runtime-only checks
+  remain (Windows mapped-file, big-endian host, editor lazy-loading). Undocumented
+  fields/ordinals are not guessed; implemented when clean-room specs supply exact facts.
+- **Verification status:** evidence below; 100% remains specification-blocked, and
+  Windows/MSVC, big-endian, editor lazy-loading and exhaustive allocation-failure
+  injection remain unverified.
 
 ### Serialization status
 Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design).
-Current: 700 Yes (68.6%), 321 remaining = 90 Partial + 226 No + 5 Unverified. The detailed
-capability ledger recovered from version history was reconciled with the authoritative baseline
-(563/1,021; six Ser Yes baseline IDs recovered; five unresolved baseline Partial ID mappings
-documented) and verified against current code and tests. Totals and areas follow that recount.
+Current: 700 Yes (68.6%), 321 remaining = 90 Partial + 226 No + 5 Unverified. The
+version-history ledger was reconciled with the authoritative baseline (563/1,021;
+six Ser Yes baseline IDs recovered; five unresolved baseline Partial ID mappings
+documented) and verified against code/tests. Totals and areas follow that recount.
 
 - **Implemented foundation:** version-aware modern/legacy property tags, type trees, stream
   construction/edit/termination and packet-size backpatching; scalar, string, name, enum, FText
@@ -132,33 +131,42 @@ documented) and verified against current code and tests. Totals and areas follow
   relocation proof; offset-table/trailer/bulk/metadata/world-tile reconstruction and final write
   validation; UWorld/World Partition/Level metadata prefixes; C ABI manifests and allocation
   sweeps. Writers preserve unmodified source bytes in supported paths and reject unsafe opaque relocation.
-- **Verified test evidence (26 Dec 2026, not release sign-off):** normal Debug, shared, Clang and sanitizer suites plus extended; Release build exit 0;
-  independent expected-byte vectors for core formats, both byte orders, variable-length growth
-  and shrinkage, malformed/overflow/atomic failure, C11 ABI and allocation-failure sweeps; plus
-  a full C ABI semantic-edit/reopen workflow test including the semantic reference edit. Latest verified results are recorded below.
+- **Verified test evidence (26 Dec 2026, not release sign-off):** normal Debug, shared,
+  Clang and sanitizer suites plus extended; Release build exit 0; expected-byte vectors
+  for core formats, both byte orders, variable-length growth/shrinkage,
+  malformed/overflow/atomic failure, C11 ABI and allocation-failure sweeps; plus a full
+  C ABI semantic-edit/reopen workflow test including the semantic reference edit. Latest results below.
 - **Remaining blockers:** 90 Partial + 226 No + 5 Unverified = 321 rows include unresolved clean-room
   specification facts (`U-001`/`003`/`007`/`008`/`009`/`010`/`U-006` hash/descriptor layouts,
   legacy pre-FProperties schemas and RF_Load/name-hash/table defaults), deliberate scope
   exclusions (cooked/compressed/codecs, unversioned, split/container/text, cross-package
   looking-up/loading, arbitrary opaque index renumbering, application-level diff/merge/VCS) and
-  architectural safe-relocation limits. Item-level blockers and evidence remain in the
-  recovered detailed ledger and the gap register below; opaque preservation or caller-supplied
-  opaque tails are not counted as semantic serialization.
+  architectural safe-relocation limits. Item-level blockers/evidence remain in the
+  recovered ledger and gap register below; opaque preservation or caller-supplied
+  opaque tails are not semantic serialization.
 
 ## Semantic decoding additions
 
 Added package-derived context/Blueprint/WP resolvers (authoritative GUIDs only;
 missing streams fail closed), package-aware Blueprint graph/pin APIs with
 resolved connections and per-export payload/native classification. Auto Pins
-discovery remains exact-`UEdGraphNode`. Spec-blocked: Kismet opcodes (U-010),
-Control Rig/RigVM/RigHierarchy/legacy MapBuildDataRegistry native layouts,
-AnimBP native graph payloads and DESGAP-004 GUIDs; UAssetCLI needs those plus
+discovery remains exact-`UEdGraphNode`. Null pins from
+`uasset_blueprint_graph_network_get_pin` set `is_null`, other fields zero,
+matching null links. Spec-blocked: Kismet opcodes (U-010), Control
+Rig/RigVM/RigHierarchy/legacy MapBuildDataRegistry native layouts, AnimBP
+native graph payloads and DESGAP-004 GUIDs; UAssetCLI needs those plus
 caller-managed packages for arbitrary graph/level reconstruction.
+
+Scene APIs: reflected level actor membership (stored `Actors`, STORED/ABSENT/
+SKIPPED, null/local/import order+multiplicity; not native `ULevel.Actors`,
+DESGAP-017), outer containment/owner/root, scene profile. Spec-blocked:
+`USceneComponent`/`AActor` attach/transform schema and runtime semantics
+undocumented; profile explicit (no runtime parity), deterministic, no defaults.
 
 ## Specification gaps
 
-Use clean-room specifications and independent test vectors. Check version gates and both byte orders before
-closing a gap. No Unreal Engine source access.
+Use clean-room specifications and independent vectors. Check version gates and both byte orders before
+closing gaps. No Unreal Engine source access.
 
 ### P1 · DESGAP-001 — Legacy pre-FProperties UProperty and plugin field layouts (U-002)
 
@@ -416,15 +424,15 @@ enumerator display data, and post-load migration/preservation behavior.
   DISC-009 records canonicalization versus preservation; DISC-010 records tag aliases; DISC-011 records
   pre-336 changelist interpretation; DISC-012 records GUID text formatting; DISC-013 (`RF_Load` mask) is
   tracked as `DESGAP-005`; DISC-014 records trailer CRC policy; DISC-015 records `LegacyUE3Version` write
-  wording. U-004 registry framing is already specified/implemented and its stale partial-status wording in
-  spec 31 should be corrected rather than listed as a missing layout (the pre-dependency boundary is recorded
-  as narrow residual `DESGAP-037`). U-011 merge policy is out of scope. These items are not counted as missing
-  specification layouts except where explicitly cross-referenced.
-- **C ABI exception containment:** every public `UASSET_API` export was audited; release/count/pointer helpers
-  without allocation are the explicit non-throwing exceptions. Status and allocation paths use
-  allocation-free guard/catch handlers with staged outputs; allocation-failure injection covers
-  representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
-  injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
+  wording. U-004 registry framing is specified/implemented; stale partial-status wording in
+  spec 31 should be corrected, not listed as a missing layout (pre-dependency boundary is
+  narrow residual `DESGAP-037`). U-011 merge policy is out of scope. Not counted as missing
+  specification layouts except where cross-referenced.
+- **C ABI exception containment:** every `UASSET_API` export was audited; allocation-free
+  release/count/pointer helpers are the explicit non-throwing exceptions. Status/allocation
+  paths use allocation-free guard/catch handlers with staged outputs; allocation-failure
+  injection covers representative open, decode, mutate, write and query paths. Exhaustive
+  per-export injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
 Verified 27 Dec 2026 (not a release sign-off): 555/555 tests in Debug,
 shared, Clang and GCC combined-sanitizer builds, 7/7 extended, Release build,
@@ -432,5 +440,5 @@ allocation coverage, install consumers.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and
 tests separately from format gaps. Opaque preservation is not semantic support.
-Planning summary; detailed IDs/evidence/recounts stay in version history.
+Planning summary; IDs/evidence/recounts remain in version history.
 Update totals only from a verified recount with revision and test scope.

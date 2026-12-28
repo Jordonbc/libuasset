@@ -10,7 +10,7 @@
 namespace public_export_manifest::world_family {
 
 /** World-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 60U> GSweptExports = {
+inline constexpr std::array<ExportClassification, 66U> GSweptExports = {
     ExportClassification{"uasset_actor_is_main_package_actor",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_actor_metadata_classify_descriptor",
@@ -107,6 +107,18 @@ inline constexpr std::array<ExportClassification, 60U> GSweptExports = {
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_package_decode_world_settings",
                          "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_decode_scene_component_fields",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_scene_component_world_transform",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_decode_level_reflected_actors",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_actor_containment",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_query_component_owner",
+                         "invoked under injected allocation failure"},
+    ExportClassification{"uasset_package_resolve_actor_root_component",
+                         "invoked under injected allocation failure"},
     ExportClassification{"uasset_package_discover_world_partition",
                          "invoked under injected allocation failure"},
     ExportClassification{"uasset_package_validate_actor_registry_metadata",
@@ -137,7 +149,7 @@ inline constexpr std::array<ExportClassification, 60U> GSweptExports = {
 inline constexpr std::array<ExportRule, 0> GAllocationFreeRules{};
 
 /** World-family exact-name allocation-free exemptions. */
-inline constexpr std::array<ExportClassification, 83U> GExactAllocationFreeExports = {
+inline constexpr std::array<ExportClassification, 89U> GExactAllocationFreeExports = {
     ExportClassification{"uasset_world_partition_cityhash64",
                          "hashes caller data into caller output without allocating"},
     ExportClassification{"uasset_world_partition_cityhash64_with_seed",
@@ -304,6 +316,18 @@ inline constexpr std::array<ExportClassification, 83U> GExactAllocationFreeExpor
                          "borrows stored debug color bytes without allocating"},
     ExportClassification{"uasset_wp_runtime_cell_get_info",
                          "copies stored runtime cell summary without allocating"},
+    ExportClassification{"uasset_scene_component_fields_get_info",
+                         "copies stored scene component summary without allocating"},
+    ExportClassification{"uasset_scene_component_fields_get_attach_child",
+                         "copies a stored component reference without allocating"},
+    ExportClassification{"uasset_scene_component_fields_release",
+                         "frees stored handle without allocating"},
+    ExportClassification{"uasset_level_actor_list_get_info",
+                         "copies stored actor list summary without allocating"},
+    ExportClassification{"uasset_level_actor_list_get_actor_ref",
+                         "copies a stored actor reference without allocating"},
+    ExportClassification{"uasset_level_actor_list_release",
+                         "frees stored handle without allocating"},
 };
 
 } // namespace public_export_manifest::world_family
